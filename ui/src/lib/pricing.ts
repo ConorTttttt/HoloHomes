@@ -1,0 +1,592 @@
+import type { BusyRange, ListingExtras, ListingMatch, ListingReviews } from '../adapters/HoloHomesAdapter';
+import {
+  INDICATIVE_HF_PER_GBP,
+  convertFromGbp,
+  formatCurrency,
+  formatHfAmount,
+  type CurrencyCode,
+} from './currency';
+import {
+  addDaysIso,
+  countNights,
+  formatShortDate,
+  isoDateToUnixUs,
+  rangesOverlap,
+  todayIsoDate,
+  unixUsToIsoDate,
+} from './dates';
+
+export type FlexDaysOption = 0 | 1 | 3 | 7;
+export type FlexLengthOption = 'weekend' | 'week' | 'month';
+
+export type DateSearchConfig = {
+  mode: 'exact' | 'flexible';
+  checkInUs: number | null;
+  checkOutUs: number | null;
+  flexDays: FlexDaysOption;
+  flexLength: FlexLengthOption;
+  /** Selected 'YYYY-MM' month keys; empty array means 'Anytime' (next 6 months). */
+  flexMonths: string[];
+};
+
+export const DEFAULT_DATE_SEARCH_CONFIG: DateSearchConfig = {
+  mode: 'exact',
+  checkInUs: null,
+  checkOutUs: null,
+  flexDays: 0,
+  flexLength: 'weekend',
+  flexMonths: [],
+};
+
+export type SortOption =
+  | 'recommended'
+  | 'price_asc'
+  | 'price_desc'
+  | 'rating'
+  | 'closest'
+  | 'verified';
+
+export const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: 'recommended', label: 'Recommended' },
+  { value: 'price_asc', label: 'Price: Low to High' },
+  { value: 'price_desc', label: 'Price: High to Low' },
+  { value: 'rating', label: 'Top Rated' },
+  { value: 'closest', label: 'Closest First' },
+  { value: 'verified', label: 'Most Verified' },
+];
+
+export type NightlyDayQuote = {
+  isoDate: string;
+  baseGbp: number;
+  discountedGbp: number;
+  isWeekend: boolean;
+  isCustom: boolean;
+  discountPercent: number;
+  discountLabel: string | null;
+  /** Base nightly rate in HF when accepts_holofuel is true, else null. */
+  nightlyHf: number | null;
+  discountedHf: number | null;
+  isHfEstimate: boolean;
+};
+
+export type DetailedStayPricing = {
+  nights: number;
+  nightlyQuotes: NightlyDayQuote[];
+  originalSubtotalGbp: number;
+  discountPercent: number;
+  discountLabel: string | null;
+  discountAmountGbp: number;
+  discountedSubtotalGbp: number;
+  cleaningFeeGbp: number;
+  p2pFeeGbp: number;
+  totalGbp: number;
+  originalTotalGbp: number;
+  typicalPlatformFeeGbp: number;
+  estimatedSavingsGbp: number;
+  nightlyAvgGbp: number;
+  originalNightlyAvgGbp: number;
+  hasActiveSpecialOffer: boolean;
+  activeSpecialOfferLabel: string | null;
+  activeSpecialOfferPercent: number;
+  acceptsHolofuel: boolean;
+  isHfEstimate: boolean;
+  hfRatePerGbp: number;
+  totalHf: number | null;
+  originalTotalHf: number | null;
+  nightlyAvgHf: number | null;
+  originalNightlyAvgHf: number | null;
+  cleaningFeeHf: number | null;
+  p2pFeeHf: number | null;
+  discountAmountHf: number | null;
+  subtotalHf: number | null;
+};
+
+export type OpenWindowMatch = {
+  checkInUs: number;
+  checkOutUs: number;
+  nights: number;
+};
+
+/** Returns true if an ISO date falls on Friday (5) or Saturday (6) night (UTC). */
+export function isWeekendNight(isoDate: string): boolean {
+  const day = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
+  return day === 5 || day === 6;
+}
+
+/** Checks if a property's special offer applies on a given ISO date (inclusive bounds). */
+export function getActiveSpecialOfferForDate(
+  extras: ListingExtras | undefined,
+  isoDate: string,
+): { label: string; percent: number } | null {
+  const offer = extras?.discounts?.special_offer;
+  if (!offer || offer.percent <= 0) return null;
+  if (offer.valid_from && isoDate < offer.valid_from) return null;
+  if (offer.valid_to && isoDate > offer.valid_to) return null;
+  return { label: offer.label, percent: offer.percent };
+}
+
+/** Computes the HF-per-GBP conversion ratio for a listing that accepts HoloFuel. */
+export function getListingHfRatio(extras: ListingExtras | undefined): {
+  acceptsHolofuel: boolean;
+  isHfEstimate: boolean;
+  hfPerGbp: number;
+} {
+  const acceptsHolofuel = Boolean(extras?.accepts_holofuel);
+  const baseNightly = Math.max(1, extras?.nightly_price_gbp ?? 110);
+  if (!acceptsHolofuel) {
+    return { acceptsHolofuel: false, isHfEstimate: true, hfPerGbp: INDICATIVE_HF_PER_GBP };
+  }
+  if (typeof extras?.nightly_price_hf === 'number' && extras.nightly_price_hf > 0) {
+    return {
+      acceptsHolofuel: true,
+      isHfEstimate: false,
+      hfPerGbp: extras.nightly_price_hf / baseNightly,
+    };
+  }
+  return {
+    acceptsHolofuel: true,
+    isHfEstimate: true,
+    hfPerGbp: INDICATIVE_HF_PER_GBP,
+  };
+}
+
+/** Calculates exact price for a single calendar night (base, weekend multiplier, custom override, special offer). */
+export function getNightlyDayQuote(
+  isoDate: string,
+  extras: ListingExtras | undefined,
+): NightlyDayQuote {
+  const baseNightly = extras?.nightly_price_gbp ?? 110;
+  const custom = extras?.custom_day_prices?.[isoDate];
+  const isCustom = typeof custom === 'number' && custom > 0;
+  const isWeekend = isWeekendNight(isoDate);
+  const multiplier = extras?.weekend_multiplier ?? 1;
+
+  const baseGbp = isCustom
+    ? Math.round(custom)
+    : isWeekend && multiplier > 1
+      ? Math.round(baseNightly * multiplier)
+      : Math.round(baseNightly);
+
+  const offer = getActiveSpecialOfferForDate(extras, isoDate);
+  const discountPercent = offer?.percent ?? 0;
+  const discountedGbp =
+    discountPercent > 0 ? Math.max(1, Math.round(baseGbp * (1 - discountPercent / 100))) : baseGbp;
+
+  const { acceptsHolofuel, isHfEstimate, hfPerGbp } = getListingHfRatio(extras);
+
+  return {
+    isoDate,
+    baseGbp,
+    discountedGbp,
+    isWeekend,
+    isCustom,
+    discountPercent,
+    discountLabel: offer?.label ?? null,
+    nightlyHf: acceptsHolofuel ? Math.round(baseGbp * hfPerGbp) : null,
+    discountedHf: acceptsHolofuel ? Math.round(discountedGbp * hfPerGbp) : null,
+    isHfEstimate,
+  };
+}
+
+/**
+ * Full stay pricing calculator combining:
+ * - Per-day nightly rates (base, Fri/Sat weekend_multiplier, custom_day_prices overrides)
+ * - Automatic best discount: Monthly (≥28 nts), Weekly (≥7 nts), or Special Offer
+ * - Flat 2% HoloHomes P2P network fee
+ * - Exact or indicative HoloFuel (HF) totals when the property accepts HoloFuel
+ */
+export function calculateDetailedStayPricing(
+  extras: ListingExtras | undefined,
+  checkInUs: number | null,
+  checkOutUs: number | null,
+  fallbackNights = 3,
+  referenceTodayIso: string = todayIsoDate(),
+): DetailedStayPricing {
+  const cleaningFeeGbp = extras?.cleaning_fee_gbp ?? 25;
+  const { acceptsHolofuel, isHfEstimate, hfPerGbp } = getListingHfRatio(extras);
+
+  let startIso: string;
+  let nights: number;
+
+  if (checkInUs !== null && checkOutUs !== null && checkOutUs > checkInUs) {
+    startIso = unixUsToIsoDate(checkInUs);
+    nights = Math.max(1, countNights(checkInUs, checkOutUs));
+  } else {
+    startIso = addDaysIso(referenceTodayIso, 2);
+    nights = Math.max(1, fallbackNights);
+  }
+
+  const nightlyQuotes: NightlyDayQuote[] = [];
+  for (let i = 0; i < nights; i++) {
+    nightlyQuotes.push(getNightlyDayQuote(addDaysIso(startIso, i), extras));
+  }
+
+  const originalSubtotalGbp = nightlyQuotes.reduce((acc, q) => acc + q.baseGbp, 0);
+
+  // Evaluate all eligible discounts and pick the best discount for the guest
+  const discounts = extras?.discounts;
+  const candidates: { percent: number; label: string; amountGbp: number }[] = [];
+
+  if (nights >= 28 && discounts?.monthly_percent && discounts.monthly_percent > 0) {
+    const pct = discounts.monthly_percent;
+    candidates.push({
+      percent: pct,
+      label: `Monthly stay discount (${pct}% off)`,
+      amountGbp: Math.round((originalSubtotalGbp * pct) / 100),
+    });
+  }
+
+  if (nights >= 7 && discounts?.weekly_percent && discounts.weekly_percent > 0) {
+    const pct = discounts.weekly_percent;
+    candidates.push({
+      percent: pct,
+      label: `Weekly stay discount (${pct}% off)`,
+      amountGbp: Math.round((originalSubtotalGbp * pct) / 100),
+    });
+  }
+
+  // Special offer applies to matching nights within the stay
+  const offerSavings = nightlyQuotes.reduce((acc, q) => acc + (q.baseGbp - q.discountedGbp), 0);
+  const firstOfferQuote = nightlyQuotes.find((q) => q.discountPercent > 0);
+  if (offerSavings > 0 && firstOfferQuote) {
+    candidates.push({
+      percent: firstOfferQuote.discountPercent,
+      label: firstOfferQuote.discountLabel ?? `Special offer (${firstOfferQuote.discountPercent}% off)`,
+      amountGbp: offerSavings,
+    });
+  }
+
+  candidates.sort((a, b) => b.amountGbp - a.amountGbp);
+  const best = candidates[0] ?? null;
+
+  const discountAmountGbp = best?.amountGbp ?? 0;
+  const discountPercent = best?.percent ?? 0;
+  const discountLabel = best?.label ?? null;
+  const discountedSubtotalGbp = Math.max(0, originalSubtotalGbp - discountAmountGbp);
+
+  const p2pFeeGbp = Math.round((discountedSubtotalGbp + cleaningFeeGbp) * 0.02);
+  const totalGbp = discountedSubtotalGbp + cleaningFeeGbp + p2pFeeGbp;
+
+  const originalP2pFeeGbp = Math.round((originalSubtotalGbp + cleaningFeeGbp) * 0.02);
+  const originalTotalGbp = originalSubtotalGbp + cleaningFeeGbp + originalP2pFeeGbp;
+
+  const typicalPlatformFeeGbp = Math.round((discountedSubtotalGbp + cleaningFeeGbp) * 0.17);
+  const estimatedSavingsGbp = Math.max(0, typicalPlatformFeeGbp - p2pFeeGbp);
+
+  const nightlyAvgGbp = Math.round(discountedSubtotalGbp / nights);
+  const originalNightlyAvgGbp = Math.round(originalSubtotalGbp / nights);
+
+  // Check if property has an active special offer (for listing card badge)
+  const offerToday =
+    firstOfferQuote !== undefined
+      ? { label: firstOfferQuote.discountLabel ?? 'Special offer', percent: firstOfferQuote.discountPercent }
+      : getActiveSpecialOfferForDate(extras, startIso);
+
+  const toHf = (gbp: number) => Math.round(gbp * hfPerGbp);
+
+  return {
+    nights,
+    nightlyQuotes,
+    originalSubtotalGbp,
+    discountPercent,
+    discountLabel,
+    discountAmountGbp,
+    discountedSubtotalGbp,
+    cleaningFeeGbp,
+    p2pFeeGbp,
+    totalGbp,
+    originalTotalGbp,
+    typicalPlatformFeeGbp,
+    estimatedSavingsGbp,
+    nightlyAvgGbp,
+    originalNightlyAvgGbp,
+    hasActiveSpecialOffer: Boolean(offerToday),
+    activeSpecialOfferLabel: offerToday?.label ?? null,
+    activeSpecialOfferPercent: offerToday?.percent ?? 0,
+    acceptsHolofuel,
+    isHfEstimate,
+    hfRatePerGbp: hfPerGbp,
+    totalHf: acceptsHolofuel ? toHf(totalGbp) : null,
+    originalTotalHf: acceptsHolofuel ? toHf(originalTotalGbp) : null,
+    nightlyAvgHf: acceptsHolofuel ? toHf(nightlyAvgGbp) : null,
+    originalNightlyAvgHf: acceptsHolofuel ? toHf(originalNightlyAvgGbp) : null,
+    cleaningFeeHf: acceptsHolofuel ? toHf(cleaningFeeGbp) : null,
+    p2pFeeHf: acceptsHolofuel ? toHf(p2pFeeGbp) : null,
+    discountAmountHf: acceptsHolofuel ? toHf(discountAmountGbp) : null,
+    subtotalHf: acceptsHolofuel ? toHf(originalSubtotalGbp) : null,
+  };
+}
+
+/** Formats a price for a specific listing respecting HoloFuel opt-in vs Fiat-only fallback. */
+export function formatListingPrice(
+  amountGbp: number,
+  currency: CurrencyCode,
+  extras: ListingExtras | undefined,
+  options?: { compact?: boolean },
+): { text: string; isFiatOnlyFallback: boolean; isHfEstimate: boolean } {
+  if (currency !== 'HF') {
+    return {
+      text: formatCurrency(amountGbp, currency),
+      isFiatOnlyFallback: false,
+      isHfEstimate: false,
+    };
+  }
+  const { acceptsHolofuel, isHfEstimate, hfPerGbp } = getListingHfRatio(extras);
+  if (!acceptsHolofuel) {
+    return {
+      text: formatCurrency(amountGbp, 'GBP'),
+      isFiatOnlyFallback: true,
+      isHfEstimate: false,
+    };
+  }
+  return {
+    text: formatHfAmount(amountGbp * hfPerGbp, { isEstimate: isHfEstimate, compact: options?.compact }),
+    isFiatOnlyFallback: false,
+    isHfEstimate,
+  };
+}
+
+/** Formats a compact calendar cell price label (e.g. "£118", "€139", "1.2k HF" or "950 HF"). */
+export function formatCalendarCellPrice(
+  quote: NightlyDayQuote,
+  currency: CurrencyCode,
+): string {
+  if (currency === 'HF' && quote.discountedHf !== null) {
+    const hf = quote.discountedHf;
+    if (hf >= 1000) {
+      return `${(hf / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    }
+    return `${hf}`;
+  }
+  const targetCurrency = currency === 'HF' ? 'GBP' : currency;
+  const converted = convertFromGbp(quote.discountedGbp, targetCurrency);
+  const symbol = targetCurrency === 'EUR' ? '€' : targetCurrency === 'USD' ? '$' : '£';
+  return `${symbol}${converted}`;
+}
+
+/** Returns the next N calendar months starting from referenceDate as 'YYYY-MM' + short display labels. */
+export function getUpcomingMonths(
+  count = 6,
+  referenceDate: Date = new Date(),
+): { key: string; shortMonth: string; year: number; label: string }[] {
+  const startYear = referenceDate.getUTCFullYear();
+  const startMonth = referenceDate.getUTCMonth();
+  const result: { key: string; shortMonth: string; year: number; label: string }[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(Date.UTC(startYear, startMonth + i, 1));
+    const y = d.getUTCFullYear();
+    const m = d.getUTCMonth() + 1;
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    const shortMonth = d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+    result.push({ key, shortMonth, year: y, label: `${shortMonth} ${y}` });
+  }
+  return result;
+}
+
+function isWindowOpen(busyRanges: BusyRange[], checkInUs: number, checkOutUs: number): boolean {
+  return !busyRanges.some((b) => rangesOverlap(checkInUs, checkOutUs, b.check_in, b.check_out));
+}
+
+function flexLengthNights(length: FlexLengthOption): number {
+  if (length === 'weekend') return 3;
+  if (length === 'week') return 7;
+  return 28;
+}
+
+/**
+ * Scans a listing's busy_ranges locally to find the earliest open window matching:
+ * - Exact mode with flexDays > 0 (tries 0, +1, -1, +2, -2 ... up to ±flexDays, clamping >= today)
+ * - Flexible mode (Weekend 3 nts preferring Fri check-in, Week 7 nts, Month 28 nts across selected months or next 6 months)
+ */
+export function findEarliestOpenWindow(
+  busyRanges: BusyRange[],
+  config: DateSearchConfig,
+  todayIso: string = todayIsoDate(),
+): OpenWindowMatch | null {
+  if (config.mode === 'exact') {
+    if (config.checkInUs === null || config.checkOutUs === null) return null;
+    const nights = Math.max(1, countNights(config.checkInUs, config.checkOutUs));
+    const baseIso = unixUsToIsoDate(config.checkInUs);
+
+    // Check exact first, then alternating +d / -d up to flexDays
+    const offsets: number[] = [0];
+    for (let d = 1; d <= config.flexDays; d++) {
+      offsets.push(d, -d);
+    }
+
+    for (const offset of offsets) {
+      const candidateStartIso = addDaysIso(baseIso, offset);
+      if (candidateStartIso < todayIso) continue;
+      const candidateEndIso = addDaysIso(candidateStartIso, nights);
+      const startUs = isoDateToUnixUs(candidateStartIso);
+      const endUs = isoDateToUnixUs(candidateEndIso);
+      if (isWindowOpen(busyRanges, startUs, endUs)) {
+        return { checkInUs: startUs, checkOutUs: endUs, nights };
+      }
+    }
+    return null;
+  }
+
+  // Flexible mode
+  const targetNights = flexLengthNights(config.flexLength);
+  const upcoming = getUpcomingMonths(6, new Date(`${todayIso}T00:00:00Z`));
+  const selectedMonths =
+    config.flexMonths.length > 0
+      ? [...config.flexMonths].sort()
+      : upcoming.map((m) => m.key);
+
+  const earliestAllowedIso = addDaysIso(todayIso, 1);
+
+  for (const monthKey of selectedMonths) {
+    const [yStr, mStr] = monthKey.split('-');
+    const year = Number(yStr);
+    const monthIdx = Number(mStr) - 1;
+    if (!Number.isFinite(year) || !Number.isFinite(monthIdx)) continue;
+    const daysInMonth = new Date(Date.UTC(year, monthIdx + 1, 0)).getUTCDate();
+
+    const candidateStarts: string[] = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${year}-${String(monthIdx + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      if (iso < earliestAllowedIso) continue;
+      candidateStarts.push(iso);
+    }
+
+    // For Weekend stays, prefer Friday check-ins first, then Thursday/Saturday, then any day
+    if (config.flexLength === 'weekend') {
+      const fridays = candidateStarts.filter((iso) => new Date(`${iso}T00:00:00Z`).getUTCDay() === 5);
+      for (const startIso of fridays) {
+        const endIso = addDaysIso(startIso, targetNights);
+        const startUs = isoDateToUnixUs(startIso);
+        const endUs = isoDateToUnixUs(endIso);
+        if (isWindowOpen(busyRanges, startUs, endUs)) {
+          return { checkInUs: startUs, checkOutUs: endUs, nights: targetNights };
+        }
+      }
+      // Fallback: 2-night Fri–Sun weekend
+      for (const startIso of fridays) {
+        const endIso = addDaysIso(startIso, 2);
+        const startUs = isoDateToUnixUs(startIso);
+        const endUs = isoDateToUnixUs(endIso);
+        if (isWindowOpen(busyRanges, startUs, endUs)) {
+          return { checkInUs: startUs, checkOutUs: endUs, nights: 2 };
+        }
+      }
+    }
+
+    // Standard scan through all candidate start dates in this month
+    for (const startIso of candidateStarts) {
+      const endIso = addDaysIso(startIso, targetNights);
+      const startUs = isoDateToUnixUs(startIso);
+      const endUs = isoDateToUnixUs(endIso);
+      if (isWindowOpen(busyRanges, startUs, endUs)) {
+        return { checkInUs: startUs, checkOutUs: endUs, nights: targetNights };
+      }
+    }
+  }
+
+  return null;
+}
+
+/** Formats a matched open window cleanly for listing cards: e.g. "Open 18–21 Dec · 3 nts". */
+export function formatOpenWindowBadge(window: OpenWindowMatch): string {
+  const startDate = new Date(window.checkInUs / 1000);
+  const endDate = new Date(window.checkOutUs / 1000);
+  const sameMonth =
+    startDate.getUTCMonth() === endDate.getUTCMonth() &&
+    startDate.getUTCFullYear() === endDate.getUTCFullYear();
+  const rangeStr = sameMonth
+    ? `${startDate.getUTCDate()}–${formatShortDate(window.checkOutUs)}`
+    : `${formatShortDate(window.checkInUs)}–${formatShortDate(window.checkOutUs)}`;
+  return `Open ${rangeStr} · ${window.nights} ${window.nights === 1 ? 'nt' : 'nts'}`;
+}
+
+/** Formats the active DateSearchConfig into a concise SearchBar button label. */
+export function formatDateSearchSummary(config: DateSearchConfig): string {
+  if (config.mode === 'flexible') {
+    const lenLabel =
+      config.flexLength === 'weekend'
+        ? 'Weekend'
+        : config.flexLength === 'week'
+          ? 'Week'
+          : 'Month';
+    if (config.flexMonths.length === 0) {
+      return `${lenLabel} · Anytime`;
+    }
+    if (config.flexMonths.length === 1) {
+      const [y, m] = config.flexMonths[0].split('-').map(Number);
+      const shortM = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-GB', {
+        month: 'short',
+        timeZone: 'UTC',
+      });
+      return `${lenLabel} · ${shortM}`;
+    }
+    return `${lenLabel} · ${config.flexMonths.length} months`;
+  }
+
+  if (config.checkInUs && config.checkOutUs) {
+    const base = `${formatShortDate(config.checkInUs)} – ${formatShortDate(config.checkOutUs)}`;
+    return config.flexDays > 0 ? `${base} (±${config.flexDays}d)` : base;
+  }
+  return 'Any dates';
+}
+
+/** Pure in-memory sorter for Explore matches across all 6 sort modes. */
+export function sortMatches(
+  matches: ListingMatch[],
+  sortBy: SortOption,
+  context: {
+    reviewsByHash: Record<string, ListingReviews>;
+    hostVerifiedMap: Record<string, string | null>;
+    checkInUs: number | null;
+    checkOutUs: number | null;
+    fallbackNights: number;
+    matchedWindowByHash?: Record<string, OpenWindowMatch | null>;
+  },
+): ListingMatch[] {
+  const copy = [...matches];
+  const priceFor = (m: ListingMatch) => {
+    const win = context.matchedWindowByHash?.[m.listing_hash];
+    const inUs = win ? win.checkInUs : context.checkInUs;
+    const outUs = win ? win.checkOutUs : context.checkOutUs;
+    return calculateDetailedStayPricing(m.listing.extras, inUs, outUs, context.fallbackNights).totalGbp;
+  };
+  const verifiedScore = (m: ListingMatch) => {
+    const author = m.record.signed_action.hashed.content.author;
+    const hostBonus = context.hostVerifiedMap[author] ? 100 : 0;
+    const revCount = context.reviewsByHash[m.listing_hash]?.summary.verified_review_count ?? 0;
+    return hostBonus + revCount;
+  };
+
+  switch (sortBy) {
+    case 'price_asc':
+      return copy.sort((a, b) => priceFor(a) - priceFor(b) || a.haversine_km - b.haversine_km);
+    case 'price_desc':
+      return copy.sort((a, b) => priceFor(b) - priceFor(a) || a.haversine_km - b.haversine_km);
+    case 'rating':
+      return copy.sort((a, b) => {
+        const ra = a.rating.average_rating ?? -1;
+        const rb = b.rating.average_rating ?? -1;
+        if (rb !== ra) return rb - ra;
+        return b.rating.review_count - a.rating.review_count;
+      });
+    case 'closest':
+      return copy.sort((a, b) => a.haversine_km - b.haversine_km);
+    case 'verified':
+      return copy.sort(
+        (a, b) =>
+          verifiedScore(b) - verifiedScore(a) ||
+          (b.rating.average_rating ?? 0) - (a.rating.average_rating ?? 0),
+      );
+    case 'recommended':
+    default: {
+      // Blend proximity, rating, verified host bonus, and active special offer slightly
+      const score = (m: ListingMatch) => {
+        const rating = m.rating.average_rating ?? 4.2;
+        const verified = context.hostVerifiedMap[m.record.signed_action.hashed.content.author] ? 0.35 : 0;
+        const proximity = Math.max(0, 1.5 - m.haversine_km / 25);
+        return rating + verified + proximity;
+      };
+      return copy.sort((a, b) => score(b) - score(a) || a.haversine_km - b.haversine_km);
+    }
+  }
+}

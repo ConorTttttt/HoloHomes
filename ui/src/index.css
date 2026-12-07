@@ -1,0 +1,148 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-stone-canvas: #FAF9F6;
+  --color-stone-panel: #F4EDE4;
+  --color-ink: #231D1A;
+  --color-muted: #6B625C;
+  --color-hairline: #E8E2D9;
+  --color-espresso: #2B2320;
+  --color-espresso-hover: #1A1513;
+  --color-espresso-active: #120E0D;
+  --color-ochre: #B86B21;
+  --color-ochre-hover: #9A5718;
+  --color-warm-tint: #F4EDE4;
+  --color-verified: #1F6E4A;
+  --color-holofuel: #4338CA;
+  --color-danger: #C83E37;
+  --color-geohash: #3867D6;
+  --color-h3: #B86B21;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #FAF9F6;
+    color: #231D1A;
+  }
+
+  h1, h2, .font-editorial {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+/* MapLibre GL JS vector cartography & interactive Espresso & Ochre price pills */
+.maplibregl-map {
+  font-family: var(--font-sans);
+  background: #EFECE5;
+}
+
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  border: 1px solid rgba(35, 29, 26, 0.12) !important;
+  box-shadow: 0 4px 14px rgba(35, 29, 26, 0.12) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.86) !important;
+  border-radius: 10px !important;
+}
+
+.maplibregl-marker {
+  z-index: 1;
+}
+
+.holo-price-marker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.holo-price-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #231D1A;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  border: 1px solid rgba(35, 29, 26, 0.14);
+  box-shadow: 0 3px 12px rgba(35, 29, 26, 0.15), 0 1px 2px rgba(35, 29, 26, 0.08);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+}
+
+.holo-price-pill.is-fiat-fallback {
+  background: #FAF9F6;
+  color: #6B625C;
+  border: 1.5px dashed #B8AFA6;
+  box-shadow: 0 2px 8px rgba(35, 29, 26, 0.1);
+}
+
+.holo-price-pill:hover,
+.holo-price-pill.is-hovered {
+  background: #2B2320;
+  color: #ffffff;
+  border-style: solid;
+  border-color: #2B2320;
+  box-shadow: 0 8px 20px rgba(43, 35, 32, 0.28);
+  transform: scale(1.09);
+}
+
+.holo-price-pill.is-selected {
+  background: #2B2320;
+  color: #ffffff;
+  border-style: solid;
+  border-color: #B86B21;
+  box-shadow: 0 0 0 2.5px #B86B21, 0 8px 22px rgba(43, 35, 32, 0.34);
+  transform: scale(1.11);
+}
+
+.holo-center-pin {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #B86B21;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 4px rgba(184, 107, 33, 0.22), 0 2px 6px rgba(35, 29, 26, 0.25);
+  pointer-events: none;
+}
+
+.holo-host-pin {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #B86B21;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 5px rgba(184, 107, 33, 0.24), 0 4px 12px rgba(35, 29, 26, 0.3);
+  cursor: grab;
+}
+
+.holo-host-pin:active {
+  cursor: grabbing;
+}
+
+/* Hide scrollbars cleanly for horizontal category strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,0 +1,1257 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Calendar,
+  CalendarCheck2,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Heart,
+  Images,
+  MapPin,
+  ShieldCheck,
+  Star,
+  Tag,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  countNights,
+  formatRangeShort,
+  formatUnixUsDate,
+  hasBusyConflict,
+  isDayBusy,
+  isoDateToUnixUs,
+  rangesOverlap,
+  relativeIsoDate,
+  unixUsToIsoDate,
+} from '../lib/dates';
+import { formatCurrency, formatHfAmount, type CurrencyCode } from '../lib/currency';
+import {
+  calculateDetailedStayPricing,
+  formatCalendarCellPrice,
+  getNightlyDayQuote,
+} from '../lib/pricing';
+import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
+import { resolveReviewerDisplayName } from '../lib/reviewers';
+import { PhotoImg } from './PhotoImg';
+import { shortKey } from './Header';
+import type {
+  BookingView,
+  BusyRange,
+  ListingMatch,
+  ListingPhoto,
+  ListingReviews,
+} from '../adapters/HoloHomesAdapter';
+
+type ListingDetailProps = {
+  match: ListingMatch;
+  photos: ListingPhoto[];
+  reviews: ListingReviews;
+  busyRanges: BusyRange[];
+  pendingRequestsForListing?: BookingView[];
+  myAgent?: string;
+  currency: CurrencyCode;
+  hostVerified: boolean;
+  hostVaultAgent: string | null;
+  isSaved: boolean;
+  onToggleSave: (hash: string) => void;
+  initialCheckInUs: number | null;
+  initialCheckOutUs: number | null;
+  initialGuests: number;
+  onBack: () => void;
+  onRequestBooking: (payload: {
+    listing_hash: string;
+    check_in: number;
+    check_out: number;
+    guests: number;
+    message: string;
+  }) => Promise<void>;
+  onGoToTrips: () => void;
+};
+
+const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
+  const firstDay = new Date(Date.UTC(year, monthIndex, 1));
+  const startDow = (firstDay.getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const cells: (string | null)[] = [];
+  for (let i = 0; i < startDow; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push(
+      `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    );
+  }
+  return cells;
+}
+
+export function ListingDetail({
+  match,
+  photos,
+  reviews,
+  busyRanges,
+  pendingRequestsForListing = [],
+  myAgent,
+  currency,
+  hostVerified,
+  hostVaultAgent,
+  isSaved,
+  onToggleSave,
+  initialCheckInUs,
+  initialCheckOutUs,
+  initialGuests,
+  onBack,
+  onRequestBooking,
+  onGoToTrips,
+}: ListingDetailProps) {
+  const todayIso = useMemo(() => relativeIsoDate(0), []);
+  const [checkInUs, setCheckInUs] = useState<number | null>(initialCheckInUs);
+  const [checkOutUs, setCheckOutUs] = useState<number | null>(initialCheckOutUs);
+  const [guests, setGuests] = useState<number>(
+    Math.min(Math.max(1, initialGuests), match.listing.max_guests),
+  );
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [bookingSubmitted, setBookingSubmitted] = useState(false);
+
+  const [calMonth, setCalMonth] = useState(() => {
+    const base = initialCheckInUs ? new Date(Math.floor(initialCheckInUs / 1000)) : new Date();
+    return { year: base.getUTCFullYear(), month: base.getUTCMonth() };
+  });
+
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [policyModalOpen, setPolicyModalOpen] = useState(false);
+  const [breakdownExpanded, setBreakdownExpanded] = useState(false);
+
+  useEffect(() => {
+    setCheckInUs(initialCheckInUs);
+    setCheckOutUs(initialCheckOutUs);
+    if (initialCheckInUs) {
+      const base = new Date(Math.floor(initialCheckInUs / 1000));
+      setCalMonth({ year: base.getUTCFullYear(), month: base.getUTCMonth() });
+    }
+  }, [match.listing_hash, initialCheckInUs, initialCheckOutUs]);
+
+  useEffect(() => {
+    if (lightboxIdx === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIdx(null);
+      if (e.key === 'ArrowRight') {
+        setLightboxIdx((prev) => (prev === null ? null : (prev + 1) % photos.length));
+      }
+      if (e.key === 'ArrowLeft') {
+        setLightboxIdx((prev) =>
+          prev === null ? null : (prev - 1 + photos.length) % photos.length,
+        );
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxIdx, photos.length]);
+
+  const extras = match.listing.extras;
+  const cancellationPolicy = extras?.cancellation_policy ?? 'Flexible';
+  const cancellationTimeline = useMemo(
+    () => buildCancellationTimeline(cancellationPolicy, checkInUs),
+    [cancellationPolicy, checkInUs],
+  );
+  const nights = checkInUs && checkOutUs ? Math.max(1, countNights(checkInUs, checkOutUs)) : 3;
+  const pricing = useMemo(
+    () => calculateDetailedStayPricing(extras, checkInUs, checkOutUs, nights),
+    [extras, checkInUs, checkOutUs, nights],
+  );
+
+  const isHfMode = currency === 'HF';
+  const showHfPrices = isHfMode && pricing.acceptsHolofuel && pricing.totalHf !== null;
+  const isFiatOnlyInHfMode = isHfMode && !pricing.acceptsHolofuel;
+  const effectiveFiatCurrency: CurrencyCode = isFiatOnlyInHfMode ? 'GBP' : currency;
+
+  const fmtAmount = (gbp: number, hf: number | null, compact = false) => {
+    if (showHfPrices && hf !== null) {
+      return formatHfAmount(hf, { isEstimate: pricing.isHfEstimate, compact });
+    }
+    return formatCurrency(gbp, effectiveFiatCurrency);
+  };
+
+  const checkInIso = checkInUs ? unixUsToIsoDate(checkInUs) : null;
+  const checkOutIso = checkOutUs ? unixUsToIsoDate(checkOutUs) : null;
+
+  const selectionHasConflict = useMemo(() => {
+    if (!checkInUs || !checkOutUs) return false;
+    return hasBusyConflict(checkInUs, checkOutUs, busyRanges);
+  }, [checkInUs, checkOutUs, busyRanges]);
+
+  const overlappingPendingRequest = useMemo(() => {
+    if (!checkInUs || !checkOutUs || pendingRequestsForListing.length === 0) return null;
+    return (
+      pendingRequestsForListing.find((req) =>
+        rangesOverlap(checkInUs, checkOutUs, req.request.check_in, req.request.check_out),
+      ) ?? null
+    );
+  }, [checkInUs, checkOutUs, pendingRequestsForListing]);
+
+  const hasSelectedDates = Boolean(checkInUs && checkOutUs);
+  const showFullBreakdown = hasSelectedDates || breakdownExpanded;
+
+  const handleDayClick = (iso: string) => {
+    if (iso < todayIso || isDayBusy(iso, busyRanges)) return;
+    setError(null);
+    setBookingSubmitted(false);
+    const clickedUs = isoDateToUnixUs(iso);
+
+    if (checkInUs === null || (checkInUs !== null && checkOutUs !== null)) {
+      setCheckInUs(clickedUs);
+      setCheckOutUs(null);
+      return;
+    }
+
+    if (clickedUs <= checkInUs) {
+      setCheckInUs(clickedUs);
+      setCheckOutUs(null);
+      return;
+    }
+
+    if (hasBusyConflict(checkInUs, clickedUs, busyRanges)) {
+      setError('That date range crosses an already accepted stay. Please select consecutive open dates.');
+      return;
+    }
+
+    setCheckOutUs(clickedUs);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!checkInUs || !checkOutUs) {
+      setError('Please pick check-in and check-out dates on the calendar.');
+      return;
+    }
+    if (selectionHasConflict) {
+      setError('Selected dates overlap an existing accepted booking.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onRequestBooking({
+        listing_hash: match.listing_hash,
+        check_in: checkInUs,
+        check_out: checkOutUs,
+        guests,
+        message: message.trim() || `Hi! Requesting a ${nights}-night stay for ${guests} guests.`,
+      });
+      setBookingSubmitted(true);
+      setMessage('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit booking request');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const monthTitle = new Date(Date.UTC(calMonth.year, calMonth.month, 1)).toLocaleDateString(
+    'en-GB',
+    { month: 'long', year: 'numeric', timeZone: 'UTC' },
+  );
+  const monthCells = buildMonthGrid(calMonth.year, calMonth.month);
+  const bentoPhotos = photos.slice(0, 5);
+  const baseNightlyGbp = extras?.nightly_price_gbp ?? 110;
+
+  return (
+    <div className="mx-auto max-w-[1240px] px-4 py-6 pb-24 sm:px-6 lg:px-8">
+      {/* Top breadcrumb / back bar */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-sm font-medium text-[#231D1A] transition-colors hover:bg-[#F4EDE4] cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>Back to Explore</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onToggleSave(match.listing_hash)}
+          aria-pressed={isSaved}
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            isSaved
+              ? 'border-[#B86B21]/35 bg-[#F4EDE4] text-[#B86B21]'
+              : 'border-[#E8E2D9] bg-white text-[#231D1A] hover:bg-[#F4EDE4]'
+          }`}
+        >
+          <Heart
+            className={`h-4 w-4 ${isSaved ? 'fill-[#B86B21] text-[#B86B21]' : ''}`}
+            aria-hidden="true"
+          />
+          <span>{isSaved ? 'Saved to trip list' : 'Save to list'}</span>
+        </button>
+      </div>
+
+      {/* Title & Summary Metadata */}
+      <div className="mb-5">
+        <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#231D1A] sm:text-3xl">
+          {match.listing.title}
+        </h1>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-[#6B625C]">
+          <span className="inline-flex items-center gap-1 font-semibold text-[#231D1A] tabular-nums">
+            <Star className="h-4 w-4 fill-[#D97706] text-[#D97706]" aria-hidden="true" />
+            {reviews.summary.average_rating !== null
+              ? reviews.summary.average_rating.toFixed(2)
+              : 'New'}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="tabular-nums">
+            {reviews.summary.review_count}{' '}
+            {reviews.summary.review_count === 1 ? 'review' : 'reviews'}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1">
+            <MapPin className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+            {extras?.neighborhood ??
+              `${match.listing.location.lat.toFixed(4)}, ${match.listing.location.lng.toFixed(4)}`}
+          </span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setPolicyModalOpen(true)}
+            className="underline decoration-[#D4CBC0] underline-offset-2 hover:text-[#231D1A] cursor-pointer"
+          >
+            {cancellationPolicy} cancellation
+          </button>
+
+          {pricing.acceptsHolofuel ? (
+            <span className="inline-flex items-center gap-1 rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#4338CA]">
+              <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>HoloFuel accepted</span>
+            </span>
+          ) : isFiatOnlyInHfMode ? (
+            <span className="inline-flex items-center rounded-md border border-[#E8E2D9] bg-[#FAF9F6] px-2 py-0.5 text-xs font-medium text-[#6B625C]">
+              Fiat only
+            </span>
+          ) : null}
+
+          {pricing.hasActiveSpecialOffer && pricing.activeSpecialOfferLabel && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#B86B21] px-2 py-0.5 text-xs font-semibold text-white">
+              <Tag className="h-3 w-3" aria-hidden="true" />
+              <span>{pricing.activeSpecialOfferLabel}</span>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* 5-Photo Bento Mosaic */}
+      <section aria-label="Property gallery" className="relative mb-8">
+        {bentoPhotos.length > 0 ? (
+          <div className="grid grid-cols-1 gap-2.5 overflow-hidden rounded-2xl md:grid-cols-4 md:grid-rows-2 md:h-[440px]">
+            {bentoPhotos.map((photo, idx) => (
+              <button
+                key={`${photo.content_hash}-${idx}`}
+                type="button"
+                onClick={() => setLightboxIdx(idx)}
+                aria-label={`Open photo ${idx + 1}: ${photo.caption || match.listing.title}`}
+                className={`group relative overflow-hidden bg-[#EFECE5] text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#B86B21] ${
+                  idx === 0
+                    ? 'aspect-[4/3] md:aspect-auto md:col-span-2 md:row-span-2'
+                    : 'hidden md:block'
+                }`}
+              >
+                <PhotoImg
+                  storageUrl={photo.storage_url}
+                  alt={photo.caption || match.listing.title}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/10" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-[#E8E2D9] bg-[#F4EDE4]/50 text-sm text-[#6B625C]">
+            No photos uploaded yet for this listing.
+          </div>
+        )}
+
+        {photos.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setLightboxIdx(0)}
+            className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-xl border border-[#2B2320]/15 bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#231D1A] shadow-md backdrop-blur-sm hover:bg-white cursor-pointer"
+          >
+            <Images className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Show all {photos.length} photos</span>
+          </button>
+        )}
+      </section>
+
+      {/* Main 2-Column Content + Sticky Booking Card */}
+      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_410px]">
+        {/* Left column */}
+        <div className="space-y-8">
+          {/* Host & Property Specs */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E8E2D9] pb-6">
+            <div>
+              <h2 className="font-editorial text-xl font-semibold text-[#231D1A]">
+                {extras?.property_type ?? 'Entire place'} hosted by{' '}
+                {extras?.host_name ?? shortKey(match.record.signed_action.hashed.content.author)}
+              </h2>
+              <p className="mt-1 text-sm text-[#6B625C]">
+                Up to {match.listing.max_guests} guests · {extras?.bedrooms ?? 1}{' '}
+                {(extras?.bedrooms ?? 1) === 1 ? 'bedroom' : 'bedrooms'} · {extras?.bathrooms ?? 1}{' '}
+                {(extras?.bathrooms ?? 1) === 1 ? 'bath' : 'baths'} · {extras?.category ?? 'Unique'}
+              </p>
+            </div>
+          </div>
+
+          {/* Host Discounts & Stay Perks */}
+          {(extras?.discounts?.weekly_percent ||
+            extras?.discounts?.monthly_percent ||
+            extras?.discounts?.special_offer) && (
+            <section className="rounded-2xl border border-[#B86B21]/25 bg-[#F4EDE4]/70 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#B86B21]">
+                <Tag className="h-4 w-4" aria-hidden="true" />
+                <span>Available host discounts</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs text-[#231D1A]">
+                {extras.discounts.special_offer && (
+                  <span className="rounded-lg bg-white px-2.5 py-1 font-semibold text-[#B86B21] shadow-2xs">
+                    {extras.discounts.special_offer.label}
+                  </span>
+                )}
+                {extras.discounts.weekly_percent ? (
+                  <span className="rounded-lg bg-white px-2.5 py-1 font-medium text-[#231D1A] shadow-2xs">
+                    {extras.discounts.weekly_percent}% off 7+ nights
+                  </span>
+                ) : null}
+                {extras.discounts.monthly_percent ? (
+                  <span className="rounded-lg bg-white px-2.5 py-1 font-medium text-[#231D1A] shadow-2xs">
+                    {extras.discounts.monthly_percent}% off 28+ nights
+                  </span>
+                ) : null}
+              </div>
+            </section>
+          )}
+
+          {/* Host Trust & Verification Strip */}
+          <section
+            aria-label="Host verification summary"
+            className="rounded-2xl border border-[#E8E2D9] bg-[#F4EDE4]/55 p-5"
+          >
+            <div className="flex items-start gap-3.5">
+              <div
+                className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  hostVerified
+                    ? 'border border-[#C5E5D4] bg-[#E7F4ED] text-[#1F6E4A]'
+                    : 'bg-white text-[#6B625C]'
+                }`}
+              >
+                <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[#231D1A]">
+                    {hostVerified ? 'Verified Host' : 'Direct Peer-to-Peer Host'}
+                  </h3>
+                  {hostVerified && hostVaultAgent && (
+                    <span className="inline-flex items-center rounded-full border border-[#C5E5D4] bg-[#E7F4ED] px-2 py-0.5 text-[11px] font-semibold text-[#1F6E4A]">
+                      Verified via Flowsta
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-[#6B625C]">
+                  {reviews.summary.review_count > 0 ? (
+                    <>
+                      <strong className="font-semibold text-[#231D1A] tabular-nums">
+                        {reviews.summary.verified_review_count} of {reviews.summary.review_count}
+                      </strong>{' '}
+                      guest {reviews.summary.review_count === 1 ? 'review' : 'reviews'} verified
+                      via Flowsta. Bookings are confirmed directly between guest and host with a
+                      flat 2% network fee.
+                    </>
+                  ) : (
+                    'Be the first guest to leave a verified review after staying here.'
+                  )}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Visual Cancellation Policy Section */}
+          <section
+            aria-label="Cancellation policy"
+            data-testid="detail-cancellation-section"
+            className="rounded-2xl border border-[#E8E2D9] bg-white p-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarCheck2 className="h-4 w-4 text-[#1F6E4A]" aria-hidden="true" />
+                <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+                  Cancellation policy · {cancellationPolicy}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPolicyModalOpen(true)}
+                className="text-xs font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
+              >
+                Full policy
+              </button>
+            </div>
+
+            <p className="mt-2 text-sm font-medium text-[#231D1A]">
+              {cancellationTimeline.headline}
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-[#6B625C]">
+              {cancellationTimeline.subline}
+            </p>
+
+            {/* Compact 3-Stage Visual Refund Bar */}
+            <div className="mt-4 grid grid-cols-3 gap-1.5">
+              {cancellationTimeline.stages.map((stage) => {
+                const barColor =
+                  stage.tone === 'full'
+                    ? 'bg-[#1F6E4A]'
+                    : stage.tone === 'partial'
+                      ? 'bg-[#B86B21]'
+                      : 'bg-[#D4CBC0]';
+                const textColor =
+                  stage.tone === 'full'
+                    ? 'text-[#1F6E4A]'
+                    : stage.tone === 'partial'
+                      ? 'text-[#9A5718]'
+                      : 'text-[#6B625C]';
+                return (
+                  <div key={stage.label} className="min-w-0">
+                    <div className={`h-2 w-full rounded-full ${barColor}`} />
+                    <div className={`mt-1.5 text-[11px] font-semibold ${textColor} truncate`}>
+                      {stage.refundLabel}
+                    </div>
+                    <div className="text-[11px] font-medium text-[#231D1A] truncate">
+                      {stage.dateLabel}
+                    </div>
+                    <div className="text-[10px] text-[#6B625C] truncate">{stage.label}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Description */}
+          <section className="border-b border-[#E8E2D9] pb-8">
+            <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">About this stay</h2>
+            <p className="mt-3 max-w-[68ch] whitespace-pre-wrap text-[15px] leading-relaxed text-[#231D1A]/85">
+              {match.listing.description}
+            </p>
+          </section>
+
+          {/* Amenities */}
+          {extras && extras.amenities.length > 0 && (
+            <section className="border-b border-[#E8E2D9] pb-8">
+              <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+                What this place offers
+              </h2>
+              <ul className="mt-4 grid grid-cols-2 gap-y-3 gap-x-6 sm:grid-cols-3">
+                {extras.amenities.map((amenity) => (
+                  <li key={amenity} className="flex items-center gap-2.5 text-sm text-[#231D1A]">
+                    <Check className="h-4 w-4 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
+                    <span>{amenity}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {/* Reviews Section */}
+          <section aria-label="Guest reviews">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+                Guest Reviews
+              </h2>
+              <div className="text-xs text-[#6B625C] tabular-nums">
+                {reviews.summary.verified_review_count} verified via Flowsta ·{' '}
+                {reviews.summary.review_count} total
+              </div>
+            </div>
+
+            {reviews.reviews.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-[#E8E2D9] bg-white p-6 text-sm text-[#6B625C]">
+                No reviews yet. Accepted stays can leave verified feedback once confirmed.
+              </p>
+            ) : (
+              <div className="mt-5 divide-y divide-[#E8E2D9]">
+                {reviews.reviews.map((rev) => (
+                  <article key={rev.review_hash} className="py-5 first:pt-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          title={`Verified agent ID: ${shortKey(rev.reviewer)}`}
+                          data-reviewer-key={shortKey(rev.reviewer)}
+                          className="text-sm font-semibold text-[#231D1A]"
+                        >
+                          {resolveReviewerDisplayName(rev.reviewer, myAgent)}
+                        </span>
+                        <span aria-hidden="true" className="text-[#D4CBC0]">·</span>
+                        <span className="text-xs text-[#6B625C]">
+                          {formatUnixUsDate(rev.created_at)}
+                        </span>
+                        {rev.flowsta_identity && (
+                          <>
+                            <span aria-hidden="true" className="text-[#D4CBC0]">·</span>
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1F6E4A]">
+                              ✓ Verified via Flowsta
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <div
+                        className="flex items-center gap-0.5 text-xs font-semibold text-[#231D1A] tabular-nums"
+                        aria-label={`${rev.review.rating} out of 5 stars`}
+                      >
+                        <Star className="h-3.5 w-3.5 fill-[#D97706] text-[#D97706]" aria-hidden="true" />
+                        <span>{rev.review.rating}.0</span>
+                      </div>
+                    </div>
+                    <p className="mt-2.5 text-sm leading-relaxed text-[#231D1A]/85">
+                      {rev.review.text}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Sticky Booking Card */}
+        <aside className="lg:sticky lg:top-24">
+          <div className="rounded-2xl border border-[#E8E2D9] bg-white p-5 shadow-[0_8px_28px_rgba(35,29,26,0.07)]">
+            <div className="flex items-baseline justify-between gap-2 border-b border-[#E8E2D9] pb-4">
+              <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
+                {pricing.discountAmountGbp > 0 && (
+                  <span className="text-sm font-medium text-[#6B625C] line-through">
+                    {fmtAmount(pricing.originalNightlyAvgGbp, pricing.originalNightlyAvgHf, true)}
+                  </span>
+                )}
+                <span className="text-2xl font-bold text-[#231D1A]">
+                  {fmtAmount(pricing.nightlyAvgGbp, pricing.nightlyAvgHf)}
+                </span>
+                <span className="text-sm text-[#6B625C]">/ night avg</span>
+              </div>
+              <span className="text-xs font-semibold text-[#1F6E4A]">2% P2P fee</span>
+            </div>
+
+            {isFiatOnlyInHfMode && (
+              <div className="mt-3 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#6B625C]">
+                <strong className="font-semibold text-[#231D1A]">Fiat only:</strong> This host settles in GBP rather than HoloFuel.
+              </div>
+            )}
+
+            {overlappingPendingRequest ? (
+              <div
+                role="status"
+                data-testid="pending-overlap-warning"
+                className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#B86B21]/35 bg-[#F4EDE4]/90 px-3.5 py-2.5 text-xs text-[#6B4212]"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <p className="leading-snug">
+                    <strong className="font-semibold text-[#231D1A]">
+                      Pending request overlap:
+                    </strong>{' '}
+                    You already have a pending booking request for{' '}
+                    <span className="font-semibold text-[#231D1A]">
+                      {formatRangeShort(
+                        overlappingPendingRequest.request.check_in,
+                        overlappingPendingRequest.request.check_out,
+                      )}
+                    </span>{' '}
+                    on this stay.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onGoToTrips}
+                    className="font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
+                  >
+                    Manage or withdraw in My Trips
+                  </button>
+                </div>
+              </div>
+            ) : pendingRequestsForListing.length > 0 ? (
+              <div
+                data-testid="pending-existing-notice"
+                className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#B86B21]/30 bg-[#F4EDE4]/75 px-3 py-2 text-xs text-[#6B4212]"
+              >
+                <span className="min-w-0 truncate">
+                  Active pending request:{' '}
+                  <strong className="font-semibold text-[#231D1A]">
+                    {formatRangeShort(
+                      pendingRequestsForListing[0].request.check_in,
+                      pendingRequestsForListing[0].request.check_out,
+                    )}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={onGoToTrips}
+                  className="shrink-0 font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
+                >
+                  View trip
+                </button>
+              </div>
+            ) : null}
+
+            {bookingSubmitted ? (
+              <div className="mt-5 space-y-4 rounded-xl border border-[#C5E5D4] bg-[#E7F4ED] p-4">
+                <div className="flex items-start gap-2.5">
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#231D1A]">
+                      Booking request sent to host
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#6B625C]">
+                      Your request is now Pending. Your host will confirm{' '}
+                      <strong className="text-[#231D1A]">Accepted</strong> or{' '}
+                      <strong className="text-[#231D1A]">Declined</strong> directly from their calendar.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={onGoToTrips}
+                    className="flex-1 rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+                  >
+                    View in My Trips
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBookingSubmitted(false)}
+                    className="rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                  >
+                    Book again
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+                {/* Interactive Monthly Availability Calendar with Per-Night Pricing inside every open cell */}
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#231D1A]">
+                      <Calendar className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+                      Select available dates
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalMonth((prev) =>
+                            prev.month === 0
+                              ? { year: prev.year - 1, month: 11 }
+                              : { year: prev.year, month: prev.month - 1 },
+                          )
+                        }
+                        aria-label="Previous availability month"
+                        className="rounded-lg border border-[#E8E2D9] p-1 text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <span className="min-w-[112px] text-center text-xs font-semibold text-[#231D1A]">
+                        {monthTitle}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCalMonth((prev) =>
+                            prev.month === 11
+                              ? { year: prev.year + 1, month: 0 }
+                              : { year: prev.year, month: prev.month + 1 },
+                          )
+                        }
+                        aria-label="Next availability month"
+                        className="rounded-lg border border-[#E8E2D9] p-1 text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    data-testid="property-availability-calendar"
+                    className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-2.5"
+                  >
+                    <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#6B625C]">
+                      {WEEKDAYS.map((d) => (
+                        <div key={d} className="py-1">
+                          {d}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-1 grid grid-cols-7 gap-1">
+                      {monthCells.map((iso, idx) => {
+                        if (!iso) return <div key={`blank-${idx}`} />;
+                        const past = iso < todayIso;
+                        const busy = isDayBusy(iso, busyRanges);
+                        const disabled = past || busy;
+                        const isStart = iso === checkInIso;
+                        const isEnd = iso === checkOutIso;
+                        const inRange =
+                          checkInIso !== null &&
+                          checkOutIso !== null &&
+                          iso > checkInIso &&
+                          iso < checkOutIso;
+
+                        const dayQuote = !disabled ? getNightlyDayQuote(iso, extras) : null;
+                        const isDiscountedDay =
+                          dayQuote !== null &&
+                          (dayQuote.discountPercent > 0 || dayQuote.discountedGbp < baseNightlyGbp);
+                        const cellPriceLabel = dayQuote
+                          ? formatCalendarCellPrice(dayQuote, showHfPrices ? 'HF' : effectiveFiatCurrency)
+                          : null;
+
+                        return (
+                          <button
+                            key={iso}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => handleDayClick(iso)}
+                            title={
+                              busy
+                                ? 'Booked (confirmed busy range)'
+                                : dayQuote
+                                  ? `${iso} · ${cellPriceLabel}/night${dayQuote.isWeekend ? ' (weekend)' : ''}${dayQuote.discountLabel ? ` · ${dayQuote.discountLabel}` : ''}`
+                                  : iso
+                            }
+                            aria-label={`${iso}${busy ? ' unavailable' : cellPriceLabel ? ` ${cellPriceLabel}` : ''}`}
+                            className={`flex h-11 w-full flex-col items-center justify-center rounded-lg px-0.5 leading-tight tabular-nums transition-colors ${
+                              busy
+                                ? 'cursor-not-allowed bg-[#E8E2D9] text-[#9A9387] line-through'
+                                : past
+                                  ? 'cursor-not-allowed text-[#D4CBC0] line-through'
+                                  : isStart || isEnd
+                                    ? 'bg-[#2B2320] text-white cursor-pointer'
+                                    : inRange
+                                      ? 'bg-[#F4EDE4] text-[#231D1A] cursor-pointer'
+                                      : isDiscountedDay
+                                        ? 'bg-[#F4EDE4]/65 text-[#231D1A] hover:border hover:border-[#B86B21] cursor-pointer'
+                                        : 'bg-white text-[#231D1A] hover:border hover:border-[#B86B21] cursor-pointer'
+                            }`}
+                          >
+                            <span className="text-[11px] font-semibold">{Number(iso.slice(8))}</span>
+                            {!disabled && cellPriceLabel && (
+                              <span
+                                className={`mt-0.5 text-[9px] font-medium tracking-tight ${
+                                  isStart || isEnd
+                                    ? 'text-white/90'
+                                    : isDiscountedDay
+                                      ? 'text-[#B86B21] font-semibold'
+                                      : 'text-[#6B625C]'
+                                }`}
+                              >
+                                {cellPriceLabel}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B625C]">
+                      <span>
+                        {checkInUs && checkOutUs
+                          ? `${formatRangeShort(checkInUs, checkOutUs)} (${nights} nts)`
+                          : checkInUs
+                            ? `Check-in: ${unixUsToIsoDate(checkInUs)}`
+                            : 'Click check-in & check-out'}
+                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2.5 w-2.5 rounded-xs bg-[#F4EDE4] border border-[#B86B21]/40" />
+                          Deal
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2.5 w-2.5 rounded-xs bg-[#E8E2D9]" />
+                          Booked
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Guest selector */}
+                <label className="block">
+                  <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#231D1A]">
+                    <Users className="h-3.5 w-3.5 text-[#6B625C]" aria-hidden="true" />
+                    Guests (max {match.listing.max_guests})
+                  </span>
+                  <select
+                    value={guests}
+                    onChange={(e) => setGuests(Number(e.target.value))}
+                    className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2.5 text-sm font-medium text-[#231D1A] cursor-pointer"
+                  >
+                    {Array.from({ length: match.listing.max_guests }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? 'guest' : 'guests'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {/* Message to host */}
+                <label className="block">
+                  <span className="mb-1 block text-xs font-semibold text-[#231D1A]">
+                    Message to host
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Introduce yourself and share your arrival plans..."
+                    className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-sm text-[#231D1A] placeholder:text-[#9A9387] focus:border-[#B86B21] focus:outline-none"
+                  />
+                </label>
+
+                {/* Compact Estimate Summary (before dates chosen) OR Full Itemised Breakdown */}
+                {!showFullBreakdown ? (
+                  <div
+                    data-testid="compact-price-summary"
+                    className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-xs tabular-nums"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#231D1A]">
+                          Estimated {pricing.nights}-night stay
+                        </div>
+                        <div className="text-[11px] text-[#6B625C]">
+                          Select dates for exact total · incl. 2% fee
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-sm font-bold text-[#231D1A]">
+                          {fmtAmount(pricing.totalGbp, pricing.totalHf)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setBreakdownExpanded(true)}
+                          aria-expanded={false}
+                          aria-label="Show price breakdown details"
+                          className="inline-flex items-center gap-0.5 rounded-lg border border-[#E8E2D9] bg-white px-2 py-1 text-[11px] font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                        >
+                          <span>Details</span>
+                          <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    data-testid="full-price-breakdown"
+                    className="space-y-2 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 text-xs tabular-nums"
+                  >
+                    {!hasSelectedDates && (
+                      <div className="flex items-center justify-between border-b border-[#E8E2D9] pb-1.5 text-[11px] text-[#6B625C]">
+                        <span>Estimated {pricing.nights}-night stay · select dates for exact total</span>
+                        <button
+                          type="button"
+                          onClick={() => setBreakdownExpanded(false)}
+                          className="font-semibold text-[#231D1A] underline underline-offset-2 cursor-pointer"
+                        >
+                          Hide
+                        </button>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[#231D1A]">
+                      <span>
+                        {pricing.nights} {pricing.nights === 1 ? 'night' : 'nights'} (per-day rates)
+                      </span>
+                      <span>{fmtAmount(pricing.originalSubtotalGbp, pricing.subtotalHf)}</span>
+                    </div>
+
+                    {pricing.discountAmountGbp > 0 && pricing.discountLabel && (
+                      <div className="flex justify-between font-semibold text-[#B86B21]">
+                        <span>{pricing.discountLabel}</span>
+                        <span>−{fmtAmount(pricing.discountAmountGbp, pricing.discountAmountHf, true)}</span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between text-[#231D1A]">
+                      <span>Cleaning fee</span>
+                      <span>{fmtAmount(pricing.cleaningFeeGbp, pricing.cleaningFeeHf)}</span>
+                    </div>
+
+                    <div className="flex justify-between font-medium text-[#1F6E4A]">
+                      <span>HoloHomes 2% P2P network fee</span>
+                      <span>{fmtAmount(pricing.p2pFeeGbp, pricing.p2pFeeHf)}</span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between border-t border-[#E8E2D9] pt-2 text-sm font-bold text-[#231D1A]">
+                      <span>Total stay ({showHfPrices ? 'HF' : effectiveFiatCurrency})</span>
+                      <div className="flex items-baseline gap-1.5">
+                        {pricing.discountAmountGbp > 0 && (
+                          <span className="text-xs font-medium text-[#6B625C] line-through">
+                            {fmtAmount(pricing.originalTotalGbp, pricing.originalTotalHf, true)}
+                          </span>
+                        )}
+                        <span>{fmtAmount(pricing.totalGbp, pricing.totalHf)}</span>
+                      </div>
+                    </div>
+
+                    {showHfPrices ? (
+                      <p className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold text-[#4338CA]">
+                        <Coins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Direct settlement via Unyt · 2% network fee.</span>
+                      </p>
+                    ) : (
+                      <p className="pt-1 text-[11px] leading-snug text-[#1F6E4A]">
+                        You save ~{formatCurrency(pricing.estimatedSavingsGbp, effectiveFiatCurrency)} vs
+                        typical 15–20% booking platform fees.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Checkout Cancellation Summary + Compact 3-Stage Bar */}
+                <div
+                  data-testid="checkout-cancellation-summary"
+                  className="rounded-xl border border-[#E8E2D9] bg-white p-3 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-[#231D1A] leading-snug">
+                      {cancellationTimeline.headline}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPolicyModalOpen(true)}
+                      className="shrink-0 font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
+                    >
+                      Full policy
+                    </button>
+                  </div>
+                  <div className="mt-2.5 grid grid-cols-3 gap-1">
+                    {cancellationTimeline.stages.map((stage) => {
+                      const barColor =
+                        stage.tone === 'full'
+                          ? 'bg-[#1F6E4A]'
+                          : stage.tone === 'partial'
+                            ? 'bg-[#B86B21]'
+                            : 'bg-[#D4CBC0]';
+                      return (
+                        <div key={`chk-${stage.label}`} className="min-w-0">
+                          <div className={`h-1.5 w-full rounded-full ${barColor}`} />
+                          <div className="mt-1 truncate text-[10px] font-medium text-[#6B625C]">
+                            {stage.dateLabel}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {error && (
+                  <p role="alert" className="text-xs font-semibold text-[#C83E37]">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting || !checkInUs || !checkOutUs || selectionHasConflict}
+                  className="w-full rounded-xl bg-[#2B2320] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting
+                    ? 'Sending booking request…'
+                    : showHfPrices
+                      ? 'Request Booking with HoloFuel'
+                      : 'Request Booking'}
+                </button>
+
+                <p className="text-center text-[11px] leading-relaxed text-[#6B625C]">
+                  No double-bookings: your host confirms directly against their live calendar.
+                </p>
+              </form>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* Full-Screen Lightbox Viewer */}
+      {lightboxIdx !== null && photos[lightboxIdx] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full-screen photo viewer"
+          className="fixed inset-0 z-50 flex flex-col bg-[#231D1A]/95 text-white"
+        >
+          <div className="flex items-center justify-between px-6 py-4">
+            <span className="text-sm font-medium tabular-nums text-white/80">
+              {lightboxIdx + 1} / {photos.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setLightboxIdx(null)}
+              aria-label="Close photo viewer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+              <span>Close</span>
+            </button>
+          </div>
+
+          <div className="relative flex flex-1 flex-col items-center justify-center px-3 pb-6 sm:px-16">
+            <figure className="flex max-h-[75vh] w-full max-w-4xl flex-col items-center">
+              <PhotoImg
+                storageUrl={photos[lightboxIdx].storage_url}
+                alt={photos[lightboxIdx].caption || match.listing.title}
+                loading="eager"
+                className="max-h-[62vh] sm:max-h-[70vh] w-full max-w-full rounded-2xl object-contain shadow-2xl"
+              />
+              {photos[lightboxIdx].caption && (
+                <figcaption className="mt-4 px-2 text-center text-sm text-white/85">
+                  {photos[lightboxIdx].caption}
+                </figcaption>
+              )}
+            </figure>
+
+            {photos.length > 1 && (
+              <div className="mt-4 flex items-center gap-4 sm:mt-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIdx((prev) =>
+                      prev === null ? 0 : (prev - 1 + photos.length) % photos.length,
+                    )
+                  }
+                  aria-label="Previous photo"
+                  className="rounded-full bg-white/15 p-3 text-white hover:bg-white/25 sm:absolute sm:left-4 sm:top-1/2 sm:-translate-y-1/2 cursor-pointer"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIdx((prev) => (prev === null ? 0 : (prev + 1) % photos.length))
+                  }
+                  aria-label="Next photo"
+                  className="rounded-full bg-white/15 p-3 text-white hover:bg-white/25 sm:absolute sm:right-4 sm:top-1/2 sm:-translate-y-1/2 cursor-pointer"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Expandable Full Cancellation Policy Modal */}
+      {policyModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="full-cancellation-policy-title"
+            className="fixed inset-0 z-[60] flex items-end justify-center bg-[#2B2320]/45 backdrop-blur-[2px] sm:items-center sm:p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPolicyModalOpen(false);
+            }}
+          >
+            <div className="flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#E8E2D9] bg-white shadow-2xl sm:rounded-2xl">
+              <div className="flex items-center justify-between border-b border-[#E8E2D9] px-5 py-4">
+                <div>
+                  <h2
+                    id="full-cancellation-policy-title"
+                    className="font-editorial text-xl font-semibold text-[#231D1A]"
+                  >
+                    {cancellationPolicy} cancellation policy
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#6B625C]">
+                    {checkInUs
+                      ? `Calculated for check-in on ${formatUnixUsDate(checkInUs)}`
+                      : 'Select check-in dates on the calendar to see exact cutoff dates.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalOpen(false)}
+                  aria-label="Close cancellation policy"
+                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+                {/* 3-stage visual timeline */}
+                <div className="rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4">
+                  <div className="text-sm font-semibold text-[#231D1A]">
+                    {cancellationTimeline.headline}
+                  </div>
+                  <div className="mt-3.5 grid grid-cols-3 gap-2">
+                    {cancellationTimeline.stages.map((stage) => {
+                      const barColor =
+                        stage.tone === 'full'
+                          ? 'bg-[#1F6E4A]'
+                          : stage.tone === 'partial'
+                            ? 'bg-[#B86B21]'
+                            : 'bg-[#D4CBC0]';
+                      return (
+                        <div key={`mod-${stage.label}`}>
+                          <div className={`h-2 w-full rounded-full ${barColor}`} />
+                          <div className="mt-1.5 text-xs font-semibold text-[#231D1A]">
+                            {stage.refundLabel}
+                          </div>
+                          <div className="text-[11px] font-medium text-[#231D1A]">
+                            {stage.dateLabel}
+                          </div>
+                          <div className="text-[10px] text-[#6B625C]">{stage.label}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Detailed rules */}
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6B625C]">
+                    What’s covered
+                  </h3>
+                  <ul className="space-y-2 text-sm leading-relaxed text-[#231D1A]">
+                    {cancellationTimeline.bullets.map((bullet, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5">
+                        <Check
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#1F6E4A]"
+                          aria-hidden="true"
+                        />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Plain summary of this tier */}
+                <div className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 text-xs leading-relaxed text-[#6B625C]">
+                  <strong className="font-semibold text-[#231D1A]">{cancellationPolicy}: </strong>
+                  {CANCELLATION_POLICY_TIERS[cancellationPolicy].summary}
+                </div>
+              </div>
+
+              <div className="border-t border-[#E8E2D9] px-5 py-3.5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setPolicyModalOpen(false)}
+                  className="rounded-xl bg-[#2B2320] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

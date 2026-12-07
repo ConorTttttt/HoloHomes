@@ -1,0 +1,2294 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  AlertTriangle,
+  Archive,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Copy,
+  ImagePlus,
+  Inbox,
+  Loader2,
+  Pencil,
+  Plus,
+  Star,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  formatRangeShort,
+  formatUnixUsDate,
+  hasBusyConflict,
+  isDayBusy,
+  isoDateToUnixUs,
+  relativeIsoDate,
+  US_PER_DAY,
+} from '../lib/dates';
+import { formatCurrency, type CurrencyCode } from '../lib/currency';
+import { formatCalendarCellPrice, getNightlyDayQuote } from '../lib/pricing';
+import { CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
+import { HostLocationPicker } from './HostLocationPicker';
+import { PhotoImg } from './PhotoImg';
+import { shortKey } from './Header';
+import { AVAILABLE_AMENITIES } from './FiltersModal';
+import type {
+  ActionHash,
+  BookingView,
+  BusyRange,
+  CancellationPolicy,
+  GeoPoint,
+  HoloHomesAdapter,
+  ListingCategory,
+  ListingDiscounts,
+  ListingPhoto,
+  ListingView,
+} from '../adapters/HoloHomesAdapter';
+
+type HostTab = 'listings' | 'requests' | 'calendar';
+
+type HostDashboardProps = {
+  adapter: HoloHomesAdapter;
+  myListings: ListingView[];
+  incomingRequests: BookingView[];
+  photosByHash: Record<ActionHash, ListingPhoto[]>;
+  busyRangesByHash: Record<ActionHash, BusyRange[]>;
+  bookingBusyByHash: Record<ActionHash, BusyRange[]>;
+  hostBlockedByHash: Record<ActionHash, BusyRange[]>;
+  currency: CurrencyCode;
+  showDevDetails?: boolean;
+  onRefresh: () => Promise<void>;
+  onOpenListing: (hash: ActionHash) => void;
+  onToast: (msg: string, isError?: boolean) => void;
+};
+
+type UploadedDraftPhoto = {
+  id: string;
+  storageUrl: string;
+  contentHash: string;
+  caption: string;
+  isCover: boolean;
+  isExisting?: boolean;
+};
+
+type Step2Errors = {
+  title?: string;
+  nightlyRate?: string;
+  description?: string;
+};
+
+const SAMPLE_STOCK_PHOTOS = [
+  {
+    url: '/src/assets/images/lisbon_loft_living_1796428410688.jpg',
+    caption: 'Sunlit limestone living space',
+  },
+  {
+    url: '/src/assets/images/lisbon_terrace_view_1796428409744.jpg',
+    caption: 'Golden hour terrace overlooking terracotta roofs',
+  },
+  {
+    url: '/src/assets/images/amsterdam_canal_kitchen_1796428411970.jpg',
+    caption: 'Open travertine kitchen and oak dining table',
+  },
+  {
+    url: '/src/assets/images/edinburgh_georgian_bedroom_1796428411875.jpg',
+    caption: 'Calm bedroom dressed in Belgian linen',
+  },
+];
+
+const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
+  const firstDay = new Date(Date.UTC(year, monthIndex, 1));
+  const startDow = (firstDay.getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const cells: (string | null)[] = [];
+  for (let i = 0; i < startDow; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push(
+      `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    );
+  }
+  return cells;
+}
+
+export function HostDashboard({
+  adapter,
+  myListings,
+  incomingRequests,
+  photosByHash,
+  busyRangesByHash,
+  bookingBusyByHash,
+  hostBlockedByHash,
+  currency,
+  showDevDetails = false,
+  onRefresh,
+  onOpenListing,
+  onToast,
+}: HostDashboardProps) {
+  const [activeTab, setActiveTab] = useState<HostTab>('listings');
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [editingListing, setEditingListing] = useState<ListingView | null>(null);
+
+  // Wizard state
+  const [wLocation, setWLocation] = useState<GeoPoint>({ lat: 38.7125, lng: -9.1392 });
+  const [wNeighborhood, setWNeighborhood] = useState('Lisbon, Portugal');
+  const [wTitle, setWTitle] = useState('');
+  const [wDescription, setWDescription] = useState('');
+  const [wMaxGuests, setWMaxGuests] = useState(4);
+  const [wBedrooms, setWBedrooms] = useState(2);
+  const [wBathrooms, setWBathrooms] = useState(1);
+  const [wPropertyType, setWPropertyType] = useState('Entire apartment');
+  const [wCategory, setWCategory] = useState<ListingCategory>('City Loft');
+  const [wPolicy, setWPolicy] = useState<CancellationPolicy>('Flexible');
+  const [wNightlyRateInput, setWNightlyRateInput] = useState('125');
+  const [wCleaningFee, setWCleaningFee] = useState(25);
+  const [wAcceptsHf, setWAcceptsHf] = useState(true);
+  const [wNightlyHf, setWNightlyHf] = useState<string>('');
+  const [wWeekendPct, setWWeekendPct] = useState<number>(15);
+  const [wWeeklyPct, setWWeeklyPct] = useState<number>(10);
+  const [wMonthlyPct, setWMonthlyPct] = useState<number>(20);
+  const [wOfferLabel, setWOfferLabel] = useState<string>('');
+  const [wOfferPercent, setWOfferPercent] = useState<number>(0);
+  const [wAmenities, setWAmenities] = useState<string[]>(['Fast Wi-Fi', 'Full Kitchen']);
+  const [wPhotos, setWPhotos] = useState<UploadedDraftPhoto[]>([]);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [step2Errors, setStep2Errors] = useState<Step2Errors>({});
+
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const nightlyInputRef = useRef<HTMLInputElement | null>(null);
+  const descriptionInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Request response notes keyed by request_hash
+  const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
+  const [decidingHash, setDecidingHash] = useState<string | null>(null);
+
+  // Availability, Per-Day Pricing & iCal state
+  const [selectedCalListing, setSelectedCalListing] = useState<string>(
+    myListings[0]?.listing_hash ?? '',
+  );
+  const [calMode, setCalMode] = useState<'block' | 'price'>('block');
+  const [editingPriceIso, setEditingPriceIso] = useState<string | null>(null);
+  const [editingPriceValue, setEditingPriceValue] = useState<string>('');
+  const [calMonth, setCalMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getUTCFullYear(), month: now.getUTCMonth() };
+  });
+  const [icalImportUrl, setIcalImportUrl] = useState('');
+
+  // Pricing & Offers Editor state for active calendar listing
+  const [pAcceptsHf, setPAcceptsHf] = useState(false);
+  const [pNightlyHf, setPNightlyHf] = useState('');
+  const [pWeekendPct, setPWeekendPct] = useState(0);
+  const [pWeeklyPct, setPWeeklyPct] = useState(0);
+  const [pMonthlyPct, setPMonthlyPct] = useState(0);
+  const [pOfferLabel, setPOfferLabel] = useState('');
+  const [pOfferPercent, setPOfferPercent] = useState(0);
+  const [pOfferFrom, setPOfferFrom] = useState('');
+  const [pOfferTo, setPOfferTo] = useState('');
+  const [savingPricing, setSavingPricing] = useState(false);
+
+  // Click-and-drag availability blocking state
+  const [dragState, setDragState] = useState<{
+    mode: 'block' | 'unblock';
+    startIso: string;
+    currentIso: string;
+  } | null>(null);
+  const dragStateRef = useRef(dragState);
+  dragStateRef.current = dragState;
+
+  const pendingRequests = useMemo(
+    () => incomingRequests.filter((r) => r.response === null),
+    [incomingRequests],
+  );
+  const decidedRequests = useMemo(
+    () => incomingRequests.filter((r) => r.response !== null),
+    [incomingRequests],
+  );
+
+  const listingsMap = useMemo(() => {
+    const map: Record<string, ListingView> = {};
+    for (const l of myListings) map[l.listing_hash] = l;
+    return map;
+  }, [myListings]);
+
+  const activeCalHash =
+    selectedCalListing && listingsMap[selectedCalListing]
+      ? selectedCalListing
+      : myListings[0]?.listing_hash ?? '';
+
+  const activeCalListingView = activeCalHash ? listingsMap[activeCalHash] : undefined;
+
+  // Sync Pricing & Offers editor fields when switching active hosted listing
+  useEffect(() => {
+    const ex = activeCalListingView?.listing.extras;
+    if (!ex) return;
+    setPAcceptsHf(Boolean(ex.accepts_holofuel));
+    setPNightlyHf(ex.nightly_price_hf ? String(ex.nightly_price_hf) : '');
+    setPWeekendPct(ex.weekend_multiplier ? Math.round((ex.weekend_multiplier - 1) * 100) : 0);
+    setPWeeklyPct(ex.discounts?.weekly_percent ?? 0);
+    setPMonthlyPct(ex.discounts?.monthly_percent ?? 0);
+    setPOfferLabel(ex.discounts?.special_offer?.label ?? '');
+    setPOfferPercent(ex.discounts?.special_offer?.percent ?? 0);
+    setPOfferFrom(ex.discounts?.special_offer?.valid_from ?? '');
+    setPOfferTo(ex.discounts?.special_offer?.valid_to ?? '');
+    setEditingPriceIso(null);
+  }, [activeCalHash, activeCalListingView?.record.signed_action.hashed.hash]);
+
+  const resetWizard = () => {
+    setEditingListing(null);
+    setWizardStep(1);
+    setWLocation({ lat: 38.7125, lng: -9.1392 });
+    setWNeighborhood('Lisbon, Portugal');
+    setWTitle('');
+    setWDescription('');
+    setWMaxGuests(4);
+    setWBedrooms(2);
+    setWBathrooms(1);
+    setWPropertyType('Entire apartment');
+    setWCategory('City Loft');
+    setWPolicy('Flexible');
+    setWNightlyRateInput('125');
+    setWCleaningFee(25);
+    setWAcceptsHf(true);
+    setWNightlyHf('');
+    setWWeekendPct(15);
+    setWWeeklyPct(10);
+    setWMonthlyPct(20);
+    setWOfferLabel('');
+    setWOfferPercent(0);
+    setWAmenities(['Fast Wi-Fi', 'Full Kitchen']);
+    setWPhotos([]);
+    setStep2Errors({});
+  };
+
+  const openEditWizard = (item: ListingView) => {
+    const ex = item.listing.extras;
+    const existingPhotos = photosByHash[item.listing_hash] ?? [];
+    setEditingListing(item);
+    setWizardStep(1);
+    setWLocation(item.listing.location);
+    setWNeighborhood(ex?.neighborhood ?? 'Lisbon, Portugal');
+    setWTitle(item.listing.title);
+    setWDescription(item.listing.description);
+    setWMaxGuests(item.listing.max_guests);
+    setWBedrooms(ex?.bedrooms ?? 1);
+    setWBathrooms(ex?.bathrooms ?? 1);
+    setWPropertyType(ex?.property_type ?? 'Entire apartment');
+    setWCategory(ex?.category ?? 'City Loft');
+    setWPolicy(ex?.cancellation_policy ?? 'Flexible');
+    setWNightlyRateInput(String(ex?.nightly_price_gbp ?? 110));
+    setWCleaningFee(ex?.cleaning_fee_gbp ?? 0);
+    setWAcceptsHf(Boolean(ex?.accepts_holofuel));
+    setWNightlyHf(ex?.nightly_price_hf ? String(ex.nightly_price_hf) : '');
+    setWWeekendPct(ex?.weekend_multiplier ? Math.round((ex.weekend_multiplier - 1) * 100) : 0);
+    setWWeeklyPct(ex?.discounts?.weekly_percent ?? 0);
+    setWMonthlyPct(ex?.discounts?.monthly_percent ?? 0);
+    setWOfferLabel(ex?.discounts?.special_offer?.label ?? '');
+    setWOfferPercent(ex?.discounts?.special_offer?.percent ?? 0);
+    setWAmenities(ex?.amenities ?? []);
+    setWPhotos(
+      existingPhotos.map((p, i) => ({
+        id: `existing-${p.content_hash}-${i}`,
+        storageUrl: p.storage_url,
+        contentHash: p.content_hash,
+        caption: p.caption,
+        isCover: p.is_cover,
+        isExisting: true,
+      })),
+    );
+    setStep2Errors({});
+    setWizardOpen(true);
+  };
+
+  const validateStep2 = (): boolean => {
+    const errors: Step2Errors = {};
+    const parsedRate = Number(wNightlyRateInput);
+    if (!wTitle.trim()) {
+      errors.title = 'Please enter a listing title.';
+    }
+    if (!wNightlyRateInput.trim() || !Number.isFinite(parsedRate) || parsedRate < 10) {
+      errors.nightlyRate = 'Enter a nightly price of at least £10.';
+    }
+    if (!wDescription.trim()) {
+      errors.description = 'Please add a short description of your home.';
+    }
+
+    setStep2Errors(errors);
+
+    if (Object.keys(errors).length > 0) {
+      const firstRef = errors.title
+        ? titleInputRef
+        : errors.nightlyRate
+          ? nightlyInputRef
+          : descriptionInputRef;
+      requestAnimationFrame(() => {
+        firstRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        firstRef.current?.focus();
+      });
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleToggleStatus = async (item: ListingView) => {
+    const nextStatus = item.listing.status === 'Active' ? 'Archived' : 'Active';
+    try {
+      await adapter.updateListing({
+        original_listing_hash: item.listing_hash,
+        previous_listing_hash: item.record.signed_action.hashed.hash,
+        title: item.listing.title,
+        description: item.listing.description,
+        max_guests: item.listing.max_guests,
+        status: nextStatus,
+        extras: item.listing.extras,
+      });
+      await onRefresh();
+      onToast(`Listing marked as ${nextStatus}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to update status', true);
+    }
+  };
+
+  const handleDecideBooking = async (booking: BookingView, decision: 'Accepted' | 'Declined') => {
+    setDecidingHash(booking.request_hash);
+    try {
+      await adapter.respondToBooking({
+        request_hash: booking.request_hash,
+        decision,
+        note:
+          responseNotes[booking.request_hash]?.trim() ||
+          (decision === 'Accepted'
+            ? 'Confirmed — looking forward to hosting you!'
+            : 'Unfortunately those dates are unavailable.'),
+      });
+      await onRefresh();
+      onToast(`Booking request ${decision.toLowerCase()}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not update booking request', true);
+    } finally {
+      setDecidingHash(null);
+    }
+  };
+
+  const handleUploadFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = Math.max(0, 10 - wPhotos.length);
+    const chosen = Array.from(files).slice(0, remaining);
+    const added: UploadedDraftPhoto[] = [];
+
+    for (const file of chosen) {
+      if (!file.type.startsWith('image/')) continue;
+      try {
+        const stored = await adapter.storePhoto(file);
+        added.push({
+          id: `${stored.contentHash}-${Date.now()}-${Math.random()}`,
+          storageUrl: stored.storageUrl,
+          contentHash: stored.contentHash,
+          caption: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+          isCover: wPhotos.length === 0 && added.length === 0,
+        });
+      } catch {
+        onToast(`Could not add ${file.name}.`, true);
+      }
+    }
+
+    if (added.length > 0) {
+      setWPhotos((prev) => [...prev, ...added]);
+      onToast(`Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'}.`);
+    }
+  };
+
+  const handleAddSamplePhoto = (sample: { url: string; caption: string }) => {
+    if (wPhotos.length >= 10) return;
+    setWPhotos((prev) => [
+      ...prev,
+      {
+        id: `sample-${Date.now()}-${Math.random()}`,
+        storageUrl: sample.url,
+        contentHash: `stock_${sample.url.slice(-16)}`,
+        caption: sample.caption,
+        isCover: prev.length === 0,
+      },
+    ]);
+  };
+
+  const handleSavePricingSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCalListingView || !activeCalListingView.listing.extras) return;
+    setSavingPricing(true);
+    try {
+      const existing = activeCalListingView.listing.extras;
+      const parsedHf = Number(pNightlyHf);
+      const discounts: ListingDiscounts = {
+        weekly_percent: pWeeklyPct > 0 ? pWeeklyPct : undefined,
+        monthly_percent: pMonthlyPct > 0 ? pMonthlyPct : undefined,
+        special_offer:
+          pOfferPercent > 0 && pOfferLabel.trim()
+            ? {
+                label: pOfferLabel.trim(),
+                percent: Math.min(60, Math.max(1, pOfferPercent)),
+                valid_from: pOfferFrom || undefined,
+                valid_to: pOfferTo || undefined,
+              }
+            : undefined,
+      };
+
+      await adapter.updateListing({
+        original_listing_hash: activeCalListingView.listing_hash,
+        previous_listing_hash: activeCalListingView.record.signed_action.hashed.hash,
+        title: activeCalListingView.listing.title,
+        description: activeCalListingView.listing.description,
+        max_guests: activeCalListingView.listing.max_guests,
+        status: activeCalListingView.listing.status,
+        extras: {
+          ...existing,
+          accepts_holofuel: pAcceptsHf,
+          nightly_price_hf:
+            pAcceptsHf && Number.isFinite(parsedHf) && parsedHf > 0 ? Math.round(parsedHf) : undefined,
+          weekend_multiplier: pWeekendPct > 0 ? Number((1 + pWeekendPct / 100).toFixed(2)) : 1,
+          discounts,
+        },
+      });
+      await onRefresh();
+      onToast('Updated pricing, HoloFuel settings, and discounts.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to save pricing settings', true);
+    } finally {
+      setSavingPricing(false);
+    }
+  };
+
+  const handleSaveCustomDayPrice = async (iso: string, nextValue: number | null) => {
+    if (!activeCalListingView || !activeCalListingView.listing.extras) return;
+    const existing = activeCalListingView.listing.extras;
+    const nextCustom = { ...(existing.custom_day_prices ?? {}) };
+    if (nextValue === null || !Number.isFinite(nextValue) || nextValue <= 0) {
+      delete nextCustom[iso];
+    } else {
+      nextCustom[iso] = Math.round(nextValue);
+    }
+    try {
+      await adapter.updateListing({
+        original_listing_hash: activeCalListingView.listing_hash,
+        previous_listing_hash: activeCalListingView.record.signed_action.hashed.hash,
+        title: activeCalListingView.listing.title,
+        description: activeCalListingView.listing.description,
+        max_guests: activeCalListingView.listing.max_guests,
+        status: activeCalListingView.listing.status,
+        extras: {
+          ...existing,
+          custom_day_prices: nextCustom,
+        },
+      });
+      await onRefresh();
+      setEditingPriceIso(null);
+      onToast(
+        nextValue === null
+          ? `Reset ${iso} back to standard rate.`
+          : `Set custom nightly rate £${Math.round(nextValue)} for ${iso}.`,
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not update day price', true);
+    }
+  };
+
+  const handlePublishListing = async () => {
+    if (!validateStep2()) {
+      setWizardStep(2);
+      return;
+    }
+    const parsedRate = Math.round(Number(wNightlyRateInput));
+    setPublishing(true);
+    try {
+      const parsedHf = Number(wNightlyHf);
+      const existingSpecial = editingListing?.listing.extras?.discounts?.special_offer;
+      const discounts: ListingDiscounts = {
+        weekly_percent: wWeeklyPct > 0 ? wWeeklyPct : undefined,
+        monthly_percent: wMonthlyPct > 0 ? wMonthlyPct : undefined,
+        special_offer:
+          wOfferPercent > 0 && wOfferLabel.trim()
+            ? {
+                label: wOfferLabel.trim(),
+                percent: Math.min(60, wOfferPercent),
+                valid_from: existingSpecial?.valid_from,
+                valid_to: existingSpecial?.valid_to,
+              }
+            : undefined,
+      };
+
+      const nextExtras = {
+        ...(editingListing?.listing.extras ?? {}),
+        nightly_price_gbp: parsedRate,
+        cleaning_fee_gbp: wCleaningFee,
+        category: wCategory,
+        property_type: wPropertyType,
+        bedrooms: wBedrooms,
+        bathrooms: wBathrooms,
+        amenities: wAmenities,
+        cancellation_policy: wPolicy,
+        host_name: editingListing?.listing.extras?.host_name ?? 'You',
+        neighborhood: wNeighborhood,
+        accepts_holofuel: wAcceptsHf,
+        nightly_price_hf:
+          wAcceptsHf && Number.isFinite(parsedHf) && parsedHf > 0 ? Math.round(parsedHf) : undefined,
+        weekend_multiplier: wWeekendPct > 0 ? Number((1 + wWeekendPct / 100).toFixed(2)) : 1,
+        discounts,
+      };
+
+      if (editingListing) {
+        await adapter.updateListing({
+          original_listing_hash: editingListing.listing_hash,
+          previous_listing_hash: editingListing.record.signed_action.hashed.hash,
+          title: wTitle.trim(),
+          description: wDescription.trim(),
+          max_guests: wMaxGuests,
+          status: editingListing.listing.status,
+          extras: nextExtras,
+        });
+
+        const existingCount = wPhotos.filter((p) => p.isExisting).length;
+        const newlyAdded = wPhotos.filter((p) => !p.isExisting);
+        for (let i = 0; i < newlyAdded.length; i++) {
+          const p = newlyAdded[i];
+          await adapter.addListingPhoto({
+            listing_hash: editingListing.listing_hash,
+            storage_url: p.storageUrl,
+            content_hash: p.contentHash,
+            caption: p.caption,
+            sort_order: existingCount + i,
+            is_cover: p.isCover,
+          });
+        }
+
+        await onRefresh();
+        setWizardOpen(false);
+        resetWizard();
+        setActiveTab('listings');
+        onToast('Listing updated.');
+      } else {
+        const record = await adapter.createListing({
+          title: wTitle.trim(),
+          description: wDescription.trim(),
+          location: wLocation,
+          max_guests: wMaxGuests,
+          extras: nextExtras,
+        });
+
+        const listingHash = record.signed_action.hashed.hash;
+        const photosToSave =
+          wPhotos.length > 0
+            ? wPhotos
+            : [
+                {
+                  id: 'default-cover',
+                  storageUrl: SAMPLE_STOCK_PHOTOS[0].url,
+                  contentHash: 'stock_default_cover',
+                  caption: wTitle.trim(),
+                  isCover: true,
+                },
+              ];
+
+        for (let i = 0; i < photosToSave.length; i++) {
+          const p = photosToSave[i];
+          await adapter.addListingPhoto({
+            listing_hash: listingHash,
+            storage_url: p.storageUrl,
+            content_hash: p.contentHash,
+            caption: p.caption,
+            sort_order: i,
+            is_cover: p.isCover || i === 0,
+          });
+        }
+
+        await onRefresh();
+        setWizardOpen(false);
+        resetWizard();
+        setActiveTab('listings');
+        onToast('Listing published.');
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to save listing', true);
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const todayIso = useMemo(() => relativeIsoDate(0), []);
+  const monthTitle = new Date(Date.UTC(calMonth.year, calMonth.month, 1)).toLocaleDateString(
+    'en-GB',
+    { month: 'long', year: 'numeric', timeZone: 'UTC' },
+  );
+  const monthCells = buildMonthGrid(calMonth.year, calMonth.month);
+  const activeBookingBusy = bookingBusyByHash[activeCalHash] ?? [];
+  const activeHostBlocked = hostBlockedByHash[activeCalHash] ?? [];
+
+  const dragRangeIso = useMemo(() => {
+    if (!dragState) return null;
+    const min = dragState.startIso <= dragState.currentIso ? dragState.startIso : dragState.currentIso;
+    const max = dragState.startIso <= dragState.currentIso ? dragState.currentIso : dragState.startIso;
+    return { min, max, mode: dragState.mode };
+  }, [dragState]);
+
+  useEffect(() => {
+    if (!dragState) return;
+
+    const handlePointerUp = async () => {
+      const current = dragStateRef.current;
+      setDragState(null);
+      if (!current || !activeCalHash) return;
+
+      const minIso = current.startIso <= current.currentIso ? current.startIso : current.currentIso;
+      const maxIso = current.startIso <= current.currentIso ? current.currentIso : current.startIso;
+      const range: BusyRange = {
+        check_in: isoDateToUnixUs(minIso),
+        check_out: isoDateToUnixUs(maxIso) + US_PER_DAY,
+      };
+
+      try {
+        if (current.mode === 'block') {
+          await adapter.blockHostDateRange(activeCalHash, range);
+          await onRefresh();
+          onToast(`Blocked ${formatRangeShort(range.check_in, range.check_out)} on your calendar.`);
+        } else {
+          await adapter.unblockHostDateRange(activeCalHash, range);
+          await onRefresh();
+          onToast(`Unblocked ${formatRangeShort(range.check_in, range.check_out)} on your calendar.`);
+        }
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : 'Failed to update calendar dates', true);
+      }
+    };
+
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [dragState !== null, activeCalHash, adapter, onRefresh, onToast]);
+
+  const startDayDrag = (iso: string) => {
+    if (iso < todayIso) return;
+    if (isDayBusy(iso, activeBookingBusy)) {
+      onToast('Confirmed guest bookings cannot be unblocked manually.', true);
+      return;
+    }
+    const alreadyBlocked = isDayBusy(iso, activeHostBlocked);
+    setDragState({
+      mode: alreadyBlocked ? 'unblock' : 'block',
+      startIso: iso,
+      currentIso: iso,
+    });
+  };
+
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 py-8 pb-24 sm:px-6 lg:px-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E8E2D9] pb-5">
+        <div>
+          <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
+            Host Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-[#6B625C]">
+            Manage your homes, respond to stay requests, and update availability and pricing.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            resetWizard();
+            setWizardOpen(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl bg-[#2B2320] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>List your home</span>
+        </button>
+      </div>
+
+      {/* Host Workspace Tabs — single clean row on mobile and desktop */}
+      <div
+        role="tablist"
+        aria-label="Host dashboard sections"
+        data-testid="host-tabs"
+        className="mt-6 grid w-full grid-cols-3 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'listings'}
+          onClick={() => setActiveTab('listings')}
+          className={`flex items-center justify-center rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tabular-nums sm:px-4 sm:text-xs ${
+            activeTab === 'listings'
+              ? 'bg-white text-[#231D1A] shadow-xs'
+              : 'text-[#6B625C] hover:text-[#231D1A]'
+          }`}
+        >
+          Listings ({myListings.length})
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'requests'}
+          onClick={() => setActiveTab('requests')}
+          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tabular-nums sm:gap-1.5 sm:px-4 sm:text-xs ${
+            activeTab === 'requests'
+              ? 'bg-white text-[#231D1A] shadow-xs'
+              : 'text-[#6B625C] hover:text-[#231D1A]'
+          }`}
+        >
+          <Inbox className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
+          <span>Requests ({pendingRequests.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'calendar'}
+          onClick={() => setActiveTab('calendar')}
+          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer sm:gap-1.5 sm:px-4 sm:text-xs ${
+            activeTab === 'calendar'
+              ? 'bg-white text-[#231D1A] shadow-xs'
+              : 'text-[#6B625C] hover:text-[#231D1A]'
+          }`}
+        >
+          <Calendar className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
+          <span>Calendar</span>
+        </button>
+      </div>
+
+      {/* TAB 1: Listings */}
+      {activeTab === 'listings' && (
+        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+          {myListings.map((item) => {
+            const cover = photosByHash[item.listing_hash]?.[0];
+            const isArchived = item.listing.status === 'Archived';
+            const busyCount = (busyRangesByHash[item.listing_hash] ?? []).length;
+            const bedrooms = item.listing.extras?.bedrooms ?? 1;
+            const neighborhood = item.listing.extras?.neighborhood;
+
+            return (
+              <article
+                key={item.listing_hash}
+                className={`overflow-hidden rounded-2xl border bg-white transition-opacity ${
+                  isArchived ? 'border-[#E8E2D9] opacity-75' : 'border-[#E8E2D9]'
+                }`}
+              >
+                <div className="aspect-[16/9] bg-[#EFECE5]">
+                  <PhotoImg
+                    storageUrl={cover?.storage_url ?? ''}
+                    alt={item.listing.title}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span
+                        className={`text-xs font-semibold ${
+                          isArchived ? 'text-[#6B625C]' : 'text-[#1F6E4A]'
+                        }`}
+                      >
+                        {item.listing.status}
+                      </span>
+                      <h2 className="mt-0.5 font-editorial text-lg font-semibold text-[#231D1A]">
+                        <button
+                          type="button"
+                          onClick={() => onOpenListing(item.listing_hash)}
+                          className="text-left transition-colors hover:text-[#B86B21] cursor-pointer"
+                        >
+                          {item.listing.title}
+                        </button>
+                      </h2>
+                    </div>
+                    <span className="shrink-0 text-sm font-bold text-[#231D1A] tabular-nums">
+                      {formatCurrency(item.listing.extras?.nightly_price_gbp ?? 110, currency)}/nt
+                    </span>
+                  </div>
+
+                  <p className="mt-1.5 text-xs text-[#6B625C] tabular-nums">
+                    {neighborhood ? `${neighborhood} · ` : ''}
+                    {bedrooms} {bedrooms === 1 ? 'bedroom' : 'bedrooms'} · Up to{' '}
+                    {item.listing.max_guests} guests · {busyCount} confirmed{' '}
+                    {busyCount === 1 ? 'stay' : 'stays'}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EAE1] pt-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid={`edit-listing-${item.listing_hash}`}
+                        onClick={() => openEditWizard(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2B2320] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Edit listing</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                      >
+                        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isArchived ? 'Restore' : 'Archive'}</span>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenListing(item.listing_hash)}
+                      className="text-xs font-semibold text-[#B86B21] hover:text-[#9A5718] hover:underline cursor-pointer"
+                    >
+                      Preview
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TAB 2: Incoming Requests Inbox */}
+      {activeTab === 'requests' && (
+        <div className="mt-6 space-y-6">
+          <section>
+            <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+              Pending Requests ({pendingRequests.length})
+            </h2>
+
+            {pendingRequests.length === 0 ? (
+              <p className="mt-3 rounded-2xl border border-[#E8E2D9] bg-white p-6 text-sm text-[#6B625C]">
+                All caught up — no pending stay requests right now.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-4">
+                {pendingRequests.map((req) => {
+                  const listingView = listingsMap[req.request.listing_hash];
+                  const existingBusy = busyRangesByHash[req.request.listing_hash] ?? [];
+                  const hasConflict = hasBusyConflict(
+                    req.request.check_in,
+                    req.request.check_out,
+                    existingBusy,
+                  );
+
+                  return (
+                    <article
+                      key={req.request_hash}
+                      className="rounded-2xl border border-[#E8E2D9] bg-white p-5 shadow-[0_2px_8px_rgba(35,29,26,0.04)]"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="text-xs text-[#6B625C]">
+                            Request from{' '}
+                            <span className="font-mono font-medium text-[#231D1A]">
+                              {shortKey(req.request_record.signed_action.hashed.content.author)}
+                            </span>
+                          </div>
+                          <h3 className="mt-1 font-editorial text-lg font-semibold text-[#231D1A]">
+                            {listingView?.listing.title ?? 'Your Listing'}
+                          </h3>
+                          <p className="mt-1 text-xs font-medium text-[#231D1A] tabular-nums">
+                            {formatUnixUsDate(req.request.check_in)} →{' '}
+                            {formatUnixUsDate(req.request.check_out)} ({req.request.guests}{' '}
+                            {req.request.guests === 1 ? 'guest' : 'guests'})
+                          </p>
+                        </div>
+
+                        <span className="text-xs font-semibold text-[#B86B21]">
+                          Awaiting your decision
+                        </span>
+                      </div>
+
+                      {req.request.message && (
+                        <p className="mt-3 rounded-xl bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A]">
+                          “{req.request.message}”
+                        </p>
+                      )}
+
+                      {hasConflict && (
+                        <div
+                          role="alert"
+                          className="mt-3 flex items-start gap-2.5 rounded-xl border border-[#C83E37]/30 bg-[#FDF2F1] px-3.5 py-2.5 text-xs font-medium text-[#C83E37]"
+                        >
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            Date conflict detected: these dates overlap an already accepted stay on
+                            this listing. Accepting is blocked to prevent double bookings.
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <input
+                          type="text"
+                          value={responseNotes[req.request_hash] ?? ''}
+                          onChange={(e) =>
+                            setResponseNotes((prev) => ({
+                              ...prev,
+                              [req.request_hash]: e.target.value,
+                            }))
+                          }
+                          placeholder="Optional note to guest (check-in instructions or alternative dates)…"
+                          aria-label="Response note to guest"
+                          className="flex-1 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                        />
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={hasConflict || decidingHash === req.request_hash}
+                            onClick={() => handleDecideBooking(req, 'Accepted')}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F6E4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#18583B] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Accept</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={decidingHash === req.request_hash}
+                            onClick={() => handleDecideBooking(req, 'Declined')}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C83E37]/30 bg-white px-4 py-2 text-xs font-semibold text-[#C83E37] hover:bg-[#FDF2F1] disabled:opacity-45 cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Decline</span>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {decidedRequests.length > 0 && (
+            <section className="border-t border-[#E8E2D9] pt-6">
+              <h2 className="font-editorial text-base font-semibold text-[#231D1A]">
+                Recent Responses ({decidedRequests.length})
+              </h2>
+              <div className="mt-3 divide-y divide-[#E8E2D9] rounded-2xl border border-[#E8E2D9] bg-white">
+                {decidedRequests.slice(0, 6).map((req) => (
+                  <div
+                    key={req.request_hash}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-xs"
+                  >
+                    <div>
+                      <span className="font-semibold text-[#231D1A]">
+                        {listingsMap[req.request.listing_hash]?.listing.title ?? 'Listing'}
+                      </span>
+                      <span className="mx-2 text-[#D4CBC0]">·</span>
+                      <span className="text-[#6B625C] tabular-nums">
+                        {formatRangeShort(req.request.check_in, req.request.check_out)}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-semibold ${
+                        req.response?.decision === 'Accepted'
+                          ? 'text-[#1F6E4A]'
+                          : 'text-[#C83E37]'
+                      }`}
+                    >
+                      {req.response?.decision}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: Availability & Calendar Sync */}
+      {activeTab === 'calendar' && (
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+          {/* Monthly occupancy calendar with click-and-drag block/unblock */}
+          <div className="rounded-2xl border border-[#E8E2D9] bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+                  Availability & Nightly Pricing
+                </h2>
+                <p className="text-xs text-[#6B625C]">
+                  {calMode === 'block'
+                    ? 'Click or drag across open dates to block them, or drag over blocked dates to reopen.'
+                    : 'Click any open date to set or clear a custom nightly GBP override.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Calendar edit mode"
+                  className="inline-flex rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-0.5 text-xs font-semibold"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCalMode('block');
+                      setEditingPriceIso(null);
+                    }}
+                    className={`rounded-lg px-2.5 py-1.5 transition-colors cursor-pointer ${
+                      calMode === 'block'
+                        ? 'bg-[#2B2320] text-white'
+                        : 'text-[#6B625C] hover:text-[#231D1A]'
+                    }`}
+                  >
+                    Block / Unblock
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCalMode('price')}
+                    className={`rounded-lg px-2.5 py-1.5 transition-colors cursor-pointer ${
+                      calMode === 'price'
+                        ? 'bg-[#2B2320] text-white'
+                        : 'text-[#6B625C] hover:text-[#231D1A]'
+                    }`}
+                  >
+                    Custom Day Price
+                  </button>
+                </div>
+
+                <select
+                  aria-label="Select hosted listing for calendar"
+                  value={activeCalHash}
+                  onChange={(e) => setSelectedCalListing(e.target.value)}
+                  className="max-w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs font-semibold text-[#231D1A] cursor-pointer"
+                >
+                  {myListings.map((l) => (
+                    <option key={l.listing_hash} value={l.listing_hash}>
+                      {l.listing.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Inline custom day price editor bar */}
+            {calMode === 'price' && editingPriceIso && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSaveCustomDayPrice(editingPriceIso, Number(editingPriceValue));
+                }}
+                className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#C5E5D4] bg-[#E7F4ED]/80 p-3 text-xs"
+              >
+                <div className="font-semibold text-[#231D1A]">
+                  Custom rate for <span className="font-mono">{editingPriceIso}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min={15}
+                    max={2500}
+                    required
+                    value={editingPriceValue}
+                    onChange={(e) => setEditingPriceValue(e.target.value)}
+                    aria-label="Custom nightly GBP price"
+                    className="w-24 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#231D1A] tabular-nums"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#1F6E4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#18583B] cursor-pointer"
+                  >
+                    Save £
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveCustomDayPrice(editingPriceIso, null)}
+                    className="rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#6B625C] hover:text-[#231D1A] cursor-pointer"
+                  >
+                    Reset default
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPriceIso(null)}
+                    aria-label="Cancel custom price"
+                    className="p-1 text-[#6B625C] hover:text-[#231D1A] cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Calendar legend */}
+            <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-[#6B625C]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-xs border border-[#E8E2D9] bg-[#FAF9F6]" />
+                Open
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-xs border border-[#B86B21]/45 bg-[#F4EDE4]" />
+                Host blocked
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-xs border border-[#C5E5D4] bg-[#E7F4ED]" />
+                Confirmed guest stay
+              </span>
+            </div>
+
+            <div className="mt-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() =>
+                  setCalMonth((prev) =>
+                    prev.month === 0
+                      ? { year: prev.year - 1, month: 11 }
+                      : { year: prev.year, month: prev.month - 1 },
+                  )
+                }
+                aria-label="Previous calendar month"
+                className="rounded-lg border border-[#E8E2D9] p-1.5 text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <span className="text-sm font-semibold text-[#231D1A]">{monthTitle}</span>
+              <button
+                type="button"
+                onClick={() =>
+                  setCalMonth((prev) =>
+                    prev.month === 11
+                      ? { year: prev.year + 1, month: 0 }
+                      : { year: prev.year, month: prev.month + 1 },
+                  )
+                }
+                aria-label="Next calendar month"
+                className="rounded-lg border border-[#E8E2D9] p-1.5 text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-xs font-medium text-[#6B625C]">
+              {WEEKDAYS.map((d) => (
+                <div key={d} className="py-1">
+                  {d}
+                </div>
+              ))}
+            </div>
+            <div
+              data-testid="host-availability-grid"
+              className="mt-1 grid select-none grid-cols-7 gap-1 sm:gap-1.5 touch-none"
+            >
+              {monthCells.map((iso, idx) => {
+                if (!iso) return <div key={`c-${idx}`} />;
+                const isPast = iso < todayIso;
+                const isGuestBooked = isDayBusy(iso, activeBookingBusy);
+                const isHostBlocked = !isGuestBooked && isDayBusy(iso, activeHostBlocked);
+                const isToday = iso === todayIso;
+                const inDrag =
+                  dragRangeIso !== null && iso >= dragRangeIso.min && iso <= dragRangeIso.max;
+
+                const dayQuote =
+                  !isPast && !isGuestBooked && !isHostBlocked && activeCalListingView
+                    ? getNightlyDayQuote(iso, activeCalListingView.listing.extras)
+                    : null;
+
+                let cellStyle =
+                  'border-[#F0EAE1] bg-[#FAF9F6] text-[#231D1A] hover:border-[#B86B21]/60 cursor-pointer';
+                let subLabel: string | null = dayQuote
+                  ? formatCalendarCellPrice(dayQuote, currency === 'HF' ? 'GBP' : currency)
+                  : null;
+
+                if (isPast) {
+                  cellStyle = 'border-transparent bg-[#FAF9F6]/60 text-[#D4CBC0] cursor-not-allowed';
+                } else if (isGuestBooked) {
+                  cellStyle = 'border-[#C5E5D4] bg-[#E7F4ED] font-semibold text-[#1F6E4A] cursor-not-allowed';
+                  subLabel = 'Guest';
+                } else if (inDrag && dragRangeIso?.mode === 'block') {
+                  cellStyle = 'border-[#2B2320] bg-[#2B2320] font-semibold text-white cursor-grabbing';
+                  subLabel = 'Block';
+                } else if (inDrag && dragRangeIso?.mode === 'unblock') {
+                  cellStyle = 'border-[#2B2320] bg-white font-semibold text-[#231D1A] cursor-grabbing';
+                  subLabel = 'Open';
+                } else if (isHostBlocked) {
+                  cellStyle =
+                    'border-[#B86B21]/45 bg-[#F4EDE4] font-semibold text-[#9A5718] hover:border-[#B86B21] cursor-pointer';
+                  subLabel = 'Blocked';
+                } else if (editingPriceIso === iso) {
+                  cellStyle = 'border-[#1F6E4A] bg-[#E7F4ED] font-bold text-[#1F6E4A] cursor-pointer';
+                } else if (dayQuote?.isCustom) {
+                  cellStyle =
+                    'border-[#B86B21]/40 bg-[#F4EDE4]/60 text-[#231D1A] hover:border-[#B86B21] cursor-pointer';
+                } else if (isToday) {
+                  cellStyle =
+                    'border-[#2B2320] bg-[#FAF9F6] font-bold text-[#231D1A] hover:border-[#B86B21] cursor-pointer';
+                }
+
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    disabled={isPast}
+                    data-cal-day={iso}
+                    data-day-state={
+                      isGuestBooked ? 'guest' : isHostBlocked ? 'blocked' : 'open'
+                    }
+                    aria-label={`${iso} ${
+                      isGuestBooked ? 'guest booking' : isHostBlocked ? 'host blocked' : 'open'
+                    }`}
+                    onPointerDown={(e) => {
+                      if (isPast || isGuestBooked) return;
+                      if (calMode === 'price') {
+                        if (isHostBlocked) return;
+                        e.preventDefault();
+                        setEditingPriceIso(iso);
+                        setEditingPriceValue(String(dayQuote?.baseGbp ?? activeCalListingView?.listing.extras?.nightly_price_gbp ?? 110));
+                        return;
+                      }
+                      e.preventDefault();
+                      startDayDrag(iso);
+                    }}
+                    onPointerEnter={() => {
+                      if (calMode === 'block' && dragStateRef.current && !isPast && !isGuestBooked) {
+                        setDragState((prev) => (prev ? { ...prev, currentIso: iso } : null));
+                      }
+                    }}
+                    className={`flex h-11 flex-col items-center justify-center rounded-xl border text-xs tabular-nums transition-colors ${cellStyle}`}
+                  >
+                    <span>{Number(iso.slice(8))}</span>
+                    {subLabel && (
+                      <span
+                        className={`text-[9px] leading-none font-semibold ${
+                          dayQuote?.isCustom && !isHostBlocked && !inDrag ? 'text-[#B86B21]' : ''
+                        }`}
+                      >
+                        {subLabel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#E8E2D9] pt-4 sm:grid-cols-2">
+              <div>
+                <h3 className="text-xs font-semibold text-[#231D1A]">
+                  Confirmed stays ({activeBookingBusy.length})
+                </h3>
+                {activeBookingBusy.length === 0 ? (
+                  <p className="mt-1 text-xs text-[#6B625C]">No confirmed guest stays yet.</p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#6B625C] tabular-nums">
+                    {activeBookingBusy.map((range, i) => (
+                      <li
+                        key={i}
+                        className="flex items-center justify-between rounded-lg border border-[#C5E5D4] bg-[#E7F4ED] px-3 py-1.5 text-[#1F6E4A]"
+                      >
+                        <span>
+                          {formatUnixUsDate(range.check_in)} → {formatUnixUsDate(range.check_out)}
+                        </span>
+                        <span className="font-semibold">Confirmed</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold text-[#231D1A]">
+                  Host manual blocks ({activeHostBlocked.length})
+                </h3>
+                {activeHostBlocked.length === 0 ? (
+                  <p className="mt-1 text-xs text-[#6B625C]">
+                    Drag across any open dates above to block maintenance or personal dates.
+                  </p>
+                ) : (
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#6B625C] tabular-nums">
+                    {activeHostBlocked.map((range, i) => (
+                      <li
+                        key={i}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#B86B21]/30 bg-[#F4EDE4] px-3 py-1.5 text-[#9A5718]"
+                      >
+                        <span>
+                          {formatUnixUsDate(range.check_in)} → {formatUnixUsDate(range.check_out)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await adapter.unblockHostDateRange(activeCalHash, range);
+                            await onRefresh();
+                            onToast('Unblocked manual host range.');
+                          }}
+                          className="font-semibold underline underline-offset-2 cursor-pointer"
+                        >
+                          Unblock
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right column: Pricing, HoloFuel & Discounts + Two-way iCal Sync */}
+          <div className="space-y-6">
+            {activeCalListingView && (
+              <form
+                onSubmit={handleSavePricingSettings}
+                className="rounded-2xl border border-[#E8E2D9] bg-white p-5 space-y-4"
+              >
+                <div>
+                  <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+                    Pricing, HoloFuel & Discounts
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#6B625C]">
+                    Configure weekend rates, HoloFuel settlement, and automatic stay offers.
+                  </p>
+                </div>
+
+                {/* Accepts HoloFuel opt-in */}
+                <div className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 space-y-3">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#231D1A]">
+                      <Coins className="h-4 w-4 text-[#4338CA]" aria-hidden="true" />
+                      <span>Accepts HoloFuel (HF)</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={pAcceptsHf}
+                      onChange={(e) => setPAcceptsHf(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[#4338CA] cursor-pointer"
+                    />
+                  </label>
+                  {pAcceptsHf && (
+                    <label className="block text-[11px] font-medium text-[#6B625C]">
+                      Custom nightly HF rate (optional — leave blank for indicative est.)
+                      <input
+                        type="number"
+                        min={1}
+                        value={pNightlyHf}
+                        onChange={(e) => setPNightlyHf(e.target.value)}
+                        placeholder="e.g. 1120"
+                        className="mt-1 w-full rounded-lg border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] tabular-nums focus:border-[#B86B21] focus:outline-none"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                {/* Weekend & Length-of-stay discounts */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <label className="block text-[11px] font-semibold text-[#231D1A]">
+                    Weekend (+%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={pWeekendPct}
+                      onChange={(e) => setPWeekendPct(Math.max(0, Number(e.target.value)))}
+                      className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-2 text-xs tabular-nums focus:border-[#B86B21] focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-[#231D1A]">
+                    Weekly (-%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={60}
+                      value={pWeeklyPct}
+                      onChange={(e) => setPWeeklyPct(Math.max(0, Number(e.target.value)))}
+                      className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-2 text-xs tabular-nums focus:border-[#B86B21] focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-[#231D1A]">
+                    Monthly (-%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={70}
+                      value={pMonthlyPct}
+                      onChange={(e) => setPMonthlyPct(Math.max(0, Number(e.target.value)))}
+                      className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-2 text-xs tabular-nums focus:border-[#B86B21] focus:outline-none"
+                    />
+                  </label>
+                </div>
+
+                {/* Special offer */}
+                <div className="space-y-2.5 border-t border-[#F0EAE1] pt-3">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#231D1A]">
+                    <Tag className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+                    <span>Special offer</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_116px]">
+                    <label className="block text-[11px] font-semibold text-[#231D1A]">
+                      Special offer label
+                      <input
+                        type="text"
+                        value={pOfferLabel}
+                        onChange={(e) => setPOfferLabel(e.target.value)}
+                        placeholder="e.g. Winter Deal"
+                        className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs font-normal text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-[11px] font-semibold text-[#231D1A]">
+                      Discount (%)
+                      <div className="relative mt-1">
+                        <input
+                          type="number"
+                          min={0}
+                          max={60}
+                          value={pOfferPercent}
+                          onChange={(e) => setPOfferPercent(Math.max(0, Number(e.target.value)))}
+                          aria-label="Discount (%)"
+                          className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] py-2 pl-2.5 pr-7 text-xs font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6B625C]"
+                        >
+                          %
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="block text-[11px] text-[#6B625C]">
+                      Valid from
+                      <input
+                        type="date"
+                        value={pOfferFrom}
+                        onChange={(e) => setPOfferFrom(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                      />
+                    </label>
+                    <label className="block text-[11px] text-[#6B625C]">
+                      Valid to
+                      <input
+                        type="date"
+                        value={pOfferTo}
+                        onChange={(e) => setPOfferTo(e.target.value)}
+                        className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingPricing}
+                  className="w-full rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
+                >
+                  {savingPricing ? 'Saving pricing…' : 'Save Pricing & Offers'}
+                </button>
+              </form>
+            )}
+
+            {/* Two-way iCal Sync Panel */}
+            <div className="rounded-2xl border border-[#E8E2D9] bg-white p-5">
+            <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+              Two-Way Calendar Sync
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#6B625C]">
+              Keep your availability in sync with Airbnb, Booking.com, or Apple Calendar using iCal links.
+            </p>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <span className="block text-xs font-semibold text-[#231D1A]">
+                  Export HoloHomes calendar link
+                </span>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={`webcal://holohomes.app/ical/${activeCalHash.slice(0, 14)}.ics`}
+                    aria-label="Export calendar link"
+                    className="flex-1 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 font-mono text-[11px] text-[#6B625C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(
+                        `webcal://holohomes.app/ical/${activeCalHash.slice(0, 14)}.ics`,
+                      );
+                      onToast('Copied calendar link.');
+                    }}
+                    aria-label="Copy export calendar link"
+                    className="rounded-xl border border-[#E8E2D9] p-2 text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                  >
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="border-t border-[#E8E2D9] pt-4">
+                <label className="block text-xs font-semibold text-[#231D1A]">
+                  Import external `.ics` calendar URL
+                  <input
+                    type="url"
+                    value={icalImportUrl}
+                    onChange={(e) => setIcalImportUrl(e.target.value)}
+                    placeholder="https://calendar.example.com/listing.ics"
+                    className="mt-1.5 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!icalImportUrl.trim()) {
+                      onToast('Enter an .ics feed URL to connect your calendar.', true);
+                      return;
+                    }
+                    onToast('External calendar link saved.');
+                    setIcalImportUrl('');
+                  }}
+                  className="mt-3 w-full rounded-xl border border-[#2B2320] bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+                >
+                  Save External Feed
+                </button>
+              </div>
+            </div>
+          </div>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Step Create / Edit Listing Wizard Modal (portaled above bottom nav) */}
+      {wizardOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-listing-wizard-title"
+            data-testid="host-listing-wizard"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-[#2B2320]/45 p-3 sm:p-4 backdrop-blur-[2px]"
+          >
+            <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
+              {/* Wizard header */}
+              <div className="flex items-center justify-between border-b border-[#E8E2D9] px-5 py-4 sm:px-6">
+                <div>
+                  <h2
+                    id="create-listing-wizard-title"
+                    className="font-editorial text-xl font-semibold text-[#231D1A]"
+                  >
+                    {editingListing ? 'Edit your listing' : 'List your home'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#6B625C]">
+                    Step {wizardStep} of 3 ·{' '}
+                    {wizardStep === 1
+                      ? 'Location'
+                      : wizardStep === 2
+                        ? 'Details & pricing'
+                        : 'Photos'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWizardOpen(false)}
+                  aria-label="Close listing wizard"
+                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Stepper progress bar */}
+              <div className="grid grid-cols-3 gap-1 border-b border-[#E8E2D9] bg-[#FAF9F6] px-5 py-2.5 sm:px-6">
+                {[
+                  { step: 1 as const, label: '1. Location' },
+                  { step: 2 as const, label: '2. Details & pricing' },
+                  { step: 3 as const, label: '3. Photos' },
+                ].map(({ step, label }) => (
+                  <button
+                    key={step}
+                    type="button"
+                    onClick={() => {
+                      if (step === 3 && wizardStep === 2 && !validateStep2()) return;
+                      if (step === 3 && wizardStep === 1) {
+                        if (!wTitle.trim() || !wDescription.trim() || Number(wNightlyRateInput) < 10) {
+                          setWizardStep(2);
+                          requestAnimationFrame(() => {
+                            validateStep2();
+                          });
+                          return;
+                        }
+                      }
+                      setWizardStep(step);
+                    }}
+                    className={`rounded-lg px-1 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer sm:text-xs ${
+                      wizardStep === step
+                        ? 'bg-[#2B2320] text-white'
+                        : step < wizardStep
+                          ? 'bg-[#E7F4ED] text-[#1F6E4A]'
+                          : 'text-[#6B625C] hover:text-[#231D1A]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Step Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+                {wizardStep === 1 && (
+                  <div className="space-y-3">
+                    <p className="text-xs text-[#6B625C]">
+                      {editingListing
+                        ? 'Your property pin stays fixed after publishing. Review your location or continue to update details, pricing, cancellation policy, and photos.'
+                        : 'Search your address or click the map to place a pin for your home.'}
+                    </p>
+                    <HostLocationPicker
+                      location={wLocation}
+                      neighborhood={wNeighborhood}
+                      showDevDetails={showDevDetails}
+                      onChange={(pt, label) => {
+                        if (editingListing) {
+                          setWNeighborhood(label);
+                          return;
+                        }
+                        setWLocation(pt);
+                        setWNeighborhood(label);
+                      }}
+                    />
+                  </div>
+                )}
+
+                {wizardStep === 2 && (() => {
+                  const parsedBaseNightly = Number(wNightlyRateInput);
+                  const hasValidBase = Number.isFinite(parsedBaseNightly) && parsedBaseNightly >= 10;
+                  const previewWeekendNightly = hasValidBase
+                    ? Math.round(parsedBaseNightly * (1 + Math.max(0, wWeekendPct) / 100))
+                    : null;
+
+                  return (
+                  <div className="space-y-5">
+                    {/* Listing Identity & Capacity */}
+                    <div className="space-y-3.5">
+                      <label className="block">
+                        <span className="mb-1 block text-xs font-semibold text-[#231D1A]">
+                          Listing title *
+                        </span>
+                        <input
+                          ref={titleInputRef}
+                          type="text"
+                          value={wTitle}
+                          onChange={(e) => {
+                            setWTitle(e.target.value);
+                            if (step2Errors.title && e.target.value.trim()) {
+                              setStep2Errors((prev) => ({ ...prev, title: undefined }));
+                            }
+                          }}
+                          aria-invalid={Boolean(step2Errors.title)}
+                          placeholder="e.g. Sunlit Santos Loft with River Terrace"
+                          className={`w-full rounded-xl border bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:outline-none ${
+                            step2Errors.title
+                              ? 'border-[#C83E37] bg-[#FDF2F1] focus:border-[#C83E37]'
+                              : 'border-[#E8E2D9] focus:border-[#B86B21]'
+                          }`}
+                        />
+                        {step2Errors.title && (
+                          <span role="alert" className="mt-1 block text-xs font-medium text-[#C83E37]">
+                            {step2Errors.title}
+                          </span>
+                        )}
+                      </label>
+
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Max guests
+                          <input
+                            type="number"
+                            min={1}
+                            max={16}
+                            value={wMaxGuests}
+                            onChange={(e) => setWMaxGuests(Math.max(1, Number(e.target.value)))}
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-sm tabular-nums focus:border-[#B86B21] focus:outline-none"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Bedrooms
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            value={wBedrooms}
+                            onChange={(e) => setWBedrooms(Math.max(0, Number(e.target.value)))}
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-sm tabular-nums focus:border-[#B86B21] focus:outline-none"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Category
+                          <select
+                            value={wCategory}
+                            onChange={(e) => setWCategory(e.target.value as ListingCategory)}
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#B86B21] focus:outline-none"
+                          >
+                            {(
+                              [
+                                'City Loft',
+                                'Coastal',
+                                'Countryside',
+                                'Remote Work',
+                                'Eco-Stay',
+                                'Family',
+                                'Unique',
+                              ] as ListingCategory[]
+                            ).map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Property type
+                          <input
+                            type="text"
+                            value={wPropertyType}
+                            onChange={(e) => setWPropertyType(e.target.value)}
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-sm focus:border-[#B86B21] focus:outline-none"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* Card 1: Base & Weekend Pricing */}
+                    <section
+                      data-testid="wizard-card-base-pricing"
+                      className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4"
+                    >
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-[#231D1A]">
+                          Base &amp; Weekend Pricing
+                        </h3>
+                        <p className="mt-0.5 text-[11px] text-[#6B625C]">
+                          Set your standard weekday rate, one-time cleaning fee, and optional Friday–Saturday surcharge.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Base nightly rate (£) *
+                          <input
+                            ref={nightlyInputRef}
+                            type="number"
+                            min={10}
+                            value={wNightlyRateInput}
+                            onChange={(e) => {
+                              setWNightlyRateInput(e.target.value);
+                              if (step2Errors.nightlyRate && Number(e.target.value) >= 10) {
+                                setStep2Errors((prev) => ({ ...prev, nightlyRate: undefined }));
+                              }
+                            }}
+                            aria-invalid={Boolean(step2Errors.nightlyRate)}
+                            className={`mt-1 w-full rounded-xl border bg-white px-3 py-2 text-sm tabular-nums focus:outline-none ${
+                              step2Errors.nightlyRate
+                                ? 'border-[#C83E37] bg-[#FDF2F1]'
+                                : 'border-[#E8E2D9] focus:border-[#B86B21]'
+                            }`}
+                          />
+                          {step2Errors.nightlyRate && (
+                            <span role="alert" className="mt-1 block text-[11px] font-medium text-[#C83E37]">
+                              {step2Errors.nightlyRate}
+                            </span>
+                          )}
+                        </label>
+
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Cleaning fee (£)
+                          <input
+                            type="number"
+                            min={0}
+                            value={wCleaningFee}
+                            onChange={(e) => setWCleaningFee(Math.max(0, Number(e.target.value)))}
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-sm tabular-nums focus:border-[#B86B21] focus:outline-none"
+                          />
+                        </label>
+
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Weekend surcharge (%)
+                          <div className="relative mt-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={wWeekendPct}
+                              onChange={(e) => setWWeekendPct(Math.max(0, Number(e.target.value)))}
+                              aria-label="Weekend surcharge (%)"
+                              className="w-full rounded-xl border border-[#E8E2D9] bg-white py-2 pl-3 pr-8 text-sm tabular-nums focus:border-[#B86B21] focus:outline-none"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6B625C]"
+                            >
+                              %
+                            </span>
+                          </div>
+                        </label>
+                      </div>
+
+                      {previewWeekendNightly !== null && (
+                        <div
+                          data-testid="weekend-rate-preview"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs tabular-nums"
+                        >
+                          <span className="text-[#6B625C]">
+                            {wWeekendPct > 0
+                              ? `Weekend surcharge (+${wWeekendPct}% on Fri & Sat nights)`
+                              : 'No weekend surcharge — same rate every night'}
+                          </span>
+                          <span className="font-semibold text-[#231D1A]">
+                            Fri–Sat rate: £{previewWeekendNightly}/night
+                          </span>
+                        </div>
+                      )}
+                    </section>
+
+                    {/* Card 2: Discounts & Special Offers */}
+                    <section
+                      data-testid="wizard-card-discounts"
+                      className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#231D1A]">
+                            <Tag className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+                            <span>Discounts &amp; Special Offers</span>
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-[#6B625C]">
+                            Reward longer stays or highlight a limited-time promotion across all payment methods.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Weekly (%) <span className="font-normal text-[#6B625C]">· 7+ nights</span>
+                          <div className="relative mt-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={60}
+                              value={wWeeklyPct}
+                              onChange={(e) => setWWeeklyPct(Math.max(0, Number(e.target.value)))}
+                              className="w-full rounded-xl border border-[#E8E2D9] bg-white py-2 pl-3 pr-8 text-sm font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6B625C]"
+                            >
+                              %
+                            </span>
+                          </div>
+                        </label>
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Monthly (%) <span className="font-normal text-[#6B625C]">· 28+ nights</span>
+                          <div className="relative mt-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={70}
+                              value={wMonthlyPct}
+                              onChange={(e) => setWMonthlyPct(Math.max(0, Number(e.target.value)))}
+                              className="w-full rounded-xl border border-[#E8E2D9] bg-white py-2 pl-3 pr-8 text-sm font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6B625C]"
+                            >
+                              %
+                            </span>
+                          </div>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Special offer label
+                          <input
+                            type="text"
+                            value={wOfferLabel}
+                            onChange={(e) => setWOfferLabel(e.target.value)}
+                            placeholder="e.g. Opening Deal"
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-sm font-normal text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Discount (%)
+                          <div className="relative mt-1">
+                            <input
+                              type="number"
+                              min={0}
+                              max={60}
+                              value={wOfferPercent}
+                              onChange={(e) => setWOfferPercent(Math.max(0, Number(e.target.value)))}
+                              aria-label="Discount (%)"
+                              className="w-full rounded-xl border border-[#E8E2D9] bg-white py-2 pl-3 pr-8 text-sm font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6B625C]"
+                            >
+                              %
+                            </span>
+                          </div>
+                        </label>
+                      </div>
+                    </section>
+
+                    {/* Card 3: HoloFuel Payments */}
+                    <section
+                      data-testid="wizard-card-holofuel"
+                      className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4"
+                    >
+                      <label className="flex cursor-pointer items-start justify-between gap-3">
+                        <div>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#231D1A]">
+                            <Coins className="h-3.5 w-3.5 text-[#4338CA]" aria-hidden="true" />
+                            <span>HoloFuel Payments</span>
+                          </span>
+                          <p className="mt-0.5 text-[11px] text-[#6B625C]">
+                            Allow guests to pay directly in HoloFuel (HF) via Unyt alongside GBP, EUR, and USD.
+                          </p>
+                        </div>
+                        <span className="mt-0.5 inline-flex shrink-0 items-center gap-2 text-xs font-semibold text-[#231D1A]">
+                          <span>Accepts HoloFuel (HF)</span>
+                          <input
+                            type="checkbox"
+                            checked={wAcceptsHf}
+                            onChange={(e) => setWAcceptsHf(e.target.checked)}
+                            className="h-4 w-4 cursor-pointer rounded accent-[#4338CA]"
+                          />
+                        </span>
+                      </label>
+
+                      {wAcceptsHf && (
+                        <label className="block text-xs font-semibold text-[#231D1A]">
+                          Custom HF/night (optional)
+                          <input
+                            type="number"
+                            min={1}
+                            value={wNightlyHf}
+                            onChange={(e) => setWNightlyHf(e.target.value)}
+                            placeholder="Leave blank for automatic indicative HF estimate"
+                            className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-sm font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
+                          />
+                        </label>
+                      )}
+                    </section>
+
+                    {/* Selectable Cancellation Policy Cards */}
+                    <div>
+                      <span className="block text-xs font-semibold text-[#231D1A]">
+                        Cancellation policy
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Cancellation policy"
+                        data-testid="wizard-cancellation-cards"
+                        className="mt-2 grid grid-cols-1 gap-2.5"
+                      >
+                        {Object.values(CANCELLATION_POLICY_TIERS).map((tier) => {
+                          const selected = wPolicy === tier.tier;
+                          return (
+                            <button
+                              key={tier.tier}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              onClick={() => setWPolicy(tier.tier)}
+                              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                                selected
+                                  ? 'border-[#B86B21] bg-[#F4EDE4]/70'
+                                  : 'border-[#E8E2D9] bg-[#FAF9F6] hover:border-[#D4CBC0]'
+                              }`}
+                            >
+                              <span
+                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                  selected
+                                    ? 'border-[#B86B21] bg-[#B86B21]'
+                                    : 'border-[#D4CBC0] bg-white'
+                                }`}
+                              >
+                                {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-bold text-[#231D1A]">
+                                    {tier.tier}
+                                  </span>
+                                  <span className="text-[11px] font-medium text-[#1F6E4A]">
+                                    {tier.tagline}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-xs leading-relaxed text-[#6B625C]">
+                                  {tier.summary}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-semibold text-[#231D1A]">Amenities</span>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {AVAILABLE_AMENITIES.map((amenity) => {
+                          const selected = wAmenities.includes(amenity);
+                          return (
+                            <button
+                              key={amenity}
+                              type="button"
+                              onClick={() =>
+                                setWAmenities((prev) =>
+                                  prev.includes(amenity)
+                                    ? prev.filter((a) => a !== amenity)
+                                    : [...prev, amenity],
+                                )
+                              }
+                              className={`rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                                selected
+                                  ? 'border-[#2B2320] bg-[#F4EDE4] font-semibold text-[#231D1A]'
+                                  : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A] hover:border-[#D4CBC0]'
+                              }`}
+                            >
+                              {amenity}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label htmlFor="wizard-desc" className="text-xs font-semibold text-[#231D1A]">
+                          Description *
+                        </label>
+                      </div>
+                      <textarea
+                        ref={descriptionInputRef}
+                        id="wizard-desc"
+                        rows={4}
+                        value={wDescription}
+                        onChange={(e) => {
+                          setWDescription(e.target.value);
+                          if (step2Errors.description && e.target.value.trim()) {
+                            setStep2Errors((prev) => ({ ...prev, description: undefined }));
+                          }
+                        }}
+                        aria-invalid={Boolean(step2Errors.description)}
+                        placeholder="Describe the natural light, neighbourhood character, and workspace setup…"
+                        className={`w-full rounded-xl border bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:outline-none ${
+                          step2Errors.description
+                            ? 'border-[#C83E37] bg-[#FDF2F1]'
+                            : 'border-[#E8E2D9] focus:border-[#B86B21]'
+                        }`}
+                      />
+                      {step2Errors.description && (
+                        <span role="alert" className="mt-1 block text-xs font-medium text-[#C83E37]">
+                          {step2Errors.description}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  );
+                })()}
+
+                {wizardStep === 3 && (
+                  <div className="space-y-4">
+                    {/* Drag-and-drop Photo Uploader */}
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDraggingFiles(true);
+                      }}
+                      onDragLeave={() => setIsDraggingFiles(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDraggingFiles(false);
+                        handleUploadFiles(e.dataTransfer.files);
+                      }}
+                      className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+                        isDraggingFiles
+                          ? 'border-[#B86B21] bg-[#F4EDE4]'
+                          : 'border-[#E8E2D9] bg-[#FAF9F6]'
+                      }`}
+                    >
+                      <ImagePlus className="h-7 w-7 text-[#6B625C]" aria-hidden="true" />
+                      <p className="mt-2 text-sm font-semibold text-[#231D1A]">
+                        Drop up to 10 photos here ({wPhotos.length}/10)
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#6B625C]">
+                        Upload crisp, well-lit photos of your home. Choose your favourite as the cover photo.
+                      </p>
+                      <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#2B2320] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513]">
+                        <span>Choose files</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          onChange={(e) => handleUploadFiles(e.target.files)}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
+
+                    {/* Quick editorial sample photos for instant preview testing */}
+                    <div>
+                      <span className="block text-xs font-semibold text-[#6B625C]">
+                        Or add sample interior photos
+                      </span>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {SAMPLE_STOCK_PHOTOS.map((sample) => (
+                          <button
+                            key={sample.url}
+                            type="button"
+                            onClick={() => handleAddSamplePhoto(sample)}
+                            className="group relative aspect-[4/3] overflow-hidden rounded-xl border border-[#E8E2D9] cursor-pointer"
+                          >
+                            <PhotoImg
+                              storageUrl={sample.url}
+                              alt={sample.caption}
+                              className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                            />
+                            <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-[10px] font-semibold text-white">
+                              + Add
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Uploaded Photo List with Cover Toggle & Captions */}
+                    {wPhotos.length > 0 && (
+                      <div className="space-y-2.5">
+                        {wPhotos.map((photo) => (
+                          <div
+                            key={photo.id}
+                            className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E8E2D9] bg-white p-2.5 sm:flex-nowrap sm:gap-3"
+                          >
+                            <div className="h-14 w-18 shrink-0 overflow-hidden rounded-lg bg-[#EFECE5] sm:h-16 sm:w-20">
+                              <PhotoImg
+                                storageUrl={photo.storageUrl}
+                                alt={photo.caption}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <input
+                                type="text"
+                                value={photo.caption}
+                                onChange={(e) =>
+                                  setWPhotos((prev) =>
+                                    prev.map((p) =>
+                                      p.id === photo.id ? { ...p, caption: e.target.value } : p,
+                                    ),
+                                  )
+                                }
+                                aria-label="Photo caption"
+                                placeholder="Caption…"
+                                className="w-full rounded-lg border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-1 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                              />
+                              {showDevDetails && (
+                                <div className="truncate font-mono text-[10px] text-[#6B625C]">
+                                  {photo.storageUrl}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setWPhotos((prev) =>
+                                    prev.map((p) => ({ ...p, isCover: p.id === photo.id })),
+                                  )
+                                }
+                                aria-label="Set as cover photo"
+                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                                  photo.isCover
+                                    ? 'bg-[#B86B21] text-white'
+                                    : 'border border-[#E8E2D9] text-[#6B625C] hover:text-[#231D1A]'
+                                }`}
+                              >
+                                <Star className="h-3 w-3" aria-hidden="true" />
+                                <span>{photo.isCover ? 'Cover' : 'Set cover'}</span>
+                              </button>
+
+                              {!photo.isExisting && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+                                  }
+                                  aria-label="Remove photo"
+                                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#FDF2F1] hover:text-[#C83E37] cursor-pointer"
+                                >
+                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Wizard Footer */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#E8E2D9] px-5 py-4 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (wizardStep === 1) setWizardOpen(false);
+                    else setWizardStep((s) => (s - 1) as 1 | 2 | 3);
+                  }}
+                  className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                >
+                  {wizardStep === 1 ? 'Cancel' : 'Back'}
+                </button>
+
+                <div className="flex items-center gap-2.5">
+                  {wizardStep < 3 && (
+                    <button
+                      type="button"
+                      data-testid="wizard-continue-btn"
+                      onClick={() => {
+                        if (wizardStep === 2 && !validateStep2()) return;
+                        setWizardStep((s) => (s + 1) as 1 | 2 | 3);
+                      }}
+                      className={`rounded-xl px-5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        editingListing
+                          ? 'border border-[#E8E2D9] bg-white text-[#231D1A] hover:bg-[#F4EDE4]'
+                          : 'bg-[#2B2320] text-white hover:bg-[#1A1513] active:bg-[#120E0D]'
+                      }`}
+                    >
+                      Continue
+                    </button>
+                  )}
+
+                  {(editingListing || wizardStep === 3) && (
+                    <button
+                      type="button"
+                      data-testid="wizard-save-btn"
+                      disabled={publishing}
+                      onClick={handlePublishListing}
+                      className="inline-flex items-center gap-2 rounded-xl bg-[#2B2320] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
+                    >
+                      {publishing && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      )}
+                      <span>{editingListing ? 'Save changes' : 'Publish listing'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

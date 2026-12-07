@@ -12,6 +12,11 @@
 #    desktop (or a Wayland one that doesn't hit this) is left untouched.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+export TMPDIR="${TMPDIR:-$HOME/.hc-tmp}"
+mkdir -p "$TMPDIR"
+
 unset ELECTRON_RUN_AS_NODE
 
 if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
@@ -21,8 +26,10 @@ fi
 
 # Some Linux GPU/VA-API combinations cause Electron/Chromium to
 # blocklist WebGL2 or crash its GPU process. HoloHomes uses MapLibre,
-# so force Chromium onto the software ANGLE renderer for the dev launcher.
-
-export ELECTRON_EXTRA_LAUNCH_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader"
+# so force Chromium onto the software ANGLE renderer via ELECTRON_BINARY,
+# because hc-spin spawns Electron directly and does not forward ELECTRON_EXTRA_LAUNCH_ARGS.
+if [ -z "${ELECTRON_BINARY:-}" ]; then
+  export ELECTRON_BINARY="$SCRIPT_DIR/electron-wrapper.sh"
+fi
 
 exec hc-spin "$@"

@@ -1,0 +1,333 @@
+import type { CurrencyCode } from '../lib/currency';
+
+/**
+ * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
+ * in place of `@holochain/client` ActionHash / AgentPubKey so the browser preview runs
+ * with zero native conductor dependencies and swaps cleanly to AppWebsocket later.
+ */
+
+export type ActionHash = string;
+export type AgentPubKey = string;
+
+export type HcRecord<T = unknown> = {
+  signed_action: {
+    hashed: {
+      hash: ActionHash;
+      content: {
+        author: AgentPubKey;
+        timestamp: number; // Unix microseconds
+      };
+    };
+  };
+  entry: {
+    Present?: T;
+  };
+};
+
+// Mirrors of the Rust types in dnas/rentals/zomes (Holochain v1).
+
+export type GeoPoint = { lat: number; lng: number };
+export type ListingStatus = 'Active' | 'Archived';
+export type SearchMethod = 'Geohash' | 'H3' | 'Both';
+export type BookingDecision = 'Accepted' | 'Declined';
+/** Derived booking lifecycle state: Pending when `response === null`, else `response.decision`. */
+export type BookingStatus = 'Pending' | BookingDecision;
+
+export type ListingCategory =
+  | 'City Loft'
+  | 'Coastal'
+  | 'Countryside'
+  | 'Remote Work'
+  | 'Eco-Stay'
+  | 'Family'
+  | 'Unique';
+
+export type CancellationPolicy = 'Flexible' | 'Moderate' | 'Strict';
+
+export type SpecialOffer = {
+  label: string;
+  percent: number;
+  valid_from?: string; // ISO YYYY-MM-DD
+  valid_to?: string; // ISO YYYY-MM-DD
+};
+
+export type ListingDiscounts = {
+  weekly_percent?: number;
+  monthly_percent?: number;
+  special_offer?: SpecialOffer;
+};
+
+/**
+ * v2 UI extension fields kept strictly separate from the v1 Holochain Listing entry
+ * so merging back into the Rust zome never breaks MessagePack deserialisation.
+ *
+ * // TODO: add to Rust Listing struct with #[serde(default)]
+ */
+export type ListingExtras = {
+  nightly_price_gbp: number;
+  cleaning_fee_gbp: number;
+  category: ListingCategory;
+  property_type: string;
+  bedrooms: number;
+  bathrooms: number;
+  amenities: string[];
+  cancellation_policy: CancellationPolicy;
+  host_name: string;
+  neighborhood?: string;
+  // TODO: add to Rust Listing struct with #[serde(default)]
+  accepts_holofuel?: boolean;
+  // TODO: add to Rust Listing struct with #[serde(default)]
+  nightly_price_hf?: number;
+  // TODO: add to Rust Listing struct with #[serde(default)]
+  weekend_multiplier?: number;
+  // TODO: add to Rust Listing struct with #[serde(default)]
+  custom_day_prices?: Record<string, number>;
+  // TODO: add to Rust Listing struct with #[serde(default)]
+  discounts?: ListingDiscounts;
+};
+
+/** Exact Holochain v1 Listing entry. */
+export type Listing = {
+  title: string;
+  description: string;
+  location: GeoPoint;
+  geohash: string;
+  h3_cell: string;
+  max_guests: number;
+  status: ListingStatus;
+  // TODO: add to Rust Listing struct with #[serde(default)]
+  extras?: ListingExtras;
+};
+
+export type ListingPhoto = {
+  listing_hash: ActionHash;
+  storage_url: string;
+  content_hash: string;
+  caption: string;
+  sort_order: number;
+  is_cover: boolean;
+};
+
+export type ListingView = {
+  listing_hash: ActionHash;
+  record: HcRecord<Listing>;
+  listing: Listing;
+};
+
+export type RatingOverview = {
+  review_count: number;
+  average_rating: number | null;
+};
+
+/** A booking someone else already had accepted. Carries no guest identity. */
+export type BusyRange = {
+  check_in: number; // Unix microseconds
+  check_out: number; // Unix microseconds
+};
+
+export type ListingMatch = ListingView & {
+  haversine_km: number;
+  euclidean_km: number;
+  rating: RatingOverview;
+  busy_ranges: BusyRange[];
+};
+
+export type SearchOutput = {
+  matches: ListingMatch[];
+  geohash_precision: number | null;
+  geohash_cells: string[];
+  h3_resolution: number | null;
+  h3_cells: string[];
+  coverage_complete: boolean;
+};
+
+export type SearchFilters = {
+  limit?: number | null;
+  local_only?: boolean;
+  min_guests?: number | null;
+  max_guests?: number | null;
+  available_check_in?: number | null; // Unix microseconds
+  available_check_out?: number | null; // Unix microseconds
+};
+
+/** Timestamps are microseconds since the Unix epoch. */
+export type BookingRequest = {
+  listing_hash: ActionHash;
+  check_in: number;
+  check_out: number;
+  guests: number;
+  message: string;
+};
+
+export type BookingResponse = {
+  request_hash: ActionHash;
+  decision: BookingDecision;
+  note: string;
+};
+
+export type BookingView = {
+  request_hash: ActionHash;
+  request_record: HcRecord<BookingRequest>;
+  request: BookingRequest;
+  response_hash: ActionHash | null;
+  response: BookingResponse | null;
+};
+
+export function getBookingStatus(booking: BookingView): BookingStatus {
+  return booking.response ? booking.response.decision : 'Pending';
+}
+
+export type Review = {
+  booking_request_hash: ActionHash;
+  booking_response_hash: ActionHash;
+  rating: number;
+  text: string;
+  identity_link_hash: ActionHash | null;
+};
+
+export type ReviewView = {
+  review_hash: ActionHash;
+  review: Review;
+  reviewer: AgentPubKey;
+  created_at: number; // Unix microseconds
+  flowsta_identity: AgentPubKey | null;
+};
+
+export type ListingReviews = {
+  reviews: ReviewView[];
+  summary: {
+    review_count: number;
+    average_rating: number | null;
+    verified_review_count: number;
+  };
+};
+
+export type IdentityLink = {
+  action_hash: ActionHash;
+  linked_agent: AgentPubKey;
+};
+
+/** v2 Encrypted P2P message prototype scoped to a booking request hash. */
+export type BookingMessage = {
+  id: string;
+  booking_request_hash: ActionHash;
+  sender: AgentPubKey;
+  sender_label: string;
+  body: string;
+  sent_at: number; // Unix microseconds
+};
+
+/** Named guest trip wishlist collection persisted via the adapter. */
+export type SavedTripList = {
+  id: string;
+  name: string;
+  datesNote?: string;
+  listingHashes: ActionHash[];
+  createdAt: number;
+};
+
+export type StoredPhotoResult = {
+  storageUrl: string;
+  contentHash: string;
+};
+
+export interface HoloHomesAdapter {
+  readonly myAgent: AgentPubKey;
+
+  // Listings and search (mirrors Holochain v1 rentals zome)
+  createListing(input: {
+    title: string;
+    description: string;
+    location: GeoPoint;
+    max_guests: number;
+    // TODO: add to Rust CreateListingInput struct with #[serde(default)]
+    extras?: ListingExtras;
+  }): Promise<HcRecord<Listing>>;
+
+  updateListing(input: {
+    original_listing_hash: ActionHash;
+    previous_listing_hash: ActionHash;
+    title: string;
+    description: string;
+    max_guests: number;
+    status: ListingStatus;
+    // TODO: add to Rust UpdateListingInput struct with #[serde(default)]
+    extras?: ListingExtras;
+  }): Promise<HcRecord<Listing>>;
+
+  getListing(listingHash: ActionHash): Promise<HcRecord<Listing> | null>;
+  getMyListings(): Promise<ListingView[]>;
+
+  addListingPhoto(input: {
+    listing_hash: ActionHash;
+    storage_url: string;
+    content_hash: string;
+    caption: string;
+    sort_order: number;
+    is_cover: boolean;
+  }): Promise<HcRecord<ListingPhoto>>;
+
+  getListingPhotos(listingHash: ActionHash): Promise<ListingPhoto[]>;
+
+  searchListings(
+    input: { center: GeoPoint; radius_km: number; method: SearchMethod } & SearchFilters,
+  ): Promise<SearchOutput>;
+
+  encodeLocation(location: GeoPoint): Promise<{ geohash: string; h3_cell: string }>;
+  getBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]>;
+
+  // Bookings (mirrors Holochain v1 rentals zome)
+  requestBooking(input: BookingRequest): Promise<HcRecord<BookingRequest>>;
+  // TODO: add withdraw_booking_request zome fn in Rust rentals zome
+  withdrawBookingRequest(requestHash: ActionHash): Promise<void>;
+  respondToBooking(input: {
+    request_hash: ActionHash;
+    decision: BookingDecision;
+    note: string;
+  }): Promise<HcRecord<BookingResponse>>;
+  getBookingRequestsForListing(listingHash: ActionHash): Promise<BookingView[]>;
+  getMyBookings(): Promise<BookingView[]>;
+
+  // Reviews (mirrors Holochain v1 rentals zome)
+  createReview(input: {
+    booking_request_hash: ActionHash;
+    rating: number;
+    text: string;
+  }): Promise<HcRecord<Review>>;
+  getReviewsForListing(listingHash: ActionHash): Promise<ListingReviews>;
+
+  // Identity (mirrors Holochain v1 agent_linking zome & Flowsta Vault)
+  createExternalLink(externalAgent: AgentPubKey, externalSignature: Uint8Array): Promise<ActionHash>;
+  getIdentityLinks(agent: AgentPubKey): Promise<IdentityLink[]>;
+  revokeLink(attestationHash: ActionHash): Promise<ActionHash>;
+  signInWithVault?(): Promise<ActionHash>;
+  signInWithSimulatedVault?(): Promise<ActionHash>;
+  vaultStatusText?(): Promise<string>;
+
+  // Content-addressed photo blob storage (routed via adapter so components never touch IndexedDB)
+  storePhoto(file: File): Promise<StoredPhotoResult>;
+  resolvePhotoUrl(storageUrl: string): Promise<string | null>;
+
+  // Client-local preferences & named saved trip lists (routed via adapter so components never touch localStorage)
+  getPreferredCurrency(): Promise<CurrencyCode>;
+  setPreferredCurrency(currency: CurrencyCode): Promise<void>;
+  getSavedListingHashes(): Promise<ActionHash[]>;
+  toggleSavedListingHash(listingHash: ActionHash): Promise<ActionHash[]>;
+  getSavedTripLists(): Promise<SavedTripList[]>;
+  createSavedTripList(name: string, datesNote?: string): Promise<SavedTripList>;
+  renameSavedTripList(listId: string, name: string, datesNote?: string): Promise<SavedTripList[]>;
+  deleteSavedTripList(listId: string): Promise<SavedTripList[]>;
+  toggleListingInTripList(listId: string, listingHash: ActionHash): Promise<SavedTripList[]>;
+
+  // v2 & preview helpers (gossip latency, simulated Flowsta Vault, P2P messages, host date blocking)
+  simulateFlowstaVaultLink(): Promise<ActionHash>;
+  getSimulatedLatencyMs(): number;
+  setSimulatedLatencyMs(ms: number): void;
+  getBookingMessages(bookingRequestHash: ActionHash): Promise<BookingMessage[]>;
+  sendBookingMessage(bookingRequestHash: ActionHash, body: string): Promise<BookingMessage>;
+  getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]>;
+  getHostBlockedRanges(listingHash: ActionHash): Promise<BusyRange[]>;
+  blockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]>;
+  unblockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]>;
+  resetDemoState(): void;
+}
