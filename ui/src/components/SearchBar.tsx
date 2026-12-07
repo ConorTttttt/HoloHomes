@@ -42,11 +42,11 @@ const QUICK_DESTINATIONS: Place[] = [
   { label: 'Amsterdam, Netherlands', lat: 52.3748, lng: 4.8832 },
 ];
 
-const RADIUS_OPTIONS = [
+export const RADIUS_OPTIONS = [
   { value: 15, label: '15 km', detail: 'City & close neighbourhoods' },
   { value: 50, label: '50 km', detail: 'Metro area & nearby coast' },
-  { value: 250, label: '250 km', detail: 'Regional road trip' },
-  { value: 2500, label: '2,500 km', detail: 'All Europe' },
+  { value: 150, label: '150 km', detail: 'Day-trip region' },
+  { value: 500, label: '500 km', detail: 'Regional' },
 ];
 
 const FLEX_DAYS_OPTIONS: { value: FlexDaysOption; label: string }[] = [

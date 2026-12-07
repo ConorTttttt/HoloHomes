@@ -12,12 +12,16 @@ import {
   ImagePlus,
   Inbox,
   Loader2,
+  Lock,
+  MessageSquare,
   Pencil,
   Plus,
+  Send,
   Star,
   Tag,
   Trash2,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   formatRangeShort,
@@ -30,13 +34,14 @@ import {
 } from '../lib/dates';
 import { formatCurrency, type CurrencyCode } from '../lib/currency';
 import { formatCalendarCellPrice, getNightlyDayQuote } from '../lib/pricing';
-import { CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
+import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { HostLocationPicker } from './HostLocationPicker';
 import { PhotoImg } from './PhotoImg';
 import { shortKey } from './Header';
 import { AVAILABLE_AMENITIES } from './FiltersModal';
 import type {
   ActionHash,
+  BookingMessage,
   BookingView,
   BusyRange,
   CancellationPolicy,
@@ -167,6 +172,65 @@ export function HostDashboard({
   // Request response notes keyed by request_hash
   const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
   const [decidingHash, setDecidingHash] = useState<string | null>(null);
+
+  // Host P2P messages drawer & upcoming booking cancellation modal
+  const [messageBooking, setMessageBooking] = useState<BookingView | null>(null);
+  const [threadMessages, setThreadMessages] = useState<BookingMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [draftMessage, setDraftMessage] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancellingBooking, setCancellingBooking] = useState(false);
+
+  useEffect(() => {
+    if (!messageBooking) return;
+    let active = true;
+    setLoadingMessages(true);
+    adapter
+      .getBookingMessages(messageBooking.request_hash)
+      .then((list) => {
+        if (active) setThreadMessages(list);
+      })
+      .finally(() => {
+        if (active) setLoadingMessages(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [adapter, messageBooking]);
+
+  const handleSendHostMessage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!messageBooking || !draftMessage.trim()) return;
+    setSendingMessage(true);
+    try {
+      const sent = await adapter.sendBookingMessage(messageBooking.request_hash, draftMessage);
+      setThreadMessages((prev) => [...prev, sent]);
+      setDraftMessage('');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to send message', true);
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
+  const handleHostCancelBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setCancellingBooking(true);
+    try {
+      await adapter.cancelBooking(cancelTarget.request_hash, cancelReason.trim() || undefined);
+      await onRefresh();
+      setCancelTarget(null);
+      setCancelReason('');
+      onToast('Booking cancelled and dates released on calendar.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to cancel booking', true);
+    } finally {
+      setCancellingBooking(false);
+    }
+  };
 
   // Availability, Per-Day Pricing & iCal state
   const [selectedCalListing, setSelectedCalListing] = useState<string>(
@@ -945,6 +1009,14 @@ export function HostDashboard({
                         <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
+                            onClick={() => setMessageBooking(req)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Messages</span>
+                          </button>
+                          <button
+                            type="button"
                             disabled={hasConflict || decidingHash === req.request_hash}
                             onClick={() => handleDecideBooking(req, 'Accepted')}
                             className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F6E4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#18583B] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
@@ -976,31 +1048,63 @@ export function HostDashboard({
                 Recent Responses ({decidedRequests.length})
               </h2>
               <div className="mt-3 divide-y divide-[#E8E2D9] rounded-2xl border border-[#E8E2D9] bg-white">
-                {decidedRequests.slice(0, 6).map((req) => (
-                  <div
-                    key={req.request_hash}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-[#231D1A]">
-                        {listingsMap[req.request.listing_hash]?.listing.title ?? 'Listing'}
-                      </span>
-                      <span className="mx-2 text-[#D4CBC0]">·</span>
-                      <span className="text-[#6B625C] tabular-nums">
-                        {formatRangeShort(req.request.check_in, req.request.check_out)}
-                      </span>
-                    </div>
-                    <span
-                      className={`font-semibold ${
-                        req.response?.decision === 'Accepted'
-                          ? 'text-[#1F6E4A]'
-                          : 'text-[#C83E37]'
-                      }`}
+                {decidedRequests.map((req) => {
+                  const isUpcomingAccepted =
+                    req.response?.decision === 'Accepted' &&
+                    req.request.check_out > Date.now() * 1000;
+                  return (
+                    <div
+                      key={req.request_hash}
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs"
                     >
-                      {req.response?.decision}
-                    </span>
-                  </div>
-                ))}
+                      <div>
+                        <span className="font-semibold text-[#231D1A]">
+                          {listingsMap[req.request.listing_hash]?.listing.title ?? 'Listing'}
+                        </span>
+                        <span className="mx-2 text-[#D4CBC0]">·</span>
+                        <span className="text-[#6B625C] tabular-nums">
+                          {formatRangeShort(req.request.check_in, req.request.check_out)}
+                        </span>
+                        <span className="mx-2 text-[#D4CBC0]">·</span>
+                        <span className="font-mono text-[#6B625C]">
+                          {shortKey(req.request_record.signed_action.hashed.content.author)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span
+                          className={`font-semibold ${
+                            req.response?.decision === 'Accepted'
+                              ? 'text-[#1F6E4A]'
+                              : 'text-[#C83E37]'
+                          }`}
+                        >
+                          {req.response?.decision}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setMessageBooking(req)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                        >
+                          <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                          <span>Messages</span>
+                        </button>
+                        {isUpcomingAccepted && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelTarget(req);
+                              setCancelReason('');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#C83E37]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C83E37] hover:bg-[#FDF2F1] cursor-pointer"
+                          >
+                            <XCircle className="h-3 w-3" aria-hidden="true" />
+                            <span>Cancel booking</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -2287,6 +2391,195 @@ export function HostDashboard({
               </div>
             </div>
           </div>,
+          document.body,
+        )}
+
+      {/* Host P2P Messages Drawer (accessible for Pending, Accepted, Declined & Cancelled requests) */}
+      {messageBooking &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="host-messages-drawer-title"
+            className="fixed inset-0 z-50 flex justify-end bg-[#2B2320]/40 backdrop-blur-[2px]"
+          >
+            <div className="flex h-full w-full max-w-md flex-col border-l border-[#E8E2D9] bg-white shadow-2xl">
+              <div className="border-b border-[#E8E2D9] px-5 py-4">
+                <div className="flex items-center justify-between">
+                  <h2
+                    id="host-messages-drawer-title"
+                    className="font-editorial text-lg font-semibold text-[#231D1A]"
+                  >
+                    Guest Messages
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setMessageBooking(null)}
+                    aria-label="Close messages drawer"
+                    className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-[#6B625C]">
+                  {listingsMap[messageBooking.request.listing_hash]?.listing.title ?? 'Your Listing'} ·{' '}
+                  {formatRangeShort(
+                    messageBooking.request.check_in,
+                    messageBooking.request.check_out,
+                  )}
+                  {messageBooking.response ? ` (${messageBooking.response.decision})` : ' (Pending)'}
+                </p>
+                <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-[#F4EDE4] px-2.5 py-1.5 text-[11px] font-medium text-[#6B625C]">
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
+                  <span>Direct P2P Holochain thread · Synced across host &amp; guest</span>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF9F6] p-5">
+                {loadingMessages ? (
+                  <p className="text-center text-xs text-[#6B625C]">Loading thread…</p>
+                ) : threadMessages.length === 0 ? (
+                  <p className="text-center text-xs text-[#6B625C]">
+                    No messages yet in this thread.
+                  </p>
+                ) : (
+                  threadMessages.map((msg) => {
+                    const mine = msg.sender === adapter.myAgent;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
+                      >
+                        <span className="mb-1 text-[11px] text-[#6B625C]">{msg.sender_label}</span>
+                        <div
+                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                            mine
+                              ? 'bg-[#2B2320] text-white'
+                              : 'border border-[#E8E2D9] bg-white text-[#231D1A]'
+                          }`}
+                        >
+                          {msg.body}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <form
+                onSubmit={handleSendHostMessage}
+                className="flex items-center gap-2 border-t border-[#E8E2D9] bg-white p-4"
+              >
+                <input
+                  type="text"
+                  value={draftMessage}
+                  onChange={(e) => setDraftMessage(e.target.value)}
+                  placeholder="Write a reply to your guest…"
+                  aria-label="Host message text"
+                  className="flex-1 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingMessage || !draftMessage.trim()}
+                  aria-label="Send host message"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B2320] text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Host Cancel Upcoming Booking Confirmation Modal */}
+      {cancelTarget &&
+        createPortal(
+          (() => {
+            const listingView = listingsMap[cancelTarget.request.listing_hash];
+            const policy = listingView?.listing.extras?.cancellation_policy ?? 'Flexible';
+            const timeline = buildCancellationTimeline(policy, cancelTarget.request.check_in);
+            return (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="host-cancel-booking-title"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-4 backdrop-blur-[2px]"
+              >
+                <div className="w-full max-w-lg rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <h2
+                      id="host-cancel-booking-title"
+                      className="font-editorial text-xl font-semibold text-[#231D1A]"
+                    >
+                      Cancel upcoming booking
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setCancelTarget(null)}
+                      aria-label="Close cancellation dialog"
+                      className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
+                    >
+                      <X className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <p className="mt-1 text-sm text-[#6B625C]">
+                    {listingView?.listing.title ?? 'Your Listing'} ·{' '}
+                    {formatRangeShort(
+                      cancelTarget.request.check_in,
+                      cancelTarget.request.check_out,
+                    )}
+                  </p>
+
+                  <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wide text-[#6B625C]">
+                        Cancellation policy
+                      </span>
+                      <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#231D1A] border border-[#E8E2D9]">
+                        {policy}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm font-semibold text-[#231D1A]">{timeline.headline}</p>
+                    <p className="mt-1 text-xs text-[#6B625C]">{timeline.subline}</p>
+                  </div>
+
+                  <form onSubmit={handleHostCancelBooking} className="mt-4 space-y-4">
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-semibold text-[#231D1A]">
+                        Optional note to guest
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        placeholder="Explain why you need to cancel…"
+                        className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                      />
+                    </label>
+
+                    <div className="flex justify-end gap-2.5 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setCancelTarget(null)}
+                        className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                      >
+                        Keep booking
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={cancellingBooking}
+                        className="rounded-xl bg-[#C83E37] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8302A] disabled:opacity-50 cursor-pointer"
+                      >
+                        {cancellingBooking ? 'Cancelling…' : 'Confirm cancellation'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            );
+          })(),
           document.body,
         )}
     </div>

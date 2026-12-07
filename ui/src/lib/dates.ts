@@ -16,7 +16,7 @@ export function classifyTripTab(
   nowUs: number = Date.now() * US_PER_MS,
 ): TripTab {
   if (!decision) return 'Pending';
-  if (decision === 'Declined') return 'Declined';
+  if (decision === 'Declined' || decision === 'Cancelled') return 'Declined';
   return checkOutUs < nowUs ? 'Past' : 'Upcoming';
 }
 

@@ -10,7 +10,8 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js';
 import type { Api } from './api';
 
-const FLOWSTA_CLIENT_ID = import.meta.env.VITE_FLOWSTA_CLIENT_ID as string | undefined;
+const FLOWSTA_CLIENT_ID = (import.meta.env as Record<string, string | undefined> | undefined)
+  ?.VITE_FLOWSTA_CLIENT_ID;
 
 /** The raw 39-byte keys, sorted and concatenated: the payload Flowsta Vault signs. */
 function sortedAgentPair(a: AgentPubKey, b: AgentPubKey): Uint8Array {

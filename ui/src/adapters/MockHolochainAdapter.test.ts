@@ -91,7 +91,10 @@ test('Flowsta simulated vault link marks new reviews as verified and supports re
   assert.equal(links.length, 1);
 
   const myTrips = await adapter.getMyBookings();
-  const accepted = myTrips.find((b) => b.response?.decision === 'Accepted');
+  const nowUs = Date.now() * 1000;
+  const accepted = myTrips.find(
+    (b) => b.response?.decision === 'Accepted' && b.request.check_out < nowUs,
+  );
   assert.ok(accepted);
 
   await adapter.createReview({
@@ -212,6 +215,102 @@ test('withdrawBookingRequest cancels guest Pending requests and rejects already 
     after.some((b) => b.request_hash === pending.request_hash),
     false,
   );
+});
+
+test('createReview rejects upcoming accepted stays before check_out and allows past stays', async () => {
+  const now = new Date();
+  const adapter = new MockHolochainAdapter({
+    persist: false,
+    initialState: buildInitialSeedState(now),
+  });
+
+  const myListings = await adapter.getMyListings();
+  const targetListing = myListings[0];
+  assert.ok(targetListing, 'Expected a seeded listing');
+
+  // Create & accept an upcoming stay (check-out in the future)
+  const upcomingReq = await adapter.requestBooking({
+    listing_hash: targetListing.listing_hash,
+    check_in: (now.getTime() + 10 * 86_400_000) * 1000,
+    check_out: (now.getTime() + 14 * 86_400_000) * 1000,
+    guests: 2,
+    message: 'Future trip',
+  });
+  await adapter.respondToBooking({
+    request_hash: upcomingReq.signed_action.hashed.hash,
+    decision: 'Accepted',
+    note: 'Confirmed',
+  });
+
+  await assert.rejects(
+    () =>
+      adapter.createReview({
+        booking_request_hash: upcomingReq.signed_action.hashed.hash,
+        rating: 5,
+        text: 'Before check-out should fail',
+      }),
+    /checked out/i,
+  );
+
+  const trips = await adapter.getMyBookings();
+  const past = trips.find(
+    (b) => b.response?.decision === 'Accepted' && b.request.check_out < now.getTime() * 1000,
+  );
+  assert.ok(past, 'Expected a seeded past accepted stay');
+
+  await adapter.createReview({
+    booking_request_hash: past.request_hash,
+    rating: 5,
+    text: 'After check-out succeeds',
+  });
+});
+
+test('cancelBooking cancels upcoming accepted stays and releases busy ranges', async () => {
+  const now = new Date();
+  const adapter = new MockHolochainAdapter({
+    persist: false,
+    initialState: buildInitialSeedState(now),
+  });
+
+  const myListings = await adapter.getMyListings();
+  const targetListing = myListings[0];
+  assert.ok(targetListing, 'Expected a seeded listing');
+
+  const checkIn = (now.getTime() + 60 * 86_400_000) * 1000;
+  const checkOut = (now.getTime() + 64 * 86_400_000) * 1000;
+  const reqRecord = await adapter.requestBooking({
+    listing_hash: targetListing.listing_hash,
+    check_in: checkIn,
+    check_out: checkOut,
+    guests: 2,
+    message: 'Upcoming trip to cancel',
+  });
+  const requestHash = reqRecord.signed_action.hashed.hash;
+  await adapter.respondToBooking({
+    request_hash: requestHash,
+    decision: 'Accepted',
+    note: 'See you soon',
+  });
+
+  const busyBefore = await adapter.getBusyRangesForListing(targetListing.listing_hash);
+  assert.ok(
+    busyBefore.some((r) => r.check_in === checkIn),
+    'Upcoming accepted stay should initially block listing dates',
+  );
+
+  const cancelledRecord = await adapter.cancelBooking(requestHash, 'Plans changed');
+  assert.equal(cancelledRecord.entry.Present?.decision, 'Cancelled');
+  assert.equal(cancelledRecord.entry.Present?.note, 'Plans changed');
+
+  const busyAfter = await adapter.getBusyRangesForListing(targetListing.listing_hash);
+  assert.equal(
+    busyAfter.some((r) => r.check_in === checkIn),
+    false,
+    'Cancelled booking dates should be released immediately',
+  );
+
+  // Cannot cancel the same booking twice
+  await assert.rejects(() => adapter.cancelBooking(requestHash));
 });
 
 

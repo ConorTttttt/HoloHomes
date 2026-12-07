@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use geo_utils::{
     geohash, geohash_index_cells, h3_cell, h3_index_cells, GeoError, GeoPoint,
     LISTING_GEOHASH_PRECISION, LISTING_H3_RESOLUTION,
@@ -17,6 +19,40 @@ pub struct CreateListingInput {
     pub description: String,
     pub location: GeoPoint,
     pub max_guests: u32,
+    #[serde(default)]
+    pub nightly_price: f64,
+    #[serde(default = "default_currency")]
+    pub currency: String,
+    #[serde(default)]
+    pub cleaning_fee: f64,
+    #[serde(default)]
+    pub weekend_multiplier: Option<f64>,
+    #[serde(default)]
+    pub custom_day_prices: BTreeMap<String, f64>,
+    #[serde(default)]
+    pub accepts_holofuel: bool,
+    #[serde(default)]
+    pub nightly_price_hf: Option<f64>,
+    #[serde(default)]
+    pub discounts: Option<ListingDiscounts>,
+    #[serde(default)]
+    pub property_type: String,
+    #[serde(default)]
+    pub bedrooms: u32,
+    #[serde(default)]
+    pub beds: u32,
+    #[serde(default)]
+    pub bathrooms: f64,
+    #[serde(default)]
+    pub amenities: Vec<String>,
+    #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub cancellation_policy: CancellationPolicy,
+    #[serde(default)]
+    pub host_name: Option<String>,
+    #[serde(default)]
+    pub neighborhood: Option<String>,
 }
 
 /// Creates a listing and files it under its geohash and H3 index cells.
@@ -33,6 +69,23 @@ pub fn create_listing(input: CreateListingInput) -> ExternResult<Record> {
             .to_string(),
         max_guests: input.max_guests,
         status: ListingStatus::Active,
+        nightly_price: input.nightly_price,
+        currency: input.currency,
+        cleaning_fee: input.cleaning_fee,
+        weekend_multiplier: input.weekend_multiplier,
+        custom_day_prices: input.custom_day_prices,
+        accepts_holofuel: input.accepts_holofuel,
+        nightly_price_hf: input.nightly_price_hf,
+        discounts: input.discounts,
+        property_type: input.property_type,
+        bedrooms: input.bedrooms,
+        beds: input.beds,
+        bathrooms: input.bathrooms,
+        amenities: input.amenities,
+        category: input.category,
+        cancellation_policy: input.cancellation_policy,
+        host_name: input.host_name,
+        neighborhood: input.neighborhood,
     };
     let listing_hash = create_entry(&EntryTypes::Listing(listing))?;
 
@@ -134,17 +187,71 @@ pub struct UpdateListingInput {
     pub description: String,
     pub max_guests: u32,
     pub status: ListingStatus,
+    #[serde(default)]
+    pub nightly_price: Option<f64>,
+    #[serde(default)]
+    pub currency: Option<String>,
+    #[serde(default)]
+    pub cleaning_fee: Option<f64>,
+    #[serde(default)]
+    pub weekend_multiplier: Option<f64>,
+    #[serde(default)]
+    pub custom_day_prices: Option<BTreeMap<String, f64>>,
+    #[serde(default)]
+    pub accepts_holofuel: Option<bool>,
+    #[serde(default)]
+    pub nightly_price_hf: Option<f64>,
+    #[serde(default)]
+    pub discounts: Option<ListingDiscounts>,
+    #[serde(default)]
+    pub property_type: Option<String>,
+    #[serde(default)]
+    pub bedrooms: Option<u32>,
+    #[serde(default)]
+    pub beds: Option<u32>,
+    #[serde(default)]
+    pub bathrooms: Option<f64>,
+    #[serde(default)]
+    pub amenities: Option<Vec<String>>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub cancellation_policy: Option<CancellationPolicy>,
+    #[serde(default)]
+    pub host_name: Option<String>,
+    #[serde(default)]
+    pub neighborhood: Option<String>,
 }
 
 /// Updates everything except the location, which is fixed so the geo index stays correct.
 #[hdk_extern]
 pub fn update_listing(input: UpdateListingInput) -> ExternResult<Record> {
-    let previous: Listing = decode_entry(&must_get_record(input.previous_listing_hash.clone(), false)?)?;
+    let previous: Listing =
+        decode_entry(&must_get_record(input.previous_listing_hash.clone(), false)?)?;
     let updated = Listing {
         title: input.title,
         description: input.description,
         max_guests: input.max_guests,
         status: input.status,
+        nightly_price: input.nightly_price.unwrap_or(previous.nightly_price),
+        currency: input.currency.unwrap_or(previous.currency),
+        cleaning_fee: input.cleaning_fee.unwrap_or(previous.cleaning_fee),
+        weekend_multiplier: input.weekend_multiplier.or(previous.weekend_multiplier),
+        custom_day_prices: input.custom_day_prices.unwrap_or(previous.custom_day_prices),
+        accepts_holofuel: input.accepts_holofuel.unwrap_or(previous.accepts_holofuel),
+        nightly_price_hf: input.nightly_price_hf.or(previous.nightly_price_hf),
+        discounts: input.discounts.or(previous.discounts),
+        property_type: input.property_type.unwrap_or(previous.property_type),
+        bedrooms: input.bedrooms.unwrap_or(previous.bedrooms),
+        beds: input.beds.unwrap_or(previous.beds),
+        bathrooms: input.bathrooms.unwrap_or(previous.bathrooms),
+        amenities: input.amenities.unwrap_or(previous.amenities),
+        category: input.category.unwrap_or(previous.category),
+        cancellation_policy: input
+            .cancellation_policy
+            .unwrap_or(previous.cancellation_policy),
+        host_name: input.host_name.or(previous.host_name),
+        neighborhood: input.neighborhood.or(previous.neighborhood),
         ..previous
     };
     let updated_hash = update_entry(input.previous_listing_hash, &updated)?;

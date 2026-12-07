@@ -28,6 +28,17 @@ pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
     let request: BookingRequest = decode_entry(&request_record)?;
     let response_record = booking_response_record(&input.booking_request_hash)?
         .ok_or_else(|| guest_error("The host has not responded to this booking yet"))?;
+    let response: BookingResponse = decode_entry(&response_record)?;
+    if response.decision != BookingDecision::Accepted {
+        return Err(guest_error("Only accepted bookings can be reviewed"));
+    }
+
+    let now = sys_time()?;
+    if now < request.check_out {
+        return Err(guest_error(
+            "You can only leave a review after your stay has checked out.",
+        ));
+    }
 
     let existing = get_links(
         LinkQuery::try_new(

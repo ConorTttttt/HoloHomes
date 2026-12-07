@@ -327,32 +327,23 @@ export default function App() {
   const refreshUserState = useCallback(async () => {
     if (!adapter) return;
     try {
-      const [trips, hosted, myLinks, europeAll] = await Promise.all([
+      const [trips, hosted, myLinks] = await Promise.all([
         adapter.getMyBookings(),
         adapter.getMyListings(),
         adapter.getIdentityLinks(adapter.myAgent),
-        adapter.searchListings({
-          center: DEFAULT_CENTER,
-          radius_km: 5000,
-          method: 'H3',
-        }),
       ]);
 
       setMyBookings(trips);
       setMyListings(hosted);
       setMyIdentityLinks(myLinks);
 
+      const hostedByHash = new Map<ActionHash, ListingView>();
       const lookup: Record<ActionHash, Listing> = {};
       const matchLookup: Record<ActionHash, ListingMatch> = {};
-      for (const item of europeAll.matches) {
-        lookup[item.listing_hash] = item.listing;
-        matchLookup[item.listing_hash] = item;
-      }
       for (const item of hosted) {
+        hostedByHash.set(item.listing_hash, item);
         lookup[item.listing_hash] = item.listing;
       }
-      setAllListingsLookup(lookup);
-      setAllMatchesByHash(matchLookup);
 
       const relevantHashes = new Set<ActionHash>([
         ...hosted.map((h) => h.listing_hash),
@@ -371,7 +362,9 @@ export default function App() {
 
       await Promise.all(
         Array.from(relevantHashes).map(async (hash) => {
-          const [photos, busy, bookingBusy, hostBlocked, reviews] = await Promise.all([
+          const hostedView = hostedByHash.get(hash);
+          const [listingRecord, photos, busy, bookingBusy, hostBlocked, reviews] = await Promise.all([
+            hostedView ? Promise.resolve(hostedView.record) : adapter.getListing(hash),
             adapter.getListingPhotos(hash),
             adapter.getBusyRangesForListing(hash),
             adapter.getBookingBusyRangesForListing(hash),
@@ -384,14 +377,30 @@ export default function App() {
           nextHostBlocked[hash] = hostBlocked;
           nextReviews[hash] = reviews;
 
-          const matched = matchLookup[hash];
-          if (matched) {
-            const author = matched.record.signed_action.hashed.content.author;
+          const listingEntry = hostedView?.listing ?? listingRecord?.entry.Present;
+          if (listingRecord && listingEntry) {
+            lookup[hash] = listingEntry;
+            matchLookup[hash] = {
+              listing_hash: hash,
+              record: listingRecord,
+              listing: listingEntry,
+              haversine_km: 0,
+              euclidean_km: 0,
+              rating: {
+                review_count: reviews.summary.review_count,
+                average_rating: reviews.summary.average_rating,
+              },
+              busy_ranges: busy,
+            };
+            const author = listingRecord.signed_action.hashed.content.author;
             const links = await adapter.getIdentityLinks(author);
             nextHostVerified[author] = links[0]?.linked_agent ?? null;
           }
         }),
       );
+
+      setAllListingsLookup((prev) => ({ ...prev, ...lookup }));
+      setAllMatchesByHash((prev) => ({ ...prev, ...matchLookup }));
 
       await Promise.all(
         hosted.map(async (h) => {
@@ -759,13 +768,13 @@ export default function App() {
                       · Upfront total pricing includes HoloHomes’ 2% peer-to-peer fee
                     </p>
                   </div>
-                  {radiusKm < 2500 && filteredMatches.length < 3 && (
+                  {radiusKm < 500 && filteredMatches.length < 3 && (
                     <button
                       type="button"
-                      onClick={() => handleChangeRadius(2500)}
+                      onClick={() => handleChangeRadius(500)}
                       className="text-xs font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
                     >
-                      Expand to all Europe (2,500 km)
+                      Expand to regional (500 km)
                     </button>
                   )}
                 </div>
@@ -799,15 +808,15 @@ export default function App() {
                       No stays match those filters in this radius
                     </h2>
                     <p className="mt-1.5 text-sm text-[#6B625C]">
-                      Try widening your search radius to 2,500 km to explore all 14 seeded European homes, or reset filters.
+                      Try widening your search radius to 500 km (regional), or reset filters.
                     </p>
                     <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() => handleChangeRadius(2500)}
+                        onClick={() => handleChangeRadius(500)}
                         className="rounded-xl bg-[#2B2320] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
                       >
-                        Search All Europe
+                        Search 500 km (Regional)
                       </button>
                       <button
                         type="button"

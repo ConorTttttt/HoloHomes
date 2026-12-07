@@ -25,7 +25,41 @@ declare global {
 export type GeoPoint = { lat: number; lng: number };
 export type ListingStatus = 'Active' | 'Archived';
 export type SearchMethod = 'Geohash' | 'H3' | 'Both';
-export type BookingDecision = 'Accepted' | 'Declined';
+export type BookingDecision = 'Accepted' | 'Declined' | 'Withdrawn' | 'Cancelled';
+export type CancellationPolicy = 'Flexible' | 'Moderate' | 'Strict';
+
+export type SpecialOffer = {
+  label: string;
+  percent: number;
+  valid_from?: string | null;
+  valid_to?: string | null;
+};
+
+export type ListingDiscounts = {
+  weekly_percent?: number | null;
+  monthly_percent?: number | null;
+  special_offer?: SpecialOffer | null;
+};
+
+export type ListingV2Fields = {
+  nightly_price?: number;
+  currency?: string;
+  cleaning_fee?: number;
+  weekend_multiplier?: number | null;
+  custom_day_prices?: Record<string, number>;
+  accepts_holofuel?: boolean;
+  nightly_price_hf?: number | null;
+  discounts?: ListingDiscounts | null;
+  property_type?: string;
+  bedrooms?: number;
+  beds?: number;
+  bathrooms?: number;
+  amenities?: string[];
+  category?: string;
+  cancellation_policy?: CancellationPolicy;
+  host_name?: string | null;
+  neighborhood?: string | null;
+};
 
 export type Listing = {
   title: string;
@@ -35,7 +69,7 @@ export type Listing = {
   h3_cell: string;
   max_guests: number;
   status: ListingStatus;
-};
+} & ListingV2Fields;
 
 export type ListingPhoto = {
   listing_hash: ActionHash;
@@ -50,7 +84,7 @@ export type ListingView = { listing_hash: ActionHash; record: HcRecord; listing:
 
 export type RatingOverview = { review_count: number; average_rating: number | null };
 
-/** A booking someone else already had accepted. Carries no guest identity. */
+/** An unavailable date range (accepted booking or host manual block). Carries no guest identity. */
 export type BusyRange = { check_in: number; check_out: number };
 
 export type ListingMatch = ListingView & {
@@ -85,7 +119,21 @@ export type BookingRequest = {
   message: string;
 };
 
-export type BookingResponse = { request_hash: ActionHash; decision: BookingDecision; note: string };
+export type BookingResponse = {
+  request_hash: ActionHash;
+  decision: BookingDecision;
+  note: string;
+  accepted_response_hash?: ActionHash | null;
+};
+
+export type MessageView = {
+  message_hash: ActionHash;
+  listing_hash: ActionHash;
+  booking_request_hash: ActionHash | null;
+  sender: AgentPubKey;
+  body: string;
+  sent_at: number;
+};
 
 export type BookingView = {
   request_hash: ActionHash;
@@ -153,17 +201,21 @@ export class Api {
   }
 
   // Listings and search
-  createListing(input: { title: string; description: string; location: GeoPoint; max_guests: number }) {
+  createListing(
+    input: { title: string; description: string; location: GeoPoint; max_guests: number } & ListingV2Fields,
+  ) {
     return this.call<HcRecord>('rentals', 'create_listing', input);
   }
-  updateListing(input: {
-    original_listing_hash: ActionHash;
-    previous_listing_hash: ActionHash;
-    title: string;
-    description: string;
-    max_guests: number;
-    status: ListingStatus;
-  }) {
+  updateListing(
+    input: {
+      original_listing_hash: ActionHash;
+      previous_listing_hash: ActionHash;
+      title: string;
+      description: string;
+      max_guests: number;
+      status: ListingStatus;
+    } & ListingV2Fields,
+  ) {
     return this.call<HcRecord>('rentals', 'update_listing', input);
   }
   getListing(listingHash: ActionHash) {
@@ -202,10 +254,28 @@ export class Api {
   getBusyRangesForListing(listingHash: ActionHash) {
     return this.call<BusyRange[]>('rentals', 'get_busy_ranges_for_listing', listingHash);
   }
+  getBookingBusyRangesForListing(listingHash: ActionHash) {
+    return this.call<BusyRange[]>('rentals', 'get_booking_busy_ranges_for_listing', listingHash);
+  }
+  getHostBlockedRanges(listingHash: ActionHash) {
+    return this.call<BusyRange[]>('rentals', 'get_host_blocked_ranges', listingHash);
+  }
+  blockDates(input: { listing_hash: ActionHash; check_in: number; check_out: number; note?: string }) {
+    return this.call<HcRecord>('rentals', 'block_dates', { note: '', ...input });
+  }
+  unblockDates(input: { listing_hash: ActionHash; check_in: number; check_out: number }) {
+    return this.call<BusyRange[]>('rentals', 'unblock_dates', input);
+  }
 
   // Bookings
   requestBooking(input: BookingRequest) {
     return this.call<HcRecord>('rentals', 'request_booking', input);
+  }
+  withdrawBookingRequest(requestHash: ActionHash) {
+    return this.call<HcRecord>('rentals', 'withdraw_booking_request', requestHash);
+  }
+  cancelBooking(input: { booking_request_hash: ActionHash; reason?: string | null }) {
+    return this.call<HcRecord>('rentals', 'cancel_booking', { reason: null, ...input });
   }
   respondToBooking(input: { request_hash: ActionHash; decision: BookingDecision; note: string }) {
     return this.call<HcRecord>('rentals', 'respond_to_booking', input);
@@ -215,6 +285,28 @@ export class Api {
   }
   getMyBookings() {
     return this.call<BookingView[]>('rentals', 'get_my_bookings');
+  }
+
+  // P2P host–guest messaging
+  sendMessage(input: {
+    listing_hash?: ActionHash | null;
+    booking_request_hash?: ActionHash | null;
+    body: string;
+  }) {
+    return this.call<MessageView>('rentals', 'send_message', {
+      listing_hash: null,
+      booking_request_hash: null,
+      ...input,
+    });
+  }
+  getMessagesForBooking(bookingRequestHash: ActionHash) {
+    return this.call<MessageView[]>('rentals', 'get_messages_for_booking', bookingRequestHash);
+  }
+  getMessagesForListing(listingHash: ActionHash) {
+    return this.call<MessageView[]>('rentals', 'get_messages_for_listing', listingHash);
+  }
+  getMyMessages() {
+    return this.call<MessageView[]>('rentals', 'get_my_messages');
   }
 
   // Reviews

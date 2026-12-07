@@ -10,10 +10,13 @@ import {
   type BookingResponse as RawBookingResponse,
   type BookingView as RawBookingView,
   type Listing as RawListing,
+  type ListingDiscounts as RawListingDiscounts,
   type ListingMatch as RawListingMatch,
   type ListingPhoto as RawListingPhoto,
   type ListingReviews as RawListingReviews,
+  type ListingV2Fields,
   type ListingView as RawListingView,
+  type MessageView as RawMessageView,
   type Review as RawReview,
   type ReviewView as RawReviewView,
 } from '../api';
@@ -23,6 +26,7 @@ import {
   vaultStatusText as flowstaVaultStatusText,
 } from '../identity';
 import { CURRENCY_OPTIONS, type CurrencyCode } from '../lib/currency';
+import { clampSearchRadiusKm } from '../lib/geo';
 import {
   resolvePhotoUrl as resolveLocalPhotoUrl,
   storePhoto as storeLocalPhoto,
@@ -41,6 +45,8 @@ import type {
   HoloHomesAdapter,
   IdentityLink,
   Listing,
+  ListingCategory,
+  ListingDiscounts,
   ListingExtras,
   ListingMatch,
   ListingPhoto,
@@ -56,37 +62,37 @@ import type {
   StoredPhotoResult,
 } from './HoloHomesAdapter';
 
-const LOCAL_META_STORAGE_KEY = 'holohomes.hc.v2-meta.v1';
+const LOCAL_META_STORAGE_KEY = 'holohomes.hc.local-prefs.v1';
+
+const VALID_CATEGORIES: readonly ListingCategory[] = [
+  'City Loft',
+  'Coastal',
+  'Countryside',
+  'Remote Work',
+  'Eco-Stay',
+  'Family',
+  'Unique',
+];
 
 /**
- * Browser-local metadata layer for v2 UI fields that do not yet exist in the
- * Holochain v1 Rust zomes (`dnas/rentals/zomes`).
+ * Client-local state kept in browser storage until Sprint 3 (private source-chain
+ * preferences and wishlists).
  *
- * // TODO: move to Rust zome with #[serde(default)]
+ * Listing v2 fields, booking withdrawals, booking cancellations, host manual date blocks,
+ * and host–guest messaging now live directly on the Holochain DHT via the v2 `rentals` zomes.
  */
-type LocalV2Metadata = {
-  // TODO: move to Rust zome with #[serde(default)] on Listing entry
-  listingExtras: Record<ActionHash, ListingExtras>;
-  // TODO: move to Rust zome (private source-chain preference entry)
+type LocalClientState = {
   preferredCurrency: CurrencyCode;
-  // TODO: move to Rust zome (private source-chain wishlist entries)
   savedListingHashes: ActionHash[];
   savedTripLists: SavedTripList[];
-  // TODO: move to Rust zome (encrypted P2P messaging zome / remote signal)
-  messages: Record<ActionHash, BookingMessage[]>;
-  // TODO: move to Rust zome (host availability block entry)
-  hostBlockedRanges: Record<ActionHash, BusyRange[]>;
-  // TODO: move to Rust zome (add withdraw_booking_request zome fn)
-  withdrawnBookingHashes: ActionHash[];
 };
 
 function nowUs(): number {
   return Date.now() * 1000;
 }
 
-function defaultLocalMeta(): LocalV2Metadata {
+function defaultLocalState(): LocalClientState {
   return {
-    listingExtras: {},
     preferredCurrency: 'GBP',
     savedListingHashes: [],
     savedTripLists: [
@@ -97,38 +103,29 @@ function defaultLocalMeta(): LocalV2Metadata {
         createdAt: nowUs(),
       },
     ],
-    messages: {},
-    hostBlockedRanges: {},
-    withdrawnBookingHashes: [],
   };
 }
 
-function loadLocalMeta(): LocalV2Metadata {
-  const fallback = defaultLocalMeta();
+function loadLocalState(): LocalClientState {
+  const fallback = defaultLocalState();
   if (typeof localStorage === 'undefined') return fallback;
   try {
     const raw = localStorage.getItem(LOCAL_META_STORAGE_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<LocalV2Metadata>;
+    const parsed = JSON.parse(raw) as Partial<LocalClientState>;
     return {
-      listingExtras: parsed.listingExtras ?? {},
       preferredCurrency: parsed.preferredCurrency ?? 'GBP',
       savedListingHashes: Array.isArray(parsed.savedListingHashes) ? parsed.savedListingHashes : [],
       savedTripLists: Array.isArray(parsed.savedTripLists)
         ? parsed.savedTripLists
         : fallback.savedTripLists,
-      messages: parsed.messages ?? {},
-      hostBlockedRanges: parsed.hostBlockedRanges ?? {},
-      withdrawnBookingHashes: Array.isArray(parsed.withdrawnBookingHashes)
-        ? parsed.withdrawnBookingHashes
-        : [],
     };
   } catch {
     return fallback;
   }
 }
 
-function saveLocalMeta(meta: LocalV2Metadata): void {
+function saveLocalState(meta: LocalClientState): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(LOCAL_META_STORAGE_KEY, JSON.stringify(meta));
@@ -151,23 +148,6 @@ function mergeBusyRanges(ranges: BusyRange[]): BusyRange[] {
     }
   }
   return merged;
-}
-
-function subtractBusyRange(ranges: BusyRange[], target: BusyRange): BusyRange[] {
-  const result: BusyRange[] = [];
-  for (const r of ranges) {
-    if (r.check_out <= target.check_in || r.check_in >= target.check_out) {
-      result.push(r);
-    } else {
-      if (r.check_in < target.check_in) {
-        result.push({ check_in: r.check_in, check_out: target.check_in });
-      }
-      if (r.check_out > target.check_out) {
-        result.push({ check_in: target.check_out, check_out: r.check_out });
-      }
-    }
-  }
-  return mergeBusyRanges(result);
 }
 
 function extractActionMeta(raw: RawHcRecord): { author: AgentPubKey; timestamp: number } {
@@ -200,20 +180,97 @@ function wrapRecord<T>(raw: RawHcRecord, entry: T): HcRecord<T> {
   };
 }
 
-function defaultExtrasForDhtListing(raw: RawListing, author?: AgentPubKey): ListingExtras {
-  const shortAuthor = author ? `${author.slice(0, 8)}...` : 'Holochain Host';
+function normalizeCategory(raw?: string): ListingCategory {
+  if (raw && (VALID_CATEGORIES as readonly string[]).includes(raw)) {
+    return raw as ListingCategory;
+  }
+  return 'Unique';
+}
+
+function convertDiscountsFromDht(raw?: RawListingDiscounts | null): ListingDiscounts | undefined {
+  if (!raw) return undefined;
+  const weekly_percent = raw.weekly_percent ?? undefined;
+  const monthly_percent = raw.monthly_percent ?? undefined;
+  const special_offer = raw.special_offer
+    ? {
+        label: raw.special_offer.label,
+        percent: raw.special_offer.percent,
+        valid_from: raw.special_offer.valid_from ?? undefined,
+        valid_to: raw.special_offer.valid_to ?? undefined,
+      }
+    : undefined;
+  if (weekly_percent === undefined && monthly_percent === undefined && !special_offer) {
+    return undefined;
+  }
+  return { weekly_percent, monthly_percent, special_offer };
+}
+
+function convertDiscountsToDht(discounts?: ListingDiscounts): RawListingDiscounts | null {
+  if (!discounts) return null;
   return {
-    // TODO: move to Rust zome with #[serde(default)]
-    nightly_price_gbp: 95,
-    cleaning_fee_gbp: 20,
-    category: 'Unique',
-    property_type: 'Entire home',
-    bedrooms: Math.max(1, Math.ceil((raw.max_guests || 2) / 2)),
-    bathrooms: 1,
-    amenities: [],
-    cancellation_policy: 'Flexible',
-    host_name: shortAuthor,
-    accepts_holofuel: false,
+    weekly_percent: discounts.weekly_percent ?? null,
+    monthly_percent: discounts.monthly_percent ?? null,
+    special_offer: discounts.special_offer
+      ? {
+          label: discounts.special_offer.label,
+          percent: discounts.special_offer.percent,
+          valid_from: discounts.special_offer.valid_from ?? null,
+          valid_to: discounts.special_offer.valid_to ?? null,
+        }
+      : null,
+  };
+}
+
+function extrasFromDhtListing(raw: RawListing, author?: AgentPubKey): ListingExtras {
+  const shortAuthor = author ? `${author.slice(0, 8)}...` : 'Holochain Host';
+  const customDays =
+    raw.custom_day_prices && Object.keys(raw.custom_day_prices).length > 0
+      ? { ...raw.custom_day_prices }
+      : undefined;
+
+  return {
+    nightly_price_gbp:
+      typeof raw.nightly_price === 'number' && raw.nightly_price > 0 ? raw.nightly_price : 95,
+    cleaning_fee_gbp: typeof raw.cleaning_fee === 'number' ? raw.cleaning_fee : 20,
+    category: normalizeCategory(raw.category),
+    property_type: raw.property_type || 'Entire home',
+    bedrooms:
+      typeof raw.bedrooms === 'number' && raw.bedrooms > 0
+        ? raw.bedrooms
+        : Math.max(1, Math.ceil((raw.max_guests || 2) / 2)),
+    bathrooms: typeof raw.bathrooms === 'number' && raw.bathrooms > 0 ? raw.bathrooms : 1,
+    amenities: Array.isArray(raw.amenities) ? [...raw.amenities] : [],
+    cancellation_policy: raw.cancellation_policy ?? 'Flexible',
+    host_name: raw.host_name || shortAuthor,
+    neighborhood: raw.neighborhood ?? undefined,
+    accepts_holofuel: Boolean(raw.accepts_holofuel),
+    nightly_price_hf: raw.nightly_price_hf ?? undefined,
+    weekend_multiplier: raw.weekend_multiplier ?? undefined,
+    custom_day_prices: customDays,
+    discounts: convertDiscountsFromDht(raw.discounts),
+  };
+}
+
+function extrasToZomePayload(extras?: ListingExtras, maxGuests?: number): ListingV2Fields {
+  if (!extras) return {};
+  return {
+    nightly_price: extras.nightly_price_gbp,
+    currency: 'GBP',
+    cleaning_fee: extras.cleaning_fee_gbp,
+    weekend_multiplier: extras.weekend_multiplier ?? null,
+    custom_day_prices: extras.custom_day_prices ?? {},
+    accepts_holofuel: Boolean(extras.accepts_holofuel),
+    nightly_price_hf: extras.accepts_holofuel ? (extras.nightly_price_hf ?? null) : null,
+    discounts: convertDiscountsToDht(extras.discounts),
+    property_type: extras.property_type,
+    bedrooms: extras.bedrooms,
+    beds: Math.max(extras.bedrooms, maxGuests ?? extras.bedrooms),
+    bathrooms: extras.bathrooms,
+    amenities: extras.amenities,
+    category: extras.category,
+    cancellation_policy: extras.cancellation_policy,
+    host_name: extras.host_name || null,
+    neighborhood: extras.neighborhood ?? null,
   };
 }
 
@@ -241,7 +298,7 @@ function convertBookingRequest(raw: RawBookingRequest): BookingRequest {
 function convertBookingResponse(raw: RawBookingResponse): BookingResponse {
   return {
     request_hash: encodeHashToBase64(raw.request_hash),
-    decision: raw.decision,
+    decision: raw.decision as BookingDecision,
     note: raw.note,
   };
 }
@@ -279,14 +336,14 @@ function convertReviewView(raw: RawReviewView): ReviewView {
 
 /**
  * Production Holochain adapter backed by `Api.connect()` (`@holochain/client` +
- * `@msgpack/msgpack`) and `@flowsta/holochain` identity linking.
+ * `@msgpack/msgpack`), the v2 `rentals` zomes, and `@flowsta/holochain` identity linking.
  */
 export class HolochainAdapter implements HoloHomesAdapter {
-  private meta: LocalV2Metadata;
+  private meta: LocalClientState;
   private simulatedLatencyMs = 0;
 
   constructor(private readonly api: Api) {
-    this.meta = loadLocalMeta();
+    this.meta = loadLocalState();
   }
 
   static async connect(): Promise<HolochainAdapter> {
@@ -299,19 +356,10 @@ export class HolochainAdapter implements HoloHomesAdapter {
   }
 
   private saveMeta(): void {
-    saveLocalMeta(this.meta);
+    saveLocalState(this.meta);
   }
 
-  private enrichListing(
-    listingHash: ActionHash,
-    raw: RawListing,
-    author?: AgentPubKey,
-  ): Listing {
-    // TODO: move to Rust zome with #[serde(default)]
-    const saved = this.meta.listingExtras[listingHash];
-    const extras: ListingExtras = saved
-      ? { ...defaultExtrasForDhtListing(raw, author), ...saved }
-      : defaultExtrasForDhtListing(raw, author);
+  private convertListing(raw: RawListing, author?: AgentPubKey): Listing {
     return {
       title: raw.title,
       description: raw.description,
@@ -320,14 +368,14 @@ export class HolochainAdapter implements HoloHomesAdapter {
       h3_cell: raw.h3_cell,
       max_guests: raw.max_guests,
       status: raw.status,
-      extras,
+      extras: extrasFromDhtListing(raw, author),
     };
   }
 
   private convertListingView(raw: RawListingView): ListingView {
     const listingHash = encodeHashToBase64(raw.listing_hash);
     const { author } = extractActionMeta(raw.record);
-    const listing = this.enrichListing(listingHash, raw.listing, author);
+    const listing = this.convertListing(raw.listing, author);
     return {
       listing_hash: listingHash,
       record: wrapRecord(raw.record, listing),
@@ -337,18 +385,17 @@ export class HolochainAdapter implements HoloHomesAdapter {
 
   private convertListingMatch(raw: RawListingMatch): ListingMatch {
     const view = this.convertListingView(raw);
-    const localBlocked = this.meta.hostBlockedRanges[view.listing_hash] ?? [];
     return {
       ...view,
       haversine_km: raw.haversine_km,
       euclidean_km: raw.euclidean_km,
       rating: raw.rating,
-      busy_ranges: mergeBusyRanges([...raw.busy_ranges, ...localBlocked]),
+      busy_ranges: mergeBusyRanges(raw.busy_ranges),
     };
   }
 
   // ---------------------------------------------------------------------------
-  // Listings and search (Holochain v1 rentals zome)
+  // Listings and search (Holochain v2 rentals zome)
   // ---------------------------------------------------------------------------
 
   async createListing(input: {
@@ -356,7 +403,6 @@ export class HolochainAdapter implements HoloHomesAdapter {
     description: string;
     location: GeoPoint;
     max_guests: number;
-    // TODO: move to Rust zome with #[serde(default)]
     extras?: ListingExtras;
   }): Promise<HcRecord<Listing>> {
     const rawRecord = await this.api.createListing({
@@ -364,15 +410,10 @@ export class HolochainAdapter implements HoloHomesAdapter {
       description: input.description,
       location: input.location,
       max_guests: input.max_guests,
+      ...extrasToZomePayload(input.extras, input.max_guests),
     });
     const decoded = decodeEntry<RawListing>(rawRecord);
-    const listingHash = encodeHashToBase64(rawRecord.signed_action.hashed.hash);
-    if (input.extras) {
-      // TODO: move to Rust zome with #[serde(default)]
-      this.meta.listingExtras[listingHash] = { ...input.extras };
-      this.saveMeta();
-    }
-    const listing = this.enrichListing(listingHash, decoded, this.myAgent);
+    const listing = this.convertListing(decoded, this.myAgent);
     return wrapRecord(rawRecord, listing);
   }
 
@@ -383,7 +424,6 @@ export class HolochainAdapter implements HoloHomesAdapter {
     description: string;
     max_guests: number;
     status: ListingStatus;
-    // TODO: move to Rust zome with #[serde(default)]
     extras?: ListingExtras;
   }): Promise<HcRecord<Listing>> {
     const rawRecord = await this.api.updateListing({
@@ -393,14 +433,10 @@ export class HolochainAdapter implements HoloHomesAdapter {
       description: input.description,
       max_guests: input.max_guests,
       status: input.status,
+      ...extrasToZomePayload(input.extras, input.max_guests),
     });
     const decoded = decodeEntry<RawListing>(rawRecord);
-    if (input.extras) {
-      // TODO: move to Rust zome with #[serde(default)]
-      this.meta.listingExtras[input.original_listing_hash] = { ...input.extras };
-      this.saveMeta();
-    }
-    const listing = this.enrichListing(input.original_listing_hash, decoded, this.myAgent);
+    const listing = this.convertListing(decoded, this.myAgent);
     return wrapRecord(rawRecord, listing);
   }
 
@@ -409,7 +445,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
     if (!rawRecord) return null;
     const decoded = decodeEntry<RawListing>(rawRecord);
     const { author } = extractActionMeta(rawRecord);
-    const listing = this.enrichListing(listingHash, decoded, author);
+    const listing = this.convertListing(decoded, author);
     return wrapRecord(rawRecord, listing);
   }
 
@@ -448,7 +484,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
   ): Promise<SearchOutput> {
     const raw = await this.api.searchListings({
       center: input.center,
-      radius_km: input.radius_km,
+      radius_km: clampSearchRadiusKm(input.radius_km),
       method: input.method,
       min_guests: input.min_guests ?? null,
       max_guests: input.max_guests ?? null,
@@ -470,13 +506,12 @@ export class HolochainAdapter implements HoloHomesAdapter {
   }
 
   async getBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]> {
-    const dhtRanges = await this.api.getBusyRangesForListing(decodeHashFromBase64(listingHash));
-    const localBlocked = this.meta.hostBlockedRanges[listingHash] ?? [];
-    return mergeBusyRanges([...dhtRanges, ...localBlocked]);
+    const ranges = await this.api.getBusyRangesForListing(decodeHashFromBase64(listingHash));
+    return mergeBusyRanges(ranges);
   }
 
   // ---------------------------------------------------------------------------
-  // Bookings (Holochain v1 rentals zome)
+  // Bookings & host manual date blocking (Holochain v2 rentals zome)
   // ---------------------------------------------------------------------------
 
   async requestBooking(input: BookingRequest): Promise<HcRecord<BookingRequest>> {
@@ -492,11 +527,19 @@ export class HolochainAdapter implements HoloHomesAdapter {
   }
 
   async withdrawBookingRequest(requestHash: ActionHash): Promise<void> {
-    // TODO: move to Rust zome (add withdraw_booking_request zome fn)
-    if (!this.meta.withdrawnBookingHashes.includes(requestHash)) {
-      this.meta.withdrawnBookingHashes = [...this.meta.withdrawnBookingHashes, requestHash];
-      this.saveMeta();
-    }
+    await this.api.withdrawBookingRequest(decodeHashFromBase64(requestHash));
+  }
+
+  async cancelBooking(
+    bookingRequestHash: ActionHash,
+    reason?: string,
+  ): Promise<HcRecord<BookingResponse>> {
+    const rawRecord = await this.api.cancelBooking({
+      booking_request_hash: decodeHashFromBase64(bookingRequestHash),
+      reason: reason?.trim() || null,
+    });
+    const decoded = decodeEntry<RawBookingResponse>(rawRecord);
+    return wrapRecord(rawRecord, convertBookingResponse(decoded));
   }
 
   async respondToBooking(input: {
@@ -515,18 +558,48 @@ export class HolochainAdapter implements HoloHomesAdapter {
 
   async getBookingRequestsForListing(listingHash: ActionHash): Promise<BookingView[]> {
     const views = await this.api.getBookingRequestsForListing(decodeHashFromBase64(listingHash));
-    const withdrawn = new Set(this.meta.withdrawnBookingHashes);
-    return views.map(convertBookingView).filter((b) => !withdrawn.has(b.request_hash));
+    return views
+      .filter((v) => v.response?.decision !== 'Withdrawn')
+      .map(convertBookingView);
   }
 
   async getMyBookings(): Promise<BookingView[]> {
     const views = await this.api.getMyBookings();
-    const withdrawn = new Set(this.meta.withdrawnBookingHashes);
-    return views.map(convertBookingView).filter((b) => !withdrawn.has(b.request_hash));
+    return views
+      .filter((v) => v.response?.decision !== 'Withdrawn')
+      .map(convertBookingView);
+  }
+
+  async getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]> {
+    const ranges = await this.api.getBookingBusyRangesForListing(decodeHashFromBase64(listingHash));
+    return mergeBusyRanges(ranges);
+  }
+
+  async getHostBlockedRanges(listingHash: ActionHash): Promise<BusyRange[]> {
+    const ranges = await this.api.getHostBlockedRanges(decodeHashFromBase64(listingHash));
+    return mergeBusyRanges(ranges);
+  }
+
+  async blockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]> {
+    await this.api.blockDates({
+      listing_hash: decodeHashFromBase64(listingHash),
+      check_in: range.check_in,
+      check_out: range.check_out,
+    });
+    return this.getHostBlockedRanges(listingHash);
+  }
+
+  async unblockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]> {
+    const remaining = await this.api.unblockDates({
+      listing_hash: decodeHashFromBase64(listingHash),
+      check_in: range.check_in,
+      check_out: range.check_out,
+    });
+    return mergeBusyRanges(remaining);
   }
 
   // ---------------------------------------------------------------------------
-  // Reviews (Holochain v1 rentals zome)
+  // Reviews (Holochain rentals zome)
   // ---------------------------------------------------------------------------
 
   async createReview(input: {
@@ -554,7 +627,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
   }
 
   // ---------------------------------------------------------------------------
-  // Identity (Holochain v1 agent_linking zome & Flowsta Vault)
+  // Identity (Holochain agent_linking zome & Flowsta Vault)
   // ---------------------------------------------------------------------------
 
   async createExternalLink(
@@ -613,8 +686,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
   }
 
   // ---------------------------------------------------------------------------
-  // Client-local preferences & named saved trip lists
-  // TODO: move to Rust zome with #[serde(default)] / private source-chain entries
+  // Client-local preferences, saved trip lists & host–guest chat (Sprint 3)
   // ---------------------------------------------------------------------------
 
   async getPreferredCurrency(): Promise<CurrencyCode> {
@@ -754,10 +826,6 @@ export class HolochainAdapter implements HoloHomesAdapter {
     return this.getSavedTripLists();
   }
 
-  // ---------------------------------------------------------------------------
-  // v2 P2P messaging & host date blocking (browser-local until Rust v2 zomes)
-  // ---------------------------------------------------------------------------
-
   getSimulatedLatencyMs(): number {
     return this.simulatedLatencyMs;
   }
@@ -766,65 +834,44 @@ export class HolochainAdapter implements HoloHomesAdapter {
     this.simulatedLatencyMs = Math.max(0, ms);
   }
 
+  private convertMessage(raw: RawMessageView, fallbackBookingHash: ActionHash): BookingMessage {
+    const sender = encodeHashToBase64(raw.sender);
+    return {
+      id: encodeHashToBase64(raw.message_hash),
+      booking_request_hash: raw.booking_request_hash
+        ? encodeHashToBase64(raw.booking_request_hash)
+        : fallbackBookingHash,
+      sender,
+      sender_label: sender === this.myAgent ? 'You' : `${sender.slice(0, 8)}…`,
+      body: raw.body,
+      sent_at: raw.sent_at,
+    };
+  }
+
   async getBookingMessages(bookingRequestHash: ActionHash): Promise<BookingMessage[]> {
-    // TODO: move to Rust zome (encrypted P2P messaging)
-    return [...(this.meta.messages[bookingRequestHash] ?? [])].sort(
-      (a, b) => a.sent_at - b.sent_at,
-    );
+    const raw = await this.api.getMessagesForBooking(decodeHashFromBase64(bookingRequestHash));
+    return raw
+      .map((m) => this.convertMessage(m, bookingRequestHash))
+      .sort((a, b) => a.sent_at - b.sent_at);
   }
 
   async sendBookingMessage(
     bookingRequestHash: ActionHash,
     body: string,
   ): Promise<BookingMessage> {
-    // TODO: move to Rust zome (encrypted P2P messaging)
     const trimmed = body.trim();
     if (!trimmed) {
       throw new Error('Message cannot be empty');
     }
-    const msg: BookingMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      booking_request_hash: bookingRequestHash,
-      sender: this.myAgent,
-      sender_label: 'You',
+    const raw = await this.api.sendMessage({
+      booking_request_hash: decodeHashFromBase64(bookingRequestHash),
       body: trimmed,
-      sent_at: nowUs(),
-    };
-    const existing = this.meta.messages[bookingRequestHash] ?? [];
-    this.meta.messages[bookingRequestHash] = [...existing, msg];
-    this.saveMeta();
-    return msg;
-  }
-
-  async getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]> {
-    return this.api.getBusyRangesForListing(decodeHashFromBase64(listingHash));
-  }
-
-  async getHostBlockedRanges(listingHash: ActionHash): Promise<BusyRange[]> {
-    // TODO: move to Rust zome (host availability block entry)
-    return [...(this.meta.hostBlockedRanges[listingHash] ?? [])];
-  }
-
-  async blockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]> {
-    // TODO: move to Rust zome (host availability block entry)
-    const current = this.meta.hostBlockedRanges[listingHash] ?? [];
-    const next = mergeBusyRanges([...current, range]);
-    this.meta.hostBlockedRanges[listingHash] = next;
-    this.saveMeta();
-    return [...next];
-  }
-
-  async unblockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]> {
-    // TODO: move to Rust zome (host availability block entry)
-    const current = this.meta.hostBlockedRanges[listingHash] ?? [];
-    const next = subtractBusyRange(current, range);
-    this.meta.hostBlockedRanges[listingHash] = next;
-    this.saveMeta();
-    return [...next];
+    });
+    return this.convertMessage(raw, bookingRequestHash);
   }
 
   resetDemoState(): void {
-    this.meta = defaultLocalMeta();
+    this.meta = defaultLocalState();
     this.saveMeta();
   }
 }

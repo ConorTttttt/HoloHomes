@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clampSearchRadiusKm,
   encodeGeohash,
   encodeH3Cell,
   geohashBounds,
@@ -8,7 +9,10 @@ import {
   h3CellPolygon,
   h3CellsForRadius,
   haversineKm,
+  MAX_SEARCH_RADIUS_KM,
 } from './geo';
+import { HolochainAdapter } from '../adapters/HolochainAdapter';
+import type { Api } from '../api';
 
 test('geohash encoding and bounds round-trip around Lisbon center', () => {
   const lat = 38.7075;
@@ -36,4 +40,53 @@ test('geohashCellsForRadius and h3CellsForRadius return non-empty covering cells
   assert.ok(h3.cells.length >= 7);
   const poly = h3CellPolygon(encodeH3Cell(center.lat, center.lng, 7));
   assert.equal(poly.length, 6);
+});
+
+test('clampSearchRadiusKm and HolochainAdapter.searchListings enforce the 500 km zome ceiling', async () => {
+  assert.equal(MAX_SEARCH_RADIUS_KM, 500);
+  assert.equal(clampSearchRadiusKm(5000), 500);
+  assert.equal(clampSearchRadiusKm(2500), 500);
+  assert.equal(clampSearchRadiusKm(500), 500);
+  assert.equal(clampSearchRadiusKm(150), 150);
+  assert.equal(clampSearchRadiusKm(0), 1);
+  assert.equal(clampSearchRadiusKm(-10), 1);
+  assert.equal(clampSearchRadiusKm(Number.NaN), 1);
+
+  const sentRadii: number[] = [];
+  const fakeApi = {
+    myAgent: new Uint8Array(39),
+    searchListings: async (input: { radius_km: number }) => {
+      sentRadii.push(input.radius_km);
+      return {
+        matches: [],
+        geohash_precision: null,
+        geohash_cells: [],
+        h3_resolution: 3,
+        h3_cells: [],
+        coverage_complete: true,
+      };
+    },
+  } as unknown as Api;
+
+  const adapter = new HolochainAdapter(fakeApi);
+  await adapter.searchListings({
+    center: { lat: 38.7075, lng: -9.1364 },
+    radius_km: 5000,
+    method: 'H3',
+  });
+  await adapter.searchListings({
+    center: { lat: 38.7075, lng: -9.1364 },
+    radius_km: 0,
+    method: 'Both',
+  });
+  await adapter.searchListings({
+    center: { lat: 38.7075, lng: -9.1364 },
+    radius_km: 150,
+    method: 'Both',
+  });
+
+  assert.deepEqual(sentRadii, [500, 1, 150]);
+  for (const r of sentRadii) {
+    assert.ok(r > 0 && r <= MAX_SEARCH_RADIUS_KM);
+  }
 });

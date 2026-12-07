@@ -29,7 +29,7 @@ export type HcRecord<T = unknown> = {
 export type GeoPoint = { lat: number; lng: number };
 export type ListingStatus = 'Active' | 'Archived';
 export type SearchMethod = 'Geohash' | 'H3' | 'Both';
-export type BookingDecision = 'Accepted' | 'Declined';
+export type BookingDecision = 'Accepted' | 'Declined' | 'Cancelled';
 /** Derived booking lifecycle state: Pending when `response === null`, else `response.decision`. */
 export type BookingStatus = 'Pending' | BookingDecision;
 
@@ -278,8 +278,8 @@ export interface HoloHomesAdapter {
 
   // Bookings (mirrors Holochain v1 rentals zome)
   requestBooking(input: BookingRequest): Promise<HcRecord<BookingRequest>>;
-  // TODO: add withdraw_booking_request zome fn in Rust rentals zome
   withdrawBookingRequest(requestHash: ActionHash): Promise<void>;
+  cancelBooking(bookingRequestHash: ActionHash, reason?: string): Promise<HcRecord<BookingResponse>>;
   respondToBooking(input: {
     request_hash: ActionHash;
     decision: BookingDecision;

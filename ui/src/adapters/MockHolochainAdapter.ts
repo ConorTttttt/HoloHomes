@@ -408,6 +408,41 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     this.saveState();
   }
 
+  async cancelBooking(
+    bookingRequestHash: ActionHash,
+    reason?: string,
+  ): Promise<HcRecord<BookingResponse>> {
+    await this.maybeDelay();
+    const booking = this.state.bookings.find((b) => b.request_hash === bookingRequestHash);
+    if (!booking) {
+      throw new Error('Booking request not found');
+    }
+    if (!booking.response || booking.response.decision !== 'Accepted') {
+      throw new Error('Only accepted bookings can be cancelled');
+    }
+    if (nowUs() >= booking.request.check_out) {
+      throw new Error('Cannot cancel a booking after check-out has already passed');
+    }
+    const listingView = this.state.listings.find((l) => l.listing_hash === booking.request.listing_hash);
+    const isGuest = booking.request_record.signed_action.hashed.content.author === this.myAgent;
+    const isHost = listingView?.record.signed_action.hashed.content.author === this.myAgent;
+    if (!isGuest && !isHost) {
+      throw new Error('Only the booking guest or listing host can cancel an accepted booking');
+    }
+
+    const responseHash = randomHash('uhCkk');
+    const response: BookingResponse = {
+      request_hash: bookingRequestHash,
+      decision: 'Cancelled',
+      note: reason?.trim() ?? '',
+    };
+    const record = makeRecord(responseHash, this.myAgent, response);
+    booking.response_hash = responseHash;
+    booking.response = response;
+    this.saveState();
+    return record;
+  }
+
   async respondToBooking(input: {
     request_hash: ActionHash;
     decision: BookingDecision;
@@ -476,6 +511,9 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     );
     if (!booking || !booking.response || booking.response.decision !== 'Accepted' || !booking.response_hash) {
       throw new Error('Only accepted bookings can be reviewed');
+    }
+    if (nowUs() < booking.request.check_out) {
+      throw new Error('You can only leave a review after your stay has checked out.');
     }
     const existingList = this.state.reviews[booking.request.listing_hash] ?? [];
     if (existingList.some((r) => r.review.booking_request_hash === input.booking_request_hash)) {

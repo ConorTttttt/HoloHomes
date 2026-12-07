@@ -18,6 +18,7 @@ import {
   type TripTab,
 } from '../lib/dates';
 import { type CurrencyCode } from '../lib/currency';
+import { buildCancellationTimeline } from '../lib/cancellation';
 import { calculateDetailedStayPricing, formatListingPrice } from '../lib/pricing';
 import { PhotoImg } from './PhotoImg';
 import type {
@@ -82,6 +83,9 @@ export function TripsView({
   const [sendingMessage, setSendingMessage] = useState(false);
   const [confirmWithdrawHash, setConfirmWithdrawHash] = useState<ActionHash | null>(null);
   const [withdrawingHash, setWithdrawingHash] = useState<ActionHash | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancellingBooking, setCancellingBooking] = useState(false);
 
   const isFlowstaVerified = identityLinks.length > 0;
   const nowUs = Date.now() * 1000;
@@ -171,6 +175,23 @@ export function TripsView({
       onToast(err instanceof Error ? err.message : 'Failed to withdraw request', true);
     } finally {
       setWithdrawingHash(null);
+    }
+  };
+
+  const handleCancelBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTarget) return;
+    setCancellingBooking(true);
+    try {
+      await adapter.cancelBooking(cancelTarget.request_hash, cancelReason.trim() || undefined);
+      await onReviewSubmitted();
+      setCancelTarget(null);
+      setCancelReason('');
+      onToast('Booking cancelled and dates released.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to cancel booking', true);
+    } finally {
+      setCancellingBooking(false);
     }
   };
 
@@ -291,7 +312,13 @@ export function TripsView({
                             Awaiting host confirmation
                           </span>
                         )}
-                        {tripTab === 'Declined' && (
+                        {tripTab === 'Declined' && booking.response?.decision === 'Cancelled' && (
+                          <span className="inline-flex items-center gap-1 text-[#C83E37]">
+                            <XCircle className="h-4 w-4" aria-hidden="true" />
+                            Cancelled
+                          </span>
+                        )}
+                        {tripTab === 'Declined' && booking.response?.decision !== 'Cancelled' && (
                           <span className="inline-flex items-center gap-1 text-[#C83E37]">
                             <XCircle className="h-4 w-4" aria-hidden="true" />
                             Declined
@@ -324,7 +351,11 @@ export function TripsView({
 
                     {booking.response?.note && (
                       <div className="mt-3 rounded-xl bg-[#FAF9F6] px-3.5 py-2.5 text-xs text-[#231D1A]">
-                        <span className="font-semibold text-[#6B625C]">Host note: </span>
+                        <span className="font-semibold text-[#6B625C]">
+                          {booking.response.decision === 'Cancelled'
+                            ? 'Cancellation note: '
+                            : 'Host note: '}
+                        </span>
                         {booking.response.note}
                       </div>
                     )}
@@ -352,13 +383,29 @@ export function TripsView({
                     </button>
 
                     {tripTab === 'Upcoming' && !alreadyReviewed && (
+                      <span
+                        data-testid="review-locked-note"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#6B625C]"
+                      >
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-[#8A7F78]" aria-hidden="true" />
+                        <span>
+                          Reviews open after check-out on {formatUnixUsDate(booking.request.check_out)}
+                        </span>
+                      </span>
+                    )}
+
+                    {tripTab === 'Upcoming' && (
                       <button
                         type="button"
-                        onClick={() => setReviewTarget(booking)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                        data-testid="cancel-booking-btn"
+                        onClick={() => {
+                          setCancelTarget(booking);
+                          setCancelReason('');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#C83E37]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#C83E37] hover:bg-[#FDF2F1] cursor-pointer"
                       >
-                        <Star className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-                        <span>Leave a review</span>
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cancel booking</span>
                       </button>
                     )}
 
@@ -559,7 +606,7 @@ export function TripsView({
               </p>
               <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-[#F4EDE4] px-2.5 py-1.5 text-[11px] font-medium text-[#6B625C]">
                 <Lock className="h-3.5 w-3.5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
-                <span>v2 Encrypted P2P Messaging Preview · Local mock thread</span>
+                <span>Direct P2P Holochain thread · Synced across host &amp; guest</span>
               </div>
             </div>
 
@@ -618,6 +665,90 @@ export function TripsView({
           </div>
         </div>
       )}
+      {/* Cancel Upcoming Booking Confirmation Modal */}
+      {cancelTarget && (() => {
+        const listing = listingsByHash[cancelTarget.request.listing_hash];
+        const policy = listing?.extras?.cancellation_policy ?? 'Flexible';
+        const timeline = buildCancellationTimeline(policy, cancelTarget.request.check_in);
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-booking-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-4 backdrop-blur-[2px]"
+          >
+            <div className="w-full max-w-lg rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between">
+                <h2
+                  id="cancel-booking-title"
+                  className="font-editorial text-xl font-semibold text-[#231D1A]"
+                >
+                  Cancel upcoming booking
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setCancelTarget(null)}
+                  aria-label="Close cancellation dialog"
+                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <p className="mt-1 text-sm text-[#6B625C]">
+                {listing?.title ?? 'Holochain Stay'} ·{' '}
+                {formatRangeShort(cancelTarget.request.check_in, cancelTarget.request.check_out)}
+              </p>
+
+              <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-[#6B625C]">
+                    Cancellation policy
+                  </span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#231D1A] border border-[#E8E2D9]">
+                    {policy}
+                  </span>
+                </div>
+                <p className="mt-2 text-sm font-semibold text-[#231D1A]">{timeline.headline}</p>
+                <p className="mt-1 text-xs text-[#6B625C]">{timeline.subline}</p>
+              </div>
+
+              <form onSubmit={handleCancelBooking} className="mt-4 space-y-4">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#231D1A]">
+                    Optional note to host
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Let your host know why your plans changed…"
+                    className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                  />
+                </label>
+
+                <div className="flex justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setCancelTarget(null)}
+                    className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                  >
+                    Keep booking
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="confirm-cancel-booking-btn"
+                    disabled={cancellingBooking}
+                    className="rounded-xl bg-[#C83E37] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8302A] disabled:opacity-50 cursor-pointer"
+                  >
+                    {cancellingBooking ? 'Cancelling…' : 'Confirm cancellation'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

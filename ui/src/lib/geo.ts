@@ -2,6 +2,15 @@ import { cellToBoundary, gridDisk, latLngToCell } from 'h3-js';
 
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
 
+/** Matches `geo_utils::MAX_SEARCH_RADIUS_KM` in the Rust rentals zome. */
+export const MAX_SEARCH_RADIUS_KM = 500;
+
+/** Clamps any search radius into the Rust zome's valid `(0, MAX_SEARCH_RADIUS_KM]` range. */
+export function clampSearchRadiusKm(radiusKm: number): number {
+  if (!Number.isFinite(radiusKm) || radiusKm <= 0) return 1;
+  return Math.min(radiusKm, MAX_SEARCH_RADIUS_KM);
+}
+
 /** South-west and north-east corners of a geohash cell, as [lat, lng] pairs. */
 export function geohashBounds(hash: string): [[number, number], [number, number]] {
   let [latMin, latMax, lngMin, lngMax] = [-90, 90, -180, 180];

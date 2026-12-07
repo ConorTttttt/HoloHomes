@@ -14,7 +14,11 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-export TMPDIR="${TMPDIR:-$HOME/.hc-tmp}"
+case "${TMPDIR:-}" in
+  ""|/tmp|/tmp/*)
+    export TMPDIR="$HOME/.hc-tmp"
+    ;;
+esac
 mkdir -p "$TMPDIR"
 
 unset ELECTRON_RUN_AS_NODE

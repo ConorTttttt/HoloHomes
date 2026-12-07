@@ -6,8 +6,8 @@
   ],
   "scripts": {
     "start": "AGENTS=${AGENTS:-2} npm run network",
-    "network": "export TMPDIR=\"${TMPDIR:-$HOME/.hc-tmp}\" && mkdir -p \"$TMPDIR\" && hc sandbox clean && npm run build:happ && UI_PORT=$(get-port) concurrently -k \"npm run start --workspace ui\" \"npm run launch:happ\"",
-    "launch:happ": "TMPDIR=\"${TMPDIR:-$HOME/.hc-tmp}\" bash scripts/launch-happ.sh -n $AGENTS --ui-port $UI_PORT workdir/holo_airbnb.happ",
+    "network": "case \"${TMPDIR:-}\" in \"\"|/tmp|/tmp/*) TMPDIR=\"$HOME/.hc-tmp\";; esac; export TMPDIR && mkdir -p \"$TMPDIR\" && hc sandbox clean && npm run build:happ && UI_PORT=$(get-port) concurrently -k \"npm run start --workspace ui\" \"npm run launch:happ\"",
+    "launch:happ": "case \"${TMPDIR:-}\" in \"\"|/tmp|/tmp/*) TMPDIR=\"$HOME/.hc-tmp\";; esac; export TMPDIR && bash scripts/launch-happ.sh -n $AGENTS --ui-port $UI_PORT workdir/holo_airbnb.happ",
     "build:zomes": "RUSTFLAGS='--cfg getrandom_backend=\"custom\" -C link-arg=--allow-undefined' cargo build --release --target wasm32-unknown-unknown",
     "build:happ": "npm run build:zomes && hc app pack workdir --recursive",
     "test:geo": "cargo test -p geo_utils",

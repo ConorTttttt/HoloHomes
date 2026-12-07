@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { maplibregl } from '../lib/maplibre';
 import { AlertTriangle, ArrowRight, Coins, Crosshair, Layers, RefreshCw, ShieldCheck, Star, Tag, X } from 'lucide-react';
-import { haversineKm } from '../lib/geo';
+import { haversineKm, MAX_SEARCH_RADIUS_KM } from '../lib/geo';
 import { formatCurrency, formatHfAmount, type CurrencyCode } from '../lib/currency';
 import {
   calculateDetailedStayPricing,
@@ -557,7 +557,7 @@ export function ExploreMap({
     const bounds = map.getBounds();
     const ne = bounds.getNorthEast();
     const rawRadius = haversineKm({ lat: c.lat, lng: c.lng }, { lat: ne.lat, lng: ne.lng }) * 0.85;
-    const clampedRadius = Math.max(2, Math.min(2500, Math.round(rawRadius)));
+    const clampedRadius = Math.max(2, Math.min(MAX_SEARCH_RADIUS_KM, Math.round(rawRadius)));
     skipNextViewSyncRef.current = true;
     setAreaDirty(false);
     onSearchArea(
