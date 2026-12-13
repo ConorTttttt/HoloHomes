@@ -100,38 +100,38 @@ export function isDayBusy(isoDate: string, busyRanges: BusyRange[]): boolean {
 
 export type StayPricing = {
   nights: number;
-  nightlyRateGbp: number;
-  accommodationSubtotalGbp: number;
-  cleaningFeeGbp: number;
-  p2pFeeGbp: number;
-  totalGbp: number;
-  typicalPlatformFeeGbp: number;
-  estimatedSavingsGbp: number;
+  nightlyRate: number;
+  accommodationSubtotal: number;
+  cleaningFee: number;
+  p2pFee: number;
+  total: number;
+  typicalPlatformFee: number;
+  estimatedSavings: number;
 };
 
 /** Transparent 2% HoloHomes peer-to-peer fee vs typical 17% centralized platform fee. */
 export function calculateStayPricing(
-  nightlyRateGbp: number,
-  cleaningFeeGbp: number,
+  nightlyRate: number,
+  cleaningFee: number,
   nights: number,
 ): StayPricing {
   const safeNights = Math.max(1, nights);
-  const accommodationSubtotalGbp = nightlyRateGbp * safeNights;
-  const baseTotal = accommodationSubtotalGbp + cleaningFeeGbp;
-  const p2pFeeGbp = Math.round(baseTotal * 0.02);
-  const totalGbp = baseTotal + p2pFeeGbp;
-  const typicalPlatformFeeGbp = Math.round(baseTotal * 0.17);
-  const estimatedSavingsGbp = Math.max(0, typicalPlatformFeeGbp - p2pFeeGbp);
+  const accommodationSubtotal = nightlyRate * safeNights;
+  const baseTotal = accommodationSubtotal + cleaningFee;
+  const p2pFee = Math.round(baseTotal * 0.02);
+  const total = baseTotal + p2pFee;
+  const typicalPlatformFee = Math.round(baseTotal * 0.17);
+  const estimatedSavings = Math.max(0, typicalPlatformFee - p2pFee);
 
   return {
     nights: safeNights,
-    nightlyRateGbp,
-    accommodationSubtotalGbp,
-    cleaningFeeGbp,
-    p2pFeeGbp,
-    totalGbp,
-    typicalPlatformFeeGbp,
-    estimatedSavingsGbp,
+    nightlyRate,
+    accommodationSubtotal,
+    cleaningFee,
+    p2pFee,
+    total,
+    typicalPlatformFee,
+    estimatedSavings,
   };
 }
 

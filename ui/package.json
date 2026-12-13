@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@flowsta/holochain": "^3.1.0",
-    "@holochain/client": "^0.21.0",
+    "@holochain/client": "^0.21.2",
     "@msgpack/msgpack": "^3.1.2",
     "@noble/curves": "^2.4.0",
     "h3-js": "^4.5.0",

@@ -111,6 +111,10 @@ pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> 
                     continue;
                 }
             }
+            // An escrow booking that expired unpaid or was refunded no longer holds its dates.
+            if crate::payment::releases_dates(&response.request_hash)? {
+                continue;
+            }
             let accepted: BookingRequest =
                 decode_entry(&must_get_record(response.request_hash.clone(), false)?)?;
             if accepted.overlaps(&request) {
@@ -220,6 +224,7 @@ pub fn cancel_booking(input: CancelBookingInput) -> ExternResult<Record> {
             return Err(guest_error("This booking has already been cancelled"));
         }
     }
+    crate::payment::ensure_no_escrow_payment(&input.booking_request_hash)?;
 
     let now = sys_time()?;
     if now >= request.check_out {
@@ -352,7 +357,9 @@ pub(crate) fn booking_busy_ranges_for_listing(
             continue;
         };
         let response: BookingResponse = decode_entry(&response_record)?;
-        if response.decision == BookingDecision::Accepted {
+        if response.decision == BookingDecision::Accepted
+            && !crate::payment::releases_dates(&request_hash)?
+        {
             ranges.push(BusyRange {
                 check_in: request.check_in,
                 check_out: request.check_out,

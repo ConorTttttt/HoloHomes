@@ -1,10 +1,11 @@
 import type { BusyRange, ListingExtras, ListingMatch, ListingReviews } from '../adapters/HoloHomesAdapter';
 import {
-  INDICATIVE_HF_PER_GBP,
-  convertFromGbp,
-  formatCurrency,
+  convertAmount,
   formatHfAmount,
+  formatMoney,
+  toGbp,
   type CurrencyCode,
+  type PriceCurrency,
 } from './currency';
 import {
   addDaysIso,
@@ -55,10 +56,15 @@ export const SORT_OPTIONS: { value: SortOption; label: string }[] = [
   { value: 'verified', label: 'Most Verified' },
 ];
 
+/** The currency a listing's prices are set in (and that every amount in its quotes is in). */
+export const listingCurrency = (extras: ListingExtras | undefined): PriceCurrency => extras?.price_currency ?? 'GBP';
+
+/** Amounts are in `currency`, the listing's own currency. */
 export type NightlyDayQuote = {
+  currency: PriceCurrency;
   isoDate: string;
-  baseGbp: number;
-  discountedGbp: number;
+  basePrice: number;
+  discountedPrice: number;
   isWeekend: boolean;
   isCustom: boolean;
   discountPercent: number;
@@ -69,28 +75,30 @@ export type NightlyDayQuote = {
   isHfEstimate: boolean;
 };
 
+/** Amounts are in `currency`, the listing's own currency; convert only to display them. */
 export type DetailedStayPricing = {
+  currency: PriceCurrency;
   nights: number;
   nightlyQuotes: NightlyDayQuote[];
-  originalSubtotalGbp: number;
+  originalSubtotal: number;
   discountPercent: number;
   discountLabel: string | null;
-  discountAmountGbp: number;
-  discountedSubtotalGbp: number;
-  cleaningFeeGbp: number;
-  p2pFeeGbp: number;
-  totalGbp: number;
-  originalTotalGbp: number;
-  typicalPlatformFeeGbp: number;
-  estimatedSavingsGbp: number;
-  nightlyAvgGbp: number;
-  originalNightlyAvgGbp: number;
+  discountAmount: number;
+  discountedSubtotal: number;
+  cleaningFee: number;
+  p2pFee: number;
+  total: number;
+  originalTotal: number;
+  typicalPlatformFee: number;
+  estimatedSavings: number;
+  nightlyAvg: number;
+  originalNightlyAvg: number;
   hasActiveSpecialOffer: boolean;
   activeSpecialOfferLabel: string | null;
   activeSpecialOfferPercent: number;
   acceptsHolofuel: boolean;
   isHfEstimate: boolean;
-  hfRatePerGbp: number;
+  hfRatePerUnit: number;
   totalHf: number | null;
   originalTotalHf: number | null;
   nightlyAvgHf: number | null;
@@ -125,28 +133,28 @@ export function getActiveSpecialOfferForDate(
   return { label: offer.label, percent: offer.percent };
 }
 
-/** Computes the HF-per-GBP conversion ratio for a listing that accepts HoloFuel. */
+/** HF per unit of the listing's currency, for a listing that accepts HoloFuel. */
 export function getListingHfRatio(extras: ListingExtras | undefined): {
   acceptsHolofuel: boolean;
   isHfEstimate: boolean;
-  hfPerGbp: number;
+  hfPerUnit: number;
 } {
   const acceptsHolofuel = Boolean(extras?.accepts_holofuel);
-  const baseNightly = Math.max(1, extras?.nightly_price_gbp ?? 110);
+  const baseNightly = Math.max(1, extras?.nightly_price ?? 110);
   if (!acceptsHolofuel) {
-    return { acceptsHolofuel: false, isHfEstimate: true, hfPerGbp: INDICATIVE_HF_PER_GBP };
+    return { acceptsHolofuel: false, isHfEstimate: true, hfPerUnit: convertAmount(1, listingCurrency(extras), 'HF') };
   }
   if (typeof extras?.nightly_price_hf === 'number' && extras.nightly_price_hf > 0) {
     return {
       acceptsHolofuel: true,
       isHfEstimate: false,
-      hfPerGbp: extras.nightly_price_hf / baseNightly,
+      hfPerUnit: extras.nightly_price_hf / baseNightly,
     };
   }
   return {
     acceptsHolofuel: true,
     isHfEstimate: true,
-    hfPerGbp: INDICATIVE_HF_PER_GBP,
+    hfPerUnit: convertAmount(1, listingCurrency(extras), 'HF'),
   };
 }
 
@@ -155,13 +163,13 @@ export function getNightlyDayQuote(
   isoDate: string,
   extras: ListingExtras | undefined,
 ): NightlyDayQuote {
-  const baseNightly = extras?.nightly_price_gbp ?? 110;
+  const baseNightly = extras?.nightly_price ?? 110;
   const custom = extras?.custom_day_prices?.[isoDate];
   const isCustom = typeof custom === 'number' && custom > 0;
   const isWeekend = isWeekendNight(isoDate);
   const multiplier = extras?.weekend_multiplier ?? 1;
 
-  const baseGbp = isCustom
+  const basePrice = isCustom
     ? Math.round(custom)
     : isWeekend && multiplier > 1
       ? Math.round(baseNightly * multiplier)
@@ -169,21 +177,22 @@ export function getNightlyDayQuote(
 
   const offer = getActiveSpecialOfferForDate(extras, isoDate);
   const discountPercent = offer?.percent ?? 0;
-  const discountedGbp =
-    discountPercent > 0 ? Math.max(1, Math.round(baseGbp * (1 - discountPercent / 100))) : baseGbp;
+  const discountedPrice =
+    discountPercent > 0 ? Math.max(1, Math.round(basePrice * (1 - discountPercent / 100))) : basePrice;
 
-  const { acceptsHolofuel, isHfEstimate, hfPerGbp } = getListingHfRatio(extras);
+  const { acceptsHolofuel, isHfEstimate, hfPerUnit } = getListingHfRatio(extras);
 
   return {
+    currency: listingCurrency(extras),
     isoDate,
-    baseGbp,
-    discountedGbp,
+    basePrice,
+    discountedPrice,
     isWeekend,
     isCustom,
     discountPercent,
     discountLabel: offer?.label ?? null,
-    nightlyHf: acceptsHolofuel ? Math.round(baseGbp * hfPerGbp) : null,
-    discountedHf: acceptsHolofuel ? Math.round(discountedGbp * hfPerGbp) : null,
+    nightlyHf: acceptsHolofuel ? Math.round(basePrice * hfPerUnit) : null,
+    discountedHf: acceptsHolofuel ? Math.round(discountedPrice * hfPerUnit) : null,
     isHfEstimate,
   };
 }
@@ -202,8 +211,8 @@ export function calculateDetailedStayPricing(
   fallbackNights = 3,
   referenceTodayIso: string = todayIsoDate(),
 ): DetailedStayPricing {
-  const cleaningFeeGbp = extras?.cleaning_fee_gbp ?? 25;
-  const { acceptsHolofuel, isHfEstimate, hfPerGbp } = getListingHfRatio(extras);
+  const cleaningFee = extras?.cleaning_fee ?? 25;
+  const { acceptsHolofuel, isHfEstimate, hfPerUnit } = getListingHfRatio(extras);
 
   let startIso: string;
   let nights: number;
@@ -221,18 +230,18 @@ export function calculateDetailedStayPricing(
     nightlyQuotes.push(getNightlyDayQuote(addDaysIso(startIso, i), extras));
   }
 
-  const originalSubtotalGbp = nightlyQuotes.reduce((acc, q) => acc + q.baseGbp, 0);
+  const originalSubtotal = nightlyQuotes.reduce((acc, q) => acc + q.basePrice, 0);
 
   // Evaluate all eligible discounts and pick the best discount for the guest
   const discounts = extras?.discounts;
-  const candidates: { percent: number; label: string; amountGbp: number }[] = [];
+  const candidates: { percent: number; label: string; amount: number }[] = [];
 
   if (nights >= 28 && discounts?.monthly_percent && discounts.monthly_percent > 0) {
     const pct = discounts.monthly_percent;
     candidates.push({
       percent: pct,
       label: `Monthly stay discount (${pct}% off)`,
-      amountGbp: Math.round((originalSubtotalGbp * pct) / 100),
+      amount: Math.round((originalSubtotal * pct) / 100),
     });
   }
 
@@ -241,40 +250,40 @@ export function calculateDetailedStayPricing(
     candidates.push({
       percent: pct,
       label: `Weekly stay discount (${pct}% off)`,
-      amountGbp: Math.round((originalSubtotalGbp * pct) / 100),
+      amount: Math.round((originalSubtotal * pct) / 100),
     });
   }
 
   // Special offer applies to matching nights within the stay
-  const offerSavings = nightlyQuotes.reduce((acc, q) => acc + (q.baseGbp - q.discountedGbp), 0);
+  const offerSavings = nightlyQuotes.reduce((acc, q) => acc + (q.basePrice - q.discountedPrice), 0);
   const firstOfferQuote = nightlyQuotes.find((q) => q.discountPercent > 0);
   if (offerSavings > 0 && firstOfferQuote) {
     candidates.push({
       percent: firstOfferQuote.discountPercent,
       label: firstOfferQuote.discountLabel ?? `Special offer (${firstOfferQuote.discountPercent}% off)`,
-      amountGbp: offerSavings,
+      amount: offerSavings,
     });
   }
 
-  candidates.sort((a, b) => b.amountGbp - a.amountGbp);
+  candidates.sort((a, b) => b.amount - a.amount);
   const best = candidates[0] ?? null;
 
-  const discountAmountGbp = best?.amountGbp ?? 0;
+  const discountAmount = best?.amount ?? 0;
   const discountPercent = best?.percent ?? 0;
   const discountLabel = best?.label ?? null;
-  const discountedSubtotalGbp = Math.max(0, originalSubtotalGbp - discountAmountGbp);
+  const discountedSubtotal = Math.max(0, originalSubtotal - discountAmount);
 
-  const p2pFeeGbp = Math.round((discountedSubtotalGbp + cleaningFeeGbp) * 0.02);
-  const totalGbp = discountedSubtotalGbp + cleaningFeeGbp + p2pFeeGbp;
+  const p2pFee = Math.round((discountedSubtotal + cleaningFee) * 0.02);
+  const total = discountedSubtotal + cleaningFee + p2pFee;
 
-  const originalP2pFeeGbp = Math.round((originalSubtotalGbp + cleaningFeeGbp) * 0.02);
-  const originalTotalGbp = originalSubtotalGbp + cleaningFeeGbp + originalP2pFeeGbp;
+  const originalP2pFee = Math.round((originalSubtotal + cleaningFee) * 0.02);
+  const originalTotal = originalSubtotal + cleaningFee + originalP2pFee;
 
-  const typicalPlatformFeeGbp = Math.round((discountedSubtotalGbp + cleaningFeeGbp) * 0.17);
-  const estimatedSavingsGbp = Math.max(0, typicalPlatformFeeGbp - p2pFeeGbp);
+  const typicalPlatformFee = Math.round((discountedSubtotal + cleaningFee) * 0.17);
+  const estimatedSavings = Math.max(0, typicalPlatformFee - p2pFee);
 
-  const nightlyAvgGbp = Math.round(discountedSubtotalGbp / nights);
-  const originalNightlyAvgGbp = Math.round(originalSubtotalGbp / nights);
+  const nightlyAvg = Math.round(discountedSubtotal / nights);
+  const originalNightlyAvg = Math.round(originalSubtotal / nights);
 
   // Check if property has an active special offer (for listing card badge)
   const offerToday =
@@ -282,65 +291,71 @@ export function calculateDetailedStayPricing(
       ? { label: firstOfferQuote.discountLabel ?? 'Special offer', percent: firstOfferQuote.discountPercent }
       : getActiveSpecialOfferForDate(extras, startIso);
 
-  const toHf = (gbp: number) => Math.round(gbp * hfPerGbp);
+  const toHf = (amount: number) => Math.round(amount * hfPerUnit);
 
   return {
+    currency: listingCurrency(extras),
     nights,
     nightlyQuotes,
-    originalSubtotalGbp,
+    originalSubtotal,
     discountPercent,
     discountLabel,
-    discountAmountGbp,
-    discountedSubtotalGbp,
-    cleaningFeeGbp,
-    p2pFeeGbp,
-    totalGbp,
-    originalTotalGbp,
-    typicalPlatformFeeGbp,
-    estimatedSavingsGbp,
-    nightlyAvgGbp,
-    originalNightlyAvgGbp,
+    discountAmount,
+    discountedSubtotal,
+    cleaningFee,
+    p2pFee,
+    total,
+    originalTotal,
+    typicalPlatformFee,
+    estimatedSavings,
+    nightlyAvg,
+    originalNightlyAvg,
     hasActiveSpecialOffer: Boolean(offerToday),
     activeSpecialOfferLabel: offerToday?.label ?? null,
     activeSpecialOfferPercent: offerToday?.percent ?? 0,
     acceptsHolofuel,
     isHfEstimate,
-    hfRatePerGbp: hfPerGbp,
-    totalHf: acceptsHolofuel ? toHf(totalGbp) : null,
-    originalTotalHf: acceptsHolofuel ? toHf(originalTotalGbp) : null,
-    nightlyAvgHf: acceptsHolofuel ? toHf(nightlyAvgGbp) : null,
-    originalNightlyAvgHf: acceptsHolofuel ? toHf(originalNightlyAvgGbp) : null,
-    cleaningFeeHf: acceptsHolofuel ? toHf(cleaningFeeGbp) : null,
-    p2pFeeHf: acceptsHolofuel ? toHf(p2pFeeGbp) : null,
-    discountAmountHf: acceptsHolofuel ? toHf(discountAmountGbp) : null,
-    subtotalHf: acceptsHolofuel ? toHf(originalSubtotalGbp) : null,
+    hfRatePerUnit: hfPerUnit,
+    totalHf: acceptsHolofuel ? toHf(total) : null,
+    originalTotalHf: acceptsHolofuel ? toHf(originalTotal) : null,
+    nightlyAvgHf: acceptsHolofuel ? toHf(nightlyAvg) : null,
+    originalNightlyAvgHf: acceptsHolofuel ? toHf(originalNightlyAvg) : null,
+    cleaningFeeHf: acceptsHolofuel ? toHf(cleaningFee) : null,
+    p2pFeeHf: acceptsHolofuel ? toHf(p2pFee) : null,
+    discountAmountHf: acceptsHolofuel ? toHf(discountAmount) : null,
+    subtotalHf: acceptsHolofuel ? toHf(originalSubtotal) : null,
   };
 }
 
-/** Formats a price for a specific listing respecting HoloFuel opt-in vs Fiat-only fallback. */
+/**
+ * Formats an amount of a listing's price (in the listing's own currency) for the viewer's chosen
+ * currency, respecting HoloFuel opt-in vs the fiat-only fallback.
+ */
 export function formatListingPrice(
-  amountGbp: number,
+  amount: number,
   currency: CurrencyCode,
   extras: ListingExtras | undefined,
   options?: { compact?: boolean },
 ): { text: string; isFiatOnlyFallback: boolean; isHfEstimate: boolean } {
+  const from = listingCurrency(extras);
   if (currency !== 'HF') {
     return {
-      text: formatCurrency(amountGbp, currency),
+      text: formatMoney(amount, from, currency),
       isFiatOnlyFallback: false,
       isHfEstimate: false,
     };
   }
-  const { acceptsHolofuel, isHfEstimate, hfPerGbp } = getListingHfRatio(extras);
+  const { acceptsHolofuel, isHfEstimate, hfPerUnit } = getListingHfRatio(extras);
   if (!acceptsHolofuel) {
+    // Fiat-only listing seen in HF mode: show its own currency.
     return {
-      text: formatCurrency(amountGbp, 'GBP'),
+      text: formatMoney(amount, from, from),
       isFiatOnlyFallback: true,
       isHfEstimate: false,
     };
   }
   return {
-    text: formatHfAmount(amountGbp * hfPerGbp, { isEstimate: isHfEstimate, compact: options?.compact }),
+    text: formatHfAmount(amount * hfPerUnit, { isEstimate: isHfEstimate, compact: options?.compact }),
     isFiatOnlyFallback: false,
     isHfEstimate,
   };
@@ -358,10 +373,8 @@ export function formatCalendarCellPrice(
     }
     return `${hf}`;
   }
-  const targetCurrency = currency === 'HF' ? 'GBP' : currency;
-  const converted = convertFromGbp(quote.discountedGbp, targetCurrency);
-  const symbol = targetCurrency === 'EUR' ? '€' : targetCurrency === 'USD' ? '$' : '£';
-  return `${symbol}${converted}`;
+  const targetCurrency = currency === 'HF' ? quote.currency : currency;
+  return formatMoney(quote.discountedPrice, quote.currency, targetCurrency);
 }
 
 /** Returns the next N calendar months starting from referenceDate as 'YYYY-MM' + short display labels. */
@@ -548,7 +561,9 @@ export function sortMatches(
     const win = context.matchedWindowByHash?.[m.listing_hash];
     const inUs = win ? win.checkInUs : context.checkInUs;
     const outUs = win ? win.checkOutUs : context.checkOutUs;
-    return calculateDetailedStayPricing(m.listing.extras, inUs, outUs, context.fallbackNights).totalGbp;
+    // Listings can be priced in different currencies: compare them in one.
+    const pricing = calculateDetailedStayPricing(m.listing.extras, inUs, outUs, context.fallbackNights);
+    return toGbp(pricing.total, pricing.currency);
   };
   const verifiedScore = (m: ListingMatch) => {
     const author = m.record.signed_action.hashed.content.author;

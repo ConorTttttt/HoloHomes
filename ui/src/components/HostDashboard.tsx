@@ -32,7 +32,7 @@ import {
   relativeIsoDate,
   US_PER_DAY,
 } from '../lib/dates';
-import { formatCurrency, type CurrencyCode } from '../lib/currency';
+import { formatMoney, getCurrencyOption, type CurrencyCode, type PriceCurrency } from '../lib/currency';
 import { formatCalendarCellPrice, getNightlyDayQuote } from '../lib/pricing';
 import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { HostLocationPicker } from './HostLocationPicker';
@@ -52,6 +52,7 @@ import type {
   ListingPhoto,
   ListingView,
 } from '../adapters/HoloHomesAdapter';
+import { AcceptWithEscrowButton, EscrowPanel } from '../unyt/EscrowPanel';
 
 type HostTab = 'listings' | 'requests' | 'calendar';
 
@@ -65,6 +66,11 @@ type HostDashboardProps = {
   hostBlockedByHash: Record<ActionHash, BusyRange[]>;
   currency: CurrencyCode;
   showDevDetails?: boolean;
+  unreadMessagesByThread?: Record<ActionHash, number>;
+  unseenCancelledHashes?: ReadonlySet<ActionHash>;
+  messagesVersion?: number;
+  onMarkThreadRead?: (threadHash: ActionHash, upToTsUs?: number) => void;
+  onDismissCancellation?: (requestHash: ActionHash) => void;
   onRefresh: () => Promise<void>;
   onOpenListing: (hash: ActionHash) => void;
   onToast: (msg: string, isError?: boolean) => void;
@@ -130,6 +136,11 @@ export function HostDashboard({
   hostBlockedByHash,
   currency,
   showDevDetails = false,
+  unreadMessagesByThread = {},
+  unseenCancelledHashes,
+  messagesVersion = 0,
+  onMarkThreadRead,
+  onDismissCancellation,
   onRefresh,
   onOpenListing,
   onToast,
@@ -151,6 +162,8 @@ export function HostDashboard({
   const [wCategory, setWCategory] = useState<ListingCategory>('City Loft');
   const [wPolicy, setWPolicy] = useState<CancellationPolicy>('Flexible');
   const [wNightlyRateInput, setWNightlyRateInput] = useState('125');
+  /** The currency the host sets this listing's prices in (and is paid in through escrow). */
+  const [wPriceCurrency, setWPriceCurrency] = useState<PriceCurrency>('GBP');
   const [wCleaningFee, setWCleaningFee] = useState(25);
   const [wAcceptsHf, setWAcceptsHf] = useState(true);
   const [wNightlyHf, setWNightlyHf] = useState<string>('');
@@ -190,7 +203,10 @@ export function HostDashboard({
     adapter
       .getBookingMessages(messageBooking.request_hash)
       .then((list) => {
-        if (active) setThreadMessages(list);
+        if (!active) return;
+        setThreadMessages(list);
+        const latestTs = list.reduce((max, m) => Math.max(max, m.sent_at), 0);
+        onMarkThreadRead?.(messageBooking.request_hash, Math.max(latestTs, Date.now() * 1000));
       })
       .finally(() => {
         if (active) setLoadingMessages(false);
@@ -198,7 +214,7 @@ export function HostDashboard({
     return () => {
       active = false;
     };
-  }, [adapter, messageBooking]);
+  }, [adapter, messageBooking, messagesVersion, onMarkThreadRead]);
 
   const handleSendHostMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -287,6 +303,8 @@ export function HostDashboard({
       : myListings[0]?.listing_hash ?? '';
 
   const activeCalListingView = activeCalHash ? listingsMap[activeCalHash] : undefined;
+  /** The calendar's listing currency: custom day prices are set in it. */
+  const calCurrency: PriceCurrency = activeCalListingView?.listing.extras?.price_currency ?? 'GBP';
 
   // Sync Pricing & Offers editor fields when switching active hosted listing
   useEffect(() => {
@@ -318,6 +336,7 @@ export function HostDashboard({
     setWCategory('City Loft');
     setWPolicy('Flexible');
     setWNightlyRateInput('125');
+    setWPriceCurrency('GBP');
     setWCleaningFee(25);
     setWAcceptsHf(true);
     setWNightlyHf('');
@@ -346,8 +365,9 @@ export function HostDashboard({
     setWPropertyType(ex?.property_type ?? 'Entire apartment');
     setWCategory(ex?.category ?? 'City Loft');
     setWPolicy(ex?.cancellation_policy ?? 'Flexible');
-    setWNightlyRateInput(String(ex?.nightly_price_gbp ?? 110));
-    setWCleaningFee(ex?.cleaning_fee_gbp ?? 0);
+    setWNightlyRateInput(String(ex?.nightly_price ?? 110));
+    setWPriceCurrency(ex?.price_currency ?? 'GBP');
+    setWCleaningFee(ex?.cleaning_fee ?? 0);
     setWAcceptsHf(Boolean(ex?.accepts_holofuel));
     setWNightlyHf(ex?.nightly_price_hf ? String(ex.nightly_price_hf) : '');
     setWWeekendPct(ex?.weekend_multiplier ? Math.round((ex.weekend_multiplier - 1) * 100) : 0);
@@ -377,7 +397,7 @@ export function HostDashboard({
       errors.title = 'Please enter a listing title.';
     }
     if (!wNightlyRateInput.trim() || !Number.isFinite(parsedRate) || parsedRate < 10) {
-      errors.nightlyRate = 'Enter a nightly price of at least £10.';
+      errors.nightlyRate = `Enter a nightly price of at least ${getCurrencyOption(wPriceCurrency).symbol}10.`;
     }
     if (!wDescription.trim()) {
       errors.description = 'Please add a short description of your home.';
@@ -556,7 +576,7 @@ export function HostDashboard({
       onToast(
         nextValue === null
           ? `Reset ${iso} back to standard rate.`
-          : `Set custom nightly rate £${Math.round(nextValue)} for ${iso}.`,
+          : `Set custom nightly rate ${formatMoney(Math.round(nextValue), calCurrency, calCurrency)} for ${iso}.`,
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Could not update day price', true);
@@ -589,8 +609,9 @@ export function HostDashboard({
 
       const nextExtras = {
         ...(editingListing?.listing.extras ?? {}),
-        nightly_price_gbp: parsedRate,
-        cleaning_fee_gbp: wCleaningFee,
+        price_currency: wPriceCurrency,
+        nightly_price: parsedRate,
+        cleaning_fee: wCleaningFee,
         category: wCategory,
         property_type: wPropertyType,
         bedrooms: wBedrooms,
@@ -812,6 +833,20 @@ export function HostDashboard({
         >
           <Inbox className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
           <span>Requests ({pendingRequests.length})</span>
+          {(() => {
+            const unreadHostMsgs = incomingRequests.reduce(
+              (sum, r) => sum + (unreadMessagesByThread[r.request_hash] ?? 0),
+              0,
+            );
+            const unseenCancels = unseenCancelledHashes ? unseenCancelledHashes.size : 0;
+            const alertCount = unreadHostMsgs + unseenCancels;
+            if (alertCount <= 0) return null;
+            return (
+              <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[10px] font-bold text-white">
+                {alertCount}
+              </span>
+            );
+          })()}
         </button>
 
         <button
@@ -875,7 +910,7 @@ export function HostDashboard({
                       </h2>
                     </div>
                     <span className="shrink-0 text-sm font-bold text-[#231D1A] tabular-nums">
-                      {formatCurrency(item.listing.extras?.nightly_price_gbp ?? 110, currency)}/nt
+                      {formatMoney(item.listing.extras?.nightly_price ?? 110, item.listing.extras?.price_currency ?? 'GBP', item.listing.extras?.price_currency ?? 'GBP')}/nt
                     </span>
                   </div>
 
@@ -967,9 +1002,27 @@ export function HostDashboard({
                           </p>
                         </div>
 
-                        <span className="text-xs font-semibold text-[#B86B21]">
-                          Awaiting your decision
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-[#B86B21]">
+                            Awaiting your decision
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setMessageBooking(req)}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              Messages
+                              {(unreadMessagesByThread[req.request_hash] ?? 0) > 0
+                                ? ` (${unreadMessagesByThread[req.request_hash]})`
+                                : ''}
+                            </span>
+                            {(unreadMessagesByThread[req.request_hash] ?? 0) > 0 && (
+                              <span className="h-2 w-2 rounded-full bg-[#C83E37]" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
                       </div>
 
                       {req.request.message && (
@@ -991,48 +1044,57 @@ export function HostDashboard({
                         </div>
                       )}
 
-                      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <input
-                          type="text"
-                          value={responseNotes[req.request_hash] ?? ''}
-                          onChange={(e) =>
-                            setResponseNotes((prev) => ({
-                              ...prev,
-                              [req.request_hash]: e.target.value,
-                            }))
-                          }
-                          placeholder="Optional note to guest (check-in instructions or alternative dates)…"
-                          aria-label="Response note to guest"
-                          className="flex-1 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                        />
+                      <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5">
+                        <label
+                          htmlFor={`decision-note-${req.request_hash}`}
+                          className="block text-[11px] font-semibold text-[#6B625C]"
+                        >
+                          Note with booking decision (optional)
+                        </label>
+                        <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                          <input
+                            id={`decision-note-${req.request_hash}`}
+                            type="text"
+                            value={responseNotes[req.request_hash] ?? ''}
+                            onChange={(e) =>
+                              setResponseNotes((prev) => ({
+                                ...prev,
+                                [req.request_hash]: e.target.value,
+                              }))
+                            }
+                            placeholder="Optional note sent when you Accept or Decline this request (use Messages to chat)…"
+                            className="flex-1 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
+                          />
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setMessageBooking(req)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                          >
-                            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Messages</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={hasConflict || decidingHash === req.request_hash}
-                            onClick={() => handleDecideBooking(req, 'Accepted')}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F6E4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#18583B] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
-                          >
-                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Accept</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={decidingHash === req.request_hash}
-                            onClick={() => handleDecideBooking(req, 'Declined')}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C83E37]/30 bg-white px-4 py-2 text-xs font-semibold text-[#C83E37] hover:bg-[#FDF2F1] disabled:opacity-45 cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Decline</span>
-                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={hasConflict || decidingHash === req.request_hash}
+                              onClick={() => handleDecideBooking(req, 'Accepted')}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F6E4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#18583B] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Accept</span>
+                            </button>
+                            <AcceptWithEscrowButton
+                              requestHash={req.request_hash}
+                              disabled={hasConflict || decidingHash === req.request_hash}
+                              onDone={async () => {
+                                await onRefresh();
+                                onToast('Booking accepted. The guest can now pay into the HHT escrow.');
+                              }}
+                              onError={(message) => onToast(message, true)}
+                            />
+                            <button
+                              type="button"
+                              disabled={decidingHash === req.request_hash}
+                              onClick={() => handleDecideBooking(req, 'Declined')}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C83E37]/30 bg-white px-4 py-2 text-xs font-semibold text-[#C83E37] hover:bg-[#FDF2F1] disabled:opacity-45 cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Decline</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </article>
@@ -1052,56 +1114,92 @@ export function HostDashboard({
                   const isUpcomingAccepted =
                     req.response?.decision === 'Accepted' &&
                     req.request.check_out > Date.now() * 1000;
+                  const isUnseenCancel =
+                    req.response?.decision === 'Cancelled' &&
+                    Boolean(unseenCancelledHashes?.has(req.request_hash));
+                  const unreadCount = unreadMessagesByThread[req.request_hash] ?? 0;
                   return (
                     <div
                       key={req.request_hash}
-                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs"
+                      className={`flex flex-col gap-2 px-5 py-3.5 text-xs ${
+                        isUnseenCancel ? 'bg-[#FDF2F1]' : ''
+                      }`}
                     >
-                      <div>
-                        <span className="font-semibold text-[#231D1A]">
-                          {listingsMap[req.request.listing_hash]?.listing.title ?? 'Listing'}
-                        </span>
-                        <span className="mx-2 text-[#D4CBC0]">·</span>
-                        <span className="text-[#6B625C] tabular-nums">
-                          {formatRangeShort(req.request.check_in, req.request.check_out)}
-                        </span>
-                        <span className="mx-2 text-[#D4CBC0]">·</span>
-                        <span className="font-mono text-[#6B625C]">
-                          {shortKey(req.request_record.signed_action.hashed.content.author)}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span
-                          className={`font-semibold ${
-                            req.response?.decision === 'Accepted'
-                              ? 'text-[#1F6E4A]'
-                              : 'text-[#C83E37]'
-                          }`}
-                        >
-                          {req.response?.decision}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setMessageBooking(req)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                        >
-                          <MessageSquare className="h-3 w-3" aria-hidden="true" />
-                          <span>Messages</span>
-                        </button>
-                        {isUpcomingAccepted && (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isUnseenCancel && (
+                            <span className="inline-flex items-center rounded-full bg-[#C83E37] px-2 py-0.5 text-[10px] font-bold text-white">
+                              New cancellation
+                            </span>
+                          )}
+                          <span className="font-semibold text-[#231D1A]">
+                            {listingsMap[req.request.listing_hash]?.listing.title ?? 'Listing'}
+                          </span>
+                          <span className="mx-1 text-[#D4CBC0]">·</span>
+                          <span className="text-[#6B625C] tabular-nums">
+                            {formatRangeShort(req.request.check_in, req.request.check_out)}
+                          </span>
+                          <span className="mx-1 text-[#D4CBC0]">·</span>
+                          <span className="font-mono text-[#6B625C]">
+                            {shortKey(req.request_record.signed_action.hashed.content.author)}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span
+                            className={`font-semibold ${
+                              req.response?.decision === 'Accepted'
+                                ? 'text-[#1F6E4A]'
+                                : 'text-[#C83E37]'
+                            }`}
+                          >
+                            {req.response?.decision}
+                          </span>
                           <button
                             type="button"
-                            onClick={() => {
-                              setCancelTarget(req);
-                              setCancelReason('');
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#C83E37]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C83E37] hover:bg-[#FDF2F1] cursor-pointer"
+                            onClick={() => setMessageBooking(req)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
                           >
-                            <XCircle className="h-3 w-3" aria-hidden="true" />
-                            <span>Cancel booking</span>
+                            <MessageSquare className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              Messages{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                            </span>
+                            {unreadCount > 0 && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#C83E37]" aria-hidden="true" />
+                            )}
                           </button>
-                        )}
+                          {isUpcomingAccepted && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelTarget(req);
+                                setCancelReason('');
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C83E37]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C83E37] hover:bg-[#FDF2F1] cursor-pointer"
+                            >
+                              <XCircle className="h-3 w-3" aria-hidden="true" />
+                              <span>Cancel booking</span>
+                            </button>
+                          )}
+                          {isUnseenCancel && onDismissCancellation && (
+                            <button
+                              type="button"
+                              onClick={() => onDismissCancellation(req.request_hash)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C83E37]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C83E37] hover:bg-[#FCE6E4] cursor-pointer"
+                            >
+                              <span>Dismiss</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
+                      {req.response?.decision === 'Accepted' && (
+                        <EscrowPanel requestHash={req.request_hash} viewer="host" />
+                      )}
+                      {req.response?.decision === 'Cancelled' && req.response.note && (
+                        <p className="rounded-lg bg-white/80 px-3 py-1.5 text-[11px] text-[#6B625C] border border-[#C83E37]/20">
+                          <span className="font-semibold text-[#231D1A]">Cancellation reason: </span>
+                          {req.response.note}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -1124,7 +1222,7 @@ export function HostDashboard({
                 <p className="text-xs text-[#6B625C]">
                   {calMode === 'block'
                     ? 'Click or drag across open dates to block them, or drag over blocked dates to reopen.'
-                    : 'Click any open date to set or clear a custom nightly GBP override.'}
+                    : `Click any open date to set or clear a custom nightly price (${calCurrency}).`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1195,14 +1293,14 @@ export function HostDashboard({
                     required
                     value={editingPriceValue}
                     onChange={(e) => setEditingPriceValue(e.target.value)}
-                    aria-label="Custom nightly GBP price"
+                    aria-label={`Custom nightly price in ${calCurrency}`}
                     className="w-24 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#231D1A] tabular-nums"
                   />
                   <button
                     type="submit"
                     className="rounded-lg bg-[#1F6E4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#18583B] cursor-pointer"
                   >
-                    Save £
+                    Save {getCurrencyOption(calCurrency).symbol}
                   </button>
                   <button
                     type="button"
@@ -1299,7 +1397,7 @@ export function HostDashboard({
                 let cellStyle =
                   'border-[#F0EAE1] bg-[#FAF9F6] text-[#231D1A] hover:border-[#B86B21]/60 cursor-pointer';
                 let subLabel: string | null = dayQuote
-                  ? formatCalendarCellPrice(dayQuote, currency === 'HF' ? 'GBP' : currency)
+                  ? formatCalendarCellPrice(dayQuote, dayQuote.currency)
                   : null;
 
                 if (isPast) {
@@ -1345,7 +1443,7 @@ export function HostDashboard({
                         if (isHostBlocked) return;
                         e.preventDefault();
                         setEditingPriceIso(iso);
-                        setEditingPriceValue(String(dayQuote?.baseGbp ?? activeCalListingView?.listing.extras?.nightly_price_gbp ?? 110));
+                        setEditingPriceValue(String(dayQuote?.basePrice ?? activeCalListingView?.listing.extras?.nightly_price ?? 110));
                         return;
                       }
                       e.preventDefault();
@@ -1870,9 +1968,26 @@ export function HostDashboard({
                         </p>
                       </div>
 
+                      <label className="block text-xs font-semibold text-[#231D1A]">
+                        <span className="block">Pricing currency</span>
+                        <select
+                          value={wPriceCurrency}
+                          onChange={(e) => setWPriceCurrency(e.target.value as PriceCurrency)}
+                          className="mt-1 block w-full rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-sm focus:border-[#B86B21] focus:outline-none sm:w-64"
+                        >
+                          <option value="GBP">British Pound (GBP £)</option>
+                          <option value="EUR">Euro (EUR €)</option>
+                          <option value="USD">US Dollar (USD $)</option>
+                        </select>
+                        <span className="mt-1 block text-[11px] font-normal text-[#6B625C]">
+                          All your prices are in this currency, and guests pay you in it. Guests who browse in another
+                          currency see a converted estimate.
+                        </span>
+                      </label>
+
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <label className="block text-xs font-semibold text-[#231D1A]">
-                          Base nightly rate (£) *
+                          Base nightly rate ({getCurrencyOption(wPriceCurrency).symbol}) *
                           <input
                             ref={nightlyInputRef}
                             type="number"
@@ -1899,7 +2014,7 @@ export function HostDashboard({
                         </label>
 
                         <label className="block text-xs font-semibold text-[#231D1A]">
-                          Cleaning fee (£)
+                          Cleaning fee ({getCurrencyOption(wPriceCurrency).symbol})
                           <input
                             type="number"
                             min={0}
@@ -1942,7 +2057,7 @@ export function HostDashboard({
                               : 'No weekend surcharge — same rate every night'}
                           </span>
                           <span className="font-semibold text-[#231D1A]">
-                            Fri–Sat rate: £{previewWeekendNightly}/night
+                            Fri–Sat rate: {getCurrencyOption(wPriceCurrency).symbol}{previewWeekendNightly}/night
                           </span>
                         </div>
                       )}

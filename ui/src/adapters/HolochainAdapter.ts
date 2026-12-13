@@ -25,7 +25,7 @@ import {
   signInWithVault as flowstaSignInWithVault,
   vaultStatusText as flowstaVaultStatusText,
 } from '../identity';
-import { CURRENCY_OPTIONS, type CurrencyCode } from '../lib/currency';
+import { CURRENCY_OPTIONS, toPriceCurrency, type CurrencyCode } from '../lib/currency';
 import { clampSearchRadiusKm } from '../lib/geo';
 import {
   resolvePhotoUrl as resolveLocalPhotoUrl,
@@ -229,9 +229,10 @@ function extrasFromDhtListing(raw: RawListing, author?: AgentPubKey): ListingExt
       : undefined;
 
   return {
-    nightly_price_gbp:
+    price_currency: toPriceCurrency(raw.currency),
+    nightly_price:
       typeof raw.nightly_price === 'number' && raw.nightly_price > 0 ? raw.nightly_price : 95,
-    cleaning_fee_gbp: typeof raw.cleaning_fee === 'number' ? raw.cleaning_fee : 20,
+    cleaning_fee: typeof raw.cleaning_fee === 'number' ? raw.cleaning_fee : 20,
     category: normalizeCategory(raw.category),
     property_type: raw.property_type || 'Entire home',
     bedrooms:
@@ -254,9 +255,9 @@ function extrasFromDhtListing(raw: RawListing, author?: AgentPubKey): ListingExt
 function extrasToZomePayload(extras?: ListingExtras, maxGuests?: number): ListingV2Fields {
   if (!extras) return {};
   return {
-    nightly_price: extras.nightly_price_gbp,
-    currency: 'GBP',
-    cleaning_fee: extras.cleaning_fee_gbp,
+    nightly_price: extras.nightly_price,
+    currency: extras.price_currency,
+    cleaning_fee: extras.cleaning_fee,
     weekend_multiplier: extras.weekend_multiplier ?? null,
     custom_day_prices: extras.custom_day_prices ?? {},
     accepts_holofuel: Boolean(extras.accepts_holofuel),
@@ -852,6 +853,13 @@ export class HolochainAdapter implements HoloHomesAdapter {
     const raw = await this.api.getMessagesForBooking(decodeHashFromBase64(bookingRequestHash));
     return raw
       .map((m) => this.convertMessage(m, bookingRequestHash))
+      .sort((a, b) => a.sent_at - b.sent_at);
+  }
+
+  async getMyMessages(): Promise<BookingMessage[]> {
+    const raw = await this.api.getMyMessages();
+    return raw
+      .map((m) => this.convertMessage(m, encodeHashToBase64(m.listing_hash)))
       .sort((a, b) => a.sent_at - b.sent_at);
   }
 

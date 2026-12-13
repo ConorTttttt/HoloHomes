@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { convertFromGbp, formatCurrency, formatHfAmount, isValidCurrencyCode } from './currency';
+import { convertAmount, convertFromGbp, formatCurrency, formatHfAmount, formatMoney, isValidCurrencyCode, toGbp, toPriceCurrency } from './currency';
 
 test('convertFromGbp converts accurately to GBP, EUR, USD, and HF', () => {
   assert.equal(convertFromGbp(100, 'GBP'), 100);
@@ -22,4 +22,17 @@ test('formatHfAmount marks estimated rates cleanly and validates currency codes'
   assert.equal(formatHfAmount(1260, { isEstimate: true, compact: true }), '~1,260 HF');
   assert.equal(isValidCurrencyCode('HF'), true);
   assert.equal(isValidCurrencyCode('BTC'), false);
+});
+
+test('formatMoney shows a listing currency exactly and converts other currencies', () => {
+  assert.equal(formatMoney(180, 'EUR', 'EUR'), '€180');
+  assert.equal(formatMoney(153.5, 'GBP', 'GBP'), '£153.5');
+  assert.equal(formatMoney(180, 'EUR', 'GBP'), '£153');
+  assert.equal(formatMoney(100, 'GBP', 'USD'), '$127');
+  assert.equal(formatMoney(100, 'GBP', 'HF'), '1,000 HF');
+  assert.ok(Math.abs(toGbp(118, 'EUR') - 100) < 1e-9);
+  assert.ok(Math.abs(convertAmount(127, 'USD', 'EUR') - 118) < 1e-9);
+  assert.equal(toPriceCurrency('EUR'), 'EUR');
+  assert.equal(toPriceCurrency('HF'), 'GBP');
+  assert.equal(toPriceCurrency(undefined), 'GBP');
 });

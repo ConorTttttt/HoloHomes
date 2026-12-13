@@ -1,6 +1,7 @@
 pub mod booking;
 pub mod listing;
 pub mod message;
+pub mod payment;
 pub mod photo;
 pub mod review;
 pub mod search;

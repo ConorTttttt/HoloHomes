@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { List, Map as MapIcon } from 'lucide-react';
 import {
   createHoloHomesAdapter,
   getHoloHomesAdapter,
   isHolochainLauncherEnv,
   type ActionHash,
+  type BookingMessage,
   type BookingView,
   type BusyRange,
   type GeoPoint,
@@ -19,8 +20,18 @@ import {
   type SavedTripList,
   type SearchOutput,
 } from './adapters';
-import { classifyTripTab, countNights } from './lib/dates';
-import type { CurrencyCode } from './lib/currency';
+import { classifyTripTab, countNights, formatRangeShort } from './lib/dates';
+import {
+  computeUnreadMessagesByThread,
+  detectBookingStatusTransitions,
+  detectNewIncomingMessages,
+  emptyNotificationState,
+  loadAgentNotificationState,
+  markThreadRead,
+  saveAgentNotificationState,
+  type AgentNotificationState,
+} from './lib/notifications';
+import { toGbp, type CurrencyCode } from './lib/currency';
 import {
   DEFAULT_DATE_SEARCH_CONFIG,
   findEarliestOpenWindow,
@@ -119,6 +130,67 @@ export default function App() {
   const [hoveredHash, setHoveredHash] = useState<ActionHash | null>(null);
   const [latencyMs, setLatencyMs] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  // Live P2P notifications & unread state (per-agent persisted in localStorage)
+  const [allMessages, setAllMessages] = useState<BookingMessage[]>([]);
+  const [messagesVersion, setMessagesVersion] = useState(0);
+  const [notifState, setNotifState] = useState<AgentNotificationState>(() =>
+    emptyNotificationState(),
+  );
+  const notifStateRef = useRef<AgentNotificationState>(notifState);
+  const notifBaselineSeededRef = useRef(false);
+  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  const pollInFlightRef = useRef(false);
+  const allListingsLookupRef = useRef<Record<ActionHash, Listing>>(allListingsLookup);
+
+  useEffect(() => {
+    notifStateRef.current = notifState;
+  }, [notifState]);
+
+  useEffect(() => {
+    allListingsLookupRef.current = allListingsLookup;
+  }, [allListingsLookup]);
+
+  const updateNotifState = useCallback(
+    (updater: (prev: AgentNotificationState) => AgentNotificationState) => {
+      setNotifState((prev) => {
+        const next = updater(prev);
+        notifStateRef.current = next;
+        if (adapter) {
+          saveAgentNotificationState(adapter.myAgent, next);
+        }
+        return next;
+      });
+    },
+    [adapter],
+  );
+
+  // Load persisted per-agent notification state when adapter connects
+  useEffect(() => {
+    if (!adapter) return;
+    const loaded = loadAgentNotificationState(adapter.myAgent);
+    setNotifState(loaded);
+    notifStateRef.current = loaded;
+    notifBaselineSeededRef.current = false;
+    seenMessageIdsRef.current = new Set();
+  }, [adapter]);
+
+  const handleMarkThreadRead = useCallback(
+    (threadHash: ActionHash, upToTsUs?: number) => {
+      updateNotifState((prev) => markThreadRead(prev, threadHash, upToTsUs));
+    },
+    [updateNotifState],
+  );
+
+  const handleDismissCancellation = useCallback(
+    (requestHash: ActionHash) => {
+      updateNotifState((prev) => ({
+        ...prev,
+        unseenHostCancellations: prev.unseenHostCancellations.filter((h) => h !== requestHash),
+      }));
+    },
+    [updateNotifState],
+  );
 
   const showToast = useCallback((text: string, isError = false) => {
     const id = Date.now() + Math.random();
@@ -443,6 +515,188 @@ export default function App() {
     await Promise.all([runSearch(), refreshUserState()]);
   }, [runSearch, refreshUserState]);
 
+  // Lightweight 5s background poll when tab is visible: refreshes trips, incoming requests,
+  // and P2P messages, firing toasts on newly arrived messages & booking status transitions.
+  const pollLiveActivity = useCallback(async () => {
+    if (!adapter || pollInFlightRef.current) return;
+    pollInFlightRef.current = true;
+    try {
+      const [trips, hosted, msgs] = await Promise.all([
+        adapter.getMyBookings(),
+        adapter.getMyListings(),
+        adapter.getMyMessages(),
+      ]);
+
+      const hostReqs: BookingView[] = [];
+      await Promise.all(
+        hosted.map(async (h) => {
+          const reqs = await adapter.getBookingRequestsForListing(h.listing_hash);
+          for (const r of reqs) {
+            if (!r.request_hash.startsWith('uhCkkBusyReq_')) {
+              hostReqs.push(r);
+            }
+          }
+        }),
+      );
+      hostReqs.sort(
+        (a, b) =>
+          b.request_record.signed_action.hashed.content.timestamp -
+          a.request_record.signed_action.hashed.content.timestamp,
+      );
+
+      setMyBookings(trips);
+      setMyListings(hosted);
+      setIncomingRequests(hostReqs);
+      setAllMessages(msgs);
+
+      const lookup: Record<ActionHash, Listing> = { ...allListingsLookupRef.current };
+      for (const h of hosted) {
+        lookup[h.listing_hash] = h.listing;
+      }
+
+      const isPostBoot = notifBaselineSeededRef.current;
+      const newIncomingMsgs = detectNewIncomingMessages(
+        seenMessageIdsRef.current,
+        msgs,
+        adapter.myAgent,
+      );
+
+      if (newIncomingMsgs.length > 0) {
+        setMessagesVersion((v) => v + 1);
+      }
+
+      for (const m of msgs) {
+        seenMessageIdsRef.current.add(m.id);
+      }
+
+      if (isPostBoot && newIncomingMsgs.length > 0) {
+        const latest = newIncomingMsgs[newIncomingMsgs.length - 1];
+        const matchingReq =
+          hostReqs.find((r) => r.request_hash === latest.booking_request_hash) ??
+          trips.find((t) => t.request_hash === latest.booking_request_hash);
+        const title = matchingReq
+          ? lookup[matchingReq.request.listing_hash]?.title ?? 'a stay'
+          : 'a stay';
+        const where = hostReqs.some((r) => r.request_hash === latest.booking_request_hash)
+          ? 'Host → Requests'
+          : 'My Trips';
+        showToast(
+          `New message from ${latest.sender_label} on ${title} (${where})`,
+        );
+      }
+
+      const prevNotif = notifStateRef.current;
+      const hostDiff = detectBookingStatusTransitions(prevNotif.hostBookingStatuses, hostReqs);
+      const guestDiff = detectBookingStatusTransitions(prevNotif.guestBookingStatuses, trips);
+
+      const nextUnseenHostCancels = new Set(prevNotif.unseenHostCancellations);
+      const nextUnseenGuestUpdates = new Set(prevNotif.unseenGuestUpdates);
+
+      for (const tr of hostDiff.transitions) {
+        const title = lookup[tr.booking.request.listing_hash]?.title ?? 'your listing';
+        const dates = formatRangeShort(tr.booking.request.check_in, tr.booking.request.check_out);
+        if (tr.from === 'Accepted' && tr.to === 'Cancelled') {
+          nextUnseenHostCancels.add(tr.booking.request_hash);
+          if (isPostBoot) {
+            showToast(
+              `Booking cancelled: ${title} (${dates}) — dates are now open again`,
+            );
+          }
+        } else if (tr.from === null && tr.to === 'Pending' && isPostBoot) {
+          showToast(`New booking request for ${title} (${dates})`);
+        }
+      }
+
+      if (isPostBoot && hostDiff.withdrawnPendingHashes.length > 0) {
+        showToast('A pending booking request was withdrawn.');
+      }
+
+      for (const tr of guestDiff.transitions) {
+        if (tr.from === null) continue;
+        const title = lookup[tr.booking.request.listing_hash]?.title ?? 'your stay';
+        const dates = formatRangeShort(tr.booking.request.check_in, tr.booking.request.check_out);
+        if (tr.to === 'Accepted') {
+          nextUnseenGuestUpdates.add(tr.booking.request_hash);
+          if (isPostBoot) showToast(`Booking accepted for ${title} (${dates})!`);
+        } else if (tr.to === 'Declined') {
+          nextUnseenGuestUpdates.add(tr.booking.request_hash);
+          if (isPostBoot) showToast(`Booking declined for ${title} (${dates}).`);
+        } else if (tr.to === 'Cancelled') {
+          nextUnseenGuestUpdates.add(tr.booking.request_hash);
+          if (isPostBoot) showToast(`Booking cancelled: ${title} (${dates}).`);
+        }
+      }
+
+      notifBaselineSeededRef.current = true;
+
+      updateNotifState((prev) => ({
+        ...prev,
+        hostBookingStatuses: hostDiff.nextStatuses,
+        guestBookingStatuses: guestDiff.nextStatuses,
+        unseenHostCancellations: Array.from(nextUnseenHostCancels),
+        unseenGuestUpdates: Array.from(nextUnseenGuestUpdates),
+      }));
+    } catch {
+      // Silent on transient background poll errors
+    } finally {
+      pollInFlightRef.current = false;
+    }
+  }, [adapter, showToast, updateNotifState]);
+
+  useEffect(() => {
+    if (!adapter) return;
+    void pollLiveActivity();
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void pollLiveActivity();
+      }
+    }, 5000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void pollLiveActivity();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [adapter, pollLiveActivity]);
+
+  const unreadMessagesByThread = useMemo(
+    () =>
+      computeUnreadMessagesByThread(
+        allMessages,
+        adapter?.myAgent ?? '',
+        notifState.lastReadByThread,
+      ),
+    [allMessages, adapter, notifState.lastReadByThread],
+  );
+
+  const unseenCancelledSet = useMemo(
+    () => new Set(notifState.unseenHostCancellations),
+    [notifState.unseenHostCancellations],
+  );
+
+  const hostUnreadCount = useMemo(() => {
+    const unreadHostMsgs = incomingRequests.reduce(
+      (sum, r) => sum + (unreadMessagesByThread[r.request_hash] ?? 0),
+      0,
+    );
+    return unreadHostMsgs + notifState.unseenHostCancellations.length;
+  }, [incomingRequests, unreadMessagesByThread, notifState.unseenHostCancellations.length]);
+
+  const tripsUnreadCount = useMemo(() => {
+    const unreadGuestMsgs = myBookings.reduce(
+      (sum, b) => sum + (unreadMessagesByThread[b.request_hash] ?? 0),
+      0,
+    );
+    return unreadGuestMsgs + notifState.unseenGuestUpdates.length;
+  }, [myBookings, unreadMessagesByThread, notifState.unseenGuestUpdates.length]);
+
   // Flexible / ± days local window scan per listing
   const isFlexibleScanActive =
     dateConfig.mode === 'flexible' ||
@@ -477,7 +731,8 @@ export default function App() {
   const matchesClientFilters = useCallback(
     (match: ListingMatch, filterState: ExploreFilterState): boolean => {
       const extras = match.listing.extras;
-      const nightly = extras?.nightly_price_gbp ?? 110;
+      // The price filter is in GBP; listings may be priced in other currencies.
+      const nightly = toGbp(extras?.nightly_price ?? 110, extras?.price_currency ?? 'GBP');
       if (nightly < filterState.minPriceGbp || nightly > filterState.maxPriceGbp) return false;
       if (filterState.minBedrooms !== null && (extras?.bedrooms ?? 0) < filterState.minBedrooms) {
         return false;
@@ -709,6 +964,9 @@ export default function App() {
           setActiveView(view);
           setSelectedListingHash(null);
           if (view !== 'explore') setMobileMapOpen(false);
+          if (view === 'trips' && notifState.unseenGuestUpdates.length > 0) {
+            updateNotifState((prev) => ({ ...prev, unseenGuestUpdates: [] }));
+          }
         }}
         identityLinks={myIdentityLinks}
         onOpenIdentity={() => setIdentityDrawerOpen(true)}
@@ -717,6 +975,8 @@ export default function App() {
         savedCount={savedHashes.length}
         pendingHostCount={pendingHostCount}
         upcomingTripsCount={upcomingTripsCount}
+        tripsUnreadCount={tripsUnreadCount}
+        hostUnreadCount={hostUnreadCount}
       />
 
       {/* EXPLORE VIEW */}
@@ -1025,6 +1285,9 @@ export default function App() {
             reviewedBookingHashes={reviewedBookingHashes}
             identityLinks={myIdentityLinks}
             currency={currency}
+            unreadMessagesByThread={unreadMessagesByThread}
+            messagesVersion={messagesVersion}
+            onMarkThreadRead={handleMarkThreadRead}
             onOpenListing={(h) => openListingDetail(h)}
             onOpenIdentity={() => setIdentityDrawerOpen(true)}
             onReviewSubmitted={refreshAll}
@@ -1046,6 +1309,11 @@ export default function App() {
             hostBlockedByHash={hostBlockedByHash}
             currency={currency}
             showDevDetails={drawIndexCells}
+            unreadMessagesByThread={unreadMessagesByThread}
+            unseenCancelledHashes={unseenCancelledSet}
+            messagesVersion={messagesVersion}
+            onMarkThreadRead={handleMarkThreadRead}
+            onDismissCancellation={handleDismissCancellation}
             onRefresh={refreshAll}
             onOpenListing={(h) => openListingDetail(h)}
             onToast={showToast}

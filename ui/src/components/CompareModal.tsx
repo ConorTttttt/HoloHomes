@@ -1,5 +1,5 @@
 import { Check, Coins, Minus, ShieldCheck, Star, X } from 'lucide-react';
-import { formatCurrency, formatHfAmount, type CurrencyCode } from '../lib/currency';
+import { formatHfAmount, formatMoney, type CurrencyCode } from '../lib/currency';
 import { calculateDetailedStayPricing } from '../lib/pricing';
 import { PhotoImg } from './PhotoImg';
 import type {
@@ -138,26 +138,26 @@ export function CompareModal({
                     const pricing = calculateDetailedStayPricing(item.listing.extras, null, null, nights);
                     const isHf = currency === 'HF' && pricing.acceptsHolofuel && pricing.totalHf !== null;
                     const isFiatOnly = currency === 'HF' && !pricing.acceptsHolofuel;
-                    const effCurr = isFiatOnly ? 'GBP' : currency;
+                    const effCurr = isFiatOnly ? pricing.currency : currency;
                     return (
                       <td key={item.listing_hash} className="px-2.5 py-3.5 tabular-nums">
                         <div className="text-base font-bold text-[#231D1A]">
                           {isHf
                             ? formatHfAmount(pricing.totalHf!, { isEstimate: pricing.isHfEstimate })
-                            : formatCurrency(pricing.totalGbp, effCurr)}
+                            : formatMoney(pricing.total, pricing.currency, effCurr)}
                         </div>
                         {isHf && (
                           <div
                             data-testid="compare-hf-fiat-equiv"
                             className="text-[11px] font-medium text-[#6B625C]"
                           >
-                            ~{formatCurrency(pricing.totalGbp, 'GBP')} est.
+                            ~{formatMoney(pricing.total, pricing.currency, pricing.currency)} est.
                           </div>
                         )}
                         <div className="text-[11px] text-[#6B625C]">
                           {isHf && pricing.nightlyAvgHf !== null
                             ? `${formatHfAmount(pricing.nightlyAvgHf, { compact: true })}/nt`
-                            : `${formatCurrency(pricing.nightlyAvgGbp, effCurr)}/nt`}{' '}
+                            : `${formatMoney(pricing.nightlyAvg, pricing.currency, effCurr)}/nt`}{' '}
                           · 2% fee
                         </div>
                         {pricing.discountLabel && (

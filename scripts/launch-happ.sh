@@ -36,4 +36,9 @@ if [ -z "${ELECTRON_BINARY:-}" ]; then
   export ELECTRON_BINARY="$SCRIPT_DIR/electron-wrapper.sh"
 fi
 
+# The DNA is built with hdk 0.7.1 / hdi 0.8.1 (to share a conductor with the Unyt hApp), which a
+# 0.7.0 conductor cannot run. Point HOLOCHAIN_BIN at a holochain >= 0.7.1 if the one on PATH is older.
+if [ -n "${HOLOCHAIN_BIN:-}" ]; then
+  exec hc-spin --holochain-path "$HOLOCHAIN_BIN" "$@"
+fi
 exec hc-spin "$@"

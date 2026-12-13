@@ -15,6 +15,8 @@ type HeaderProps = {
   savedCount: number;
   pendingHostCount: number;
   upcomingTripsCount: number;
+  tripsUnreadCount?: number;
+  hostUnreadCount?: number;
 };
 
 export function shortKey(key: string): string {
@@ -32,6 +34,8 @@ export function Header({
   savedCount,
   pendingHostCount,
   upcomingTripsCount,
+  tripsUnreadCount = 0,
+  hostUnreadCount = 0,
 }: HeaderProps) {
   const isVerified = identityLinks.length > 0;
   const [currencyMenuOpen, setCurrencyMenuOpen] = useState(false);
@@ -100,25 +104,41 @@ export function Header({
             <button
               type="button"
               onClick={() => onSelectView('trips')}
-              className={`relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative inline-flex items-center gap-1.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'trips'
                   ? 'text-[#2B2320] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#B86B21]'
                   : 'text-[#6B625C] hover:text-[#231D1A]'
               }`}
             >
-              Trips{upcomingTripsCount > 0 ? ` (${upcomingTripsCount})` : ''}
+              <span>Trips{upcomingTripsCount > 0 ? ` (${upcomingTripsCount})` : ''}</span>
+              {tripsUnreadCount > 0 && (
+                <span
+                  aria-label={`${tripsUnreadCount} unread trip notifications`}
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[10px] font-bold text-white tabular-nums"
+                >
+                  {tripsUnreadCount}
+                </span>
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => onSelectView('host')}
-              className={`relative py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative inline-flex items-center gap-1.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'host'
                   ? 'text-[#2B2320] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#B86B21]'
                   : 'text-[#6B625C] hover:text-[#231D1A]'
               }`}
             >
-              Switch to Hosting{pendingHostCount > 0 ? ` (${pendingHostCount})` : ''}
+              <span>Switch to Hosting{pendingHostCount > 0 ? ` (${pendingHostCount})` : ''}</span>
+              {hostUnreadCount > 0 && (
+                <span
+                  aria-label={`${hostUnreadCount} unread host notifications`}
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[10px] font-bold text-white tabular-nums"
+                >
+                  {hostUnreadCount}
+                </span>
+              )}
             </button>
           </nav>
 
@@ -269,6 +289,11 @@ export function Header({
             aria-hidden="true"
           />
           <span>Trips</span>
+          {tripsUnreadCount > 0 && (
+            <span className="absolute right-2 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
+              {tripsUnreadCount}
+            </span>
+          )}
         </button>
 
         <button
@@ -285,6 +310,11 @@ export function Header({
             aria-hidden="true"
           />
           <span>Host</span>
+          {hostUnreadCount > 0 && (
+            <span className="absolute right-2 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
+              {hostUnreadCount}
+            </span>
+          )}
         </button>
 
         <button

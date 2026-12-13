@@ -13,6 +13,25 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    // Dev server only: serves the local HoloHomes Test devnet's connection file (written by
+    // `npm run devnet -w unyt`) for `?devnet=<agent>`. Never part of a production build.
+    {
+      name: 'holohomes-devnet',
+      apply: 'serve',
+      configureServer(server) {
+        server.middlewares.use('/@holohomes-devnet/devnet.json', (_req, res) => {
+          const file = path.resolve(ROOT_DIR, '../unyt/.devnet/devnet.json');
+          if (!fs.existsSync(file)) {
+            res.statusCode = 404;
+            res.end('no devnet running');
+            return;
+          }
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(fs.readFileSync(file));
+        });
+      },
+    },
     // Copies src/assets into dist/ so root-relative URLs like
     // "/src/assets/images/..." resolve cleanly in static production builds and .webhapp packages.
     {
@@ -69,5 +88,7 @@ export default defineConfig({
     host: true,
     port: Number(process.env.UI_PORT) || 5173,
     strictPort: true,
+    // The escrow UI imports the shared client in ../unyt/lib.
+    fs: { allow: [path.resolve(ROOT_DIR, '..')] },
   },
 });

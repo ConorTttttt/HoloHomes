@@ -21,6 +21,7 @@ import { type CurrencyCode } from '../lib/currency';
 import { buildCancellationTimeline } from '../lib/cancellation';
 import { calculateDetailedStayPricing, formatListingPrice } from '../lib/pricing';
 import { PhotoImg } from './PhotoImg';
+import { EscrowPanel } from '../unyt/EscrowPanel';
 import type {
   ActionHash,
   BookingMessage,
@@ -41,6 +42,9 @@ type TripsViewProps = {
   reviewedBookingHashes: Set<ActionHash>;
   identityLinks: IdentityLink[];
   currency: CurrencyCode;
+  unreadMessagesByThread?: Record<ActionHash, number>;
+  messagesVersion?: number;
+  onMarkThreadRead?: (threadHash: ActionHash, upToTsUs?: number) => void;
   onOpenListing: (listingHash: ActionHash) => void;
   onOpenIdentity: () => void;
   onReviewSubmitted: () => Promise<void>;
@@ -55,6 +59,9 @@ export function TripsView({
   reviewedBookingHashes,
   identityLinks,
   currency,
+  unreadMessagesByThread = {},
+  messagesVersion = 0,
+  onMarkThreadRead,
   onOpenListing,
   onOpenIdentity,
   onReviewSubmitted,
@@ -109,7 +116,10 @@ export function TripsView({
     adapter
       .getBookingMessages(messageBooking.request_hash)
       .then((list) => {
-        if (active) setMessages(list);
+        if (!active) return;
+        setMessages(list);
+        const latestTs = list.reduce((max, m) => Math.max(max, m.sent_at), 0);
+        onMarkThreadRead?.(messageBooking.request_hash, Math.max(latestTs, Date.now() * 1000));
       })
       .finally(() => {
         if (active) setLoadingMessages(false);
@@ -117,7 +127,7 @@ export function TripsView({
     return () => {
       active = false;
     };
-  }, [adapter, messageBooking]);
+  }, [adapter, messageBooking, messagesVersion, onMarkThreadRead]);
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -267,7 +277,7 @@ export function TripsView({
               booking.request.check_in,
               booking.request.check_out,
             );
-            const formattedTotal = formatListingPrice(pricing.totalGbp, currency, listing?.extras);
+            const formattedTotal = formatListingPrice(pricing.total, currency, listing?.extras);
             const alreadyReviewed = reviewedBookingHashes.has(booking.request_hash);
 
             return (
@@ -379,7 +389,15 @@ export function TripsView({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
                     >
                       <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Messages</span>
+                      <span>
+                        Messages
+                        {(unreadMessagesByThread[booking.request_hash] ?? 0) > 0
+                          ? ` (${unreadMessagesByThread[booking.request_hash]})`
+                          : ''}
+                      </span>
+                      {(unreadMessagesByThread[booking.request_hash] ?? 0) > 0 && (
+                        <span className="h-2 w-2 rounded-full bg-[#C83E37]" aria-hidden="true" />
+                      )}
                     </button>
 
                     {tripTab === 'Upcoming' && !alreadyReviewed && (
@@ -454,6 +472,7 @@ export function TripsView({
                       </span>
                     )}
                   </div>
+                  {isAccepted && <EscrowPanel requestHash={booking.request_hash} viewer="guest" />}
                 </div>
               </article>
             );

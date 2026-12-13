@@ -1,0 +1,661 @@
+/**
+ * HoloHomes ↔ Unyt booking escrow: the one place that turns HoloHomes payment terms into a
+ * Unyt Smart Agreement, verifies agreements and RAVEs against those terms, and drives the guest,
+ * host and executor steps. Browser- and Node-safe; used by the UI, the executor service and the
+ * live tests alike.
+ *
+ * Trust model (see docs/UNYT_INTEGRATION.md): the Unyt DNA enforces the money (parked spends,
+ * the lock, conservation, the executor rule); the agreement's Fixed `terms` bind who is paid how
+ * much; HoloHomes validation binds who may write terms and events. Each participant re-checks
+ * the agreement and every RAVE here before trusting a status.
+ */
+import { encodeHashToBase64, type ActionHash, type AgentPubKey, type AppClient } from '@holochain/client';
+import {
+  amountEq,
+  b64,
+  fromMicros,
+  raw,
+  toMicros,
+  unitAmount,
+  type B64,
+  type RaveOutput,
+  type SmartAgreementExt,
+  type SmartAgreementInput,
+  type UnytClient,
+  type UnytTransaction,
+} from './transactor.ts';
+import { latestPriceSheet, priceInputFor } from './price-oracle.ts';
+
+export const ESCROW_TEMPLATE_TITLE = 'holohomes_booking_escrow';
+export const HH_ROLE = 'rentals';
+export const HH_ZOME = 'rentals';
+
+// ── HoloHomes zome types (mirrors dnas/rentals/.../payment.rs) ─────────────────────────────
+
+export interface EscrowService {
+  name: string;
+  unyt_dna_hash: string;
+  code_template: string;
+  global_definition: string;
+  /** HHT-GBP, HHT-EUR or HHT-USD: the service escrows listings priced in that fiat currency. */
+  currency: string;
+  /** The Unyt unit index of `currency`. */
+  unit_index: number;
+  fee_receiver: AgentPubKey;
+  service_fee: string;
+  deposit_nights: number;
+  test_network: boolean;
+}
+
+export interface EscrowServiceView {
+  service_hash: ActionHash;
+  executor: AgentPubKey;
+  service: EscrowService;
+}
+
+export interface PaymentTerms {
+  request_hash: ActionHash;
+  accepted_response_hash: ActionHash;
+  escrow_service_hash: ActionHash;
+  executor: AgentPubKey;
+  fee_receiver: AgentPubKey;
+  currency: string;
+  unit_index: number;
+  accommodation: string;
+  deposit: string;
+  service_fee: string;
+  total: string;
+  policy: string;
+  late_cancel_host_amount: string;
+  payment_deadline: number;
+  cancel_deadline: number;
+  host_settle_after: number;
+  /** DEMO pricing, fixed at acceptance; see lib/price-oracle.ts. TODO(release): actual HoloFuel pricing. */
+  price_reference?: PriceReference | null;
+}
+
+/** Mirrors `PriceReference` in the rentals integrity zome. */
+export interface PriceReference {
+  conversion_sheet: string;
+  source: string;
+  asset: string;
+  display_currency: string;
+  unit_price: string;
+  total_equivalent: string;
+  priced_at: number;
+}
+
+export type PriceInput = Omit<PriceReference, 'total_equivalent'>;
+
+export type BookingEventKind =
+  | { PaymentAuthorised: { unyt_agreement: string; unyt_spend: string } }
+  | 'CheckedIn'
+  | 'CheckedOut'
+  | { DisputeOpened: { reason: string } }
+  | {
+      EscrowExecuted: {
+        unyt_rave: string;
+        outcome: EscrowOutcome;
+        paid_host: string;
+        paid_guest: string;
+        paid_fee: string;
+        locked: string;
+      };
+    }
+  | { ExecutionFailed: { reason: string } };
+
+export type EscrowOutcome =
+  | 'locked'
+  | 'expired'
+  | 'cancelled_before_confirmation'
+  | 'settled'
+  | 'host_cancelled_full_refund'
+  | 'guest_cancelled_full_refund'
+  | 'guest_cancelled_late'
+  | 'disputed'
+  | 'dispute_resolved'
+  | 'held'
+  | 'late_payment_returned';
+
+export type BookingStatus =
+  | 'AwaitingPayment'
+  | 'Confirmed'
+  | 'CheckedIn'
+  | 'CheckedOut'
+  | 'SettlementPending'
+  | 'Completed'
+  | 'Cancelled'
+  | 'Expired'
+  | 'Disputed';
+
+export type PaymentStatus =
+  | 'Unpaid'
+  | 'AuthorisationPending'
+  | 'FundsLocked'
+  | 'PaymentFailed'
+  | 'SettlementPending'
+  | 'Settled'
+  | 'PartiallyRefunded'
+  | 'Refunded'
+  | 'Disputed';
+
+export interface BookingEventView {
+  event_hash: ActionHash;
+  author: AgentPubKey;
+  timestamp: number;
+  event: { request_hash: ActionHash; terms_hash: ActionHash; kind: BookingEventKind; note: string };
+}
+
+export interface BookingPaymentView {
+  request_hash: ActionHash;
+  guest: AgentPubKey;
+  host: AgentPubKey;
+  check_in: number;
+  check_out: number;
+  terms_hash: ActionHash;
+  terms: PaymentTerms;
+  events: BookingEventView[];
+  state: {
+    booking_status: BookingStatus;
+    payment_status: PaymentStatus;
+    last_outcome: EscrowOutcome | null;
+    unyt_agreement: string | null;
+    guest_checked_in: boolean;
+    host_checked_in: boolean;
+    guest_checked_out: boolean;
+    host_checked_out: boolean;
+    releases_dates: boolean;
+  };
+}
+
+export interface PaymentQuote {
+  currency: string;
+  unit_index: number;
+  display_currency: string;
+  nights: number;
+  nightly: string;
+  accommodation: string;
+  deposit: string;
+  service_fee: string;
+  total: string;
+  policy: string;
+  late_cancel_host_amount: string;
+  cancel_deadline: number;
+  host_settle_after: number;
+  test_network: boolean;
+}
+
+/** Calls into the HoloHomes `rentals` zome. */
+export class HoloHomesClient {
+  readonly client: AppClient;
+  constructor(client: AppClient) {
+    this.client = client;
+  }
+  call<T>(fn_name: string, payload: unknown = null): Promise<T> {
+    return this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>;
+  }
+  get myPubKey(): AgentPubKey {
+    return this.client.myPubKey;
+  }
+  getEscrowServices = () => this.call<EscrowServiceView[]>('get_escrow_services');
+  publishEscrowService = (service: EscrowService) => this.call<unknown>('publish_escrow_service', service);
+  quote = (input: { listing_hash: ActionHash; check_in: number; check_out: number; escrow_service_hash: ActionHash }) =>
+    this.call<PaymentQuote>('quote_booking_payment', input);
+  acceptWithEscrow = (input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string; price?: PriceInput | null }) =>
+    this.call<{ response_hash: ActionHash; terms_hash: ActionHash; terms: PaymentTerms }>('accept_booking_with_escrow', {
+      note: '',
+      ...input,
+    });
+  /** The listing currency a booking is priced in (GBP, EUR, USD or HF). */
+  getBookingCurrency = (request_hash: ActionHash) => this.call<string>('get_booking_currency', request_hash);
+  getBookingPayment = (request_hash: ActionHash) => this.call<BookingPaymentView | null>('get_booking_payment', request_hash);
+  getEscrowWork = () => this.call<BookingPaymentView[]>('get_escrow_work');
+  recordEvent = (request_hash: ActionHash, kind: BookingEventKind, note = '') =>
+    this.call<unknown>('record_booking_event', { request_hash, kind, note });
+}
+
+/**
+ * The escrow service that settles a booking in its listing's currency, from `executor` (any
+ * executor if null). Throws with a readable reason when there is none, e.g. a listing priced in HF.
+ */
+export async function escrowServiceForBooking(hh: HoloHomesClient, request_hash: ActionHash, executor: AgentPubKey | B64 | null = null) {
+  const currency = await hh.getBookingCurrency(request_hash);
+  const view = escrowServiceFor(await hh.getEscrowServices(), currency, executor);
+  if (!view) {
+    throw new Error(
+      escrowCurrencyFor(currency)
+        ? `No escrow service settles in ${escrowCurrencyFor(currency)} yet`
+        : `Escrow payments are not available for listings priced in ${currency}`,
+    );
+  }
+  return view;
+}
+
+/**
+ * Host: accept with escrow, attaching the pricing oracle's newest price when there is one
+ * (DEMO: HOT as a stand-in for HoloFuel; TODO(release): actual HoloFuel pricing). Without a
+ * Unyt connection or a price sheet, the terms simply carry no price reference.
+ */
+export async function acceptWithEscrowPriced(
+  hh: HoloHomesClient,
+  unyt: UnytClient | null,
+  input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string },
+) {
+  let price: PriceInput | null = null;
+  if (unyt) {
+    const sheet = await latestPriceSheet(unyt);
+    const booking = sheet ? await hh.call<{ request: { listing_hash: ActionHash; check_in: number; check_out: number } } | null>('get_booking', input.request_hash) : null;
+    if (sheet && booking) {
+      const quote = await hh.quote({
+        listing_hash: booking.request.listing_hash,
+        check_in: booking.request.check_in,
+        check_out: booking.request.check_out,
+        escrow_service_hash: input.escrow_service_hash,
+      });
+      price = priceInputFor(sheet, quote.display_currency);
+    }
+  }
+  return hh.acceptWithEscrow({ ...input, price });
+}
+
+// ── Terms → agreement ───────────────────────────────────────────────────────────────────────
+
+/** "YYYY-MM-DDTHH:MM:SS" (UTC): the fixed-width prefix the escrow script compares. */
+export const utc19 = (micros: number): string => new Date(Math.floor(micros / 1000)).toISOString().slice(0, 19);
+
+export interface EscrowTermsInput {
+  booking_ref: string;
+  terms_hash: string;
+  host: string;
+  guest: string;
+  fee_receiver: string;
+  accommodation: string;
+  deposit: string;
+  service_fee: string;
+  total: string;
+  late_cancel_host_amount: string;
+  payment_deadline: string;
+  cancel_deadline: string;
+  host_settle_after: string;
+  policy: string;
+  /** The Unyt unit index the escrow pays and locks in, as a unit-map key. */
+  unit: string;
+  /** DEMO pricing reference, carried into the agreement when the terms have one. */
+  price_reference?: PriceReference;
+}
+
+export function escrowTerms(view: BookingPaymentView): EscrowTermsInput {
+  const t = view.terms;
+  return {
+    ...(t.price_reference ? { price_reference: { ...t.price_reference, priced_at: Number(t.price_reference.priced_at) } } : {}),
+    booking_ref: b64(view.request_hash),
+    terms_hash: b64(view.terms_hash),
+    host: b64(view.host),
+    guest: b64(view.guest),
+    fee_receiver: b64(t.fee_receiver),
+    accommodation: t.accommodation,
+    deposit: t.deposit,
+    service_fee: t.service_fee,
+    total: t.total,
+    late_cancel_host_amount: t.late_cancel_host_amount,
+    payment_deadline: utc19(t.payment_deadline),
+    cancel_deadline: utc19(t.cancel_deadline),
+    host_settle_after: utc19(t.host_settle_after),
+    policy: t.policy,
+    unit: String(t.unit_index),
+  };
+}
+
+/** The escrow currency for a listing currency: HHT-GBP for GBP, and so on. */
+export const escrowCurrencyFor = (listingCurrency: string) =>
+  ['GBP', 'EUR', 'USD'].includes(listingCurrency) ? `HHT-${listingCurrency}` : null;
+
+/**
+ * The escrow service of `executor` (any executor if null) that settles in the listing's currency,
+ * newest first, or null when there is none (e.g. a listing priced in HF).
+ */
+export function escrowServiceFor(services: EscrowServiceView[], listingCurrency: string, executor: AgentPubKey | B64 | null = null) {
+  const currency = escrowCurrencyFor(listingCurrency);
+  return services.find(s => s.service.currency === currency && (!executor || b64(s.executor) === b64(executor))) ?? null;
+}
+
+export const escrowAgreementTitle = (view: BookingPaymentView) => `HoloHomes booking ${b64(view.request_hash)}`;
+
+/** The per-booking Smart Agreement, exactly as the guest creates it on Unyt. */
+export function buildEscrowAgreement(view: BookingPaymentView, codeTemplate: B64): SmartAgreementInput {
+  const guest = b64(view.guest);
+  const host = b64(view.host);
+  return {
+    title: escrowAgreementTitle(view),
+    code_template_id: codeTemplate,
+    executor_rules: { AuthorizedExecutor: b64(view.terms.executor) },
+    roles: [
+      { ct_role_id: 'guest_spender', display_name: 'Guest payment', description: 'Commits the booking total.', qualification: { Authorized: [guest] } },
+      { ct_role_id: 'guest_signal', display_name: 'Guest instructions', description: 'Checkout, cancel or dispute.', qualification: { Authorized: [guest] } },
+      { ct_role_id: 'host_signal', display_name: 'Host instructions', description: 'Checkout, cancel or dispute.', qualification: { Authorized: [host] } },
+    ],
+    input_rules: [
+      { name: 'guest_spender_allocations', instruction: { ProvidedBy: 'guest_spender' } },
+      { name: 'guest_instruction', instruction: { ProvidedBy: 'guest_signal' } },
+      { name: 'host_instruction', instruction: { ProvidedBy: 'host_signal' } },
+      { name: 'previous_execution', instruction: { Custom: 'GetPreviousExecution' } },
+      { name: 'terms', instruction: { Fixed: escrowTerms(view) } },
+      { name: 'resolution_host_amount', instruction: 'ExecutorProvided' },
+    ],
+    tags: [{ Public: 'holohomes' }],
+    permissions: { Default: null },
+  };
+}
+
+/** JSON with object keys sorted, so equality does not depend on key order. */
+const stable = (v: unknown): unknown =>
+  v instanceof Uint8Array
+    ? Array.from(v)
+    : Array.isArray(v)
+      ? v.map(stable)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.keys(v as object).sort().map(k => [k, stable((v as Record<string, unknown>)[k])]))
+        : v;
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+/** Serde writes unit variants as a bare string; accept the `{ Variant: null }` spelling too. */
+const canonical = (instruction: unknown): unknown => {
+  if (instruction && typeof instruction === 'object' && !Array.isArray(instruction)) {
+    const entries = Object.entries(instruction);
+    if (entries.length === 1 && entries[0][1] === null) return entries[0][0];
+  }
+  return instruction;
+};
+const asB64 = (x: unknown): string => (x instanceof Uint8Array ? encodeHashToBase64(x) : String(x));
+
+/**
+ * Everything wrong with a Unyt agreement as the escrow for this booking, or [] if it is the
+ * agreement these terms describe: our template, our executor, our roles, our Fixed terms.
+ */
+export function verifyEscrowAgreement(view: BookingPaymentView, sa: SmartAgreementExt, codeTemplate: B64): string[] {
+  const expected = buildEscrowAgreement(view, codeTemplate);
+  const problems: string[] = [];
+  if (asB64(sa.code_template_id) !== codeTemplate) problems.push('agreement does not use the HoloHomes escrow template');
+  const exec = sa.executor_rules as { AuthorizedExecutor?: unknown };
+  if (asB64(exec?.AuthorizedExecutor) !== b64(view.terms.executor)) problems.push('agreement names another executor');
+  for (const role of expected.roles) {
+    const actual = sa.roles.find(r => r.ct_role_id === role.ct_role_id);
+    const actualAuth = (actual?.qualification as { Authorized?: unknown[] })?.Authorized?.map(asB64);
+    if (!sameJson(actualAuth, (role.qualification as { Authorized: string[] }).Authorized)) {
+      problems.push(`role ${role.ct_role_id} is not limited to the right participant`);
+    }
+  }
+  for (const rule of expected.input_rules) {
+    const actual = sa.input_rules.find(r => r.name === rule.name);
+    if (!actual || !sameJson(canonical(actual.instruction), canonical(rule.instruction))) problems.push(`input rule ${rule.name} differs from the terms`);
+  }
+  if (sa.input_rules.length !== expected.input_rules.length) problems.push('agreement has extra input rules');
+  return problems;
+}
+
+// ── RAVEs ───────────────────────────────────────────────────────────────────────────────────
+
+export interface EscrowExecution {
+  rave: B64;
+  timestamp: number;
+  outcome: EscrowOutcome;
+  phase: string;
+  paid_host: string;
+  paid_guest: string;
+  paid_fee: string;
+  locked: string;
+  output: RaveOutput;
+}
+
+export function readEscrowExecution(tx: UnytTransaction): EscrowExecution | null {
+  const details = (tx.details as { RAVE?: { output: RaveOutput } } | undefined)?.RAVE;
+  if (!details) return null;
+  const cv = (details.output.computed_values ?? {}) as Record<string, string>;
+  return {
+    rave: asB64(tx.id),
+    timestamp: Number(tx.timestamp ?? 0),
+    outcome: cv.outcome as EscrowOutcome,
+    phase: cv.phase,
+    paid_host: cv.paid_host ?? '0',
+    paid_guest: cv.paid_guest ?? '0',
+    paid_fee: cv.paid_fee ?? '0',
+    locked: cv.locked ?? '0',
+    output: details.output,
+  };
+}
+
+/** Sum of the amounts in `unit` that a RAVE allocates to `receiver`. */
+export function paidTo(output: RaveOutput, receiver: AgentPubKey | B64, unit: string | number): string {
+  const who = b64(receiver);
+  let total = 0n;
+  for (const a of output.unyt_allocation ?? []) {
+    if (asB64(a.receiver) === who) total += toMicros(unitAmount(a.amounts, unit));
+  }
+  return fromMicros(total);
+}
+
+/** Checks that a RAVE's allocations agree with the outcome it reports and the booking terms. */
+export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): string[] {
+  const problems: string[] = [];
+  const t = view.terms;
+  const unit = String(t.unit_index);
+  for (const a of ex.output.unyt_allocation ?? []) {
+    const other = Object.keys(a.amounts ?? {}).filter(k => k !== unit);
+    if (other.length) problems.push(`RAVE pays in unit ${other.join(', ')}, terms are in unit ${unit} (${t.currency})`);
+  }
+  const host = paidTo(ex.output, view.host, unit);
+  const fee = paidTo(ex.output, t.fee_receiver, unit);
+  if (!amountEq(host, ex.paid_host)) problems.push(`RAVE pays the host ${host}, reports ${ex.paid_host}`);
+  if (!amountEq(fee, ex.paid_fee)) problems.push(`RAVE pays the fee receiver ${fee}, reports ${ex.paid_fee}`);
+  const expectHost: Partial<Record<EscrowOutcome, string>> = {
+    settled: t.accommodation,
+    guest_cancelled_late: t.late_cancel_host_amount,
+    guest_cancelled_full_refund: '0',
+    host_cancelled_full_refund: '0',
+    expired: '0',
+    cancelled_before_confirmation: '0',
+    locked: '0',
+  };
+  const want = expectHost[ex.outcome];
+  if (want !== undefined && !amountEq(host, want)) problems.push(`outcome ${ex.outcome} should pay the host ${want}, not ${host}`);
+  if (ex.outcome === 'locked' && !amountEq(unitAmount(ex.output.locked, unit), t.total)) {
+    problems.push(`lock holds ${unitAmount(ex.output.locked, unit)} ${t.currency}, terms say ${t.total}`);
+  }
+  return problems;
+}
+
+// ── Participant flows ───────────────────────────────────────────────────────────────────────
+
+export interface EscrowContext {
+  hh: HoloHomesClient;
+  unyt: UnytClient;
+}
+
+const errorText = (e: unknown) => String((e as { message?: string })?.message ?? e);
+
+/** Finds the escrow agreement this agent already created for a booking (crash recovery). */
+async function findMyEscrowAgreement(unyt: UnytClient, view: BookingPaymentView): Promise<B64 | null> {
+  const mine = await unyt.call<SmartAgreementExt[][]>('get_all_my_smart_agreements', null);
+  for (const versions of mine) {
+    const sa = versions[versions.length - 1];
+    if (sa?.title === escrowAgreementTitle(view)) return asB64(sa.id);
+  }
+  return null;
+}
+
+/**
+ * Guest: creates the booking's escrow agreement on Unyt (from the host-signed terms), parks the
+ * total on it, and records `PaymentAuthorised` on HoloHomes. Safe to retry after an interruption:
+ * an existing agreement is reused, and a duplicate payment is returned by the escrow itself.
+ */
+export async function authorisePayment(ctx: EscrowContext, view: BookingPaymentView, service: EscrowService) {
+  if (b64(ctx.hh.myPubKey) !== b64(view.guest)) throw new Error('Only the guest can pay for this booking');
+  if (view.state.payment_status !== 'Unpaid' && view.state.payment_status !== 'PaymentFailed') {
+    throw new Error(`This booking's payment is already ${view.state.payment_status}`);
+  }
+  if (Date.now() * 1000 > view.terms.payment_deadline) throw new Error('The payment deadline has passed; this reservation expired');
+  let agreement = await findMyEscrowAgreement(ctx.unyt, view);
+  if (!agreement) agreement = await ctx.unyt.createSmartAgreement(buildEscrowAgreement(view, service.code_template));
+  const sa = await ctx.unyt.getSmartAgreement(agreement);
+  const problems = verifyEscrowAgreement(view, sa, service.code_template);
+  if (problems.length) throw new Error(`Refusing to pay into a mismatched agreement: ${problems.join('; ')}`);
+  const spend = await ctx.unyt.createParkedSpend({
+    ea_id: agreement,
+    ct_role_id: 'guest_spender',
+    amount: { [String(view.terms.unit_index)]: view.terms.total },
+    executor: view.terms.executor,
+    spender_payload: { booking_ref: b64(view.request_hash) },
+  });
+  await ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: agreement, unyt_spend: b64(spend) } });
+  return { agreement, spend: b64(spend) };
+}
+
+export type SignalKind = 'checkout' | 'cancel' | 'dispute';
+
+/**
+ * Guest or host: parks a signed instruction on the escrow agreement for the executor to act on,
+ * and records the matching HoloHomes event where there is one.
+ */
+export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentView, kind: SignalKind, reason = '') {
+  const me = b64(ctx.hh.myPubKey);
+  const role = me === b64(view.guest) ? 'guest' : me === b64(view.host) ? 'host' : null;
+  if (!role) throw new Error('Only the guest or the host can instruct this escrow');
+  const agreement = view.state.unyt_agreement;
+  if (!agreement) throw new Error('This booking has no escrow agreement yet');
+  await ctx.unyt.createParkedData({
+    ea_id: agreement,
+    ct_role_id: `${role}_signal`,
+    executor: view.terms.executor,
+    // Unyt reads a ProvidedBy data input from the payload key named like the input.
+    data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(reason ? { reason } : {}) } },
+  });
+  // The parked signal is the instruction the escrow acts on. The HoloHomes event only mirrors it
+  // for the booking timeline, and is refused while this agent's view still lags the escrow.
+  let mirrored = true;
+  try {
+    if (kind === 'checkout') await ctx.hh.recordEvent(view.request_hash, 'CheckedOut');
+    if (kind === 'dispute') await ctx.hh.recordEvent(view.request_hash, { DisputeOpened: { reason } });
+  } catch {
+    mirrored = false;
+  }
+  return { mirrored };
+}
+
+/** Collects every escrow payout addressed to this agent into its Unyt ledger. */
+export async function collectPayouts(unyt: UnytClient): Promise<B64[]> {
+  const collected: B64[] = [];
+  for (const tx of await unyt.getIncomingRaves()) {
+    try {
+      await unyt.createReceiptFromRave(tx.id);
+      collected.push(asB64(tx.id));
+    } catch (e) {
+      if (!/already|receipt/i.test(errorText(e))) throw e;
+    }
+  }
+  return collected;
+}
+
+/**
+ * Reads the authoritative escrow history for a booking from Unyt (every RAVE of its agreement,
+ * oldest first), verified against the terms. Anyone on the network can run this.
+ */
+export async function escrowHistory(unyt: UnytClient, view: BookingPaymentView): Promise<(EscrowExecution & { problems: string[] })[]> {
+  const agreement = view.state.unyt_agreement;
+  if (!agreement) return [];
+  const txs = await unyt.call<UnytTransaction[]>('get_raves_for_smart_agreement', raw(agreement));
+  return txs
+    .map(readEscrowExecution)
+    .filter((x): x is EscrowExecution => !!x)
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .map(ex => ({ ...ex, problems: verifyExecution(view, ex) }));
+}
+
+// ── Executor ────────────────────────────────────────────────────────────────────────────────
+
+export interface ExecutorContext extends EscrowContext {
+  service: EscrowService;
+  log?: (msg: string) => void;
+}
+
+const failureRecorded = (view: BookingPaymentView, reason: string) =>
+  view.events.some(e => typeof e.event.kind === 'object' && 'ExecutionFailed' in e.event.kind && e.event.kind.ExecutionFailed.reason === reason);
+
+/** Script refusals that only mean "nothing to do yet". */
+const IDLE = /nothing to execute|no payment has been parked|escrow is closed/;
+
+/**
+ * One pass of the HoloHomes escrow executor over every booking that names it. For each booking
+ * with an escrow agreement it (1) re-reads the agreement and refuses a mismatched one, (2) runs
+ * the agreement — the script decides what, if anything, is due — and (3) records every RAVE it
+ * finds on Unyt that HoloHomes does not know about yet, which also reconciles after a crash.
+ */
+export async function runExecutorPass(ctx: ExecutorContext, opts: { resolutions?: Map<string, string> } = {}) {
+  const log = ctx.log ?? (() => {});
+  const results: { booking: B64; outcome?: string; error?: string }[] = [];
+  for (const view of await ctx.hh.getEscrowWork()) {
+    const booking = b64(view.request_hash);
+    const agreement = view.state.unyt_agreement;
+    if (!agreement) continue;
+    try {
+      const sa = await ctx.unyt.getSmartAgreement(agreement);
+      const problems = verifyEscrowAgreement(view, sa, ctx.service.code_template);
+      if (problems.length) {
+        if (!failureRecorded(view, problems.join('; '))) await ctx.hh.recordEvent(view.request_hash, { ExecutionFailed: { reason: problems.join('; ') } });
+        results.push({ booking, error: problems.join('; ') });
+        continue;
+      }
+      if (view.state.booking_status !== 'Completed' || view.state.last_outcome !== 'settled') {
+        const award = opts.resolutions?.get(booking);
+        try {
+          const [rave, hash] = await ctx.unyt.executeRave({
+            ea_id: agreement,
+            global_definition: ctx.service.global_definition,
+            executor_inputs: award !== undefined ? { resolution_host_amount: award } : {},
+          });
+          const cv = (rave.output.computed_values ?? {}) as Record<string, string>;
+          log(`${booking}: ${cv.outcome} (${b64(hash)})`);
+        } catch (e) {
+          const text = errorText(e);
+          if (!IDLE.test(text)) {
+            log(`${booking}: execution refused: ${text}`);
+            results.push({ booking, error: text });
+            // A refusal by the escrow script itself is a fact about this booking worth showing
+            // to guest and host (e.g. an under-payment); transport errors are just retried.
+            const reason = /escrow: [^"\\]*/.exec(text)?.[0];
+            if (reason && !failureRecorded(view, reason)) {
+              await ctx.hh.recordEvent(view.request_hash, { ExecutionFailed: { reason } });
+            }
+          }
+        }
+      }
+      await reconcile(ctx, view, results);
+    } catch (e) {
+      log(`${booking}: ${errorText(e)}`);
+      results.push({ booking, error: errorText(e) });
+    }
+  }
+  return results;
+}
+
+/** Records on HoloHomes every escrow RAVE that Unyt holds and HoloHomes does not. Idempotent. */
+export async function reconcile(ctx: EscrowContext, view: BookingPaymentView, results: { booking: B64; outcome?: string }[] = []) {
+  const known = new Set(
+    view.events.flatMap(e =>
+      typeof e.event.kind === 'object' && 'EscrowExecuted' in e.event.kind ? [e.event.kind.EscrowExecuted.unyt_rave] : [],
+    ),
+  );
+  for (const ex of await escrowHistory(ctx.unyt, view)) {
+    if (known.has(ex.rave)) continue;
+    if (ex.problems.length) throw new Error(`RAVE ${ex.rave} does not match the terms: ${ex.problems.join('; ')}`);
+    await ctx.hh.recordEvent(view.request_hash, {
+      EscrowExecuted: {
+        unyt_rave: ex.rave,
+        outcome: ex.outcome,
+        paid_host: ex.paid_host,
+        paid_guest: ex.paid_guest,
+        paid_fee: ex.paid_fee,
+        locked: ex.locked,
+      },
+    });
+    results.push({ booking: b64(view.request_hash), outcome: ex.outcome });
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "holohomes-unyt",
+  "private": true,
+  "type": "module",
+  "description": "HoloHomes <-> Unyt Smart Agreement integration: devnet, executor service, shared client and integration tests",
+  "scripts": {
+    "fetch": "bash devnet/fetch-unyt.sh",
+    "devnet": "node devnet/devnet.ts",
+    "executor": "node devnet/executor.ts",
+    "test:unit": "node --test test/unit/*.test.ts",
+    "test:live": "node --test --test-concurrency=1 --test-timeout=1200000 test/live/*.test.ts",
+    "smoke": "node devnet/phase-a-smoke.ts",
+    "price:check": "node devnet/price-check.ts",
+    "test": "npm run test:unit"
+  },
+  "dependencies": {
+    "@holochain/client": "^0.21.2",
+    "@msgpack/msgpack": "^3.1.2"
+  }
+}

@@ -1,4 +1,4 @@
-import type { CurrencyCode } from '../lib/currency';
+import type { CurrencyCode, PriceCurrency } from '../lib/currency';
 
 /**
  * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
@@ -64,8 +64,10 @@ export type ListingDiscounts = {
  * // TODO: add to Rust Listing struct with #[serde(default)]
  */
 export type ListingExtras = {
-  nightly_price_gbp: number;
-  cleaning_fee_gbp: number;
+  /** The currency the listing's prices (nightly, cleaning fee, custom days) are set in. */
+  price_currency: PriceCurrency;
+  nightly_price: number;
+  cleaning_fee: number;
   category: ListingCategory;
   property_type: string;
   bedrooms: number;
@@ -324,6 +326,7 @@ export interface HoloHomesAdapter {
   getSimulatedLatencyMs(): number;
   setSimulatedLatencyMs(ms: number): void;
   getBookingMessages(bookingRequestHash: ActionHash): Promise<BookingMessage[]>;
+  getMyMessages(): Promise<BookingMessage[]>;
   sendBookingMessage(bookingRequestHash: ActionHash, body: string): Promise<BookingMessage>;
   getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]>;
   getHostBlockedRanges(listingHash: ActionHash): Promise<BusyRange[]>;

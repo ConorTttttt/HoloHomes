@@ -11,7 +11,7 @@ import {
   Star,
   Tag,
 } from 'lucide-react';
-import { formatCurrency, formatHfAmount, type CurrencyCode } from '../lib/currency';
+import { formatHfAmount, formatMoney, type CurrencyCode } from '../lib/currency';
 import {
   calculateDetailedStayPricing,
   formatOpenWindowBadge,
@@ -82,18 +82,18 @@ export function ListingCard({
 
   const displayTotal = showHfPrices
     ? formatHfAmount(pricing.totalHf!, { isEstimate: pricing.isHfEstimate })
-    : formatCurrency(pricing.totalGbp, isFiatOnlyInHfMode ? 'GBP' : currency);
+    : formatMoney(pricing.total, pricing.currency, isFiatOnlyInHfMode ? pricing.currency : currency);
 
   const displayOriginalTotal =
-    pricing.discountAmountGbp > 0
+    pricing.discountAmount > 0
       ? showHfPrices && pricing.originalTotalHf !== null
         ? formatHfAmount(pricing.originalTotalHf, { compact: true })
-        : formatCurrency(pricing.originalTotalGbp, isFiatOnlyInHfMode ? 'GBP' : currency)
+        : formatMoney(pricing.originalTotal, pricing.currency, isFiatOnlyInHfMode ? pricing.currency : currency)
       : null;
 
   const displayNightly = showHfPrices && pricing.nightlyAvgHf !== null
     ? formatHfAmount(pricing.nightlyAvgHf, { compact: true, isEstimate: pricing.isHfEstimate })
-    : formatCurrency(pricing.nightlyAvgGbp, isFiatOnlyInHfMode ? 'GBP' : currency);
+    : formatMoney(pricing.nightlyAvg, pricing.currency, isFiatOnlyInHfMode ? pricing.currency : currency);
 
   const stepPhoto = (delta: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();

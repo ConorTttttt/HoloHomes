@@ -614,6 +614,13 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     );
   }
 
+  async getMyMessages(): Promise<BookingMessage[]> {
+    await this.maybeDelay();
+    return Object.values(this.state.messages)
+      .flat()
+      .sort((a, b) => a.sent_at - b.sent_at);
+  }
+
   async sendBookingMessage(
     bookingRequestHash: ActionHash,
     body: string,

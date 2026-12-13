@@ -1,6 +1,6 @@
 # HoloAirBNB
 
-A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.0 / hdi 0.8.0).
+A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.1 / hdi 0.8.1; needs a 0.7.1 conductor).
 
 - Hosts publish listings. Each one gets a **geohash** and an **Uber H3** cell, and is indexed
   at several precisions of each.
@@ -10,7 +10,11 @@ A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.0 / hdi 0.8.0).
 - Sign-in is through **Flowsta Vault**, the same identity system ProofPoll uses. A signed-in
   guest's reviews carry a verifiable identity attestation.
 
-Payments are out of scope for now.
+- Bookings can be paid in **HHT test credits** through a **Unyt Smart Agreement**. The agreement locks the guest's
+  payment, then settles it, refunds it or holds it for a dispute. This runs on a private test network with a trusted
+  test executor, and HHT has no real monetary value. See [docs/UNYT_INTEGRATION.md](docs/UNYT_INTEGRATION.md).
+- The HoloFuel reference price shown at booking is **demo pricing**: the HOT token price from CoinGecko, published
+  by a Unyt pricing oracle agent. **TODO(release): upgrade to actual HoloFuel pricing before the actual release.**
 
 ## Layout
 
@@ -25,6 +29,8 @@ dnas/rentals/
   zomes/coordinator/rentals/      listings, search, bookings, reviews (+ Sweettests in tests/)
   zomes/coordinator/agent_linking/ create_external_link, get_linked_agents, revoke_link
 workdir/happ.yaml
+unyt/                     Unyt integration: escrow template (Rhai), shared client, devnet,
+                          test executor, unit + live tests (see docs/UNYT_INTEGRATION.md)
 ```
 
 ## Commands
@@ -34,6 +40,8 @@ nix develop                 # Holonix main-0.7: hc, holochain, rust, node 24
 npm run build:happ          # build zomes to wasm and pack workdir/holo_airbnb.happ
 npm run test:geo            # geo unit tests (fast, no conductor)
 npm test                    # build, pack, then run everything including Sweettests
+npm run test:live -w unyt   # booking escrow on the real Unyt hApp (needs HOLOCHAIN_BIN=holochain 0.7.1)
+npm run devnet -w unyt      # local HoloHomes Test network; then `npm run dev -w ui`, open ?devnet=guest
 ```
 
 The first Sweettest build compiles the `holochain` crate and takes around 10 minutes.

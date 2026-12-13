@@ -1,0 +1,158 @@
+/**
+ * Connection to the HoloHomes Test escrow: the HoloHomes cell (for terms and booking events) and
+ * the same agent's Unyt cell (for the Smart Agreement, parked payments and the HHT ledger).
+ *
+ * Today this is only wired up on the local devnet (`?devnet=<agent>` in a dev build): the hApp
+ * that hc-spin launches does not include Unyt, and nothing here is available in production builds.
+ */
+import { AppWebsocket, decodeHashFromBase64, setSigningCredentials, type AppClient } from '@holochain/client';
+import { HoloHomesClient, type EscrowService, type EscrowServiceView } from '../../../unyt/lib/escrow.ts';
+import { UnytClient, b64 } from '../../../unyt/lib/transactor.ts';
+import { latestPriceSheet, parsePrice } from '../../../unyt/lib/price-oracle.ts';
+import { setLiveHfRate } from '../lib/currency.ts';
+
+export type DevnetCell = {
+  role: string;
+  cellId: [string, string];
+  capSecret: number[];
+  signingKey: number[];
+  keyPair: { publicKey: number[]; privateKey: number[] };
+};
+export type DevnetApp = { appId: string; token: number[]; cells: DevnetCell[] };
+export type DevnetAgent = { pubKey: string; holohomes?: DevnetApp; unyt?: DevnetApp };
+export type DevnetInfo = {
+  appPort: number;
+  network: {
+    name: string;
+    /** One HHT unit per listing currency; `index` is its Unyt unit-map key. */
+    currencies: { symbol: string; fiat: string; index: string; name: string; testOnly: boolean }[];
+    unytDnaHash: string;
+    globalDefinition: string;
+    codeTemplate: string;
+    /** Listing currency → EscrowService hash. */
+    escrowServices: Record<string, string>;
+    executor: string;
+    exampleListing: string;
+  };
+  agents: Record<string, DevnetAgent>;
+};
+
+export type EscrowSession = {
+  agentName: string;
+  me: string;
+  hh: HoloHomesClient;
+  unyt: UnytClient;
+  /** Any of the executor's services (they share the template and global definition). */
+  service: EscrowService;
+  /** The executor's services, one per escrow currency. */
+  services: EscrowServiceView[];
+  devnet: DevnetInfo;
+};
+
+let devnetAgent: { name: string; info: DevnetInfo } | null = null;
+let session: Promise<EscrowSession | null> | null = null;
+
+/** The devnet agent this dev session runs as, if any. */
+export const currentDevnet = () => devnetAgent;
+
+function authorise(app: DevnetApp) {
+  for (const cell of app.cells) {
+    setSigningCredentials([decodeHashFromBase64(cell.cellId[0]), decodeHashFromBase64(cell.cellId[1])], {
+      capSecret: Uint8Array.from(cell.capSecret),
+      signingKey: Uint8Array.from(cell.signingKey),
+      keyPair: {
+        publicKey: Uint8Array.from(cell.keyPair.publicKey),
+        privateKey: Uint8Array.from(cell.keyPair.privateKey),
+        keyType: 'ed25519',
+      } as never,
+    });
+  }
+}
+
+/**
+ * Dev builds only: with `?devnet=<agent>` in the URL, run the app as that devnet agent by
+ * providing the launcher environment the existing adapter already understands. Returns false
+ * (and changes nothing) otherwise.
+ */
+export async function bootstrapDevnet(): Promise<boolean> {
+  if (!import.meta.env.DEV) return false;
+  const name = new URLSearchParams(window.location.search).get('devnet');
+  if (!name) return false;
+  const res = await fetch('/@holohomes-devnet/devnet.json');
+  if (!res.ok) throw new Error('No running devnet: start it with `npm run devnet -w unyt`.');
+  const info = (await res.json()) as DevnetInfo;
+  const agent = info.agents[name];
+  if (!agent?.holohomes) throw new Error(`Unknown devnet agent "${name}" (try guest, host or holohomes-ops)`);
+  authorise(agent.holohomes);
+  if (agent.unyt) authorise(agent.unyt);
+  window.__HC_LAUNCHER_ENV__ = {
+    APP_INTERFACE_PORT: info.appPort,
+    INSTALLED_APP_ID: agent.holohomes.appId,
+    APP_INTERFACE_TOKEN: agent.holohomes.token,
+  };
+  devnetAgent = { name, info };
+  return true;
+}
+
+async function connect(port: number, token: number[]): Promise<AppClient> {
+  return AppWebsocket.connect({ url: new URL(`ws://localhost:${port}`), token, defaultTimeout: 120_000 });
+}
+
+/** The escrow session, or null when no Unyt connection is configured. */
+export function getEscrowSession(): Promise<EscrowSession | null> {
+  if (session) return session;
+  session = (async () => {
+    const dn = devnetAgent;
+    if (!dn) return null;
+    const agent = dn.info.agents[dn.name];
+    if (!agent.holohomes || !agent.unyt) return null;
+    const hh = new HoloHomesClient(await connect(dn.info.appPort, agent.holohomes.token));
+    const unyt = new UnytClient(await connect(dn.info.appPort, agent.unyt.token));
+    const services = (await hh.getEscrowServices()).filter(
+      s => s.service.code_template === dn.info.network.codeTemplate && b64(s.executor) === dn.info.network.executor,
+    );
+    const view = services[0];
+    if (!view) return null;
+    return {
+      agentName: dn.name,
+      me: agent.pubKey,
+      hh,
+      unyt,
+      service: view.service,
+      services,
+      devnet: dn.info,
+    };
+  })().catch(err => {
+    console.warn('HoloHomes escrow unavailable:', err);
+    session = null;
+    return null;
+  });
+  return session;
+}
+
+/**
+ * Loads the pricing oracle's latest sheet into the app-wide HF rate (Explore, listing cards,
+ * listing detail), so they use the same rate as the escrow's reference price. Without a sheet
+ * the app keeps its indicative rate. Refreshes every `refreshMs`.
+ *
+ * DEMO PRICING: the sheet holds the HOT token price from CoinGecko, a stand-in for HoloFuel.
+ * TODO(release): replace with actual HoloFuel pricing.
+ */
+export async function loadDemoHfRate(refreshMs = 60_000): Promise<void> {
+  const refresh = async () => {
+    const s = await getEscrowSession();
+    if (!s) return;
+    const sheet = await latestPriceSheet(s.unyt);
+    const gbp = sheet?.data.prices.GBP;
+    if (!sheet || !gbp || parsePrice(gbp) <= 0n) return;
+    setLiveHfRate({
+      hfPerGbp: 1 / Number(gbp),
+      unitPriceGbp: gbp,
+      source: sheet.data.source,
+      publishedAt: sheet.publishedAt,
+    });
+  };
+  const safe = () => refresh().catch(err => console.warn('HF rate refresh failed', err));
+  setInterval(safe, refreshMs);
+  await safe();
+}

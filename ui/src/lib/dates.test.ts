@@ -33,10 +33,10 @@ test('countNights and half-open overlap checks handle adjacent bookings properly
 
 test('calculateStayPricing computes 2% P2P fee and savings vs 17% typical platform fee', () => {
   const pricing = calculateStayPricing(120, 30, 3);
-  assert.equal(pricing.accommodationSubtotalGbp, 360);
-  assert.equal(pricing.p2pFeeGbp, Math.round(390 * 0.02));
-  assert.equal(pricing.totalGbp, 390 + pricing.p2pFeeGbp);
-  assert.ok(pricing.estimatedSavingsGbp > 50);
+  assert.equal(pricing.accommodationSubtotal, 360);
+  assert.equal(pricing.p2pFee, Math.round(390 * 0.02));
+  assert.equal(pricing.total, 390 + pricing.p2pFee);
+  assert.ok(pricing.estimatedSavings > 50);
 });
 
 test('mergeBusyRanges and subtractBusyRange cleanly merge and split host-blocked intervals', () => {

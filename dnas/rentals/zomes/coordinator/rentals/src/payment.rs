@@ -1,0 +1,667 @@
+//! Booking payments through a Unyt escrow: discovery of escrow services, quotes, the host's
+//! payment terms, signed booking events, and the derived booking/payment state.
+//!
+//! The money moves on the Unyt network. This zome keeps the booking side and an index of what
+//! happened there; `get_booking_payment` derives one state from both. See
+//! `docs/UNYT_INTEGRATION.md` for the full lifecycle and the trust model.
+
+use hdk::prelude::*;
+use rentals_integrity::*;
+
+use crate::booking::{booking_response_record, respond_to_booking, RespondToBookingInput};
+use crate::listing::latest_listing_record;
+use crate::{decode_entry, guest_error, must_get_record, records_for_links};
+
+// ── Escrow services ─────────────────────────────────────────────────────────────────────────
+
+fn escrow_services_anchor() -> ExternResult<EntryHash> {
+    Path::from(ESCROW_SERVICES_PATH).path_entry_hash()
+}
+
+/// An executor announces the escrow service it runs. Returns the new record.
+#[hdk_extern]
+pub fn publish_escrow_service(service: EscrowService) -> ExternResult<Record> {
+    let hash = create_entry(&EntryTypes::EscrowService(service))?;
+    create_link(escrow_services_anchor()?, hash.clone(), LinkTypes::EscrowServices, ())?;
+    must_get_record(hash, true)
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct EscrowServiceView {
+    pub service_hash: ActionHash,
+    pub executor: AgentPubKey,
+    pub service: EscrowService,
+}
+
+#[hdk_extern]
+pub fn get_escrow_services() -> ExternResult<Vec<EscrowServiceView>> {
+    let links = get_links(
+        LinkQuery::try_new(escrow_services_anchor()?, LinkTypes::EscrowServices)?,
+        GetStrategy::Network,
+    )?;
+    let mut views = Vec::new();
+    for record in records_for_links(links, false)? {
+        if let Ok(service) = decode_entry::<EscrowService>(&record) {
+            views.push(EscrowServiceView {
+                service_hash: record.action_address().clone(),
+                executor: record.action().author().clone(),
+                service,
+            });
+        }
+    }
+    views.sort_by_key(|v| std::cmp::Reverse(v.service_hash.clone()));
+    Ok(views)
+}
+
+// ── Quotes ──────────────────────────────────────────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct QuoteInput {
+    pub listing_hash: ActionHash,
+    pub check_in: Timestamp,
+    pub check_out: Timestamp,
+    pub escrow_service_hash: ActionHash,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PaymentQuote {
+    /// The escrow currency, e.g. HHT-EUR.
+    pub currency: String,
+    /// Its Unyt unit index.
+    pub unit_index: u8,
+    /// The listing's currency (1 HHT-EUR is quoted as 1 EUR).
+    pub display_currency: String,
+    pub nights: u32,
+    pub nightly: String,
+    pub accommodation: String,
+    pub deposit: String,
+    pub service_fee: String,
+    pub total: String,
+    pub policy: String,
+    pub late_cancel_host_amount: String,
+    pub cancel_deadline: Timestamp,
+    pub host_settle_after: Timestamp,
+    pub test_network: bool,
+}
+
+/// The listing's nightly price as an exact amount of its escrow unit (1 HHT-EUR = 1 EUR); this is the only place a float is read, and
+/// it is rounded once to the unit's precision before any arithmetic.
+fn nightly_hht(listing: &Listing) -> ExternResult<i128> {
+    let price = listing.nightly_price;
+    if !price.is_finite() || price <= 0.0 {
+        return Err(guest_error("This listing has no nightly price"));
+    }
+    Ok((price * 1_000_000.0).round() as i128)
+}
+
+fn quote_for(
+    listing: &Listing,
+    check_in: Timestamp,
+    check_out: Timestamp,
+    accepted_at: Timestamp,
+    service: &EscrowService,
+) -> ExternResult<(PaymentQuote, DerivedTerms)> {
+    if escrow_currency_for(&listing.currency) != Some(service.currency.as_str()) {
+        return Err(guest_error(match escrow_currency_for(&listing.currency) {
+            Some(wanted) => format!(
+                "This listing is priced in {}: it needs an escrow service in {wanted}, not {}",
+                listing.currency, service.currency
+            ),
+            None => format!("Escrow payments are not available for listings priced in {}", listing.currency),
+        }));
+    }
+    let stay = check_out.as_micros() - check_in.as_micros();
+    if stay < MICROS_PER_DAY {
+        return Err(guest_error("A stay must be at least one night"));
+    }
+    let nights = (stay / MICROS_PER_DAY) as u32;
+    let nightly = nightly_hht(listing)?;
+    let accommodation = nightly * nights as i128;
+    let deposit = nightly * service.deposit_nights as i128;
+    let fee = parse_amount(&service.service_fee).map_err(guest_error)?;
+    let policy = escrow_policy_for(listing.cancellation_policy);
+    let derived = derive_terms(policy, check_in, check_out, accepted_at, accommodation);
+    Ok((
+        PaymentQuote {
+            currency: service.currency.clone(),
+            unit_index: service.unit_index,
+            display_currency: listing.currency.clone(),
+            nights,
+            nightly: format_amount(nightly),
+            accommodation: format_amount(accommodation),
+            deposit: format_amount(deposit),
+            service_fee: format_amount(fee),
+            total: format_amount(accommodation + deposit + fee),
+            policy: policy.id.to_string(),
+            late_cancel_host_amount: format_amount(derived.late_cancel_host_amount),
+            cancel_deadline: derived.cancel_deadline,
+            host_settle_after: derived.host_settle_after,
+            test_network: service.test_network,
+        },
+        derived,
+    ))
+}
+
+fn get_service(hash: &ActionHash) -> ExternResult<(Record, EscrowService)> {
+    let record = must_get_record(hash.clone(), false)?;
+    let service = decode_entry::<EscrowService>(&record)?;
+    Ok((record, service))
+}
+
+/// The currency a booking is priced in (its listing's), so a client can pick the escrow service
+/// that settles in it (`EscrowService.currency` HHT-GBP for GBP, and so on).
+#[hdk_extern]
+pub fn get_booking_currency(request_hash: ActionHash) -> ExternResult<String> {
+    let request: BookingRequest = decode_entry(&must_get_record(request_hash, false)?)?;
+    let listing_record = latest_listing_record(request.listing_hash, false)?
+        .ok_or_else(|| guest_error("Listing not found"))?;
+    Ok(decode_entry::<Listing>(&listing_record)?.currency)
+}
+
+/// What a stay would cost, itemised, before it is requested.
+#[hdk_extern]
+pub fn quote_booking_payment(input: QuoteInput) -> ExternResult<PaymentQuote> {
+    let listing_record = latest_listing_record(input.listing_hash, false)?
+        .ok_or_else(|| guest_error("Listing not found"))?;
+    let listing: Listing = decode_entry(&listing_record)?;
+    let (_, service) = get_service(&input.escrow_service_hash)?;
+    Ok(quote_for(&listing, input.check_in, input.check_out, sys_time()?, &service)?.0)
+}
+
+// ── Host: accept with terms ─────────────────────────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct AcceptWithEscrowInput {
+    pub request_hash: ActionHash,
+    pub escrow_service_hash: ActionHash,
+    #[serde(default)]
+    pub note: String,
+    /// The pricing oracle's current price, read by the host's client from Unyt (DEMO pricing).
+    #[serde(default)]
+    pub price: Option<PriceInput>,
+}
+
+/// A price read from the HoloHomes Test pricing oracle's conversion sheet. The zome converts the
+/// booking total with it and stores the result as the terms' `PriceReference`.
+/// DEMO: HOT stands in for HoloFuel. TODO(release): use actual HoloFuel pricing.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct PriceInput {
+    pub conversion_sheet: String,
+    pub source: String,
+    pub asset: String,
+    pub display_currency: String,
+    pub unit_price: String,
+    pub priced_at: Timestamp,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct AcceptWithEscrowOutput {
+    pub response_hash: ActionHash,
+    pub terms_hash: ActionHash,
+    pub terms: PaymentTerms,
+}
+
+/// The host accepts a request and publishes its payment terms in the same commit, so an
+/// accepted booking on the escrow path always has terms. The dates are provisionally held
+/// until `payment_deadline`.
+#[hdk_extern]
+pub fn accept_booking_with_escrow(input: AcceptWithEscrowInput) -> ExternResult<AcceptWithEscrowOutput> {
+    let response_record = respond_to_booking(RespondToBookingInput {
+        request_hash: input.request_hash.clone(),
+        decision: BookingDecision::Accepted,
+        note: input.note,
+    })?;
+    let (terms_hash, terms) = create_terms(&input.request_hash, &response_record, &input.escrow_service_hash, input.price)?;
+    Ok(AcceptWithEscrowOutput {
+        response_hash: response_record.action_address().clone(),
+        terms_hash,
+        terms,
+    })
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SetPaymentTermsInput {
+    pub request_hash: ActionHash,
+    pub escrow_service_hash: ActionHash,
+    #[serde(default)]
+    pub price: Option<PriceInput>,
+}
+
+/// Publishes terms for a booking the host already accepted without them. Idempotent.
+#[hdk_extern]
+pub fn set_payment_terms(input: SetPaymentTermsInput) -> ExternResult<AcceptWithEscrowOutput> {
+    if let Some((terms_hash, terms)) = payment_terms_for(&input.request_hash)? {
+        return Ok(AcceptWithEscrowOutput { response_hash: terms.accepted_response_hash.clone(), terms_hash, terms });
+    }
+    let response_record = booking_response_record(&input.request_hash)?
+        .ok_or_else(|| guest_error("This request has not been accepted"))?;
+    let (terms_hash, terms) = create_terms(&input.request_hash, &response_record, &input.escrow_service_hash, input.price)?;
+    Ok(AcceptWithEscrowOutput { response_hash: response_record.action_address().clone(), terms_hash, terms })
+}
+
+fn create_terms(
+    request_hash: &ActionHash,
+    response_record: &Record,
+    service_hash: &ActionHash,
+    price: Option<PriceInput>,
+) -> ExternResult<(ActionHash, PaymentTerms)> {
+    let response: BookingResponse = decode_entry(response_record)?;
+    if response.decision != BookingDecision::Accepted {
+        return Err(guest_error("Payment terms need an accepted booking"));
+    }
+    let request: BookingRequest = decode_entry(&must_get_record(request_hash.clone(), false)?)?;
+    let listing_record = latest_listing_record(request.listing_hash.clone(), false)?
+        .ok_or_else(|| guest_error("Listing not found"))?;
+    let listing: Listing = decode_entry(&listing_record)?;
+    let (service_record, service) = get_service(service_hash)?;
+    let (quote, derived) = quote_for(
+        &listing,
+        request.check_in,
+        request.check_out,
+        response_record.action().timestamp(),
+        &service,
+    )?;
+    let price_reference = match price {
+        None => None,
+        Some(p) => {
+            if p.display_currency != listing.currency {
+                return Err(guest_error(format!(
+                    "The price is in {} but this listing is priced in {}",
+                    p.display_currency, listing.currency
+                )));
+            }
+            let unit = parse_price(&p.unit_price).map_err(guest_error)?;
+            let total = parse_amount(&quote.total).map_err(guest_error)?;
+            if unit <= 0 {
+                return Err(guest_error("The oracle price must be positive"));
+            }
+            let equivalent = total
+                .checked_mul(1_000_000_000_000_000_000)
+                .map(|t| t / unit)
+                .ok_or_else(|| guest_error("Price conversion out of range"))?;
+            Some(PriceReference {
+                conversion_sheet: p.conversion_sheet,
+                source: p.source,
+                asset: p.asset,
+                display_currency: p.display_currency,
+                unit_price: p.unit_price,
+                total_equivalent: format_amount(equivalent),
+                priced_at: p.priced_at,
+            })
+        }
+    };
+    let terms = PaymentTerms {
+        request_hash: request_hash.clone(),
+        accepted_response_hash: response_record.action_address().clone(),
+        escrow_service_hash: service_hash.clone(),
+        executor: service_record.action().author().clone(),
+        fee_receiver: service.fee_receiver.clone(),
+        currency: quote.currency,
+        unit_index: quote.unit_index,
+        accommodation: quote.accommodation,
+        deposit: quote.deposit,
+        service_fee: quote.service_fee,
+        total: quote.total,
+        policy: quote.policy,
+        late_cancel_host_amount: quote.late_cancel_host_amount,
+        payment_deadline: derived.payment_deadline,
+        cancel_deadline: derived.cancel_deadline,
+        host_settle_after: derived.host_settle_after,
+        price_reference,
+    };
+    let terms_hash = create_entry(&EntryTypes::PaymentTerms(terms.clone()))?;
+    create_link(request_hash.clone(), terms_hash.clone(), LinkTypes::BookingRequestToPaymentTerms, ())?;
+    create_link(terms.executor.clone(), terms_hash.clone(), LinkTypes::ExecutorToPaymentTerms, ())?;
+    Ok((terms_hash, terms))
+}
+
+/// The earliest valid terms for a request (validation allows only the accepting host to write
+/// them, and the coordinator writes them once).
+pub(crate) fn payment_terms_for(request_hash: &ActionHash) -> ExternResult<Option<(ActionHash, PaymentTerms)>> {
+    let mut links = get_links(
+        LinkQuery::try_new(request_hash.clone(), LinkTypes::BookingRequestToPaymentTerms)?,
+        GetStrategy::Network,
+    )?;
+    links.sort_by_key(|l| l.timestamp);
+    for record in records_for_links(links, false)? {
+        if let Ok(terms) = decode_entry::<PaymentTerms>(&record) {
+            return Ok(Some((record.action_address().clone(), terms)));
+        }
+    }
+    Ok(None)
+}
+
+// ── Booking events ──────────────────────────────────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct RecordBookingEventInput {
+    pub request_hash: ActionHash,
+    pub kind: BookingEventKind,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// Records a signed booking event. Idempotent for escrow executions (keyed by RAVE) and for
+/// payment authorisations (keyed by Unyt agreement): a retried call returns the existing one.
+#[hdk_extern]
+pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Record> {
+    let (terms_hash, terms) = payment_terms_for(&input.request_hash)?
+        .ok_or_else(|| guest_error("This booking has no payment terms"))?;
+    let host = must_get_record(terms_hash.clone(), false)?.action().author().clone();
+    let events = booking_events(&input.request_hash)?;
+    for (record, existing) in &events {
+        let duplicate = match (&existing.kind, &input.kind) {
+            (
+                BookingEventKind::EscrowExecuted { unyt_rave: a, .. },
+                BookingEventKind::EscrowExecuted { unyt_rave: b, .. },
+            ) => a == b,
+            (
+                BookingEventKind::PaymentAuthorised { unyt_agreement: a, .. },
+                BookingEventKind::PaymentAuthorised { unyt_agreement: b, .. },
+            ) => a == b,
+            (BookingEventKind::CheckedIn, BookingEventKind::CheckedIn)
+            | (BookingEventKind::CheckedOut, BookingEventKind::CheckedOut) => {
+                record.action().author() == &agent_info()?.agent_initial_pubkey
+            }
+            _ => false,
+        };
+        if duplicate {
+            return Ok(record.clone());
+        }
+    }
+    // Best-effort ordering for the steps that need a confirmed booking. The escrow itself
+    // enforces the financial ordering; this keeps the HoloHomes record coherent.
+    let state = derive_state(&terms, &host, &events, sys_time()?);
+    match &input.kind {
+        BookingEventKind::PaymentAuthorised { .. }
+            if !matches!(state.payment_status, PaymentStatus::Unpaid | PaymentStatus::PaymentFailed) =>
+        {
+            return Err(guest_error("This booking's payment has already been authorised"));
+        }
+        BookingEventKind::CheckedIn | BookingEventKind::CheckedOut
+            if !matches!(
+                state.booking_status,
+                BookingStatus::Confirmed | BookingStatus::CheckedIn | BookingStatus::CheckedOut
+            ) =>
+        {
+            return Err(guest_error("Check-in and check-out need a confirmed booking"));
+        }
+        BookingEventKind::DisputeOpened { .. }
+            if !matches!(state.payment_status, PaymentStatus::FundsLocked | PaymentStatus::SettlementPending) =>
+        {
+            return Err(guest_error("A dispute needs funds held in escrow"));
+        }
+        _ => {}
+    }
+    let hash = create_entry(&EntryTypes::BookingEvent(BookingEvent {
+        request_hash: input.request_hash.clone(),
+        terms_hash,
+        kind: input.kind,
+        note: input.note,
+    }))?;
+    create_link(input.request_hash, hash.clone(), LinkTypes::BookingRequestToEvents, ())?;
+    must_get_record(hash, true)
+}
+
+pub(crate) fn booking_events(request_hash: &ActionHash) -> ExternResult<Vec<(Record, BookingEvent)>> {
+    let links = get_links(
+        LinkQuery::try_new(request_hash.clone(), LinkTypes::BookingRequestToEvents)?,
+        GetStrategy::Network,
+    )?;
+    let mut events: Vec<(Record, BookingEvent)> = records_for_links(links, false)?
+        .into_iter()
+        .filter_map(|record| decode_entry::<BookingEvent>(&record).ok().map(|e| (record, e)))
+        .collect();
+    events.sort_by_key(|(record, _)| record.action().timestamp());
+    Ok(events)
+}
+
+// ── Derived state ───────────────────────────────────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BookingStatus {
+    AwaitingPayment,
+    Confirmed,
+    CheckedIn,
+    CheckedOut,
+    SettlementPending,
+    Completed,
+    Cancelled,
+    Expired,
+    Disputed,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentStatus {
+    Unpaid,
+    AuthorisationPending,
+    FundsLocked,
+    PaymentFailed,
+    SettlementPending,
+    Settled,
+    PartiallyRefunded,
+    Refunded,
+    Disputed,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct DerivedState {
+    pub booking_status: BookingStatus,
+    pub payment_status: PaymentStatus,
+    /// The latest escrow outcome the executor recorded, if any.
+    pub last_outcome: Option<String>,
+    pub unyt_agreement: Option<String>,
+    pub guest_checked_in: bool,
+    pub host_checked_in: bool,
+    pub guest_checked_out: bool,
+    pub host_checked_out: bool,
+    /// The dates no longer need holding (expired, cancelled or refunded).
+    pub releases_dates: bool,
+}
+
+/// Folds the signed events, in commit order, into one booking/payment state. Executor events
+/// are authoritative for money (they cite a RAVE every participant can check on Unyt).
+pub fn derive_state(
+    terms: &PaymentTerms,
+    host: &AgentPubKey,
+    events: &[(Record, BookingEvent)],
+    now: Timestamp,
+) -> DerivedState {
+    let mut s = DerivedState {
+        booking_status: BookingStatus::AwaitingPayment,
+        payment_status: PaymentStatus::Unpaid,
+        last_outcome: None,
+        unyt_agreement: None,
+        guest_checked_in: false,
+        host_checked_in: false,
+        guest_checked_out: false,
+        host_checked_out: false,
+        releases_dates: false,
+    };
+    for (record, event) in events {
+        let by_executor = record.action().author() == &terms.executor;
+        let by_host = record.action().author() == host;
+        match &event.kind {
+            BookingEventKind::PaymentAuthorised { unyt_agreement, .. } => {
+                if s.payment_status == PaymentStatus::Unpaid || s.payment_status == PaymentStatus::PaymentFailed {
+                    s.payment_status = PaymentStatus::AuthorisationPending;
+                    s.unyt_agreement = Some(unyt_agreement.clone());
+                }
+            }
+            BookingEventKind::CheckedIn => {
+                if by_host { s.host_checked_in = true } else { s.guest_checked_in = true }
+                if s.booking_status == BookingStatus::Confirmed {
+                    s.booking_status = BookingStatus::CheckedIn;
+                }
+            }
+            BookingEventKind::CheckedOut => {
+                if by_host { s.host_checked_out = true } else { s.guest_checked_out = true }
+                if matches!(s.booking_status, BookingStatus::Confirmed | BookingStatus::CheckedIn) {
+                    s.booking_status = BookingStatus::SettlementPending;
+                    s.payment_status = PaymentStatus::SettlementPending;
+                }
+            }
+            BookingEventKind::DisputeOpened { .. } => {
+                if matches!(s.payment_status, PaymentStatus::FundsLocked | PaymentStatus::SettlementPending) {
+                    s.booking_status = BookingStatus::Disputed;
+                    s.payment_status = PaymentStatus::Disputed;
+                }
+            }
+            BookingEventKind::ExecutionFailed { .. } if by_executor => {
+                if s.payment_status == PaymentStatus::AuthorisationPending {
+                    s.payment_status = PaymentStatus::PaymentFailed;
+                }
+            }
+            BookingEventKind::EscrowExecuted { outcome, .. } if by_executor => {
+                s.last_outcome = Some(outcome.clone());
+                match outcome.as_str() {
+                    "locked" => {
+                        s.payment_status = PaymentStatus::FundsLocked;
+                        s.booking_status = BookingStatus::Confirmed;
+                    }
+                    "settled" => {
+                        s.payment_status = PaymentStatus::Settled;
+                        s.booking_status = BookingStatus::Completed;
+                    }
+                    "dispute_resolved" => {
+                        s.payment_status = PaymentStatus::Settled;
+                        s.booking_status = BookingStatus::Completed;
+                    }
+                    "disputed" => {
+                        s.payment_status = PaymentStatus::Disputed;
+                        s.booking_status = BookingStatus::Disputed;
+                    }
+                    "guest_cancelled_late" => {
+                        s.payment_status = PaymentStatus::PartiallyRefunded;
+                        s.booking_status = BookingStatus::Cancelled;
+                    }
+                    "host_cancelled_full_refund" | "guest_cancelled_full_refund" | "cancelled_before_confirmation" => {
+                        s.payment_status = PaymentStatus::Refunded;
+                        s.booking_status = BookingStatus::Cancelled;
+                    }
+                    "expired" => {
+                        s.payment_status = PaymentStatus::Refunded;
+                        s.booking_status = BookingStatus::Expired;
+                    }
+                    _ => {} // "held", "late_payment_returned": no change of state
+                }
+            }
+            _ => {}
+        }
+    }
+    // An unpaid reservation lapses at its payment deadline without anyone having to act.
+    if s.payment_status == PaymentStatus::Unpaid && now > terms.payment_deadline {
+        s.booking_status = BookingStatus::Expired;
+    }
+    s.releases_dates = matches!(s.booking_status, BookingStatus::Cancelled | BookingStatus::Expired);
+    s
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct BookingPaymentView {
+    pub request_hash: ActionHash,
+    pub guest: AgentPubKey,
+    pub host: AgentPubKey,
+    pub check_in: Timestamp,
+    pub check_out: Timestamp,
+    pub terms_hash: ActionHash,
+    pub terms: PaymentTerms,
+    pub events: Vec<BookingEventView>,
+    pub state: DerivedState,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct BookingEventView {
+    pub event_hash: ActionHash,
+    pub author: AgentPubKey,
+    pub timestamp: Timestamp,
+    pub event: BookingEvent,
+}
+
+pub(crate) fn booking_payment_view(request_hash: &ActionHash) -> ExternResult<Option<BookingPaymentView>> {
+    let Some((terms_hash, terms)) = payment_terms_for(request_hash)? else {
+        return Ok(None);
+    };
+    let terms_record = must_get_record(terms_hash.clone(), false)?;
+    let request_record = must_get_record(request_hash.clone(), false)?;
+    let request: BookingRequest = decode_entry(&request_record)?;
+    let host = terms_record.action().author().clone();
+    let events = booking_events(request_hash)?;
+    let mut state = derive_state(&terms, &host, &events, sys_time()?);
+    // An unpaid booking can still be cancelled the ordinary way (`cancel_booking`); once money
+    // is in escrow, cancellation goes through the escrow so the refund follows the policy.
+    if state.payment_status == PaymentStatus::Unpaid && booking_cancelled(request_hash)? {
+        state.booking_status = BookingStatus::Cancelled;
+        state.releases_dates = true;
+    }
+    Ok(Some(BookingPaymentView {
+        request_hash: request_hash.clone(),
+        guest: request_record.action().author().clone(),
+        host,
+        check_in: request.check_in,
+        check_out: request.check_out,
+        terms_hash,
+        terms,
+        events: events
+            .into_iter()
+            .map(|(record, event)| BookingEventView {
+                event_hash: record.action_address().clone(),
+                author: record.action().author().clone(),
+                timestamp: record.action().timestamp(),
+                event,
+            })
+            .collect(),
+        state,
+    }))
+}
+
+fn booking_cancelled(request_hash: &ActionHash) -> ExternResult<bool> {
+    let Some(record) = crate::booking::booking_response_record(request_hash)? else {
+        return Ok(false);
+    };
+    let response: BookingResponse = decode_entry(&record)?;
+    Ok(response.decision == BookingDecision::Cancelled)
+}
+
+/// Refuses an ordinary cancellation once a payment for the booking has been authorised.
+pub(crate) fn ensure_no_escrow_payment(request_hash: &ActionHash) -> ExternResult<()> {
+    if let Some(view) = booking_payment_view(request_hash)? {
+        if view.state.payment_status != PaymentStatus::Unpaid {
+            return Err(guest_error(
+                "This booking's payment is in Unyt escrow: cancel it through the escrow so the refund follows the cancellation policy",
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[hdk_extern]
+pub fn get_booking_payment(request_hash: ActionHash) -> ExternResult<Option<BookingPaymentView>> {
+    booking_payment_view(&request_hash)
+}
+
+/// Every booking whose terms name me as escrow executor, newest first.
+#[hdk_extern]
+pub fn get_escrow_work() -> ExternResult<Vec<BookingPaymentView>> {
+    let me = agent_info()?.agent_initial_pubkey;
+    let links = get_links(
+        LinkQuery::try_new(me, LinkTypes::ExecutorToPaymentTerms)?,
+        GetStrategy::Network,
+    )?;
+    let mut views = Vec::new();
+    for record in records_for_links(links, false)? {
+        if let Ok(terms) = decode_entry::<PaymentTerms>(&record) {
+            if let Some(view) = booking_payment_view(&terms.request_hash)? {
+                views.push(view);
+            }
+        }
+    }
+    views.sort_by_key(|v| std::cmp::Reverse(v.check_in));
+    Ok(views)
+}
+
+/// Whether an accepted booking's dates are free again because its escrow path ended without
+/// a stay (expired unpaid, cancelled or refunded). Bookings without terms keep their dates.
+pub(crate) fn releases_dates(request_hash: &ActionHash) -> ExternResult<bool> {
+    Ok(booking_payment_view(request_hash)?.is_some_and(|view| view.state.releases_dates))
+}

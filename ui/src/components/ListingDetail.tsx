@@ -30,7 +30,8 @@ import {
   relativeIsoDate,
   unixUsToIsoDate,
 } from '../lib/dates';
-import { formatCurrency, formatHfAmount, type CurrencyCode } from '../lib/currency';
+import { formatDefaultBookingMessage } from '../lib/notifications';
+import { formatHfAmount, formatMoney, type CurrencyCode } from '../lib/currency';
 import {
   calculateDetailedStayPricing,
   formatCalendarCellPrice,
@@ -170,13 +171,14 @@ export function ListingDetail({
   const isHfMode = currency === 'HF';
   const showHfPrices = isHfMode && pricing.acceptsHolofuel && pricing.totalHf !== null;
   const isFiatOnlyInHfMode = isHfMode && !pricing.acceptsHolofuel;
-  const effectiveFiatCurrency: CurrencyCode = isFiatOnlyInHfMode ? 'GBP' : currency;
+  const effectiveFiatCurrency: CurrencyCode = isFiatOnlyInHfMode ? pricing.currency : currency;
 
-  const fmtAmount = (gbp: number, hf: number | null, compact = false) => {
+  /** `amount` is in the listing's currency; shown in the viewer's. */
+  const fmtAmount = (amount: number, hf: number | null, compact = false) => {
     if (showHfPrices && hf !== null) {
       return formatHfAmount(hf, { isEstimate: pricing.isHfEstimate, compact });
     }
-    return formatCurrency(gbp, effectiveFiatCurrency);
+    return formatMoney(amount, pricing.currency, effectiveFiatCurrency);
   };
 
   const checkInIso = checkInUs ? unixUsToIsoDate(checkInUs) : null;
@@ -243,7 +245,7 @@ export function ListingDetail({
         check_in: checkInUs,
         check_out: checkOutUs,
         guests,
-        message: message.trim() || `Hi! Requesting a ${nights}-night stay for ${guests} guests.`,
+        message: message.trim() || formatDefaultBookingMessage(nights, guests),
       });
       setBookingSubmitted(true);
       setMessage('');
@@ -260,7 +262,7 @@ export function ListingDetail({
   );
   const monthCells = buildMonthGrid(calMonth.year, calMonth.month);
   const bentoPhotos = photos.slice(0, 5);
-  const baseNightlyGbp = extras?.nightly_price_gbp ?? 110;
+  const baseNightlyPrice = extras?.nightly_price ?? 110;
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-6 pb-24 sm:px-6 lg:px-8">
@@ -632,13 +634,13 @@ export function ListingDetail({
           <div className="rounded-2xl border border-[#E8E2D9] bg-white p-5 shadow-[0_8px_28px_rgba(35,29,26,0.07)]">
             <div className="flex items-baseline justify-between gap-2 border-b border-[#E8E2D9] pb-4">
               <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
-                {pricing.discountAmountGbp > 0 && (
+                {pricing.discountAmount > 0 && (
                   <span className="text-sm font-medium text-[#6B625C] line-through">
-                    {fmtAmount(pricing.originalNightlyAvgGbp, pricing.originalNightlyAvgHf, true)}
+                    {fmtAmount(pricing.originalNightlyAvg, pricing.originalNightlyAvgHf, true)}
                   </span>
                 )}
                 <span className="text-2xl font-bold text-[#231D1A]">
-                  {fmtAmount(pricing.nightlyAvgGbp, pricing.nightlyAvgHf)}
+                  {fmtAmount(pricing.nightlyAvg, pricing.nightlyAvgHf)}
                 </span>
                 <span className="text-sm text-[#6B625C]">/ night avg</span>
               </div>
@@ -809,7 +811,7 @@ export function ListingDetail({
                         const dayQuote = !disabled ? getNightlyDayQuote(iso, extras) : null;
                         const isDiscountedDay =
                           dayQuote !== null &&
-                          (dayQuote.discountPercent > 0 || dayQuote.discountedGbp < baseNightlyGbp);
+                          (dayQuote.discountPercent > 0 || dayQuote.discountedPrice < baseNightlyPrice);
                         const cellPriceLabel = dayQuote
                           ? formatCalendarCellPrice(dayQuote, showHfPrices ? 'HF' : effectiveFiatCurrency)
                           : null;
@@ -932,7 +934,7 @@ export function ListingDetail({
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-bold text-[#231D1A]">
-                          {fmtAmount(pricing.totalGbp, pricing.totalHf)}
+                          {fmtAmount(pricing.total, pricing.totalHf)}
                         </span>
                         <button
                           type="button"
@@ -968,37 +970,47 @@ export function ListingDetail({
                       <span>
                         {pricing.nights} {pricing.nights === 1 ? 'night' : 'nights'} (per-day rates)
                       </span>
-                      <span>{fmtAmount(pricing.originalSubtotalGbp, pricing.subtotalHf)}</span>
+                      <span>{fmtAmount(pricing.originalSubtotal, pricing.subtotalHf)}</span>
                     </div>
 
-                    {pricing.discountAmountGbp > 0 && pricing.discountLabel && (
+                    {pricing.discountAmount > 0 && pricing.discountLabel && (
                       <div className="flex justify-between font-semibold text-[#B86B21]">
                         <span>{pricing.discountLabel}</span>
-                        <span>−{fmtAmount(pricing.discountAmountGbp, pricing.discountAmountHf, true)}</span>
+                        <span>−{fmtAmount(pricing.discountAmount, pricing.discountAmountHf, true)}</span>
                       </div>
                     )}
 
                     <div className="flex justify-between text-[#231D1A]">
                       <span>Cleaning fee</span>
-                      <span>{fmtAmount(pricing.cleaningFeeGbp, pricing.cleaningFeeHf)}</span>
+                      <span>{fmtAmount(pricing.cleaningFee, pricing.cleaningFeeHf)}</span>
                     </div>
 
                     <div className="flex justify-between font-medium text-[#1F6E4A]">
                       <span>HoloHomes 2% P2P network fee</span>
-                      <span>{fmtAmount(pricing.p2pFeeGbp, pricing.p2pFeeHf)}</span>
+                      <span>{fmtAmount(pricing.p2pFee, pricing.p2pFeeHf)}</span>
                     </div>
 
                     <div className="flex items-baseline justify-between border-t border-[#E8E2D9] pt-2 text-sm font-bold text-[#231D1A]">
                       <span>Total stay ({showHfPrices ? 'HF' : effectiveFiatCurrency})</span>
                       <div className="flex items-baseline gap-1.5">
-                        {pricing.discountAmountGbp > 0 && (
+                        {pricing.discountAmount > 0 && (
                           <span className="text-xs font-medium text-[#6B625C] line-through">
-                            {fmtAmount(pricing.originalTotalGbp, pricing.originalTotalHf, true)}
+                            {fmtAmount(pricing.originalTotal, pricing.originalTotalHf, true)}
                           </span>
                         )}
-                        <span>{fmtAmount(pricing.totalGbp, pricing.totalHf)}</span>
+                        <span>{fmtAmount(pricing.total, pricing.totalHf)}</span>
                       </div>
                     </div>
+
+                    {!showHfPrices && effectiveFiatCurrency !== pricing.currency && (
+                      <p data-testid="charged-in-listing-currency" className="text-[11px] leading-snug text-[#6B625C]">
+                        Priced in {pricing.currency}: you pay{' '}
+                        <span className="font-semibold text-[#231D1A]">
+                          {formatMoney(pricing.total, pricing.currency, pricing.currency)}
+                        </span>
+                        . The {effectiveFiatCurrency} amount is an estimate at today's rate.
+                      </p>
+                    )}
 
                     {showHfPrices ? (
                       <p className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold text-[#4338CA]">
@@ -1007,7 +1019,7 @@ export function ListingDetail({
                       </p>
                     ) : (
                       <p className="pt-1 text-[11px] leading-snug text-[#1F6E4A]">
-                        You save ~{formatCurrency(pricing.estimatedSavingsGbp, effectiveFiatCurrency)} vs
+                        You save ~{formatMoney(pricing.estimatedSavings, pricing.currency, effectiveFiatCurrency)} vs
                         typical 15–20% booking platform fees.
                       </p>
                     )}

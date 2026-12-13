@@ -28,6 +28,7 @@ pub mod booking;
 pub mod geo_index;
 pub mod listing;
 pub mod message;
+pub mod payment;
 pub mod photo;
 pub mod review;
 
@@ -37,6 +38,7 @@ pub use geo_utils;
 pub use identity_attestation;
 pub use listing::*;
 pub use message::*;
+pub use payment::*;
 pub use photo::*;
 pub use review::*;
 
@@ -52,6 +54,9 @@ pub enum EntryTypes {
     HostDateBlock(HostDateBlock),
     BookingMessage(BookingMessage),
     Review(Review),
+    EscrowService(EscrowService),
+    PaymentTerms(PaymentTerms),
+    BookingEvent(BookingEvent),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -87,7 +92,17 @@ pub enum LinkTypes {
     BookingRequestToReview,
     /// Reviewer agent → review.
     ReviewerToReviews,
+    /// `escrow_services` path → an executor's `EscrowService` announcement.
+    EscrowServices,
+    /// Booking request → the host's `PaymentTerms`.
+    BookingRequestToPaymentTerms,
+    /// Booking request → a `BookingEvent`.
+    BookingRequestToEvents,
+    /// Escrow executor agent → `PaymentTerms` naming it, so it can find its work.
+    ExecutorToPaymentTerms,
 }
+
+pub const ESCROW_SERVICES_PATH: &str = "escrow_services";
 
 // The network is open: anyone with the hApp can join. Identity is proven per action
 // (Flowsta attestations attached to reviews), not at the membrane.
@@ -198,6 +213,9 @@ fn validate_entry_content(
         EntryTypes::HostDateBlock(block) => validate_host_date_block(action, block),
         EntryTypes::BookingMessage(message) => validate_booking_message(action, message),
         EntryTypes::Review(review) => validate_review(action, review),
+        EntryTypes::EscrowService(service) => validate_escrow_service(service),
+        EntryTypes::PaymentTerms(terms) => validate_payment_terms(action, terms),
+        EntryTypes::BookingEvent(event) => validate_booking_event(action, event),
     }
 }
 
@@ -229,6 +247,9 @@ fn validate_update(
         EntryTypes::ListingPhoto(_) => {
             invalid("Listing photos cannot be edited; delete and add a new photo")
         }
+        EntryTypes::EscrowService(_) => Ok(ValidateCallbackResult::Valid),
+        EntryTypes::PaymentTerms(_) => invalid("Payment terms are immutable once agreed"),
+        EntryTypes::BookingEvent(_) => invalid("Booking events cannot be edited"),
     }
 }
 
@@ -250,6 +271,9 @@ fn validate_delete(action: TypedAction<DeleteData>) -> ExternResult<ValidateCall
         EntryTypes::BookingResponse(_) => invalid("Booking responses are permanent"),
         EntryTypes::BookingMessage(_) => invalid("Messages are permanent"),
         EntryTypes::Review(_) => invalid("Reviews are permanent"),
+        EntryTypes::EscrowService(_) => Ok(ValidateCallbackResult::Valid),
+        EntryTypes::PaymentTerms(_) => invalid("Payment terms are permanent"),
+        EntryTypes::BookingEvent(_) => invalid("Booking events are permanent"),
     }
 }
 
@@ -439,6 +463,46 @@ fn validate_create_link(
             );
             Ok(ValidateCallbackResult::Valid)
         }
+        LinkTypes::EscrowServices => {
+            let (record, _) = check!(must_get_escrow_service(&target)?);
+            let anchor = Path::from(ESCROW_SERVICES_PATH).path_entry_hash()?;
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(anchor),
+                "Escrow services are listed under the {ESCROW_SERVICES_PATH} path"
+            );
+            reject_if!(
+                record.action().author() != &author,
+                "Only the executor can list its own escrow service"
+            );
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::BookingRequestToPaymentTerms => {
+            let (record, terms) = check!(must_get_payment_terms(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(terms.request_hash),
+                "Payment terms are linked from the request they price"
+            );
+            reject_if!(record.action().author() != &author, "Only the host can link their terms");
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::ExecutorToPaymentTerms => {
+            let (record, terms) = check!(must_get_payment_terms(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(terms.executor),
+                "Payment terms are indexed under their executor's key"
+            );
+            reject_if!(record.action().author() != &author, "Only the host can index their terms");
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::BookingRequestToEvents => {
+            let (record, event) = check!(must_get_booking_event(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(event.request_hash),
+                "Booking events are linked from their booking request"
+            );
+            reject_if!(record.action().author() != &author, "Only an event's author can link it");
+            Ok(ValidateCallbackResult::Valid)
+        }
     }
 }
 
@@ -494,3 +558,6 @@ typed_getter!(must_get_booking_response, BookingResponse, "booking response");
 typed_getter!(must_get_host_date_block, HostDateBlock, "host date block");
 typed_getter!(must_get_booking_message, BookingMessage, "booking message");
 typed_getter!(must_get_review, Review, "review");
+typed_getter!(must_get_escrow_service, EscrowService, "escrow service");
+typed_getter!(must_get_payment_terms, PaymentTerms, "payment terms");
+typed_getter!(must_get_booking_event, BookingEvent, "booking event");

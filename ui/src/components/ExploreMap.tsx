@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { maplibregl } from '../lib/maplibre';
 import { AlertTriangle, ArrowRight, Coins, Crosshair, Layers, RefreshCw, ShieldCheck, Star, Tag, X } from 'lucide-react';
 import { haversineKm, MAX_SEARCH_RADIUS_KM } from '../lib/geo';
-import { formatCurrency, formatHfAmount, type CurrencyCode } from '../lib/currency';
+import { formatHfAmount, formatMoney, type CurrencyCode } from '../lib/currency';
 import {
   calculateDetailedStayPricing,
   formatListingPrice,
@@ -472,7 +472,7 @@ export function ExploreMap({
 
     for (const match of matches) {
       const extras = match.listing.extras;
-      const nightly = extras?.nightly_price_gbp ?? 110;
+      const nightly = extras?.nightly_price ?? 110;
       const formatted = formatListingPrice(nightly, currency, extras, { compact: true });
       const labelText = formatted.text;
 
@@ -675,10 +675,10 @@ export function ExploreMap({
         const isFiatOnly = currency === 'HF' && !previewMeta.pricing.acceptsHolofuel;
         const totalLabel = isHf
           ? formatHfAmount(previewMeta.pricing.totalHf!, { isEstimate: previewMeta.pricing.isHfEstimate })
-          : formatCurrency(previewMeta.pricing.totalGbp, isFiatOnly ? 'GBP' : currency);
+          : formatMoney(previewMeta.pricing.total, previewMeta.pricing.currency, isFiatOnly ? previewMeta.pricing.currency : currency);
         const nightlyLabel = isHf && previewMeta.pricing.nightlyAvgHf !== null
           ? formatHfAmount(previewMeta.pricing.nightlyAvgHf, { compact: true, isEstimate: previewMeta.pricing.isHfEstimate })
-          : formatCurrency(previewMeta.pricing.nightlyAvgGbp, isFiatOnly ? 'GBP' : currency);
+          : formatMoney(previewMeta.pricing.nightlyAvg, previewMeta.pricing.currency, isFiatOnly ? previewMeta.pricing.currency : currency);
 
         return (
           <div

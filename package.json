@@ -2,7 +2,8 @@
   "name": "holo-airbnb-dev",
   "private": true,
   "workspaces": [
-    "ui"
+    "ui",
+    "unyt"
   ],
   "scripts": {
     "start": "AGENTS=${AGENTS:-2} npm run network",
