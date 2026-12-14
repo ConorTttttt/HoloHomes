@@ -108,7 +108,7 @@ export const toGbp = (amount: number, from: CurrencyCode): number => convertAmou
 export function formatMoney(amount: number, from: PriceCurrency, to: CurrencyCode): string {
   if (to === 'HF') return `${Math.round(convertAmount(amount, from, 'HF')).toLocaleString('en-GB')} HF`;
   const symbol = getCurrencyOption(to).symbol;
-  if (from === to) return `${symbol}${amount.toLocaleString('en-GB', { maximumFractionDigits: 2 })}`;
+  if (from === to) return `${symbol}${amount.toLocaleString('en-GB', { maximumFractionDigits: 6 })}`;
   return `${symbol}${Math.round(convertAmount(amount, from, to)).toLocaleString('en-GB')}`;
 }
 

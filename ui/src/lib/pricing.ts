@@ -8,6 +8,17 @@ import {
   type PriceCurrency,
 } from './currency';
 import {
+  CENT_MICROS,
+  feeMicros,
+  multiply,
+  percentOf,
+  priceMicros,
+  roundHalfUp,
+  stayNights,
+  toDisplayNumber,
+} from '../../../unyt/lib/pricing.ts';
+import { fromMicros } from '../../../unyt/lib/amounts.ts';
+import {
   addDaysIso,
   countNights,
   formatShortDate,
@@ -73,6 +84,8 @@ export type NightlyDayQuote = {
   nightlyHf: number | null;
   discountedHf: number | null;
   isHfEstimate: boolean;
+  /** The night's prices as exact amounts (decimal strings) in `currency`. */
+  exact: { basePrice: string; discountedPrice: string };
 };
 
 /** Amounts are in `currency`, the listing's own currency; convert only to display them. */
@@ -107,6 +120,20 @@ export type DetailedStayPricing = {
   p2pFeeHf: number | null;
   discountAmountHf: number | null;
   subtotalHf: number | null;
+  /** True when real dates (at least one night) were given; otherwise this is a sample estimate. */
+  datesValid: boolean;
+  /**
+   * The same amounts as exact decimal strings in `currency` (the number fields above are these,
+   * for display). total = discountedSubtotal + cleaningFee + p2pFee exactly.
+   */
+  exact: {
+    originalSubtotal: string;
+    discountAmount: string;
+    discountedSubtotal: string;
+    cleaningFee: string;
+    p2pFee: string;
+    total: string;
+  };
 };
 
 export type OpenWindowMatch = {
@@ -163,38 +190,42 @@ export function getNightlyDayQuote(
   isoDate: string,
   extras: ListingExtras | undefined,
 ): NightlyDayQuote {
-  const baseNightly = extras?.nightly_price ?? 110;
-  const custom = extras?.custom_day_prices?.[isoDate];
-  const isCustom = typeof custom === 'number' && custom > 0;
-  const isWeekend = isWeekendNight(isoDate);
-  const multiplier = extras?.weekend_multiplier ?? 1;
-
-  const basePrice = isCustom
-    ? Math.round(custom)
-    : isWeekend && multiplier > 1
-      ? Math.round(baseNightly * multiplier)
-      : Math.round(baseNightly);
-
-  const offer = getActiveSpecialOfferForDate(extras, isoDate);
-  const discountPercent = offer?.percent ?? 0;
-  const discountedPrice =
-    discountPercent > 0 ? Math.max(1, Math.round(basePrice * (1 - discountPercent / 100))) : basePrice;
-
+  const night = nightlyMicros(isoDate, extras);
   const { acceptsHolofuel, isHfEstimate, hfPerUnit } = getListingHfRatio(extras);
-
+  const basePrice = toDisplayNumber(night.base);
+  const discountedPrice = toDisplayNumber(night.discounted);
   return {
     currency: listingCurrency(extras),
     isoDate,
     basePrice,
     discountedPrice,
-    isWeekend,
-    isCustom,
-    discountPercent,
-    discountLabel: offer?.label ?? null,
+    isWeekend: night.isWeekend,
+    isCustom: night.isCustom,
+    discountPercent: night.discountPercent,
+    discountLabel: night.discountLabel,
     nightlyHf: acceptsHolofuel ? Math.round(basePrice * hfPerUnit) : null,
     discountedHf: acceptsHolofuel ? Math.round(discountedPrice * hfPerUnit) : null,
     isHfEstimate,
+    exact: { basePrice: fromMicros(night.base), discountedPrice: fromMicros(night.discounted) },
   };
+}
+
+/**
+ * One night's price in exact micro-units: the listed nightly price (or the day's custom price) as
+ * listed; a weekend multiplier and a special offer are applied and rounded half-up to the cent.
+ */
+function nightlyMicros(isoDate: string, extras: ListingExtras | undefined) {
+  const baseNightly = priceMicros(extras?.nightly_price) ?? priceMicros(110)!;
+  const custom = priceMicros(extras?.custom_day_prices?.[isoDate]);
+  const isCustom = custom !== null;
+  const isWeekend = isWeekendNight(isoDate);
+  const multiplier = extras?.weekend_multiplier ?? 1;
+  const base = isCustom ? custom : isWeekend && multiplier > 1 ? multiply(baseNightly, multiplier) : baseNightly;
+  const offer = getActiveSpecialOfferForDate(extras, isoDate);
+  const discountPercent = offer?.percent ?? 0;
+  const off = discountPercent > 0 ? percentOf(base, discountPercent) : 0n;
+  const discounted = off >= base ? 0n : base - off;
+  return { base, discounted, isWeekend, isCustom, discountPercent, discountLabel: offer?.label ?? null };
 }
 
 /**
@@ -211,53 +242,43 @@ export function calculateDetailedStayPricing(
   fallbackNights = 3,
   referenceTodayIso: string = todayIsoDate(),
 ): DetailedStayPricing {
-  const cleaningFee = extras?.cleaning_fee ?? 25;
+  const cleaning = extras?.cleaning_fee === undefined ? priceMicros(25)! : feeMicros(extras.cleaning_fee);
   const { acceptsHolofuel, isHfEstimate, hfPerUnit } = getListingHfRatio(extras);
 
-  let startIso: string;
-  let nights: number;
-
-  if (checkInUs !== null && checkOutUs !== null && checkOutUs > checkInUs) {
-    startIso = unixUsToIsoDate(checkInUs);
-    nights = Math.max(1, countNights(checkInUs, checkOutUs));
-  } else {
-    startIso = addDaysIso(referenceTodayIso, 2);
-    nights = Math.max(1, fallbackNights);
-  }
+  // Whole nights, rounded down, as the coordinator counts them; under one night is no stay.
+  const realNights = checkInUs !== null && checkOutUs !== null ? stayNights(checkInUs, checkOutUs) : null;
+  const datesValid = realNights !== null;
+  const startIso = datesValid ? unixUsToIsoDate(checkInUs!) : addDaysIso(referenceTodayIso, 2);
+  const nights = realNights ?? Math.max(1, fallbackNights);
 
   const nightlyQuotes: NightlyDayQuote[] = [];
+  const nightPrices: ReturnType<typeof nightlyMicros>[] = [];
   for (let i = 0; i < nights; i++) {
-    nightlyQuotes.push(getNightlyDayQuote(addDaysIso(startIso, i), extras));
+    const iso = addDaysIso(startIso, i);
+    nightlyQuotes.push(getNightlyDayQuote(iso, extras));
+    nightPrices.push(nightlyMicros(iso, extras));
   }
 
-  const originalSubtotal = nightlyQuotes.reduce((acc, q) => acc + q.basePrice, 0);
+  const originalSubtotal = nightPrices.reduce((acc, n) => acc + n.base, 0n);
 
   // Evaluate all eligible discounts and pick the best discount for the guest
   const discounts = extras?.discounts;
-  const candidates: { percent: number; label: string; amount: number }[] = [];
+  const candidates: { percent: number; label: string; amount: bigint }[] = [];
 
   if (nights >= 28 && discounts?.monthly_percent && discounts.monthly_percent > 0) {
     const pct = discounts.monthly_percent;
-    candidates.push({
-      percent: pct,
-      label: `Monthly stay discount (${pct}% off)`,
-      amount: Math.round((originalSubtotal * pct) / 100),
-    });
+    candidates.push({ percent: pct, label: `Monthly stay discount (${pct}% off)`, amount: percentOf(originalSubtotal, pct) });
   }
 
   if (nights >= 7 && discounts?.weekly_percent && discounts.weekly_percent > 0) {
     const pct = discounts.weekly_percent;
-    candidates.push({
-      percent: pct,
-      label: `Weekly stay discount (${pct}% off)`,
-      amount: Math.round((originalSubtotal * pct) / 100),
-    });
+    candidates.push({ percent: pct, label: `Weekly stay discount (${pct}% off)`, amount: percentOf(originalSubtotal, pct) });
   }
 
   // Special offer applies to matching nights within the stay
-  const offerSavings = nightlyQuotes.reduce((acc, q) => acc + (q.basePrice - q.discountedPrice), 0);
+  const offerSavings = nightPrices.reduce((acc, n) => acc + (n.base - n.discounted), 0n);
   const firstOfferQuote = nightlyQuotes.find((q) => q.discountPercent > 0);
-  if (offerSavings > 0 && firstOfferQuote) {
+  if (offerSavings > 0n && firstOfferQuote) {
     candidates.push({
       percent: firstOfferQuote.discountPercent,
       label: firstOfferQuote.discountLabel ?? `Special offer (${firstOfferQuote.discountPercent}% off)`,
@@ -265,25 +286,27 @@ export function calculateDetailedStayPricing(
     });
   }
 
-  candidates.sort((a, b) => b.amount - a.amount);
+  candidates.sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
   const best = candidates[0] ?? null;
 
-  const discountAmount = best?.amount ?? 0;
+  const discountAmount = best ? (best.amount > originalSubtotal ? originalSubtotal : best.amount) : 0n;
   const discountPercent = best?.percent ?? 0;
   const discountLabel = best?.label ?? null;
-  const discountedSubtotal = Math.max(0, originalSubtotal - discountAmount);
+  const discountedSubtotal = originalSubtotal - discountAmount;
 
-  const p2pFee = Math.round((discountedSubtotal + cleaningFee) * 0.02);
-  const total = discountedSubtotal + cleaningFee + p2pFee;
+  // The 2% HoloHomes network fee of the estimate (not the escrow service fee), to the cent.
+  const p2pFee = percentOf(discountedSubtotal + cleaning, 2);
+  const total = discountedSubtotal + cleaning + p2pFee;
 
-  const originalP2pFee = Math.round((originalSubtotal + cleaningFee) * 0.02);
-  const originalTotal = originalSubtotal + cleaningFee + originalP2pFee;
+  const originalP2pFee = percentOf(originalSubtotal + cleaning, 2);
+  const originalTotal = originalSubtotal + cleaning + originalP2pFee;
 
-  const typicalPlatformFee = Math.round((discountedSubtotal + cleaningFee) * 0.17);
-  const estimatedSavings = Math.max(0, typicalPlatformFee - p2pFee);
+  const typicalPlatformFee = percentOf(discountedSubtotal + cleaning, 17);
+  const estimatedSavings = typicalPlatformFee > p2pFee ? typicalPlatformFee - p2pFee : 0n;
 
-  const nightlyAvg = Math.round(discountedSubtotal / nights);
-  const originalNightlyAvg = Math.round(originalSubtotal / nights);
+  const perNight = (amount: bigint) => roundHalfUp(amount, CENT_MICROS * BigInt(nights)) / BigInt(nights);
+  const nightlyAvg = toDisplayNumber(perNight(discountedSubtotal));
+  const originalNightlyAvg = toDisplayNumber(perNight(originalSubtotal));
 
   // Check if property has an active special offer (for listing card badge)
   const offerToday =
@@ -291,23 +314,25 @@ export function calculateDetailedStayPricing(
       ? { label: firstOfferQuote.discountLabel ?? 'Special offer', percent: firstOfferQuote.discountPercent }
       : getActiveSpecialOfferForDate(extras, startIso);
 
+  // HoloFuel figures are indicative conversions for display, never amounts to pay.
   const toHf = (amount: number) => Math.round(amount * hfPerUnit);
+  const n = toDisplayNumber;
 
   return {
     currency: listingCurrency(extras),
     nights,
     nightlyQuotes,
-    originalSubtotal,
+    originalSubtotal: n(originalSubtotal),
     discountPercent,
     discountLabel,
-    discountAmount,
-    discountedSubtotal,
-    cleaningFee,
-    p2pFee,
-    total,
-    originalTotal,
-    typicalPlatformFee,
-    estimatedSavings,
+    discountAmount: n(discountAmount),
+    discountedSubtotal: n(discountedSubtotal),
+    cleaningFee: n(cleaning),
+    p2pFee: n(p2pFee),
+    total: n(total),
+    originalTotal: n(originalTotal),
+    typicalPlatformFee: n(typicalPlatformFee),
+    estimatedSavings: n(estimatedSavings),
     nightlyAvg,
     originalNightlyAvg,
     hasActiveSpecialOffer: Boolean(offerToday),
@@ -316,14 +341,23 @@ export function calculateDetailedStayPricing(
     acceptsHolofuel,
     isHfEstimate,
     hfRatePerUnit: hfPerUnit,
-    totalHf: acceptsHolofuel ? toHf(total) : null,
-    originalTotalHf: acceptsHolofuel ? toHf(originalTotal) : null,
+    totalHf: acceptsHolofuel ? toHf(n(total)) : null,
+    originalTotalHf: acceptsHolofuel ? toHf(n(originalTotal)) : null,
     nightlyAvgHf: acceptsHolofuel ? toHf(nightlyAvg) : null,
     originalNightlyAvgHf: acceptsHolofuel ? toHf(originalNightlyAvg) : null,
-    cleaningFeeHf: acceptsHolofuel ? toHf(cleaningFee) : null,
-    p2pFeeHf: acceptsHolofuel ? toHf(p2pFee) : null,
-    discountAmountHf: acceptsHolofuel ? toHf(discountAmount) : null,
-    subtotalHf: acceptsHolofuel ? toHf(originalSubtotal) : null,
+    cleaningFeeHf: acceptsHolofuel ? toHf(n(cleaning)) : null,
+    p2pFeeHf: acceptsHolofuel ? toHf(n(p2pFee)) : null,
+    discountAmountHf: acceptsHolofuel ? toHf(n(discountAmount)) : null,
+    subtotalHf: acceptsHolofuel ? toHf(n(originalSubtotal)) : null,
+    datesValid,
+    exact: {
+      originalSubtotal: fromMicros(originalSubtotal),
+      discountAmount: fromMicros(discountAmount),
+      discountedSubtotal: fromMicros(discountedSubtotal),
+      cleaningFee: fromMicros(cleaning),
+      p2pFee: fromMicros(p2pFee),
+      total: fromMicros(total),
+    },
   };
 }
 

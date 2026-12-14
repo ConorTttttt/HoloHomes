@@ -89,13 +89,6 @@ pub struct PaymentQuote {
     pub test_network: bool,
 }
 
-/// The listing's nightly price as an exact amount of its escrow unit (1 HHT-EUR = 1 EUR); this is the only place a float is read, and
-/// it is rounded once to the unit's precision before any arithmetic.
-fn nightly_hht(listing: &Listing) -> ExternResult<i128> {
-    nightly_micros(listing.nightly_price)
-        .ok_or_else(|| guest_error("This listing has no nightly price"))
-}
-
 /// A listing's `nightly_price` (an `f64` in the integrity schema) rounded once to integer
 /// micro-units. Every later amount is integer arithmetic on the result.
 pub(crate) fn nightly_micros(price: f64) -> Option<i128> {
@@ -103,6 +96,49 @@ pub(crate) fn nightly_micros(price: f64) -> Option<i128> {
         return None;
     }
     Some((price * 1_000_000.0).round() as i128)
+}
+
+/// The amounts of an escrow quote, in micro-units of the escrow unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct QuoteAmounts {
+    pub nights: u32,
+    pub nightly: i128,
+    pub accommodation: i128,
+    pub deposit: i128,
+    pub fee: i128,
+}
+
+/// The pricing contract for escrow (docs/PRICING.md): whole nights rounded down (at least one),
+/// the listed nightly price read once to micro-units, then integer arithmetic only.
+/// `unyt/lib/pricing.ts` `escrowQuoteAmounts` is its TypeScript twin; both are tested against
+/// `unyt/test/fixtures/pricing-scenarios.json`.
+pub(crate) fn quote_amounts(
+    nightly_price: f64,
+    check_in: Timestamp,
+    check_out: Timestamp,
+    deposit_nights: u32,
+    service_fee: &str,
+) -> Result<QuoteAmounts, String> {
+    let stay = check_out.as_micros() - check_in.as_micros();
+    if stay < MICROS_PER_DAY {
+        return Err("A stay must be at least one night".into());
+    }
+    let nights = u32::try_from(stay / MICROS_PER_DAY).map_err(|_| "This stay is too long")?;
+    let nightly = nightly_micros(nightly_price).ok_or("This listing has no nightly price")?;
+    let accommodation = nightly
+        .checked_mul(nights as i128)
+        .ok_or("This stay's price is too large")?;
+    let deposit = nightly
+        .checked_mul(deposit_nights as i128)
+        .ok_or("This stay's deposit is too large")?;
+    let fee = parse_amount(service_fee)?;
+    Ok(QuoteAmounts {
+        nights,
+        nightly,
+        accommodation,
+        deposit,
+        fee,
+    })
 }
 
 fn quote_for(
@@ -124,15 +160,20 @@ fn quote_for(
             ),
         }));
     }
-    let stay = check_out.as_micros() - check_in.as_micros();
-    if stay < MICROS_PER_DAY {
-        return Err(guest_error("A stay must be at least one night"));
-    }
-    let nights = (stay / MICROS_PER_DAY) as u32;
-    let nightly = nightly_hht(listing)?;
-    let accommodation = nightly * nights as i128;
-    let deposit = nightly * service.deposit_nights as i128;
-    let fee = parse_amount(&service.service_fee).map_err(guest_error)?;
+    let QuoteAmounts {
+        nights,
+        nightly,
+        accommodation,
+        deposit,
+        fee,
+    } = quote_amounts(
+        listing.nightly_price,
+        check_in,
+        check_out,
+        service.deposit_nights,
+        &service.service_fee,
+    )
+    .map_err(guest_error)?;
     let policy = escrow_policy_for(listing.cancellation_policy);
     let derived = derive_terms(policy, check_in, check_out, accepted_at, accommodation);
     Ok((
@@ -792,4 +833,76 @@ pub fn get_escrow_work() -> ExternResult<Vec<BookingPaymentView>> {
     }
     views.sort_by_key(|v| std::cmp::Reverse(v.check_in));
     Ok(views)
+}
+
+#[cfg(test)]
+mod pricing_fixture_tests {
+    use super::*;
+
+    #[derive(serde::Deserialize)]
+    struct Fixture {
+        escrow_quotes: Vec<Quote>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Quote {
+        name: String,
+        nightly_f64: f64,
+        check_in_us: i64,
+        check_out_us: i64,
+        deposit_nights: u32,
+        service_fee: String,
+        expect: Option<Expect>,
+        error: Option<String>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Expect {
+        nights: u32,
+        nightly: String,
+        accommodation: String,
+        deposit: String,
+        service_fee: String,
+        total: String,
+    }
+
+    #[test]
+    fn quote_amounts_match_the_shared_pricing_fixture() {
+        let fixture: Fixture = serde_json::from_str(include_str!(
+            "../../../../../../unyt/test/fixtures/pricing-scenarios.json"
+        ))
+        .unwrap();
+        assert!(fixture.escrow_quotes.len() >= 10);
+        for q in fixture.escrow_quotes {
+            let got = quote_amounts(
+                q.nightly_f64,
+                Timestamp::from_micros(q.check_in_us),
+                Timestamp::from_micros(q.check_out_us),
+                q.deposit_nights,
+                &q.service_fee,
+            );
+            match (got, q.expect, q.error) {
+                (Ok(a), Some(e), None) => {
+                    assert_eq!(a.nights, e.nights, "{}", q.name);
+                    assert_eq!(format_amount(a.nightly), e.nightly, "{}", q.name);
+                    assert_eq!(
+                        format_amount(a.accommodation),
+                        e.accommodation,
+                        "{}",
+                        q.name
+                    );
+                    assert_eq!(format_amount(a.deposit), e.deposit, "{}", q.name);
+                    assert_eq!(format_amount(a.fee), e.service_fee, "{}", q.name);
+                    assert_eq!(
+                        format_amount(a.accommodation + a.deposit + a.fee),
+                        e.total,
+                        "{}",
+                        q.name
+                    );
+                }
+                (Err(err), None, Some(want)) => {
+                    assert!(err.contains(&want), "{}: {err}", q.name)
+                }
+                (got, _, _) => panic!("{}: unexpected {got:?}", q.name),
+            }
+        }
+    }
 }

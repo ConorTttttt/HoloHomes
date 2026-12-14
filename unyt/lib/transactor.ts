@@ -282,31 +282,9 @@ export interface SmartAgreementExt {
   [key: string]: unknown;
 }
 
-// ── Exact decimal arithmetic for amounts (never floating point) ─────────────
-
-const SCALE = 6; // HHT is a MonetaryUnit with precision 6
-
-/** Parses an amount string into integer micro-units. Throws on anything that isn't a plain decimal. */
-export function toMicros(amount: string): bigint {
-  const match = /^(-)?(\d+)(?:\.(\d{1,6}))?$/.exec(amount.trim());
-  if (!match) throw new Error(`not an exact amount with at most ${SCALE} decimals: ${JSON.stringify(amount)}`);
-  const [, sign, whole, frac = ''] = match;
-  const micros = BigInt(whole) * 10n ** BigInt(SCALE) + BigInt(frac.padEnd(SCALE, '0'));
-  return sign ? -micros : micros;
-}
-
-export function fromMicros(micros: bigint): string {
-  const sign = micros < 0n ? '-' : '';
-  const abs = micros < 0n ? -micros : micros;
-  const whole = abs / 10n ** BigInt(SCALE);
-  const frac = (abs % 10n ** BigInt(SCALE)).toString().padStart(SCALE, '0').replace(/0+$/, '');
-  return `${sign}${whole}${frac ? `.${frac}` : ''}`;
-}
-
-export const addAmounts = (...xs: string[]): string => fromMicros(xs.reduce((acc, x) => acc + toMicros(x), 0n));
-export const subAmounts = (a: string, b: string): string => fromMicros(toMicros(a) - toMicros(b));
-export const amountEq = (a: string | undefined | null, b: string | undefined | null): boolean =>
-  toMicros(a ?? '0') === toMicros(b ?? '0');
+// Exact decimal arithmetic for amounts lives in amounts.ts (no client dependencies, so the UI
+// can use it); re-exported here for existing callers.
+export { addAmounts, amountEq, fromMicros, subAmounts, toMicros } from './amounts.ts';
 
 /** The base-unit amount (index "0") of a unit map, or "0". */
 export const base = (units: UnitMap | null | undefined): string => units?.['0'] ?? '0';

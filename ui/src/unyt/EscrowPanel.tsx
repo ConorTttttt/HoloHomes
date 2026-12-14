@@ -30,6 +30,7 @@ import {
 } from '../../../unyt/lib/recovery.ts';
 import { addAmounts, b64, raw, subAmounts, toMicros, unitAmount, type UnytTransaction } from '../../../unyt/lib/transactor.ts';
 import { getEscrowSession, type EscrowSession } from './session';
+import { quoteChanges, shownQuote } from '../lib/quoteMemory';
 import { statusExplanation, type BookingLifecycle } from '../lib/bookingLifecycle';
 
 type Viewer = 'guest' | 'host';
@@ -355,12 +356,15 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const canCheckOut = may ? may.can_check_out : open && !checkedOut;
   const canDispute = may ? may.can_dispute : open;
   const canEscrowCancel = !!onCancel && (may ? may.can_escrow_cancel : s.payment_status === 'FundsLocked');
+  // The escrow price shown when this guest requested the stay, if it differs from the signed terms.
+  const shown = viewer === 'guest' ? shownQuote(session.me, requestHash) : null;
+  const priceChanges = shown ? quoteChanges(shown, t) : [];
   if (viewer === 'guest' && canPay) {
     primary = button(
       `Pay ${HHT(t.total)}`,
       confirmFirst(
         'Pay',
-        `Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms.`,
+        `${priceChanges.length > 0 ? `The price changed since you requested: ${HHT(shown!.total)} then, ${HHT(t.total)} in the host's terms. ` : ''}Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms.`,
         () =>
           act(
             'Pay',
@@ -482,7 +486,22 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
           {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes fee.
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
-      ) : (
+      ) : null}
+      {viewer === 'guest' && canPay && priceChanges.length > 0 ? (
+        <div data-testid="price-changed" className="mt-2 rounded-lg border border-[#B86B21]/40 bg-[#FFF7ED] px-3 py-2 tabular-nums text-[#7C4A14]">
+          <p className="font-semibold">The price differs from the escrow price you saw when you requested this stay.</p>
+          <ul className="mt-1 list-disc pl-4">
+            {priceChanges.map(c => (
+              <li key={c.part}>
+                {c.part === 'service_fee' ? 'HoloHomes fee' : c.part === 'currency' ? 'Currency' : c.part[0].toUpperCase() + c.part.slice(1)}:{' '}
+                {c.part === 'currency' ? `${c.was} → ${c.now}` : `${fmtHht(c.was, shown!.currency)} → ${HHT(c.now)}`}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1">You pay what the host's signed terms say, shown above. Check it before paying.</p>
+        </div>
+      ) : null}
+      {viewer === 'guest' ? null : (
         <p className="mt-3 tabular-nums text-[#4A423D]">
           You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay. The guest's{' '}
           {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.

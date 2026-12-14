@@ -1259,9 +1259,10 @@ export default function App() {
               setDetailPrefillWindow(null);
             }}
             onRequestBooking={async (payload) => {
-              await adapter.requestBooking(payload);
+              const record = await adapter.requestBooking(payload);
               await refreshAll();
               showToast('Booking request sent to host.');
+              return record.signed_action.hashed.hash;
             }}
             onGoToTrips={() => {
               setSelectedListingHash(null);

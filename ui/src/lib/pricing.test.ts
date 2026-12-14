@@ -79,7 +79,9 @@ test('calculateDetailedStayPricing sums exact per-day rates and chooses best dis
   assert.equal(shortStay.discountLabel, 'Winter Deal · 15% off');
   assert.equal(shortStay.discountAmount, 54); // 15 + 21 + 18
   assert.equal(shortStay.discountedSubtotal, 306);
-  assert.equal(shortStay.p2pFee, Math.round((306 + 20) * 0.02));
+  // 2% of 326 is 6.52, to the cent. (It was rounded to whole units, 7, before exact pricing.)
+  assert.equal(shortStay.p2pFee, 6.52);
+  assert.equal(shortStay.exact.total, '332.52');
   assert.equal(shortStay.acceptsHolofuel, true);
   assert.equal(shortStay.isHfEstimate, false);
   assert.ok(shortStay.totalHf !== null && shortStay.totalHf > 0);

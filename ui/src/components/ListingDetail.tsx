@@ -40,6 +40,8 @@ import {
 import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { resolveReviewerDisplayName } from '../lib/reviewers';
 import { PhotoImg } from './PhotoImg';
+import { EscrowQuoteSummary, useEscrowQuote } from '../unyt/EscrowQuote';
+import { rememberShownQuote } from '../lib/quoteMemory';
 import { shortKey } from './Header';
 import type {
   BookingView,
@@ -71,7 +73,7 @@ type ListingDetailProps = {
     check_out: number;
     guests: number;
     message: string;
-  }) => Promise<void>;
+  }) => Promise<string | void>;
   onGoToTrips: () => void;
 };
 
@@ -168,6 +170,9 @@ export function ListingDetail({
     [extras, checkInUs, checkOutUs, nights],
   );
 
+  // The authoritative escrow price for the selected stay (devnet only), refetched on any change.
+  const escrowQuote = useEscrowQuote(match.listing_hash, pricing.currency, checkInUs, checkOutUs, guests);
+
   const isHfMode = currency === 'HF';
   const showHfPrices = isHfMode && pricing.acceptsHolofuel && pricing.totalHf !== null;
   const isFiatOnlyInHfMode = isHfMode && !pricing.acceptsHolofuel;
@@ -240,13 +245,16 @@ export function ListingDetail({
     }
     setSubmitting(true);
     try {
-      await onRequestBooking({
+      const shown = escrowQuote.state.kind === 'ready' ? escrowQuote.state.quote : null;
+      const requestHash = await onRequestBooking({
         listing_hash: match.listing_hash,
         check_in: checkInUs,
         check_out: checkOutUs,
         guests,
         message: message.trim() || formatDefaultBookingMessage(nights, guests),
       });
+      // Remember the escrow price shown, so payment can point out any change in the signed terms.
+      if (shown && requestHash && escrowQuote.me) rememberShownQuote(escrowQuote.me, requestHash, shown);
       setBookingSubmitted(true);
       setMessage('');
     } catch (err) {
@@ -929,7 +937,7 @@ export function ListingDetail({
                           Estimated {pricing.nights}-night stay
                         </div>
                         <div className="text-[11px] text-[#6B625C]">
-                          Select dates for exact total · incl. 2% fee
+                          Select dates for a dated estimate · incl. 2% fee
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -954,9 +962,17 @@ export function ListingDetail({
                     data-testid="full-price-breakdown"
                     className="space-y-2 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 text-xs tabular-nums"
                   >
+                    {hasSelectedDates && (
+                      <div
+                        data-testid="estimate-label"
+                        className="border-b border-[#E8E2D9] pb-1.5 text-[11px] font-semibold text-[#6B625C]"
+                      >
+                        Estimate for these dates · the host's accepted terms are final
+                      </div>
+                    )}
                     {!hasSelectedDates && (
                       <div className="flex items-center justify-between border-b border-[#E8E2D9] pb-1.5 text-[11px] text-[#6B625C]">
-                        <span>Estimated {pricing.nights}-night stay · select dates for exact total</span>
+                        <span>Estimated {pricing.nights}-night stay · select dates for a dated estimate</span>
                         <button
                           type="button"
                           onClick={() => setBreakdownExpanded(false)}
@@ -1025,6 +1041,8 @@ export function ListingDetail({
                     )}
                   </div>
                 )}
+
+                <EscrowQuoteSummary state={escrowQuote.state} />
 
                 {/* Checkout Cancellation Summary + Compact 3-Stage Bar */}
                 <div
