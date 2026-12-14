@@ -1,4 +1,6 @@
 import type { CurrencyCode, PriceCurrency } from '../lib/currency';
+import type { BookingLifecycle } from '../lib/bookingLifecycle';
+import type { BookingPaymentView } from '../../../unyt/lib/escrow.ts';
 
 /**
  * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
@@ -30,7 +32,11 @@ export type GeoPoint = { lat: number; lng: number };
 export type ListingStatus = 'Active' | 'Archived';
 export type SearchMethod = 'Geohash' | 'H3' | 'Both';
 export type BookingDecision = 'Accepted' | 'Declined' | 'Cancelled';
-/** Derived booking lifecycle state: Pending when `response === null`, else `response.decision`. */
+/**
+ * The host's last decision: Pending when `response === null`, else `response.decision`.
+ * This is not where a booking stands (an accepted escrow booking may still be unpaid, expired
+ * or refunded): use `booking.lifecycle` (see lib/bookingLifecycle.ts) for that.
+ */
 export type BookingStatus = 'Pending' | BookingDecision;
 
 export type ListingCategory =
@@ -173,8 +179,18 @@ export type BookingView = {
   request: BookingRequest;
   response_hash: ActionHash | null;
   response: BookingResponse | null;
+  /**
+   * Where the booking stands for the calling agent, derived by the rentals coordinator from
+   * the signed records at call time. Absent only from an older coordinator.
+   */
+  lifecycle?: BookingLifecycle | null;
+  /** The escrow payment view (raw hashes, as the Unyt helpers use it), when escrow applies. */
+  payment?: BookingPaymentView | null;
+  /** The caller's own review of this booking, when it is visible. */
+  review_hash?: ActionHash | null;
 };
 
+/** The host's last decision. Not the booking's state: see `BookingView.lifecycle`. */
 export function getBookingStatus(booking: BookingView): BookingStatus {
   return booking.response ? booking.response.decision : 'Pending';
 }
@@ -281,7 +297,15 @@ export interface HoloHomesAdapter {
   // Bookings (mirrors Holochain v1 rentals zome)
   requestBooking(input: BookingRequest): Promise<HcRecord<BookingRequest>>;
   withdrawBookingRequest(requestHash: ActionHash): Promise<void>;
+  /** Ordinary cancellation: no escrow payment involved (the zome refuses a paid escrow booking). */
   cancelBooking(bookingRequestHash: ActionHash, reason?: string): Promise<HcRecord<BookingResponse>>;
+  /**
+   * Records, on HoloHomes, a cancellation whose money is handled by the Unyt escrow. Call it
+   * after the cancellation signal is parked in the agreement; idempotent.
+   */
+  recordEscrowCancellation?(bookingRequestHash: ActionHash, reason?: string): Promise<HcRecord<BookingResponse>>;
+  /** One booking, freshly resolved (with its lifecycle). */
+  getBooking?(bookingRequestHash: ActionHash): Promise<BookingView | null>;
   respondToBooking(input: {
     request_hash: ActionHash;
     decision: BookingDecision;

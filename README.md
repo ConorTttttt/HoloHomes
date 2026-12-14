@@ -103,7 +103,21 @@ What the network enforces, because it's in integrity validation:
   of its signatures must verify.
 - A listing's location can never change.
 
-What the coordinator checks on a best-effort basis:
+Where a booking stands (requested, awaiting payment, confirmed, cancellation pending, expired,
+completed, disputed…) is one **lifecycle** that the coordinator derives for the calling agent on every
+read. It is never stored. Every screen, the calendar, cancellation and review eligibility use it.
+See [docs/BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md) for the states, permissions and guarantees.
+
+What the coordinator checks, using that lifecycle:
+- **Cancellation route.** `cancel_booking` handles bookings with no escrow payment. A paid escrow booking
+  is cancelled through its Unyt agreement and recorded with `record_escrow_cancellation`; it shows as
+  "cancellation pending" until the escrow executor refunds it under the policy.
+- **Review eligibility.** No reviews of requests, expired or unpaid reservations, bookings cancelled
+  before a stay, unsettled stays, or open disputes.
+- **Held dates.** Only bookings whose lifecycle holds dates (awaiting payment, confirmed, …) block the
+  calendar or a new acceptance. Expired and cancelled ones release them.
+
+Best-effort only:
 - **Double booking.** When a host accepts, the coordinator checks the host's own source chain
   for overlapping accepted bookings. Only the host can author valid responses, so this local read
   is complete for a single device.
@@ -169,8 +183,9 @@ login for those cases.
 ## Not done yet
 
 - A UI. Qwik (as in ProofPoll) or Svelte, packaged with Kangaroo-Electron.
-- Cancellations, host-to-guest reviews, and messaging, which could use ProofPoll's encrypted-entry
-  pattern.
+- Host-to-guest reviews, and messaging, which could use ProofPoll's encrypted-entry pattern.
+- Network-enforced (integrity) escrow review rules. These need an integrity schema change and so a
+  new DNA hash; see [docs/BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md#reviews).
 - Sharding very busy coarse index cells.
 - Flagging reviews from agents linked to the host's own identity.
 - A membrane, if the network shouldn't be open to everyone.

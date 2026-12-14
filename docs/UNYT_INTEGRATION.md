@@ -120,6 +120,11 @@ agreements from templates the progenitor authored.
 
 ## Booking lifecycle
 
+The coordinator combines these escrow states with the booking decision into one lifecycle, which every
+screen reads. It is never stored. [BOOKING_LIFECYCLE.md](BOOKING_LIFECYCLE.md) has the states, the mapping
+from the escrow state machine, permissions and eventual-consistency rules. The steps below are the escrow
+side of that lifecycle.
+
 1. **Quote.** `quote_booking_payment`, e.g. 3 × 50 + 50 deposit + 5 fee = 205 HHT-GBP for a GBP listing.
 2. **Request.** The guest sends a request.
 3. **Accept with escrow.** The host's `accept_booking_with_escrow` writes `Accepted` and `PaymentTerms` in one commit.
@@ -137,7 +142,11 @@ agreements from templates the progenitor authored.
 
 Cancellation, disputes and failures:
 - **Before payment.** The ordinary `cancel_booking` works, the dates are released and no money moves.
-- **After payment.** `cancel_booking` is refused, and the cancellation goes through the escrow so the policy applies:
+- **After payment.** `cancel_booking` is refused, and the cancellation goes through the escrow so the policy applies.
+  `sendEscrowSignal(…, 'cancel')` first parks the signal in the agreement. It then mirrors it on HoloHomes with
+  `record_escrow_cancellation`, which is idempotent and can be re-sent by the cancelling party. From then until
+  the executor's outcome is recorded, the booking is **Cancellation pending**: the money is still locked, the
+  dates are still held, and nothing is shown as refunded. The executor applies the policy:
   - host cancel: full refund;
   - guest cancel before the deadline: full refund;
   - guest cancel after the deadline: the host keeps the policy share and the fee is paid.
@@ -194,6 +203,9 @@ The executor keeps no state of its own. Each pass does three things for each boo
    `EscrowExecuted` that HoloHomes lacks. This step is idempotent: one event per RAVE.
 
 As a result, a crash between writing a RAVE and recording it heals on the next pass, and a duplicate run is a no-op.
+While the executor is offline, bookings stay in their pending state (payment processing, cancellation pending,
+settlement pending, dispute open). After two minutes the UI adds that the executor may be offline and nothing has
+moved yet. See [BOOKING_LIFECYCLE.md](BOOKING_LIFECYCLE.md#executor-outage).
 The live reconciliation test checks the following:
 - HoloHomes events ≡ Unyt RAVEs for every booking;
 - each RAVE matches its terms;

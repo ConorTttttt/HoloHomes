@@ -21,9 +21,23 @@ import {
 } from '../../../unyt/lib/escrow.ts';
 import { addAmounts, b64, raw, subAmounts, toMicros, unitAmount, type UnytTransaction } from '../../../unyt/lib/transactor.ts';
 import { getEscrowSession, type EscrowSession } from './session';
+import { statusExplanation, type BookingLifecycle } from '../lib/bookingLifecycle';
 
 type Viewer = 'guest' | 'host';
-type Props = { requestHash: string; viewer: Viewer };
+type Props = {
+  requestHash: string;
+  viewer: Viewer;
+  /** The coordinator's lifecycle for this booking; when given, it decides which actions show. */
+  lifecycle?: BookingLifecycle | null;
+  /** Called after any action here succeeds, so the rest of the app can reconcile. */
+  onChanged?: () => void | Promise<void>;
+  /** Opens the shared cancellation dialog. Without it the panel offers no cancel button. */
+  onCancel?: () => void;
+};
+
+/** Fast polling while the executor is expected to act; otherwise slow; none while hidden. */
+const POLL_ACTIVE_MS = 4000;
+const POLL_IDLE_MS = 30000;
 
 /** An amount in a booking's escrow currency, e.g. "205 HHT-EUR". */
 const fmtHht = (x: string, currency: string) => `${x} ${currency}`;
@@ -53,8 +67,9 @@ function incomingFor(incoming: UnytTransaction[], agreement: string) {
 
 type Step = { label: string; done: boolean; current: boolean };
 
-function steps(viewer: Viewer, v: BookingPaymentView): Step[] | null {
+function steps(viewer: Viewer, v: BookingPaymentView, lc: BookingLifecycle | null | undefined): Step[] | null {
   const p = v.state.payment_status;
+  if (lc && ['CancellationPending', 'Cancelled', 'Expired', 'Disputed'].includes(lc.status)) return null;
   // Ended without a stay, or in dispute: a banner says it better than a progress bar.
   if (['Refunded', 'PartiallyRefunded', 'Disputed'].includes(p) || ['Cancelled', 'Expired'].includes(v.state.booking_status)) {
     return null;
@@ -69,11 +84,24 @@ function steps(viewer: Viewer, v: BookingPaymentView): Step[] | null {
 }
 
 /** What this person should understand right now, in their own terms. */
-function headline(viewer: Viewer, v: BookingPaymentView, received: string, failure: string | null) {
+function headline(
+  viewer: Viewer,
+  v: BookingPaymentView,
+  received: string,
+  failure: string | null,
+  lc: BookingLifecycle | null | undefined,
+) {
   const t = v.terms;
   const HHT = (x: string) => fmtHht(x, t.currency);
   const s = v.state;
   const outcome = s.last_outcome;
+  // States the escrow's own view cannot tell apart, which the booking lifecycle can.
+  if (lc?.status === 'CancellationPending') {
+    return { tone: 'wait', title: 'Cancellation pending', body: statusExplanation(lc, viewer) };
+  }
+  if (lc?.status === 'AwaitingPayment' && lc.awaiting_executor && s.payment_status === 'PaymentFailed') {
+    return { tone: 'wait', title: 'Payment deadline passed', body: statusExplanation(lc, viewer) };
+  }
   if (s.booking_status === 'Expired') {
     return viewer === 'guest'
       ? { tone: 'muted', title: 'Reservation lapsed', body: `It wasn't paid by ${when(t.payment_deadline)}, so the dates were released. Nothing was charged.` }
@@ -134,7 +162,7 @@ const TONE: Record<string, string> = {
 };
 
 /** HHT escrow status and actions for one booking, from the guest's or the host's side. */
-export function EscrowPanel({ requestHash, viewer }: Props) {
+export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCancel }: Props) {
   const session = useEscrowSession();
   const [view, setView] = useState<BookingPaymentView | null>(null);
   const [history, setHistory] = useState<(EscrowExecution & { problems: string[] })[]>([]);
@@ -146,10 +174,14 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
   const [showDispute, setShowDispute] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const collecting = useRef(false);
+  // Each refresh gets a number; an older one that finishes late is dropped.
+  const generation = useRef(0);
 
   const refresh = useCallback(async () => {
     if (!session) return;
+    const gen = ++generation.current;
     const v = await session.hh.getBookingPayment(raw(requestHash));
+    if (gen !== generation.current) return;
     setView(v);
     const agreement = v?.state.unyt_agreement;
     if (agreement && v) {
@@ -174,12 +206,39 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
     if (v) setBalance(unitAmount((await session.unyt.getLedger()).balance, v.terms.unit_index));
   }, [session, requestHash]);
 
+  // An action's confirmation ("Payment sent…") is stale once the booking has moved on.
+  const lifecycleStatus = lifecycle?.status;
+  useEffect(() => {
+    setMessage(m => (m && !m.error ? null : m));
+  }, [lifecycleStatus]);
+
+  // Poll fast only while something is expected to change (a payment locking, a cancellation or
+  // settlement awaiting the executor, payouts arriving); slowly otherwise; never while hidden.
+  const settled = !!lifecycle && ['Completed', 'Cancelled', 'Expired', 'Declined', 'Withdrawn'].includes(lifecycle.status) && !lifecycle.awaiting_executor;
+  const active = !lifecycle || lifecycle.awaiting_executor || isPositive(arriving);
   useEffect(() => {
     if (!session) return;
-    refresh().catch(() => {});
-    const t = setInterval(() => refresh().catch(() => {}), 4000);
-    return () => clearInterval(t);
-  }, [session, refresh]);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+    let first = true;
+    const tick = async () => {
+      if (stopped) return;
+      // The first load always runs, so the panel renders even in a background tab.
+      if (first || document.visibilityState === 'visible') await refresh().catch(() => {});
+      first = false;
+      if (!stopped && !(settled && !active)) timer = setTimeout(tick, active ? POLL_ACTIVE_MS : POLL_IDLE_MS);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh().catch(() => {});
+    };
+    tick();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [session, refresh, settled, active]);
 
   if (!session || !view) return null;
   const s = view.state;
@@ -194,11 +253,16 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
       .map(e => e.event.kind)
       .map(k => (typeof k === 'object' && 'ExecutionFailed' in k ? k.ExecutionFailed.reason : null))
       .find(Boolean) ?? null;
-  const head = headline(viewer, view, received, failure);
-  const progress = steps(viewer, view);
+  const head = headline(viewer, view, received, failure, lifecycle);
+  const progress = steps(viewer, view, lifecycle);
   const lateCancel = Date.now() * 1000 > t.cancel_deadline;
   const lateRefund = subAmounts(subAmounts(t.total, t.late_cancel_host_amount), t.service_fee);
-  const open = s.payment_status === 'FundsLocked' || s.payment_status === 'SettlementPending';
+  const open =
+    (s.payment_status === 'FundsLocked' || s.payment_status === 'SettlementPending') &&
+    lifecycle?.status !== 'CancellationPending';
+  // With a lifecycle, the coordinator says what this agent may do; without one (older
+  // coordinator), fall back to the escrow's own view.
+  const may = lifecycle?.actions;
   const checkedOut = viewer === 'guest' ? s.guest_checked_out : s.host_checked_out;
   const checkedIn = viewer === 'guest' ? s.guest_checked_in : s.host_checked_in;
   const problems = history.flatMap(h => h.problems);
@@ -210,6 +274,7 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
       await fn();
       setMessage({ text: done });
       await refresh();
+      await onChanged?.();
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true });
     } finally {
@@ -237,15 +302,22 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
 
   // The one thing this person can do next, if anything.
   let primary: ReactNode = null;
-  if (viewer === 'guest' && (s.payment_status === 'Unpaid' || s.payment_status === 'PaymentFailed') && s.booking_status === 'AwaitingPayment') {
+  const canPay = may
+    ? may.can_pay
+    : (s.payment_status === 'Unpaid' || s.payment_status === 'PaymentFailed') && s.booking_status === 'AwaitingPayment';
+  const canCheckIn = may ? may.can_check_in : open && !checkedIn && s.payment_status === 'FundsLocked';
+  const canCheckOut = may ? may.can_check_out : open && !checkedOut;
+  const canDispute = may ? may.can_dispute : open;
+  const canEscrowCancel = !!onCancel && (may ? may.can_escrow_cancel : s.payment_status === 'FundsLocked');
+  if (viewer === 'guest' && canPay) {
     primary = button(`Pay ${HHT(t.total)}`, () =>
       act('Pay', () => authorisePayment(ctx, view, session.services.find(sv => b64(sv.service_hash) === b64(t.escrow_service_hash))?.service ?? session.service), 'Payment sent. It is locked as soon as the executor runs.'), 'primary');
-  } else if (open && !checkedIn && s.payment_status === 'FundsLocked') {
+  } else if (canCheckIn) {
     primary = button(viewer === 'guest' ? "I've arrived" : 'Guest has arrived', () =>
       act('arrived', () => session.hh.recordEvent(raw(requestHash), 'CheckedIn'), 'Check-in noted on the booking.'));
   }
   const checkout =
-    open && !checkedOut
+    canCheckOut
       ? button(viewer === 'guest' ? 'Check out' : 'Mark guest checked out', () =>
           act('checkout', () => sendEscrowSignal(ctx, view, 'checkout'),
             viewer === 'guest'
@@ -281,6 +353,13 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
           <p className="mt-1 flex items-center gap-1.5 text-[#1F6E4A]">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             {HHT(arriving)} on its way to your balance…
+          </p>
+        )}
+        {lifecycle?.executor_delayed && (
+          <p className="mt-1 flex items-start gap-1.5 text-[#9A5718]" data-testid="executor-delayed">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            The escrow executor has not acted for a while and may be offline. Nothing has been released or refunded
+            yet; it catches up when it comes back.
           </p>
         )}
         {(primary || (viewer === 'guest' && checkout)) && (
@@ -357,20 +436,24 @@ export function EscrowPanel({ requestHash, viewer }: Props) {
             {when(t.cancel_deadline)}. After that, a guest cancellation leaves the host {HHT(t.late_cancel_host_amount)}.
           </p>
 
-          {open && (
+          {(canCheckOut || canEscrowCancel || canDispute) && (
             <div className="flex flex-wrap gap-2">
               {viewer === 'host' && checkout}
-              {s.payment_status === 'FundsLocked' &&
+              {canEscrowCancel &&
                 button(
-                  viewer === 'host'
-                    ? 'Cancel stay (guest gets a full refund)'
-                    : lateCancel
-                      ? `Cancel stay (you get ${HHT(lateRefund)} back)`
-                      : `Cancel stay (full refund of ${HHT(t.total)})`,
-                  () => act('cancel', () => sendEscrowSignal(ctx, view, 'cancel'), 'Cancellation sent. The refund follows in a few seconds.'),
+                  lifecycle?.status === 'CancellationPending'
+                    ? 'Re-send cancellation'
+                    : s.payment_status !== 'FundsLocked'
+                      ? 'Cancel and return the payment'
+                      : viewer === 'host'
+                        ? 'Cancel stay (guest gets a full refund)'
+                        : lateCancel
+                          ? `Cancel stay (about ${HHT(lateRefund)} back)`
+                          : `Cancel stay (full refund of ${HHT(t.total)})`,
+                  () => onCancel?.(),
                   'danger',
                 )}
-              {open && !showDispute && button('Report a problem (dispute)', () => setShowDispute(true), 'danger')}
+              {canDispute && !showDispute && button('Report a problem (dispute)', () => setShowDispute(true), 'danger')}
             </div>
           )}
 
@@ -457,14 +540,21 @@ export function AcceptWithEscrowButton({
   disabled,
   onDone,
   onError,
+  onBusyChange,
 }: {
   requestHash: string;
   disabled?: boolean;
   onDone: () => void | Promise<void>;
   onError: (message: string) => void;
+  /** Lets the caller disable its other decision buttons while this one is in flight. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const session = useEscrowSession();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  const setBusy = (b: boolean) => {
+    setBusyState(b);
+    onBusyChange?.(b);
+  };
   if (!session) return null;
   return (
     <button

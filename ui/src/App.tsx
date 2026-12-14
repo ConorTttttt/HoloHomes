@@ -20,7 +20,8 @@ import {
   type SavedTripList,
   type SearchOutput,
 } from './adapters';
-import { classifyTripTab, countNights, formatRangeShort } from './lib/dates';
+import { countNights, formatRangeShort } from './lib/dates';
+import { lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
 import {
   computeUnreadMessagesByThread,
   detectBookingStatusTransitions,
@@ -141,6 +142,9 @@ export default function App() {
   const notifBaselineSeededRef = useRef(false);
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const pollInFlightRef = useRef(false);
+  // Every booking fetch takes a number; one that finishes after a newer fetch started is
+  // dropped, so a slow background poll never overwrites what a fresh refresh just showed.
+  const bookingsGenRef = useRef(0);
   const allListingsLookupRef = useRef<Record<ActionHash, Listing>>(allListingsLookup);
 
   useEffect(() => {
@@ -398,6 +402,7 @@ export default function App() {
   // Refresh user trips, hosted listings, incoming requests, and Flowsta identity
   const refreshUserState = useCallback(async () => {
     if (!adapter) return;
+    const gen = ++bookingsGenRef.current;
     try {
       const [trips, hosted, myLinks] = await Promise.all([
         adapter.getMyBookings(),
@@ -405,7 +410,7 @@ export default function App() {
         adapter.getIdentityLinks(adapter.myAgent),
       ]);
 
-      setMyBookings(trips);
+      if (gen === bookingsGenRef.current) setMyBookings(trips);
       setMyListings(hosted);
       setMyIdentityLinks(myLinks);
 
@@ -497,7 +502,7 @@ export default function App() {
       setHostBlockedByHash((prev) => ({ ...prev, ...nextHostBlocked }));
       setReviewsByHash((prev) => ({ ...prev, ...nextReviews }));
       setHostVerifiedMap((prev) => ({ ...prev, ...nextHostVerified }));
-      setIncomingRequests(hostReqs);
+      if (gen === bookingsGenRef.current) setIncomingRequests(hostReqs);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load account data', true);
     }
@@ -520,6 +525,7 @@ export default function App() {
   const pollLiveActivity = useCallback(async () => {
     if (!adapter || pollInFlightRef.current) return;
     pollInFlightRef.current = true;
+    const gen = ++bookingsGenRef.current;
     try {
       const [trips, hosted, msgs] = await Promise.all([
         adapter.getMyBookings(),
@@ -544,6 +550,8 @@ export default function App() {
           a.request_record.signed_action.hashed.content.timestamp,
       );
 
+      // A refresh started while this poll was in flight: its answer is newer, keep it.
+      if (gen !== bookingsGenRef.current) return;
       setMyBookings(trips);
       setMyListings(hosted);
       setIncomingRequests(hostReqs);
@@ -593,18 +601,15 @@ export default function App() {
       const nextUnseenGuestUpdates = new Set(prevNotif.unseenGuestUpdates);
 
       for (const tr of hostDiff.transitions) {
+        const lc = lifecycleOf(tr.booking);
         const title = lookup[tr.booking.request.listing_hash]?.title ?? 'your listing';
         const dates = formatRangeShort(tr.booking.request.check_in, tr.booking.request.check_out);
-        if (tr.from === 'Accepted' && tr.to === 'Cancelled') {
+        if (tr.from === null && tr.to !== 'Requested') continue; // first sight: nothing changed
+        if (tr.to === 'Cancelled' || tr.to === 'CancellationPending') {
           nextUnseenHostCancels.add(tr.booking.request_hash);
-          if (isPostBoot) {
-            showToast(
-              `Booking cancelled: ${title} (${dates}) — dates are now open again`,
-            );
-          }
-        } else if (tr.from === null && tr.to === 'Pending' && isPostBoot) {
-          showToast(`New booking request for ${title} (${dates})`);
         }
+        const message = transitionMessage(tr.from, lc, 'host', title, dates);
+        if (isPostBoot && message) showToast(message);
       }
 
       if (isPostBoot && hostDiff.withdrawnPendingHashes.length > 0) {
@@ -613,17 +618,14 @@ export default function App() {
 
       for (const tr of guestDiff.transitions) {
         if (tr.from === null) continue;
+        const lc = lifecycleOf(tr.booking);
         const title = lookup[tr.booking.request.listing_hash]?.title ?? 'your stay';
         const dates = formatRangeShort(tr.booking.request.check_in, tr.booking.request.check_out);
-        if (tr.to === 'Accepted') {
+        // Refund wording only ever comes from a recorded escrow outcome (see transitionMessage).
+        const message = transitionMessage(tr.from, lc, 'guest', title, dates);
+        if (message) {
           nextUnseenGuestUpdates.add(tr.booking.request_hash);
-          if (isPostBoot) showToast(`Booking accepted for ${title} (${dates})!`);
-        } else if (tr.to === 'Declined') {
-          nextUnseenGuestUpdates.add(tr.booking.request_hash);
-          if (isPostBoot) showToast(`Booking declined for ${title} (${dates}).`);
-        } else if (tr.to === 'Cancelled') {
-          nextUnseenGuestUpdates.add(tr.booking.request_hash);
-          if (isPostBoot) showToast(`Booking cancelled: ${title} (${dates}).`);
+          if (isPostBoot) showToast(message);
         }
       }
 
@@ -911,11 +913,10 @@ export default function App() {
     });
   }, []);
 
-  const pendingHostCount = incomingRequests.filter((r) => r.response === null).length;
-  const nowUs = Date.now() * 1000;
+  const pendingHostCount = incomingRequests.filter((r) => lifecycleOf(r).status === 'Requested').length;
   const upcomingTripsCount = myBookings.filter((b) => {
-    const tab = classifyTripTab(b.response?.decision, b.request.check_out, nowUs);
-    return tab === 'Upcoming' || tab === 'Pending';
+    const group = tripGroup(lifecycleOf(b));
+    return group === 'Upcoming' || group === 'Requests';
   }).length;
   const showCompareBar =
     compareItems.length > 0 &&

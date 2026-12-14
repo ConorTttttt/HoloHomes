@@ -8,6 +8,7 @@ import {
 } from '../lib/geo';
 import { hasBusyConflict, mergeBusyRanges, subtractBusyRange } from '../lib/dates';
 import { CURRENCY_OPTIONS, type CurrencyCode } from '../lib/currency';
+import { mockNonEscrowLifecycle } from './mockLifecycle';
 import {
   resolvePhotoUrl as resolveLocalPhotoUrl,
   storePhoto as storeLocalPhoto,
@@ -478,10 +479,32 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     return record;
   }
 
+  /** A copy of the stored booking with the lifecycle the coordinator would derive for me now. */
+  private withLifecycle(booking: BookingView): BookingView {
+    const listing = this.state.listings.find((l) => l.listing_hash === booking.request.listing_hash);
+    const host = listing?.record.signed_action.hashed.content.author ?? null;
+    const myReview = (this.state.reviews[booking.request.listing_hash] ?? []).find(
+      (r) => r.review.booking_request_hash === booking.request_hash && r.reviewer === this.myAgent,
+    );
+    return {
+      ...booking,
+      lifecycle: mockNonEscrowLifecycle(booking, this.myAgent, host, !!myReview, nowUs()),
+      payment: null,
+      review_hash: myReview?.review_hash ?? null,
+    };
+  }
+
+  async getBooking(bookingRequestHash: ActionHash): Promise<BookingView | null> {
+    await this.maybeDelay();
+    const booking = this.state.bookings.find((b) => b.request_hash === bookingRequestHash);
+    return booking ? this.withLifecycle(booking) : null;
+  }
+
   async getBookingRequestsForListing(listingHash: ActionHash): Promise<BookingView[]> {
     await this.maybeDelay();
     return this.state.bookings
       .filter((b) => b.request.listing_hash === listingHash)
+      .map((b) => this.withLifecycle(b))
       .sort(
         (a, b) =>
           b.request_record.signed_action.hashed.content.timestamp -
@@ -493,6 +516,7 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     await this.maybeDelay();
     return this.state.bookings
       .filter((b) => b.request_record.signed_action.hashed.content.author === this.myAgent)
+      .map((b) => this.withLifecycle(b))
       .sort(
         (a, b) =>
           b.request_record.signed_action.hashed.content.timestamp -
@@ -509,15 +533,17 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     const booking = this.state.bookings.find(
       (b) => b.request_hash === input.booking_request_hash,
     );
-    if (!booking || !booking.response || booking.response.decision !== 'Accepted' || !booking.response_hash) {
-      throw new Error('Only accepted bookings can be reviewed');
-    }
-    if (nowUs() < booking.request.check_out) {
-      throw new Error('You can only leave a review after your stay has checked out.');
+    if (!booking) {
+      throw new Error('Booking request not found');
     }
     const existingList = this.state.reviews[booking.request.listing_hash] ?? [];
     if (existingList.some((r) => r.review.booking_request_hash === input.booking_request_hash)) {
-      throw new Error('You have already reviewed this stay');
+      throw new Error('You have already reviewed this booking');
+    }
+    // The same eligibility rules the coordinator enforces (non-escrow branch).
+    const eligibility = this.withLifecycle(booking).lifecycle!.review;
+    if (!eligibility.eligible || !booking.response_hash) {
+      throw new Error(eligibility.reason ?? 'Only accepted bookings can be reviewed');
     }
 
     const myLinks = this.state.identityLinks[this.myAgent] ?? [];

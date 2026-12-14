@@ -5,6 +5,8 @@ import {
   type Record as HcRecord,
 } from '@holochain/client';
 import { decode } from '@msgpack/msgpack';
+import type { BookingLifecycle } from './lib/bookingLifecycle';
+import type { BookingPaymentView } from '../../unyt/lib/escrow.ts';
 
 const ROLE = 'rentals';
 
@@ -141,6 +143,14 @@ export type BookingView = {
   request: BookingRequest;
   response_hash: ActionHash | null;
   response: BookingResponse | null;
+  /** Coordinator-derived lifecycle (raw hashes); see ui/src/lib/bookingLifecycle.ts. */
+  lifecycle?: RawBookingLifecycle | null;
+  payment?: BookingPaymentView | null;
+  review_hash?: ActionHash | null;
+};
+
+export type RawBookingLifecycle = Omit<BookingLifecycle, 'accepted_response_hash'> & {
+  accepted_response_hash: ActionHash | null;
 };
 
 export type Review = {
@@ -276,6 +286,12 @@ export class Api {
   }
   cancelBooking(input: { booking_request_hash: ActionHash; reason?: string | null }) {
     return this.call<HcRecord>('rentals', 'cancel_booking', { reason: null, ...input });
+  }
+  recordEscrowCancellation(input: { booking_request_hash: ActionHash; reason?: string | null }) {
+    return this.call<HcRecord>('rentals', 'record_escrow_cancellation', { reason: null, ...input });
+  }
+  getBooking(requestHash: ActionHash) {
+    return this.call<BookingView | null>('rentals', 'get_booking', requestHash);
   }
   respondToBooking(input: { request_hash: ActionHash; decision: BookingDecision; note: string }) {
     return this.call<HcRecord>('rentals', 'respond_to_booking', input);

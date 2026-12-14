@@ -10,17 +10,19 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import {
-  classifyTripTab,
-  countNights,
-  formatRangeShort,
-  formatUnixUsDate,
-  type TripTab,
-} from '../lib/dates';
+import { countNights, formatRangeShort, formatUnixUsDate } from '../lib/dates';
 import { type CurrencyCode } from '../lib/currency';
-import { buildCancellationTimeline } from '../lib/cancellation';
 import { calculateDetailedStayPricing, formatListingPrice } from '../lib/pricing';
+import {
+  TRIP_GROUPS,
+  lifecycleOf,
+  statusExplanation,
+  tripGroup,
+  type TripGroup,
+} from '../lib/bookingLifecycle';
 import { PhotoImg } from './PhotoImg';
+import { LifecycleBadge } from './LifecycleBadge';
+import { CancelBookingDialog } from './CancelBookingDialog';
 import { EscrowPanel } from '../unyt/EscrowPanel';
 import type {
   ActionHash,
@@ -32,7 +34,18 @@ import type {
   ListingPhoto,
 } from '../adapters/HoloHomesAdapter';
 
-const TRIP_TABS: TripTab[] = ['Upcoming', 'Pending', 'Past', 'Declined'];
+const TAB_LABEL: Record<TripGroup, string> = {
+  Upcoming: 'Upcoming & active',
+  Requests: 'Requests',
+  Past: 'Past',
+  Cancelled: 'Cancelled & expired',
+};
+const EMPTY_TEXT: Record<TripGroup, string> = {
+  Upcoming: 'Accepted stays, and anything still being paid, settled or refunded, appear here.',
+  Requests: 'When you request a stay, it appears here while the host decides.',
+  Past: 'Completed stays move here after check-out so you can leave a review.',
+  Cancelled: 'Declined, withdrawn, cancelled and expired bookings are listed here.',
+};
 
 type TripsViewProps = {
   adapter: HoloHomesAdapter;
@@ -67,16 +80,9 @@ export function TripsView({
   onReviewSubmitted,
   onToast,
 }: TripsViewProps) {
-  const [activeTab, setActiveTab] = useState<TripTab>(() => {
-    const nowUs = Date.now() * 1000;
-    const hasUpcoming = bookings.some(
-      (b) => classifyTripTab(b.response?.decision, b.request.check_out, nowUs) === 'Upcoming',
-    );
-    if (hasUpcoming) return 'Upcoming';
-    const hasPast = bookings.some(
-      (b) => classifyTripTab(b.response?.decision, b.request.check_out, nowUs) === 'Past',
-    );
-    return hasPast ? 'Past' : 'Upcoming';
+  const [activeTab, setActiveTab] = useState<TripGroup>(() => {
+    const groups = new Set(bookings.map((b) => tripGroup(lifecycleOf(b))));
+    return (['Upcoming', 'Requests', 'Past'] as TripGroup[]).find((g) => groups.has(g)) ?? 'Upcoming';
   });
   const [reviewTarget, setReviewTarget] = useState<BookingView | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
@@ -91,23 +97,23 @@ export function TripsView({
   const [confirmWithdrawHash, setConfirmWithdrawHash] = useState<ActionHash | null>(null);
   const [withdrawingHash, setWithdrawingHash] = useState<ActionHash | null>(null);
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancellingBooking, setCancellingBooking] = useState(false);
 
   const isFlowstaVerified = identityLinks.length > 0;
-  const nowUs = Date.now() * 1000;
 
-  const grouped: Record<TripTab, BookingView[]> = {
+  const grouped: Record<TripGroup, BookingView[]> = {
     Upcoming: [],
-    Pending: [],
+    Requests: [],
     Past: [],
-    Declined: [],
+    Cancelled: [],
   };
 
   for (const booking of bookings) {
-    const tab = classifyTripTab(booking.response?.decision, booking.request.check_out, nowUs);
-    grouped[tab].push(booking);
+    grouped[tripGroup(lifecycleOf(booking))].push(booking);
   }
+  // The open cancellation dialog follows the latest view of its booking.
+  const cancelBooking = cancelTarget
+    ? (bookings.find((b) => b.request_hash === cancelTarget.request_hash) ?? cancelTarget)
+    : null;
 
   useEffect(() => {
     if (!messageBooking) return;
@@ -188,23 +194,6 @@ export function TripsView({
     }
   };
 
-  const handleCancelBooking = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cancelTarget) return;
-    setCancellingBooking(true);
-    try {
-      await adapter.cancelBooking(cancelTarget.request_hash, cancelReason.trim() || undefined);
-      await onReviewSubmitted();
-      setCancelTarget(null);
-      setCancelReason('');
-      onToast('Booking cancelled and dates released.');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to cancel booking', true);
-    } finally {
-      setCancellingBooking(false);
-    }
-  };
-
   const visibleBookings = grouped[activeTab];
 
   return (
@@ -219,13 +208,13 @@ export function TripsView({
           </p>
         </div>
 
-        {/* Equal-width 4-column Status Tabs on mobile so Declined never clips */}
+        {/* Equal-width 4-column status tabs on mobile so no label clips */}
         <div
           role="tablist"
           aria-label="Booking status tabs"
           className="grid w-full grid-cols-4 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
         >
-          {TRIP_TABS.map((tab) => (
+          {TRIP_GROUPS.map((tab) => (
             <button
               key={tab}
               type="button"
@@ -238,7 +227,7 @@ export function TripsView({
                   : 'text-[#6B625C] hover:text-[#231D1A]'
               }`}
             >
-              {tab} ({grouped[tab].length})
+              {TAB_LABEL[tab]} ({grouped[tab].length})
             </button>
           ))}
         </div>
@@ -248,29 +237,17 @@ export function TripsView({
       {visibleBookings.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-[#E8E2D9] bg-white p-10 text-center">
           <p className="font-editorial text-lg font-medium text-[#231D1A]">
-            No {activeTab.toLowerCase()} trips right now
+            No {TAB_LABEL[activeTab].toLowerCase()} trips right now
           </p>
-          <p className="mt-1 text-sm text-[#6B625C]">
-            {activeTab === 'Upcoming'
-              ? 'Confirmed future stays accepted by your host will appear here.'
-              : activeTab === 'Pending'
-                ? 'When you request a stay, it appears here while waiting for the host to confirm.'
-                : activeTab === 'Past'
-                  ? 'Completed stays move here automatically after check-out so you can leave a review.'
-                  : 'Declined booking requests and host notes will be listed here.'}
-          </p>
+          <p className="mt-1 text-sm text-[#6B625C]">{EMPTY_TEXT[activeTab]}</p>
         </div>
       ) : (
         <div className="mt-6 space-y-4">
           {visibleBookings.map((booking) => {
             const listing = listingsByHash[booking.request.listing_hash];
             const cover = photosByHash[booking.request.listing_hash]?.[0];
-            const tripTab = classifyTripTab(
-              booking.response?.decision,
-              booking.request.check_out,
-              nowUs,
-            );
-            const isAccepted = tripTab === 'Upcoming' || tripTab === 'Past';
+            const lc = lifecycleOf(booking);
+            const isAccepted = lc.accepted_response_hash !== null || lc.stay_confirmed;
             const nights = countNights(booking.request.check_in, booking.request.check_out);
             const pricing = calculateDetailedStayPricing(
               listing?.extras,
@@ -278,7 +255,13 @@ export function TripsView({
               booking.request.check_out,
             );
             const formattedTotal = formatListingPrice(pricing.total, currency, listing?.extras);
-            const alreadyReviewed = reviewedBookingHashes.has(booking.request_hash);
+            const alreadyReviewed =
+              lc.review.already_reviewed || reviewedBookingHashes.has(booking.request_hash);
+            // Why a review is not open yet, for stays that will (or may) become reviewable.
+            const reviewNote =
+              !alreadyReviewed && !lc.actions.can_review && lc.stay_confirmed && lc.review.reason
+                ? lc.review.reason
+                : null;
 
             return (
               <article
@@ -303,38 +286,7 @@ export function TripsView({
                 <div className="flex flex-col justify-between p-5">
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold">
-                        {tripTab === 'Upcoming' && (
-                          <span className="inline-flex items-center gap-1 text-[#1F6E4A]">
-                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                            Confirmed by host
-                          </span>
-                        )}
-                        {tripTab === 'Past' && (
-                          <span className="inline-flex items-center gap-1 text-[#1F6E4A]">
-                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                            Completed stay
-                          </span>
-                        )}
-                        {tripTab === 'Pending' && (
-                          <span className="inline-flex items-center gap-1 text-[#B86B21]">
-                            <Clock className="h-4 w-4" aria-hidden="true" />
-                            Awaiting host confirmation
-                          </span>
-                        )}
-                        {tripTab === 'Declined' && booking.response?.decision === 'Cancelled' && (
-                          <span className="inline-flex items-center gap-1 text-[#C83E37]">
-                            <XCircle className="h-4 w-4" aria-hidden="true" />
-                            Cancelled
-                          </span>
-                        )}
-                        {tripTab === 'Declined' && booking.response?.decision !== 'Cancelled' && (
-                          <span className="inline-flex items-center gap-1 text-[#C83E37]">
-                            <XCircle className="h-4 w-4" aria-hidden="true" />
-                            Declined
-                          </span>
-                        )}
-                      </div>
+                      <LifecycleBadge lifecycle={lc} viewer="guest" />
                       <span className="font-mono text-xs text-[#6B625C]">
                         {formatRangeShort(booking.request.check_in, booking.request.check_out)}
                       </span>
@@ -359,6 +311,10 @@ export function TripsView({
                       {formattedTotal.isFiatOnlyFallback ? ' (Fiat only)' : ''} (incl. 2% fee)
                     </p>
 
+                    <p className="mt-2 text-xs text-[#4A423D]" data-testid="lifecycle-explanation">
+                      {statusExplanation(lc, 'guest')}
+                    </p>
+
                     {booking.response?.note && (
                       <div className="mt-3 rounded-xl bg-[#FAF9F6] px-3.5 py-2.5 text-xs text-[#231D1A]">
                         <span className="font-semibold text-[#6B625C]">
@@ -372,7 +328,7 @@ export function TripsView({
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#F0EAE1] pt-4">
-                    {tripTab === 'Past' && !alreadyReviewed && (
+                    {lc.actions.can_review && !alreadyReviewed && (
                       <button
                         type="button"
                         onClick={() => setReviewTarget(booking)}
@@ -400,26 +356,26 @@ export function TripsView({
                       )}
                     </button>
 
-                    {tripTab === 'Upcoming' && !alreadyReviewed && (
+                    {reviewNote && (
                       <span
                         data-testid="review-locked-note"
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#6B625C]"
                       >
                         <Clock className="h-3.5 w-3.5 shrink-0 text-[#8A7F78]" aria-hidden="true" />
                         <span>
-                          Reviews open after check-out on {formatUnixUsDate(booking.request.check_out)}
+                          {lc.status === 'Confirmed' || lc.status === 'AcceptedNoEscrow'
+                            ? `Reviews open after check-out on ${formatUnixUsDate(booking.request.check_out)}`
+                            : reviewNote}
                         </span>
                       </span>
                     )}
 
-                    {tripTab === 'Upcoming' && (
+                    {/* Ordinary cancellation only; a paid escrow booking is cancelled from its payment panel. */}
+                    {lc.actions.can_cancel && (
                       <button
                         type="button"
                         data-testid="cancel-booking-btn"
-                        onClick={() => {
-                          setCancelTarget(booking);
-                          setCancelReason('');
-                        }}
+                        onClick={() => setCancelTarget(booking)}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#C83E37]/30 bg-white px-3.5 py-2 text-xs font-semibold text-[#C83E37] hover:bg-[#FDF2F1] cursor-pointer"
                       >
                         <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -427,7 +383,7 @@ export function TripsView({
                       </button>
                     )}
 
-                    {tripTab === 'Pending' &&
+                    {lc.actions.can_withdraw &&
                       (confirmWithdrawHash === booking.request_hash ? (
                         <div
                           data-testid="withdraw-confirm-bar"
@@ -472,7 +428,15 @@ export function TripsView({
                       </span>
                     )}
                   </div>
-                  {isAccepted && <EscrowPanel requestHash={booking.request_hash} viewer="guest" />}
+                  {lc.escrow === 'Escrow' && (
+                    <EscrowPanel
+                      requestHash={booking.request_hash}
+                      viewer="guest"
+                      lifecycle={lc}
+                      onChanged={onReviewSubmitted}
+                      onCancel={lc.actions.can_escrow_cancel ? () => setCancelTarget(booking) : undefined}
+                    />
+                  )}
                 </div>
               </article>
             );
@@ -684,90 +648,21 @@ export function TripsView({
           </div>
         </div>
       )}
-      {/* Cancel Upcoming Booking Confirmation Modal */}
-      {cancelTarget && (() => {
-        const listing = listingsByHash[cancelTarget.request.listing_hash];
-        const policy = listing?.extras?.cancellation_policy ?? 'Flexible';
-        const timeline = buildCancellationTimeline(policy, cancelTarget.request.check_in);
-        return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cancel-booking-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-4 backdrop-blur-[2px]"
-          >
-            <div className="w-full max-w-lg rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <h2
-                  id="cancel-booking-title"
-                  className="font-editorial text-xl font-semibold text-[#231D1A]"
-                >
-                  Cancel upcoming booking
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setCancelTarget(null)}
-                  aria-label="Close cancellation dialog"
-                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-
-              <p className="mt-1 text-sm text-[#6B625C]">
-                {listing?.title ?? 'Holochain Stay'} ·{' '}
-                {formatRangeShort(cancelTarget.request.check_in, cancelTarget.request.check_out)}
-              </p>
-
-              <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-[#6B625C]">
-                    Cancellation policy
-                  </span>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#231D1A] border border-[#E8E2D9]">
-                    {policy}
-                  </span>
-                </div>
-                <p className="mt-2 text-sm font-semibold text-[#231D1A]">{timeline.headline}</p>
-                <p className="mt-1 text-xs text-[#6B625C]">{timeline.subline}</p>
-              </div>
-
-              <form onSubmit={handleCancelBooking} className="mt-4 space-y-4">
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#231D1A]">
-                    Optional note to host
-                  </span>
-                  <textarea
-                    rows={3}
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    placeholder="Let your host know why your plans changed…"
-                    className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                  />
-                </label>
-
-                <div className="flex justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setCancelTarget(null)}
-                    className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                  >
-                    Keep booking
-                  </button>
-                  <button
-                    type="submit"
-                    data-testid="confirm-cancel-booking-btn"
-                    disabled={cancellingBooking}
-                    className="rounded-xl bg-[#C83E37] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8302A] disabled:opacity-50 cursor-pointer"
-                  >
-                    {cancellingBooking ? 'Cancelling…' : 'Confirm cancellation'}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Shared cancellation dialog (ordinary or escrow route, from the lifecycle) */}
+      {cancelBooking && (
+        <CancelBookingDialog
+          adapter={adapter}
+          booking={cancelBooking}
+          listing={listingsByHash[cancelBooking.request.listing_hash]}
+          viewer="guest"
+          onClose={() => setCancelTarget(null)}
+          onDone={async (message) => {
+            await onReviewSubmitted();
+            onToast(message);
+          }}
+          onError={(message) => onToast(message, true)}
+        />
+      )}
     </div>
   );
 }

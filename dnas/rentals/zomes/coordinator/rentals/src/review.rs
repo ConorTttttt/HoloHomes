@@ -2,7 +2,7 @@ use hdk::prelude::*;
 use identity_attestation::IsSamePersonEntry;
 use rentals_integrity::*;
 
-use crate::booking::booking_response_record;
+use crate::booking::{resolve_booking, LifecycleCtx};
 use crate::{call_local_zome, decode_entry, guest_error, must_get_record, records_for_links};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -15,9 +15,13 @@ pub struct CreateReviewInput {
 /// Reviews a stay. If the guest has signed in with Flowsta Vault, their newest identity
 /// attestation is attached so readers can see the review comes from a verified identity.
 ///
-/// Validation enforces that the reviewer made the booking, the host accepted it, and check-out
-/// has passed. The one-review-per-booking check here is best effort: two devices racing can
-/// both pass it, since validation cannot prove that no other review exists.
+/// The coordinator only writes a review the booking's lifecycle says is eligible: the caller is
+/// the guest, the stay was completed (escrow: settled, or ended with evidence of a stay; without
+/// escrow: accepted and not cancelled), check-out has passed, no dispute is open, and the
+/// booking has no review yet. Integrity validation independently enforces that the reviewer made
+/// the booking, the host accepted it, and check-out has passed; it cannot see escrow outcomes
+/// (see docs/BOOKING_LIFECYCLE.md). The one-review-per-booking check is best effort: two devices
+/// racing can both pass it, since validation cannot prove that no other review exists.
 #[hdk_extern]
 pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
     let me = agent_info()?.agent_initial_pubkey;
@@ -26,20 +30,22 @@ pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
         return Err(guest_error("You can only review your own bookings"));
     }
     let request: BookingRequest = decode_entry(&request_record)?;
-    let response_record = booking_response_record(&input.booking_request_hash)?
-        .ok_or_else(|| guest_error("The host has not responded to this booking yet"))?;
-    let response: BookingResponse = decode_entry(&response_record)?;
-    if response.decision != BookingDecision::Accepted {
-        return Err(guest_error("Only accepted bookings can be reviewed"));
-    }
-
-    let now = sys_time()?;
-    if now < request.check_out {
+    let ctx = LifecycleCtx::new(true)?;
+    let view = ctx.view(resolve_booking(request_record)?, None, false)?;
+    let lifecycle = view.lifecycle.expect("views carry a lifecycle");
+    if !lifecycle.review.eligible {
         return Err(guest_error(
-            "You can only leave a review after your stay has checked out.",
+            lifecycle
+                .review
+                .reason
+                .unwrap_or_else(|| "This booking cannot be reviewed".into()),
         ));
     }
+    let accepted_response_hash = lifecycle
+        .accepted_response_hash
+        .ok_or_else(|| guest_error("The host's acceptance is not visible yet; try again shortly"))?;
 
+    // Re-check for a review on the network just before writing.
     let existing = get_links(
         LinkQuery::try_new(
             input.booking_request_hash.clone(),
@@ -53,7 +59,7 @@ pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
 
     let review = Review {
         booking_request_hash: input.booking_request_hash.clone(),
-        booking_response_hash: response_record.action_address().clone(),
+        booking_response_hash: accepted_response_hash,
         rating: input.rating,
         text: input.text,
         identity_link_hash: my_identity_link(&me)?,

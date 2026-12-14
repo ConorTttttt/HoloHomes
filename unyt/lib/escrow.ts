@@ -212,6 +212,41 @@ export class HoloHomesClient {
   getEscrowWork = () => this.call<BookingPaymentView[]>('get_escrow_work');
   recordEvent = (request_hash: ActionHash, kind: BookingEventKind, note = '') =>
     this.call<unknown>('record_booking_event', { request_hash, kind, note });
+  /** One booking with its coordinator-derived lifecycle (see docs/BOOKING_LIFECYCLE.md). */
+  getBooking = (request_hash: ActionHash) => this.call<BookingViewWithLifecycle | null>('get_booking', request_hash);
+  /**
+   * Records on HoloHomes that a paid booking was cancelled through its escrow, so the booking
+   * shows "cancellation pending" until the executor's outcome lands. Idempotent.
+   */
+  recordEscrowCancellation = (booking_request_hash: ActionHash, reason: string | null = null) =>
+    this.call<unknown>('record_escrow_cancellation', { booking_request_hash, reason });
+}
+
+/**
+ * The parts of the coordinator's booking lifecycle these helpers and tests read. The full shape
+ * lives in ui/src/lib/bookingLifecycle.ts.
+ */
+export interface BookingLifecycleSummary {
+  status: string;
+  payment_status: string | null;
+  escrow: 'NotApplicable' | 'Escrow' | 'Unknown';
+  last_outcome: string | null;
+  holds_dates: boolean;
+  stay_confirmed: boolean;
+  stay_completed: boolean;
+  synchronising: boolean;
+  awaiting_executor: boolean;
+  executor_delayed: boolean;
+  cancelled_by: 'Guest' | 'Host' | null;
+  actions: Record<string, boolean>;
+  review: { eligible: boolean; reason: string | null; already_reviewed: boolean };
+}
+
+export interface BookingViewWithLifecycle {
+  request_hash: ActionHash;
+  response: { decision: string; note: string } | null;
+  lifecycle: BookingLifecycleSummary | null;
+  payment: BookingPaymentView | null;
 }
 
 /**
@@ -528,12 +563,15 @@ export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentV
     // Unyt reads a ProvidedBy data input from the payload key named like the input.
     data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(reason ? { reason } : {}) } },
   });
-  // The parked signal is the instruction the escrow acts on. The HoloHomes event only mirrors it
-  // for the booking timeline, and is refused while this agent's view still lags the escrow.
+  // The parked signal is the instruction the escrow acts on. The HoloHomes record only mirrors it
+  // for the booking timeline (a cancellation shows as pending until the executor's outcome), and
+  // is refused while this agent's view still lags the escrow. A failed mirror can be re-sent:
+  // record_escrow_cancellation is idempotent and stays open to the cancelling party.
   let mirrored = true;
   try {
     if (kind === 'checkout') await ctx.hh.recordEvent(view.request_hash, 'CheckedOut');
     if (kind === 'dispute') await ctx.hh.recordEvent(view.request_hash, { DisputeOpened: { reason } });
+    if (kind === 'cancel') await ctx.hh.recordEscrowCancellation(view.request_hash, reason || null);
   } catch {
     mirrored = false;
   }

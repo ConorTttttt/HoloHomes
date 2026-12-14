@@ -1,4 +1,5 @@
 pub mod booking;
+pub mod lifecycle;
 pub mod listing;
 pub mod message;
 pub mod payment;

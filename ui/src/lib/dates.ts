@@ -9,6 +9,9 @@ export type TripTab = 'Upcoming' | 'Pending' | 'Past' | 'Declined';
 /**
  * Categorises a guest booking into Upcoming, Pending, Past, or Declined
  * using its check_out timestamp in Unix microseconds.
+ *
+ * @deprecated Decision-only: it cannot see payment, expiry or refunds. Screens group bookings
+ * with `tripGroup(lifecycleOf(booking))` from lib/bookingLifecycle.ts.
  */
 export function classifyTripTab(
   decision: BookingDecision | null | undefined,

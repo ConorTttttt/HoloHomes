@@ -53,6 +53,9 @@ import type {
   ListingView,
 } from '../adapters/HoloHomesAdapter';
 import { AcceptWithEscrowButton, EscrowPanel } from '../unyt/EscrowPanel';
+import { hostGroup, lifecycleOf, statusBadge, statusExplanation, TONE_TEXT, type HostGroup } from '../lib/bookingLifecycle';
+import { LifecycleBadge } from './LifecycleBadge';
+import { CancelBookingDialog } from './CancelBookingDialog';
 
 type HostTab = 'listings' | 'requests' | 'calendar';
 
@@ -193,8 +196,6 @@ export function HostDashboard({
   const [draftMessage, setDraftMessage] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancellingBooking, setCancellingBooking] = useState(false);
 
   useEffect(() => {
     if (!messageBooking) return;
@@ -228,23 +229,6 @@ export function HostDashboard({
       onToast(err instanceof Error ? err.message : 'Failed to send message', true);
     } finally {
       setSendingMessage(false);
-    }
-  };
-
-  const handleHostCancelBooking = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!cancelTarget) return;
-    setCancellingBooking(true);
-    try {
-      await adapter.cancelBooking(cancelTarget.request_hash, cancelReason.trim() || undefined);
-      await onRefresh();
-      setCancelTarget(null);
-      setCancelReason('');
-      onToast('Booking cancelled and dates released on calendar.');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to cancel booking', true);
-    } finally {
-      setCancellingBooking(false);
     }
   };
 
@@ -289,6 +273,17 @@ export function HostDashboard({
   const decidedRequests = useMemo(
     () => incomingRequests.filter((r) => r.response !== null),
     [incomingRequests],
+  );
+  // Decided bookings by where they stand: anything with money or dates in motion is Active.
+  const decidedGroups = useMemo(
+    () =>
+      (['Active', 'Past', 'Closed'] as HostGroup[])
+        .map((group) => ({
+          group,
+          items: decidedRequests.filter((r) => hostGroup(lifecycleOf(r)) === group),
+        }))
+        .filter((g) => g.items.length > 0),
+    [decidedRequests],
   );
 
   const listingsMap = useMemo(() => {
@@ -441,6 +436,7 @@ export function HostDashboard({
   };
 
   const handleDecideBooking = async (booking: BookingView, decision: 'Accepted' | 'Declined') => {
+    if (decidingHash) return;
     setDecidingHash(booking.request_hash);
     try {
       await adapter.respondToBooking({
@@ -712,6 +708,11 @@ export function HostDashboard({
   );
   const monthCells = buildMonthGrid(calMonth.year, calMonth.month);
   const activeBookingBusy = bookingBusyByHash[activeCalHash] ?? [];
+  // The bookings behind those busy ranges, labelled by where each stands (awaiting payment,
+  // confirmed, settling, disputed...). Cancelled and expired ones no longer hold dates.
+  const heldCalBookings = incomingRequests
+    .filter((r) => r.request.listing_hash === activeCalHash && lifecycleOf(r).holds_dates)
+    .sort((a, b) => a.request.check_in - b.request.check_in);
   const activeHostBlocked = hostBlockedByHash[activeCalHash] ?? [];
 
   const dragRangeIso = useMemo(() => {
@@ -1003,9 +1004,7 @@ export function HostDashboard({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-[#B86B21]">
-                            Awaiting your decision
-                          </span>
+                          <LifecycleBadge lifecycle={lifecycleOf(req)} viewer="host" showPayment={false} />
                           <button
                             type="button"
                             onClick={() => setMessageBooking(req)}
@@ -1079,6 +1078,7 @@ export function HostDashboard({
                             <AcceptWithEscrowButton
                               requestHash={req.request_hash}
                               disabled={hasConflict || decidingHash === req.request_hash}
+                              onBusyChange={(b) => setDecidingHash(b ? req.request_hash : null)}
                               onDone={async () => {
                                 await onRefresh();
                                 onToast('Booking accepted. The guest can now pay into the HHT escrow.');
@@ -1107,13 +1107,16 @@ export function HostDashboard({
           {decidedRequests.length > 0 && (
             <section className="border-t border-[#E8E2D9] pt-6">
               <h2 className="font-editorial text-base font-semibold text-[#231D1A]">
-                Recent Responses ({decidedRequests.length})
+                Bookings ({decidedRequests.length})
               </h2>
-              <div className="mt-3 divide-y divide-[#E8E2D9] rounded-2xl border border-[#E8E2D9] bg-white">
-                {decidedRequests.map((req) => {
-                  const isUpcomingAccepted =
-                    req.response?.decision === 'Accepted' &&
-                    req.request.check_out > Date.now() * 1000;
+              {decidedGroups.map(({ group, items }) => (
+              <div key={group} className="mt-3">
+              <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#6B625C]">
+                {group === 'Active' ? 'Active & upcoming' : group === 'Past' ? 'Past stays' : 'Cancelled & expired'} ({items.length})
+              </h3>
+              <div className="divide-y divide-[#E8E2D9] rounded-2xl border border-[#E8E2D9] bg-white">
+                {items.map((req) => {
+                  const lc = lifecycleOf(req);
                   const isUnseenCancel =
                     req.response?.decision === 'Cancelled' &&
                     Boolean(unseenCancelledHashes?.has(req.request_hash));
@@ -1145,15 +1148,7 @@ export function HostDashboard({
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2.5">
-                          <span
-                            className={`font-semibold ${
-                              req.response?.decision === 'Accepted'
-                                ? 'text-[#1F6E4A]'
-                                : 'text-[#C83E37]'
-                            }`}
-                          >
-                            {req.response?.decision}
-                          </span>
+                          <LifecycleBadge lifecycle={lc} viewer="host" />
                           <button
                             type="button"
                             onClick={() => setMessageBooking(req)}
@@ -1167,13 +1162,12 @@ export function HostDashboard({
                               <span className="h-1.5 w-1.5 rounded-full bg-[#C83E37]" aria-hidden="true" />
                             )}
                           </button>
-                          {isUpcomingAccepted && (
+                          {/* Ordinary cancellation; a paid escrow booking is cancelled from its payment panel. */}
+                          {lc.actions.can_cancel && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setCancelTarget(req);
-                                setCancelReason('');
-                              }}
+                              data-testid="host-cancel-booking-btn"
+                              onClick={() => setCancelTarget(req)}
                               className="inline-flex items-center gap-1 rounded-lg border border-[#C83E37]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C83E37] hover:bg-[#FDF2F1] cursor-pointer"
                             >
                               <XCircle className="h-3 w-3" aria-hidden="true" />
@@ -1191,8 +1185,15 @@ export function HostDashboard({
                           )}
                         </div>
                       </div>
-                      {req.response?.decision === 'Accepted' && (
-                        <EscrowPanel requestHash={req.request_hash} viewer="host" />
+                      <p className="text-[11px] text-[#4A423D]">{statusExplanation(lc, 'host')}</p>
+                      {lc.escrow === 'Escrow' && (
+                        <EscrowPanel
+                          requestHash={req.request_hash}
+                          viewer="host"
+                          lifecycle={lc}
+                          onChanged={onRefresh}
+                          onCancel={lc.actions.can_escrow_cancel ? () => setCancelTarget(req) : undefined}
+                        />
                       )}
                       {req.response?.decision === 'Cancelled' && req.response.note && (
                         <p className="rounded-lg bg-white/80 px-3 py-1.5 text-[11px] text-[#6B625C] border border-[#C83E37]/20">
@@ -1204,6 +1205,8 @@ export function HostDashboard({
                   );
                 })}
               </div>
+              </div>
+              ))}
             </section>
           )}
         </div>
@@ -1474,21 +1477,39 @@ export function HostDashboard({
             <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#E8E2D9] pt-4 sm:grid-cols-2">
               <div>
                 <h3 className="text-xs font-semibold text-[#231D1A]">
-                  Confirmed stays ({activeBookingBusy.length})
+                  Dates held by bookings ({heldCalBookings.length || activeBookingBusy.length})
                 </h3>
-                {activeBookingBusy.length === 0 ? (
-                  <p className="mt-1 text-xs text-[#6B625C]">No confirmed guest stays yet.</p>
+                {heldCalBookings.length === 0 && activeBookingBusy.length === 0 ? (
+                  <p className="mt-1 text-xs text-[#6B625C]">No accepted guest bookings hold dates yet.</p>
+                ) : heldCalBookings.length > 0 ? (
+                  <ul className="mt-2 space-y-1.5 text-xs text-[#6B625C] tabular-nums">
+                    {heldCalBookings.map((b) => {
+                      const badge = statusBadge(lifecycleOf(b), 'host');
+                      return (
+                        <li
+                          key={b.request_hash}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5"
+                          data-testid="calendar-held-booking"
+                        >
+                          <span>
+                            {formatUnixUsDate(b.request.check_in)} → {formatUnixUsDate(b.request.check_out)}
+                          </span>
+                          <span className={`font-semibold ${TONE_TEXT[badge.tone]}`}>{badge.label}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 ) : (
                   <ul className="mt-2 space-y-1.5 text-xs text-[#6B625C] tabular-nums">
                     {activeBookingBusy.map((range, i) => (
                       <li
                         key={i}
-                        className="flex items-center justify-between rounded-lg border border-[#C5E5D4] bg-[#E7F4ED] px-3 py-1.5 text-[#1F6E4A]"
+                        className="flex items-center justify-between rounded-lg border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5"
                       >
                         <span>
                           {formatUnixUsDate(range.check_in)} → {formatUnixUsDate(range.check_out)}
                         </span>
-                        <span className="font-semibold">Confirmed</span>
+                        <span className="font-semibold">Held</span>
                       </li>
                     ))}
                   </ul>
@@ -2610,91 +2631,18 @@ export function HostDashboard({
       {/* Host Cancel Upcoming Booking Confirmation Modal */}
       {cancelTarget &&
         createPortal(
-          (() => {
-            const listingView = listingsMap[cancelTarget.request.listing_hash];
-            const policy = listingView?.listing.extras?.cancellation_policy ?? 'Flexible';
-            const timeline = buildCancellationTimeline(policy, cancelTarget.request.check_in);
-            return (
-              <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="host-cancel-booking-title"
-                className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-4 backdrop-blur-[2px]"
-              >
-                <div className="w-full max-w-lg rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
-                  <div className="flex items-center justify-between">
-                    <h2
-                      id="host-cancel-booking-title"
-                      className="font-editorial text-xl font-semibold text-[#231D1A]"
-                    >
-                      Cancel upcoming booking
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => setCancelTarget(null)}
-                      aria-label="Close cancellation dialog"
-                      className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
-                    >
-                      <X className="h-5 w-5" aria-hidden="true" />
-                    </button>
-                  </div>
-
-                  <p className="mt-1 text-sm text-[#6B625C]">
-                    {listingView?.listing.title ?? 'Your Listing'} ·{' '}
-                    {formatRangeShort(
-                      cancelTarget.request.check_in,
-                      cancelTarget.request.check_out,
-                    )}
-                  </p>
-
-                  <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-[#6B625C]">
-                        Cancellation policy
-                      </span>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-[#231D1A] border border-[#E8E2D9]">
-                        {policy}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-sm font-semibold text-[#231D1A]">{timeline.headline}</p>
-                    <p className="mt-1 text-xs text-[#6B625C]">{timeline.subline}</p>
-                  </div>
-
-                  <form onSubmit={handleHostCancelBooking} className="mt-4 space-y-4">
-                    <label className="block">
-                      <span className="mb-1.5 block text-xs font-semibold text-[#231D1A]">
-                        Optional note to guest
-                      </span>
-                      <textarea
-                        rows={3}
-                        value={cancelReason}
-                        onChange={(e) => setCancelReason(e.target.value)}
-                        placeholder="Explain why you need to cancel…"
-                        className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                      />
-                    </label>
-
-                    <div className="flex justify-end gap-2.5 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setCancelTarget(null)}
-                        className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                      >
-                        Keep booking
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={cancellingBooking}
-                        className="rounded-xl bg-[#C83E37] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#A8302A] disabled:opacity-50 cursor-pointer"
-                      >
-                        {cancellingBooking ? 'Cancelling…' : 'Confirm cancellation'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            );
-          })(),
+          <CancelBookingDialog
+            adapter={adapter}
+            booking={incomingRequests.find((r) => r.request_hash === cancelTarget.request_hash) ?? cancelTarget}
+            listing={listingsMap[cancelTarget.request.listing_hash]?.listing}
+            viewer="host"
+            onClose={() => setCancelTarget(null)}
+            onDone={async (message) => {
+              await onRefresh();
+              onToast(message);
+            }}
+            onError={(message) => onToast(message, true)}
+          />,
           document.body,
         )}
     </div>

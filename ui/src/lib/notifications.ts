@@ -1,13 +1,29 @@
-import type {
-  ActionHash,
-  AgentPubKey,
-  BookingMessage,
-  BookingStatus,
-  BookingView,
-} from '../adapters/HoloHomesAdapter';
-import { getBookingStatus } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, BookingMessage, BookingView } from '../adapters/HoloHomesAdapter';
+import { LIFECYCLE_STATUSES, lifecycleOf, type LifecycleStatus } from '../lib/bookingLifecycle';
 
-export type TrackedBookingStatus = BookingStatus;
+/** The booking lifecycle status last seen for a booking (see lib/bookingLifecycle.ts). */
+export type TrackedBookingStatus = LifecycleStatus;
+
+/**
+ * Statuses stored by the previous version, which tracked only the host's decision. 'Accepted'
+ * could be any accepted state, so it is dropped (seen afresh, without a toast); the others map
+ * onto the lifecycle status they always meant.
+ */
+const LEGACY_STATUS: Record<string, LifecycleStatus | null> = {
+  Pending: 'Requested',
+  Declined: 'Declined',
+  Cancelled: 'Cancelled',
+  Accepted: null,
+};
+
+export function migrateTrackedStatuses(stored: Record<ActionHash, string> | undefined): Record<ActionHash, TrackedBookingStatus> {
+  const out: Record<ActionHash, TrackedBookingStatus> = {};
+  for (const [hash, status] of Object.entries(stored ?? {})) {
+    if ((LIFECYCLE_STATUSES as readonly string[]).includes(status)) out[hash] = status as LifecycleStatus;
+    else if (LEGACY_STATUS[status]) out[hash] = LEGACY_STATUS[status]!;
+  }
+  return out;
+}
 
 export type AgentNotificationState = {
   /** Last-read timestamp (Unix microseconds) per thread key (`booking_request_hash`). */
@@ -61,8 +77,8 @@ export function loadAgentNotificationState(agentPubKey: AgentPubKey): AgentNotif
     const parsed = JSON.parse(raw) as Partial<AgentNotificationState>;
     return {
       lastReadByThread: parsed.lastReadByThread ?? {},
-      hostBookingStatuses: parsed.hostBookingStatuses ?? {},
-      guestBookingStatuses: parsed.guestBookingStatuses ?? {},
+      hostBookingStatuses: migrateTrackedStatuses(parsed.hostBookingStatuses),
+      guestBookingStatuses: migrateTrackedStatuses(parsed.guestBookingStatuses),
       unseenHostCancellations: Array.isArray(parsed.unseenHostCancellations)
         ? parsed.unseenHostCancellations
         : [],
@@ -142,9 +158,9 @@ export function detectNewIncomingMessages(
 }
 
 /**
- * Compares previous persisted booking statuses against the latest fetched bookings
- * to detect status transitions (including `Accepted -> Cancelled`, new `Pending` requests,
- * and withdrawn `Pending` requests).
+ * Compares previous persisted lifecycle statuses against the latest fetched bookings to detect
+ * transitions (new requests, acceptance, payment locked, cancellation pending → cancelled,
+ * expiry, disputes...) and withdrawn requests (a request that disappears).
  */
 export function detectBookingStatusTransitions(
   prevStatuses: Record<ActionHash, TrackedBookingStatus>,
@@ -154,7 +170,7 @@ export function detectBookingStatusTransitions(
   const transitions: BookingTransition[] = [];
 
   for (const booking of bookings) {
-    const status = getBookingStatus(booking);
+    const status = lifecycleOf(booking).status;
     nextStatuses[booking.request_hash] = status;
     const prev = prevStatuses[booking.request_hash] ?? null;
     if (prev !== status) {
@@ -164,7 +180,7 @@ export function detectBookingStatusTransitions(
 
   const withdrawnPendingHashes: ActionHash[] = [];
   for (const [hash, prevStatus] of Object.entries(prevStatuses)) {
-    if (prevStatus === 'Pending' && !(hash in nextStatuses)) {
+    if (prevStatus === 'Requested' && !(hash in nextStatuses)) {
       withdrawnPendingHashes.push(hash);
     }
   }

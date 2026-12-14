@@ -312,6 +312,16 @@ function convertBookingView(raw: RawBookingView): BookingView {
     request,
     response_hash: raw.response_hash ? encodeHashToBase64(raw.response_hash) : null,
     response: raw.response ? convertBookingResponse(raw.response) : null,
+    lifecycle: raw.lifecycle
+      ? {
+          ...raw.lifecycle,
+          accepted_response_hash: raw.lifecycle.accepted_response_hash
+            ? encodeHashToBase64(raw.lifecycle.accepted_response_hash)
+            : null,
+        }
+      : null,
+    payment: raw.payment ?? null,
+    review_hash: raw.review_hash ? encodeHashToBase64(raw.review_hash) : null,
   };
 }
 
@@ -541,6 +551,23 @@ export class HolochainAdapter implements HoloHomesAdapter {
     });
     const decoded = decodeEntry<RawBookingResponse>(rawRecord);
     return wrapRecord(rawRecord, convertBookingResponse(decoded));
+  }
+
+  async recordEscrowCancellation(
+    bookingRequestHash: ActionHash,
+    reason?: string,
+  ): Promise<HcRecord<BookingResponse>> {
+    const rawRecord = await this.api.recordEscrowCancellation({
+      booking_request_hash: decodeHashFromBase64(bookingRequestHash),
+      reason: reason?.trim() || null,
+    });
+    const decoded = decodeEntry<RawBookingResponse>(rawRecord);
+    return wrapRecord(rawRecord, convertBookingResponse(decoded));
+  }
+
+  async getBooking(bookingRequestHash: ActionHash): Promise<BookingView | null> {
+    const view = await this.api.getBooking(decodeHashFromBase64(bookingRequestHash));
+    return view ? convertBookingView(view) : null;
   }
 
   async respondToBooking(input: {

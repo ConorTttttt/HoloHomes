@@ -467,6 +467,27 @@ pub fn derive_state(
     events: &[(Record, BookingEvent)],
     now: Timestamp,
 ) -> DerivedState {
+    derive_state_from(
+        terms,
+        host,
+        events.iter().map(|(record, event)| EventFact { author: record.action().author(), kind: &event.kind }),
+        now,
+    )
+}
+
+/// One signed event as `derive_state_from` reads it.
+pub struct EventFact<'a> {
+    pub author: &'a AgentPubKey,
+    pub kind: &'a BookingEventKind,
+}
+
+/// [`derive_state`] over events already in commit order, from whatever records hold them.
+pub fn derive_state_from<'a>(
+    terms: &PaymentTerms,
+    host: &AgentPubKey,
+    events: impl IntoIterator<Item = EventFact<'a>>,
+    now: Timestamp,
+) -> DerivedState {
     let mut s = DerivedState {
         booking_status: BookingStatus::AwaitingPayment,
         payment_status: PaymentStatus::Unpaid,
@@ -478,10 +499,10 @@ pub fn derive_state(
         host_checked_out: false,
         releases_dates: false,
     };
-    for (record, event) in events {
-        let by_executor = record.action().author() == &terms.executor;
-        let by_host = record.action().author() == host;
-        match &event.kind {
+    for event in events {
+        let by_executor = event.author == &terms.executor;
+        let by_host = event.author == host;
+        match event.kind {
             BookingEventKind::PaymentAuthorised { unyt_agreement, .. } => {
                 if s.payment_status == PaymentStatus::Unpaid || s.payment_status == PaymentStatus::PaymentFailed {
                     s.payment_status = PaymentStatus::AuthorisationPending;
@@ -578,61 +599,53 @@ pub struct BookingEventView {
     pub event: BookingEvent,
 }
 
-pub(crate) fn booking_payment_view(request_hash: &ActionHash) -> ExternResult<Option<BookingPaymentView>> {
-    let Some((terms_hash, terms)) = payment_terms_for(request_hash)? else {
-        return Ok(None);
-    };
-    let terms_record = must_get_record(terms_hash.clone(), false)?;
-    let request_record = must_get_record(request_hash.clone(), false)?;
-    let request: BookingRequest = decode_entry(&request_record)?;
+/// The escrow view of a booking from records already fetched (see `booking::resolve_booking`).
+pub(crate) fn payment_view_from(
+    request_hash: &ActionHash,
+    request_record: &Record,
+    request: &BookingRequest,
+    terms_record: &Record,
+    terms: &PaymentTerms,
+    events: &[(Record, BookingEvent)],
+    ordinarily_cancelled: bool,
+    now: Timestamp,
+) -> BookingPaymentView {
     let host = terms_record.action().author().clone();
-    let events = booking_events(request_hash)?;
-    let mut state = derive_state(&terms, &host, &events, sys_time()?);
+    let mut state = derive_state(terms, &host, events, now);
     // An unpaid booking can still be cancelled the ordinary way (`cancel_booking`); once money
     // is in escrow, cancellation goes through the escrow so the refund follows the policy.
-    if state.payment_status == PaymentStatus::Unpaid && booking_cancelled(request_hash)? {
+    if state.payment_status == PaymentStatus::Unpaid && ordinarily_cancelled {
         state.booking_status = BookingStatus::Cancelled;
         state.releases_dates = true;
     }
-    Ok(Some(BookingPaymentView {
+    BookingPaymentView {
         request_hash: request_hash.clone(),
         guest: request_record.action().author().clone(),
         host,
         check_in: request.check_in,
         check_out: request.check_out,
-        terms_hash,
-        terms,
+        terms_hash: terms_record.action_address().clone(),
+        terms: terms.clone(),
         events: events
-            .into_iter()
+            .iter()
             .map(|(record, event)| BookingEventView {
                 event_hash: record.action_address().clone(),
                 author: record.action().author().clone(),
                 timestamp: record.action().timestamp(),
-                event,
+                event: event.clone(),
             })
             .collect(),
         state,
-    }))
-}
-
-fn booking_cancelled(request_hash: &ActionHash) -> ExternResult<bool> {
-    let Some(record) = crate::booking::booking_response_record(request_hash)? else {
-        return Ok(false);
-    };
-    let response: BookingResponse = decode_entry(&record)?;
-    Ok(response.decision == BookingDecision::Cancelled)
-}
-
-/// Refuses an ordinary cancellation once a payment for the booking has been authorised.
-pub(crate) fn ensure_no_escrow_payment(request_hash: &ActionHash) -> ExternResult<()> {
-    if let Some(view) = booking_payment_view(request_hash)? {
-        if view.state.payment_status != PaymentStatus::Unpaid {
-            return Err(guest_error(
-                "This booking's payment is in Unyt escrow: cancel it through the escrow so the refund follows the cancellation policy",
-            ));
-        }
     }
-    Ok(())
+}
+
+/// The escrow view of one booking, or `None` when no payment terms are visible.
+pub(crate) fn booking_payment_view(request_hash: &ActionHash) -> ExternResult<Option<BookingPaymentView>> {
+    let Some(request_record) = get(request_hash.clone(), GetOptions::default())? else {
+        return Ok(None);
+    };
+    let resolved = crate::booking::resolve_booking(request_record)?;
+    Ok(resolved.payment_view(sys_time()?))
 }
 
 #[hdk_extern]
@@ -658,10 +671,4 @@ pub fn get_escrow_work() -> ExternResult<Vec<BookingPaymentView>> {
     }
     views.sort_by_key(|v| std::cmp::Reverse(v.check_in));
     Ok(views)
-}
-
-/// Whether an accepted booking's dates are free again because its escrow path ended without
-/// a stay (expired unpaid, cancelled or refunded). Bookings without terms keep their dates.
-pub(crate) fn releases_dates(request_hash: &ActionHash) -> ExternResult<bool> {
-    Ok(booking_payment_view(request_hash)?.is_some_and(|view| view.state.releases_dates))
 }
