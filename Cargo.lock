@@ -6092,6 +6092,7 @@ dependencies = [
  "identity_attestation",
  "rentals_integrity",
  "serde",
+ "serde_json",
  "tokio",
 ]
 

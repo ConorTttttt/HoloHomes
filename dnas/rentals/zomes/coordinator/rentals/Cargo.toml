@@ -21,3 +21,4 @@ holochain = { workspace = true, features = ["wasmer-sys-cranelift", "test_utils"
 tokio = { workspace = true }
 ed25519-dalek = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
+serde_json = "1"

@@ -1393,26 +1393,234 @@ mod tests {
         // The guest parked, their client stopped, and the executor locked and recorded first.
         let req = request(10.0);
         let t = terms(&req, 0.0, "HHT-GBP", 0);
-        let events = [Ev(executor(), 0.2, executed("locked")), Ev(guest(), 0.3, authorised())];
-        let facts: Vec<(AgentPubKey, BookingEventKind)> = events.iter().map(|Ev(a, _, k)| (a.clone(), k.clone())).collect();
-        let s = derive_state_from(&t, &host(), facts.iter().map(|(a, k)| EventFact { author: a, kind: k }), at(0.4));
-        assert_eq!(s.payment_status, crate::payment::PaymentStatus::FundsLocked, "money state comes from the executor only");
+        let events = [
+            Ev(executor(), 0.2, executed("locked")),
+            Ev(guest(), 0.3, authorised()),
+        ];
+        let facts: Vec<(AgentPubKey, BookingEventKind)> = events
+            .iter()
+            .map(|Ev(a, _, k)| (a.clone(), k.clone()))
+            .collect();
+        let s = derive_state_from(
+            &t,
+            &host(),
+            facts.iter().map(|(a, k)| EventFact { author: a, kind: k }),
+            at(0.4),
+        );
+        assert_eq!(
+            s.payment_status,
+            crate::payment::PaymentStatus::FundsLocked,
+            "money state comes from the executor only"
+        );
         assert_eq!(s.booking_status, crate::payment::BookingStatus::Confirmed);
-        assert_eq!(s.unyt_agreement.as_deref(), Some("a"), "the late event names the agreement");
+        assert_eq!(
+            s.unyt_agreement.as_deref(),
+            Some("a"),
+            "the late event names the agreement"
+        );
     }
 
     #[test]
     fn a_second_authorisation_never_replaces_the_agreement() {
         let req = request(10.0);
         let t = terms(&req, 0.0, "HHT-GBP", 0);
-        let other = BookingEventKind::PaymentAuthorised { unyt_agreement: "b".into(), unyt_spend: "s2".into() };
+        let other = BookingEventKind::PaymentAuthorised {
+            unyt_agreement: "b".into(),
+            unyt_spend: "s2".into(),
+        };
         let facts = [
             (guest(), authorised()),
             (executor(), executed("locked")),
             (guest(), other),
         ];
-        let s = derive_state_from(&t, &host(), facts.iter().map(|(a, k)| EventFact { author: a, kind: k }), at(0.4));
+        let s = derive_state_from(
+            &t,
+            &host(),
+            facts.iter().map(|(a, k)| EventFact { author: a, kind: k }),
+            at(0.4),
+        );
         assert_eq!(s.unyt_agreement.as_deref(), Some("a"));
         assert_eq!(s.payment_status, crate::payment::PaymentStatus::FundsLocked);
+    }
+    // ── The shared financial fixture (unyt/test/fixtures/financial-scenarios.json) ──────────
+    // The TypeScript accounting and verification tests read the same file, so the coordinator's
+    // quote, policy derivation and cancellation estimate cannot drift from what clients check.
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        amount_vectors: Vec<(String, String)>,
+        scenarios: Vec<FxScenario>,
+    }
+    #[derive(Deserialize)]
+    struct FxQuote {
+        accommodation: String,
+        deposit: String,
+        service_fee: String,
+        total: String,
+        late_cancel_host_amount: String,
+    }
+    #[derive(Deserialize)]
+    struct FxSplit {
+        host: String,
+        guest: String,
+        fee: String,
+    }
+    #[derive(Deserialize)]
+    struct FxScenario {
+        name: String,
+        listing_currency: String,
+        currency: String,
+        unit_index: u8,
+        nightly: String,
+        nightly_f64: f64,
+        nights: u32,
+        deposit_nights: u32,
+        service_fee: String,
+        policy: String,
+        quote: FxQuote,
+        outcomes: std::collections::BTreeMap<String, FxSplit>,
+    }
+
+    fn fixture() -> Fixture {
+        serde_json::from_str(include_str!(
+            "../../../../../../unyt/test/fixtures/financial-scenarios.json"
+        ))
+        .expect("financial-scenarios.json parses")
+    }
+
+    /// The scenario's stay, checking in 10 days after T0, and its terms accepted at day -20.5.
+    fn fixture_booking(s: &FxScenario) -> (BookingRequest, PaymentTerms) {
+        let req = BookingRequest {
+            listing_hash: hash(10),
+            check_in: at(10.0),
+            check_out: at(10.0 + s.nights as f64),
+            guests: 2,
+            message: String::new(),
+        };
+        let accommodation = parse_amount(&s.quote.accommodation).unwrap();
+        let d = derive_terms(
+            escrow_policy(&s.policy).unwrap(),
+            req.check_in,
+            req.check_out,
+            at(-20.5),
+            accommodation,
+        );
+        let terms = PaymentTerms {
+            request_hash: hash(11),
+            accepted_response_hash: hash(12),
+            escrow_service_hash: hash(13),
+            executor: executor(),
+            fee_receiver: executor(),
+            currency: s.currency.clone(),
+            unit_index: s.unit_index,
+            accommodation: s.quote.accommodation.clone(),
+            deposit: s.quote.deposit.clone(),
+            service_fee: s.quote.service_fee.clone(),
+            total: s.quote.total.clone(),
+            policy: s.policy.clone(),
+            late_cancel_host_amount: format_amount(d.late_cancel_host_amount),
+            payment_deadline: d.payment_deadline,
+            cancel_deadline: d.cancel_deadline,
+            host_settle_after: d.host_settle_after,
+            price_reference: None,
+        };
+        (req, terms)
+    }
+
+    #[test]
+    fn amounts_match_the_shared_fixture() {
+        for (text, micros) in fixture().amount_vectors {
+            let micros: i128 = micros.parse().unwrap();
+            assert_eq!(parse_amount(&text), Ok(micros), "{text}");
+            assert_eq!(format_amount(micros), text);
+        }
+    }
+
+    #[test]
+    fn quotes_and_policies_match_the_shared_fixture() {
+        for s in fixture().scenarios {
+            assert_eq!(
+                escrow_currency_for(&s.listing_currency),
+                Some(s.currency.as_str()),
+                "{}",
+                s.name
+            );
+            let nightly = parse_amount(&s.nightly).unwrap();
+            assert_eq!(
+                crate::payment::nightly_micros(s.nightly_f64),
+                Some(nightly),
+                "{}: the float nightly price rounds to the exact amount",
+                s.name
+            );
+            // The same arithmetic as quote_for.
+            let accommodation = nightly * s.nights as i128;
+            let deposit = nightly * s.deposit_nights as i128;
+            let fee = parse_amount(&s.service_fee).unwrap();
+            let (_, terms) = fixture_booking(&s);
+            assert_eq!(
+                format_amount(accommodation),
+                s.quote.accommodation,
+                "{}",
+                s.name
+            );
+            assert_eq!(format_amount(deposit), s.quote.deposit, "{}", s.name);
+            assert_eq!(format_amount(fee), s.quote.service_fee, "{}", s.name);
+            assert_eq!(
+                format_amount(accommodation + deposit + fee),
+                s.quote.total,
+                "{}",
+                s.name
+            );
+            assert_eq!(
+                terms.late_cancel_host_amount, s.quote.late_cancel_host_amount,
+                "{}: late share",
+                s.name
+            );
+        }
+    }
+
+    #[test]
+    fn cancellation_estimates_match_the_shared_fixture() {
+        let locked = [
+            Ev(guest(), -20.0, authorised()),
+            Ev(executor(), -19.9, executed("locked")),
+        ];
+        for s in fixture().scenarios {
+            let (req, terms) = fixture_booking(&s);
+            let view = payment_view(&req, terms, &locked, at(0.0), false);
+            let check = |est: CancellationEstimate, outcome: &str| {
+                let want = &s.outcomes[outcome];
+                assert_eq!(
+                    (
+                        est.guest_refund.as_deref(),
+                        est.host_amount.as_deref(),
+                        est.fee_amount.as_deref(),
+                        est.currency.as_deref(),
+                    ),
+                    (
+                        Some(want.guest.as_str()),
+                        Some(want.host.as_str()),
+                        Some(want.fee.as_str()),
+                        Some(s.currency.as_str()),
+                    ),
+                    "{}: {outcome}",
+                    s.name
+                );
+                assert_eq!(est.held.as_deref(), Some(s.quote.total.as_str()));
+            };
+            // Ten days before check-in every policy still refunds in full; 0.1 days before, none does.
+            check(
+                escrow_cancellation_estimate(&view, Party::Guest, None, at(0.0)),
+                "guest_cancelled_full_refund",
+            );
+            check(
+                escrow_cancellation_estimate(&view, Party::Guest, None, at(9.9)),
+                "guest_cancelled_late",
+            );
+            check(
+                escrow_cancellation_estimate(&view, Party::Host, None, at(9.9)),
+                "host_cancelled_full_refund",
+            );
+        }
     }
 }
