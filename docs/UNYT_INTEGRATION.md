@@ -268,15 +268,14 @@ Requirements:
 - The released Unyt DNA is built with hdk 0.7.1 and fails to `init` on a 0.7.0 conductor ("missing field `access`").
   The reverse is also true. For that reason HoloHomes now builds with hdk 0.7.1 / hdi 0.8.1, its lockfile pinned to
   the same Holochain sub-crate versions as Unyt's.
-- One way to get 0.7.1: `cargo install holochain --version =0.7.1 --locked --root ~/holochain-0.7.1`.
-  Then set `HOLOCHAIN_BIN=~/holochain-0.7.1/bin/holochain`.
+- `nix develop` provides holochain, hc and lair 0.7.1 (`flake.nix` pins Holonix's conductor to the 0.7.1 tag).
+  Outside Nix: `cargo install holochain --version =0.7.1 --locked --root <dir>`, then set `HOLOCHAIN_BIN` to it.
 - `scripts/launch-happ.sh` (the `npm start` path) passes `HOLOCHAIN_BIN` to hc-spin.
 
 ```bash
-npm install
+npm ci
 npm run fetch -w unyt          # unyt.happ v1.0.0-dev.1 (sha256-checked), smart_agreement_library @ b1b5b60
 npm run build:happ             # HoloHomes wasm + workdir/holo_airbnb.happ
-export HOLOCHAIN_BIN=/path/to/holochain-0.7.1
 
 npm run test -w unyt           # unit tests (fixtures only)
 npm run test:live -w unyt      # 21 live tests on real Unyt, ~10 min (set HC_TMP to a roomy disk)
@@ -285,7 +284,7 @@ npm run smoke -w unyt          # network, one payment, the library's lockbox agr
 npm run devnet -w unyt         # local HoloHomes Test network + executor (Ctrl-C to stop)
 npm run dev -w ui              # then open, in separate windows:
 #   http://localhost:5173/?devnet=host           Hosting → Requests → "Accept with HHT escrow"
-#   http://localhost:5173/?devnet=guest          Trips → booking → "Authorise 205 HHT payment", "Check out"
+#   http://localhost:5173/?devnet=guest          Trips → booking → "Pay 205 HHT-GBP", "Check out"
 #   http://localhost:5173/?devnet=holohomes-ops  DEV panel: run executor, resolve disputes
 ```
 

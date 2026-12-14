@@ -1,26 +1,96 @@
-# HoloAirBNB
+# HoloHomes
 
-A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.1 / hdi 0.8.1; needs a 0.7.1 conductor).
+A peer-to-peer accommodation marketplace on **Holochain 0.7**, with booking payments held in escrow by **Unyt Smart
+Agreements** and identity through **Flowsta Vault**. This is **Alpha 1**: it runs on a private test network, and
+payments use **HHT test credits with no monetary value**.
 
-- Hosts publish listings. Each one gets a **geohash** and an **Uber H3** cell, and is indexed
-  at several precisions of each.
-- Guests search by radius using a geohash neighbourhood, an H3 `grid_disk`, or both. Results
-  are ranked by **Haversine** distance, and **Euclidean** distance is returned alongside.
-- Guests request bookings, hosts accept or decline, and guests review stays once they've ended.
-- Sign-in is through **Flowsta Vault**, the same identity system ProofPoll uses. A signed-in
-  guest's reviews carry a verifiable identity attestation.
+> **Demo pricing.** The HoloFuel reference price shown at booking is the HOT token price from CoinGecko, published by
+> a demo pricing oracle. **TODO(release): upgrade to actual HoloFuel pricing before the actual release.**
 
-- Bookings can be paid in **HHT test credits** through a **Unyt Smart Agreement**. The agreement locks the guest's
-  payment, then settles it, refunds it or holds it for a dispute. This runs on a private test network with a trusted
-  test executor, and HHT has no real monetary value. See [docs/UNYT_INTEGRATION.md](docs/UNYT_INTEGRATION.md).
-- If the escrow executor crashes, stalls or restarts, its next pass re-derives every outstanding operation from Unyt
-  and HoloHomes, records what already ran, and runs only what is due. Guests and hosts can verify the money outcome
-  on Unyt and collect their own payouts. The pinned Unyt release does **not** allow a second executor or a participant
-  timeout, so locked funds still depend on the one executor key. See [docs/ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md),
-  [docs/UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md) and
-  [docs/EXECUTOR_RUNBOOK.md](docs/EXECUTOR_RUNBOOK.md).
-- The HoloFuel reference price shown at booking is **demo pricing**: the HOT token price from CoinGecko, published
-  by a Unyt pricing oracle agent. **TODO(release): upgrade to actual HoloFuel pricing before the actual release.**
+See [docs/ALPHA_1.md](docs/ALPHA_1.md) for the guest and host walkthrough,
+[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for what is not done or not enforced, and
+[docs/INTEGRATION_REPORT.md](docs/INTEGRATION_REPORT.md) for how this release was assembled and tested.
+
+## What Alpha 1 does
+
+**Implemented and tested**
+
+- **Listings.** Hosts create and edit listings with photos, pricing (GBP, EUR, USD, or HoloFuel), a cancellation
+  policy and manual date blocks. Each listing is indexed by **geohash** and **Uber H3** cell.
+- **Search and map.** Guests search by radius (geohash, H3 or both), filter by guests and available dates, and browse
+  on a MapLibre map. Results are ranked by Haversine distance.
+- **Bookings.** Guests request stays; hosts accept or decline. One canonical **booking lifecycle** is derived by the
+  coordinator for each reader and drives every screen, the calendar, cancellation and review eligibility
+  ([BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md)).
+- **Messaging** between guest and host on each booking, and **reviews** after a completed stay.
+- **Escrow payments (devnet).** A host can accept with escrow. The guest's payment in the listing's own currency unit
+  (HHT-GBP, HHT-EUR or HHT-USD) is locked by a Unyt Smart Agreement, then settled (host paid, deposit returned, service
+  fee taken once), refunded under the cancellation policy, or held for a dispute
+  ([UNYT_INTEGRATION.md](docs/UNYT_INTEGRATION.md)).
+- **Executor reconciliation and recovery.** After a crash, stall or restart, the escrow executor re-derives all work
+  from Unyt and HoloHomes records, records what already ran, and runs only what is due. Participants can verify every
+  execution on Unyt and collect their own payouts ([ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md),
+  [EXECUTOR_RUNBOOK.md](docs/EXECUTOR_RUNBOOK.md)).
+- **Flowsta Vault identity.** A signed-in guest's reviews carry a verifiable identity attestation.
+
+**Not in Alpha 1** (in development separately): Travel Wallet, wallet activity, account dashboard, first-time
+onboarding, and the browser (Playwright) test suite. See
+[INTEGRATION_REPORT.md](docs/INTEGRATION_REPORT.md#outstanding-work).
+
+**Trusted components.** The escrow executor is a **trusted test executor**: it decides when agreements run and
+arbitrates disputes, and locked funds depend on its single key. The pinned Unyt release offers no secondary executor
+or participant timeout ([UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md)).
+
+## Requirements
+
+| Component | Version | Notes |
+|---|---|---|
+| Holochain conductor, `hc`, lair | **0.7.1** | Provided by `nix develop` (Holonix `main-0.7`, conductor pinned to 0.7.1 in `flake.nix`). A 0.7.0 conductor cannot install the hdk 0.7.1 DNAs. |
+| hdk / hdi | 0.7.1 / 0.8.1 | Pinned in `Cargo.toml`. |
+| Rust | stable, with `wasm32-unknown-unknown` | Provided by `nix develop`. |
+| Node.js | 24 (22.18+ works) | Tests run TypeScript directly with `node --test`. |
+| Unyt hApp | `unyt-sandbox v1.0.0-dev.1` | Downloaded and sha256-verified by `npm run fetch -w unyt`. |
+
+Outside Nix, put a Holochain 0.7.1 conductor on `PATH` or set `HOLOCHAIN_BIN` to it.
+
+## Getting started
+
+```bash
+nix develop                      # holochain/hc/lair 0.7.1, rust, node 24
+npm ci                           # exact dependencies from package-lock.json
+npm run fetch -w unyt            # pinned Unyt hApp + smart agreement library (sha256-checked)
+npm run build:happ               # zomes -> wasm -> workdir/holo_airbnb.happ
+```
+
+`npm run build:happ` works with any `CARGO_TARGET_DIR`. The first Sweettest build compiles the `holochain` crate and
+takes around 10 minutes; on a machine with little free RAM, cap the jobs with `CARGO_BUILD_JOBS=4`.
+
+### Run it
+
+| Mode | Command | What you get |
+|---|---|---|
+| UI preview | `npm run dev -w ui` | Mock adapter with seeded listings, in the browser. No conductor. |
+| Two-agent hApp | `npm start` (`AGENTS=3 npm start` for more) | hc-spin launches the hApp with one window per agent. Listings, search, bookings, messages and reviews; **no escrow**. |
+| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HoloHomes + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops` in separate windows. |
+
+The devnet and the `?devnet=` sessions exist only in development builds. See [docs/ALPHA_1.md](docs/ALPHA_1.md) for
+the full guest and host demonstration, and `npm run devnet -w unyt -- --no-executor` with `npm run executor -w unyt`
+to demonstrate an executor outage.
+
+### Tests
+
+```bash
+npm run test -w ui               # UI: lifecycle presentation, identity isolation, domain contracts, pricing
+npm run test -w unyt             # Unyt client: escrow, recovery, financial conservation, domain contracts
+npm run typecheck -w unyt        # Unyt client type check (the UI's is part of `npm run build -w ui`)
+cargo fmt -p rentals -p agent_linking --check   # coordinator crates only (see KNOWN_LIMITATIONS: DNA hash)
+cargo test --workspace           # pure Rust tests and the multi-agent Sweettests (needs build:happ first)
+npm run test:live -w unyt        # live suites 01-10 on the real Unyt hApp (~45 min; set HC_TMP to a roomy disk)
+npm run test:recovery -w unyt    # executor outage and restart suite only (09)
+```
+
+CI runs the fast checks on every push ([ci.yml](.github/workflows/ci.yml)) and the hApp, Sweettests and live suites
+in the pinned Nix shell ([integration.yml](.github/workflows/integration.yml)).
 
 ## Layout
 
@@ -30,30 +100,29 @@ crates/
   identity_attestation/   Flowsta-compatible IsSamePerson attestation + signature checks
 dnas/rentals/
   workdir/dna.yaml
-  zomes/integrity/rentals/        Listing, BookingRequest, BookingResponse, Review + validation
+  zomes/integrity/rentals/        Listing, BookingRequest/Response, Review, PaymentTerms, BookingEvent + validation
   zomes/integrity/agent_linking/  IsSamePerson entry + validation
-  zomes/coordinator/rentals/      listings, search, bookings, reviews (+ Sweettests in tests/)
+  zomes/coordinator/rentals/      listings, search, bookings, lifecycle, payments, messages, reviews (+ Sweettests)
   zomes/coordinator/agent_linking/ create_external_link, get_linked_agents, revoke_link
-workdir/happ.yaml
-unyt/                     Unyt integration: escrow template (Rhai), shared client, devnet,
-                          test executor, unit + live tests (see docs/UNYT_INTEGRATION.md)
+workdir/happ.yaml         the hApp (installed id and bundle name keep the historical `holo_airbnb`)
+ui/                       React + MapLibre client; adapters for Holochain, the devnet and a browser mock
+unyt/                     Unyt integration: escrow template (Rhai), shared client, devnet, executor,
+                          unit, contract, conservation and live tests
+docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKING_LIFECYCLE,
+                          UNYT_INTEGRATION, ESCROW_RECOVERY, UNYT_RECOVERY_CAPABILITIES, EXECUTOR_RUNBOOK
 ```
 
-## Commands
+## Troubleshooting
 
-```bash
-nix develop                 # Holonix main-0.7: hc, holochain, rust, node 24
-npm run build:happ          # build zomes to wasm and pack workdir/holo_airbnb.happ
-npm run test:geo            # geo unit tests (fast, no conductor)
-npm test                    # build, pack, then run everything including Sweettests
-npm run test:live -w unyt   # booking escrow on the real Unyt hApp (needs HOLOCHAIN_BIN=holochain 0.7.1)
-npm run devnet -w unyt      # local HoloHomes Test network; then `npm run dev -w ui`, open ?devnet=guest
-npm run test:recovery -w unyt   # escrow recovery and executor-outage tests on real Unyt (TESTs 1–16)
-npm run recovery:status -w unyt # read-only: outstanding escrow work and verified outcomes on the devnet
-```
-
-The first Sweettest build compiles the `holochain` crate and takes around 10 minutes.
-On a machine with little free RAM, cap the parallel jobs: `CARGO_BUILD_JOBS=4 npm test`.
+| Symptom | Cause and fix |
+|---|---|
+| "missing field access" when installing an app | The conductor is 0.7.0. Use `nix develop`, or set `HOLOCHAIN_BIN` to a 0.7.1 binary. |
+| `Failed to canonicalize resource path ... rentals.wasm` | An old `build:happ`. Pull, and use `npm run build:happ` (it stages wasm from any `CARGO_TARGET_DIR`). |
+| A guest sees **Synchronising** after the host accepted | The host's records have not reached the guest yet. It resolves once they gossip (at most 10 minutes without terms). |
+| **The escrow service is temporarily unavailable** | The executor is offline. Start it with `npm run executor -w unyt`; it reconciles before running anything. |
+| Disk fills during live tests | Each conductor uses ~0.5 GB. Set `HC_TMP` (and `TMPDIR`) to a roomy disk. |
+| Live suite killed by the OOM killer | Run it in a memory-capped scope; see [ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md#testing). |
+| Peers cannot see each other's data | They are on different DNA hashes. Everyone must run the same packed `.happ` (see KNOWN_LIMITATIONS). |
 
 ## Location search
 
@@ -154,7 +223,7 @@ import { linkFlowstaIdentity, getVaultStatus } from '@flowsta/holochain';
 import { decodeHashFromBase64, encodeHashToBase64 } from '@holochain/client';
 
 const { payload } = await linkFlowstaIdentity({
-  appName: 'HoloAirBNB',
+  appName: 'HoloHomes',
   clientId: import.meta.env.VITE_FLOWSTA_CLIENT_ID,   // register at dev.flowsta.com
   localAgentPubKey: encodeHashToBase64(myAgentPubKey),
 });
@@ -188,14 +257,17 @@ not on this DNA.
 Browser notes: Safari, Brave and phones can't reach the Vault on localhost. The SDK offers relay
 login for those cases.
 
-## Not done yet
+## Planned (not in Alpha 1)
 
-- A UI. Qwik (as in ProofPoll) or Svelte, packaged with Kangaroo-Electron.
-- Independent escrow recovery (a second executor, or a guest reclaim after a deadline). This needs Unyt capabilities
-  the pinned release lacks; see [docs/UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md#what-unyt-would-need-for-independent-recovery).
-- Host-to-guest reviews, and messaging, which could use ProofPoll's encrypted-entry pattern.
-- Network-enforced (integrity) escrow review rules. These need an integrity schema change and so a
-  new DNA hash; see [docs/BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md#reviews).
+- Travel Wallet, wallet activity, account dashboard and first-time onboarding (in development; see
+  [INTEGRATION_REPORT.md](docs/INTEGRATION_REPORT.md#outstanding-work)).
+- Escrow outside the devnet: a production executor with managed keys, and actual HoloFuel pricing.
+- Independent escrow recovery, which needs an upstream Unyt capability
+  ([UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md)).
+- Host-to-guest reviews.
+- Network-enforced (integrity) escrow review rules. These need an integrity schema change and so a new DNA hash; see
+  [docs/BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md#reviews).
 - Sharding very busy coarse index cells.
 - Flagging reviews from agents linked to the host's own identity.
 - A membrane, if the network shouldn't be open to everyone.
+- Packaging as a desktop app (Kangaroo-Electron).
