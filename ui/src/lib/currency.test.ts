@@ -26,7 +26,8 @@ test('formatHfAmount marks estimated rates cleanly and validates currency codes'
 
 test('formatMoney shows a listing currency exactly and converts other currencies', () => {
   assert.equal(formatMoney(180, 'EUR', 'EUR'), '€180');
-  assert.equal(formatMoney(153.5, 'GBP', 'GBP'), '£153.5');
+  assert.equal(formatMoney(153.5, 'GBP', 'GBP'), '£153.50');
+  assert.equal(formatMoney(123.456789, 'USD', 'USD'), '$123.456789', 'micro-unit prices are shown exactly');
   assert.equal(formatMoney(180, 'EUR', 'GBP'), '£153');
   assert.equal(formatMoney(100, 'GBP', 'USD'), '$127');
   assert.equal(formatMoney(100, 'GBP', 'HF'), '1,000 HF');

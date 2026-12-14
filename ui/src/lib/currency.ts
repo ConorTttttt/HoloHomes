@@ -108,7 +108,11 @@ export const toGbp = (amount: number, from: CurrencyCode): number => convertAmou
 export function formatMoney(amount: number, from: PriceCurrency, to: CurrencyCode): string {
   if (to === 'HF') return `${Math.round(convertAmount(amount, from, 'HF')).toLocaleString('en-GB')} HF`;
   const symbol = getCurrencyOption(to).symbol;
-  if (from === to) return `${symbol}${amount.toLocaleString('en-GB', { maximumFractionDigits: 6 })}`;
+  if (from === to) {
+    // Exact: whole amounts without decimals, others with at least two (£153.50) and up to six.
+    const fraction = !Number.isInteger(amount);
+    return `${symbol}${amount.toLocaleString('en-GB', { minimumFractionDigits: fraction ? 2 : 0, maximumFractionDigits: 6 })}`;
+  }
   return `${symbol}${Math.round(convertAmount(amount, from, to)).toLocaleString('en-GB')}`;
 }
 

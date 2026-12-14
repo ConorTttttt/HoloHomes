@@ -45,7 +45,7 @@ test('a displayed total is exactly the sum of its displayed parts', () => {
     const nights = p.nightlyQuotes.reduce((acc, q) => addAmounts(acc, q.exact.basePrice), '0');
     assert.equal(nights, e.originalSubtotal, `${s.name}: the nights add up to the subtotal`);
     // What the guest reads (own currency) shows every amount exactly, so the lines add up on screen.
-    const shown = (amount: number) => formatMoney(amount, p.currency, p.currency).replace(/[^0-9.]/g, '');
+    const shown = (amount: number) => formatMoney(amount, p.currency, p.currency).replace(/[^0-9.]/g, '').replace(/\.(\d*?)0+$/, '.$1').replace(/\.$/, '');
     assert.equal(shown(p.total), e.total, `${s.name}: total shown exactly`);
     assert.equal(shown(p.p2pFee), e.p2pFee, `${s.name}: fee shown exactly`);
   }

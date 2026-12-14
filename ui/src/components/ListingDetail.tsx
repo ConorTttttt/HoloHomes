@@ -1020,11 +1020,11 @@ export function ListingDetail({
 
                     {!showHfPrices && effectiveFiatCurrency !== pricing.currency && (
                       <p data-testid="charged-in-listing-currency" className="text-[11px] leading-snug text-[#6B625C]">
-                        Priced in {pricing.currency}: you pay{' '}
+                        Priced in {pricing.currency}: this estimate is{' '}
                         <span className="font-semibold text-[#231D1A]">
                           {formatMoney(pricing.total, pricing.currency, pricing.currency)}
-                        </span>
-                        . The {effectiveFiatCurrency} amount is an estimate at today's rate.
+                        </span>{' '}
+                        in the listing's currency. The {effectiveFiatCurrency} amounts are converted at today's indicative rate.
                       </p>
                     )}
 
