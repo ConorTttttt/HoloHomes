@@ -93,7 +93,8 @@ Open three windows:
 
 `npm start` launches the hApp in hc-spin with two agents (`AGENTS=3 npm start` for three). Listings, search, bookings,
 messaging and reviews work there. There is no escrow in this mode: accepted bookings show **Accepted (no escrow)** and
-payment is arranged outside HoloHomes.
+payment is arranged outside HoloHomes. The guest may see **Synchronising** for up to 10 minutes first
+(a known defect, see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#distributed-consistency)).
 
 ## The booking lifecycle
 

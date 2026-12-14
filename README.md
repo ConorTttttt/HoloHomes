@@ -118,7 +118,7 @@ docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKIN
 |---|---|
 | "missing field access" when installing an app | The conductor is 0.7.0. Use `nix develop`, or set `HOLOCHAIN_BIN` to a 0.7.1 binary. |
 | `Failed to canonicalize resource path ... rentals.wasm` | An old `build:happ`. Pull, and use `npm run build:happ` (it stages wasm from any `CARGO_TARGET_DIR`). |
-| A guest sees **Synchronising** after the host accepted | The host's records have not reached the guest yet. It resolves once they gossip (at most 10 minutes without terms). |
+| A guest sees **Synchronising** after the host accepted | The host's records have not reached the guest yet. It resolves once they gossip (at most 10 minutes without terms). For bookings accepted without escrow the guest currently waits the full 10 minutes on networked conductors: a known defect (`docs/KNOWN_LIMITATIONS.md`). |
 | **The escrow service is temporarily unavailable** | The executor is offline. Start it with `npm run executor -w unyt`; it reconciles before running anything. |
 | Disk fills during live tests | Each conductor uses ~0.5 GB. Set `HC_TMP` (and `TMPDIR`) to a roomy disk. |
 | Live suite killed by the OOM killer | Run it in a memory-capped scope; see [ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md#testing). |

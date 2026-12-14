@@ -57,6 +57,9 @@ holds**. Nothing is stored as "the" state. This has consequences:
 
 - **Eventual consistency.** The guest and the host can briefly see different states while records gossip. A guest who
   cannot yet see whether the host attached payment terms sees **Synchronising** (for up to 10 minutes), never a guess.
+  **Known defect (Alpha 1):** on networked conductors the guest of a booking accepted *without* escrow currently
+  sees Synchronising for the full 10 minutes before **Accepted (no escrow)**; the host's view is immediate. No money
+  action is offered meanwhile. See defect 11 in [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md).
 - **Double booking: complete on one host device, best effort across devices.** Only the listing's host can accept, so
   acceptance checks the host's *own source chain* for an overlapping booking that still holds the dates. Concurrent
   acceptances on one cell serialise on its chain head: exactly one succeeds (live test `10`, journey 2). A host running
