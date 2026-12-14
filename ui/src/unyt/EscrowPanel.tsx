@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
+  RefreshCw,
   Coins,
   Loader2,
   LockKeyhole,
@@ -13,12 +14,20 @@ import {
   acceptWithEscrowPriced,
   authorisePayment,
   escrowServiceForBooking,
-  escrowHistory,
+  findOrphanPayment,
   paidTo,
   sendEscrowSignal,
   type BookingPaymentView,
-  type EscrowExecution,
 } from '../../../unyt/lib/escrow.ts';
+import {
+  assessRecovery,
+  completeReceipts,
+  recoveryMessage,
+  resumeAuthorisation,
+  verifiedHistory,
+  type RecoveryAssessment,
+  type VerifiedExecution,
+} from '../../../unyt/lib/recovery.ts';
 import { addAmounts, b64, raw, subAmounts, toMicros, unitAmount, type UnytTransaction } from '../../../unyt/lib/transactor.ts';
 import { getEscrowSession, type EscrowSession } from './session';
 import { statusExplanation, type BookingLifecycle } from '../lib/bookingLifecycle';
@@ -165,7 +174,15 @@ const TONE: Record<string, string> = {
 export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCancel }: Props) {
   const session = useEscrowSession();
   const [view, setView] = useState<BookingPaymentView | null>(null);
-  const [history, setHistory] = useState<(EscrowExecution & { problems: string[] })[]>([]);
+  const [history, setHistory] = useState<VerifiedExecution[]>([]);
+  // Payouts on this agreement addressed to me that my client has not collected yet.
+  const [pending, setPending] = useState<UnytTransaction[]>([]);
+  // A payment I parked whose HoloHomes authorisation event is missing (my client stopped mid-way).
+  const [orphan, setOrphan] = useState<{ agreement: string; spend: string } | null>(null);
+  const [lastChecked, setLastChecked] = useState<number | null>(null);
+  // A financial action waiting for an explicit confirmation.
+  const [confirming, setConfirming] = useState<{ label: string; text: string; run: () => void } | null>(null);
+  const inFlight = useRef(false);
   const [balance, setBalance] = useState<string | null>(null);
   const [arriving, setArriving] = useState('0');
   const [busy, setBusy] = useState<string | null>(null);
@@ -183,28 +200,36 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     const v = await session.hh.getBookingPayment(raw(requestHash));
     if (gen !== generation.current) return;
     setView(v);
-    const agreement = v?.state.unyt_agreement;
+    // Crash recovery: a payment parked on Unyt that HoloHomes was never told about.
+    const lost = v && viewer === 'guest' && !v.state.unyt_agreement ? await findOrphanPayment(session, v).catch(() => null) : null;
+    if (gen !== generation.current) return;
+    setOrphan(lost);
+    const agreement = v?.state.unyt_agreement ?? lost?.agreement;
     if (agreement && v) {
-      setHistory(await escrowHistory(session.unyt, v));
+      // Every RAVE re-read from Unyt and checked against the terms, its author and its inputs.
+      setHistory(await verifiedHistory(session, v, agreement));
       // Payouts land in your balance only once your own client writes a receipt for them, so
       // collect this booking's payouts as soon as they show up.
       const mine = incomingFor(await session.unyt.getIncomingRaves(), agreement);
       setArriving(mine.reduce((sum, tx) => addAmounts(sum, paidTo((tx.details as { RAVE: { output: never } }).RAVE.output, session.me, v.terms.unit_index)), '0'));
+      setPending(mine);
       if (mine.length && !collecting.current) {
         collecting.current = true;
         try {
-          for (const tx of mine) await session.unyt.createReceiptFromRave(tx.id, 'HoloHomes booking payout');
+          await completeReceipts(session, agreement);
           setArriving('0');
+          setPending([]);
         } catch {
-          /* retried on the next refresh */
+          /* retried on the next refresh; shown as a pending receipt meanwhile */
         } finally {
           collecting.current = false;
         }
       }
     }
+    setLastChecked(Date.now());
     // The balance in this booking's currency: each HHT unit is a separate ledger balance.
     if (v) setBalance(unitAmount((await session.unyt.getLedger()).balance, v.terms.unit_index));
-  }, [session, requestHash]);
+  }, [session, requestHash, viewer]);
 
   // An action's confirmation ("Payment sent…") is stale once the booking has moved on.
   const lifecycleStatus = lifecycle?.status;
@@ -254,6 +279,16 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       .map(k => (typeof k === 'object' && 'ExecutionFailed' in k ? k.ExecutionFailed.reason : null))
       .find(Boolean) ?? null;
   const head = headline(viewer, view, received, failure, lifecycle);
+  // Recovery is derived, never stored: lifecycle + verified Unyt record + my pending receipts.
+  const recovery: RecoveryAssessment = assessRecovery({
+    view,
+    history,
+    lifecycle: lifecycle as never,
+    pending,
+    viewer,
+    orphan_payment: orphan,
+  });
+  const recoveryNote = recoveryMessage(recovery, viewer, t.currency);
   const progress = steps(viewer, view, lifecycle);
   const lateCancel = Date.now() * 1000 > t.cancel_deadline;
   const lateRefund = subAmounts(subAmounts(t.total, t.late_cancel_host_amount), t.service_fee);
@@ -268,6 +303,10 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const problems = history.flatMap(h => h.problems);
 
   const act = async (label: string, fn: () => Promise<unknown>, done: string) => {
+    // One submission at a time, whatever the button state says.
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setConfirming(null);
     setBusy(label);
     setMessage(null);
     try {
@@ -278,9 +317,12 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true });
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
   };
+  /** Financial actions ask once more, in words, before anything is signed. */
+  const confirmFirst = (label: string, text: string, run: () => void) => () => setConfirming({ label, text, run });
 
   const button = (label: string, onClick: () => void, tone: 'primary' | 'plain' | 'danger' = 'plain') => (
     <button
@@ -310,19 +352,35 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const canDispute = may ? may.can_dispute : open;
   const canEscrowCancel = !!onCancel && (may ? may.can_escrow_cancel : s.payment_status === 'FundsLocked');
   if (viewer === 'guest' && canPay) {
-    primary = button(`Pay ${HHT(t.total)}`, () =>
-      act('Pay', () => authorisePayment(ctx, view, session.services.find(sv => b64(sv.service_hash) === b64(t.escrow_service_hash))?.service ?? session.service), 'Payment sent. It is locked as soon as the executor runs.'), 'primary');
+    primary = button(
+      `Pay ${HHT(t.total)}`,
+      confirmFirst(
+        'Pay',
+        `Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms.`,
+        () =>
+          act(
+            'Pay',
+            () => authorisePayment(ctx, view, session.services.find(sv => b64(sv.service_hash) === b64(t.escrow_service_hash))?.service ?? session.service),
+            'Payment sent. It is locked as soon as the escrow service runs.',
+          ),
+      ),
+      'primary',
+    );
   } else if (canCheckIn) {
     primary = button(viewer === 'guest' ? "I've arrived" : 'Guest has arrived', () =>
       act('arrived', () => session.hh.recordEvent(raw(requestHash), 'CheckedIn'), 'Check-in noted on the booking.'));
   }
   const checkout =
     canCheckOut
-      ? button(viewer === 'guest' ? 'Check out' : 'Mark guest checked out', () =>
-          act('checkout', () => sendEscrowSignal(ctx, view, 'checkout'),
+      ? button(viewer === 'guest' ? 'Check out' : 'Mark guest checked out', confirmFirst(
+          'checkout',
+          viewer === 'guest'
+            ? `Check out? This instructs the escrow to pay the host ${HHT(t.accommodation)} and return your ${HHT(t.deposit)} deposit.`
+            : `Record that the guest checked out? You are paid when the guest checks out, or after ${when(t.host_settle_after)}.`,
+          () => act('checkout', () => sendEscrowSignal(ctx, view, 'checkout'),
             viewer === 'guest'
               ? 'Checked out. The host is paid and your deposit comes back in a few seconds.'
-              : `Noted. You are paid when the guest checks out, or automatically after ${when(t.host_settle_after)}.`),
+              : `Noted. You are paid when the guest checks out, or automatically after ${when(t.host_settle_after)}.`)),
           viewer === 'guest' ? 'primary' : 'plain')
       : null;
 
@@ -355,12 +413,37 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             {HHT(arriving)} on its way to your balance…
           </p>
         )}
-        {lifecycle?.executor_delayed && (
-          <p className="mt-1 flex items-start gap-1.5 text-[#9A5718]" data-testid="executor-delayed">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            The escrow executor has not acted for a while and may be offline. Nothing has been released or refunded
-            yet; it catches up when it comes back.
-          </p>
+        {recoveryNote && recovery.status !== 'AwaitingExecution' && (
+          <RecoveryNotice
+            assessment={recovery}
+            title={recoveryNote.title}
+            body={recoveryNote.body}
+            busy={busy}
+            onCheck={() => act('Check payment status', refresh, 'Checked Unyt and HoloHomes just now.')}
+            onReceipt={
+              recovery.actions.includes('complete_receipt') && view.state.unyt_agreement
+                ? () => act('Complete receipt', () => completeReceipts(ctx, view.state.unyt_agreement!), 'Received into your balance.')
+                : undefined
+            }
+            onResume={
+              recovery.actions.includes('resume_authorisation')
+                ? confirmFirst(
+                    'Resume payment',
+                    'Record the payment you already parked on this booking? Nothing is paid again; this only tells HoloHomes about it.',
+                    () => act('Resume payment', () => resumeAuthorisation(ctx, view), 'Your earlier payment is recorded on the booking.'),
+                  )
+                : undefined
+            }
+          />
+        )}
+        {confirming && (
+          <div className="mt-3 rounded-lg border border-[#B86B21]/40 bg-white p-2" role="alertdialog" aria-label="Confirm">
+            <p>{confirming.text}</p>
+            <div className="mt-2 flex gap-2">
+              {button(`Confirm: ${confirming.label}`, confirming.run, 'primary')}
+              {button('Back', () => setConfirming(null))}
+            </div>
+          </div>
         )}
         {(primary || (viewer === 'guest' && checkout)) && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -465,11 +548,15 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
                 placeholder="What went wrong? The escrow executor reads this."
                 className="flex-1 rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs focus:border-[#B86B21] focus:outline-none"
               />
-              {button('Open dispute', () =>
-                act('Open dispute', async () => {
-                  await sendEscrowSignal(ctx, view, 'dispute', disputeReason.trim() || 'No reason given');
-                  setShowDispute(false);
-                }, 'Dispute opened. The funds stay locked until the executor resolves it.'), 'danger')}
+              {button('Open dispute', confirmFirst(
+                'Open dispute',
+                'Open a dispute? The funds stay locked until the escrow service resolves it; neither of you can release them meanwhile.',
+                () =>
+                  act('Open dispute', async () => {
+                    await sendEscrowSignal(ctx, view, 'dispute', disputeReason.trim() || 'No reason given');
+                    setShowDispute(false);
+                  }, 'Dispute opened. The funds stay locked until the escrow service resolves it.'),
+              ), 'danger')}
             </div>
           )}
 
@@ -478,6 +565,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             (<span className="font-mono">{b64(t.executor).slice(0, 12)}…</span>). Unyt enforces the lock and who may run it; the
             executor decides when it runs and settles disputes.
           </p>
+
+          <RecoveryDetails assessment={recovery} currency={t.currency} lastChecked={lastChecked} />
 
           {history.length > 0 && (
             <div>
@@ -501,6 +590,106 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * What the recovery assessment means for this person right now, and the only actions that are
+ * genuinely available. Nothing here moves money: checking, collecting a payout addressed to you,
+ * and recording a payment you already made.
+ */
+function RecoveryNotice({
+  assessment,
+  title,
+  body,
+  busy,
+  onCheck,
+  onReceipt,
+  onResume,
+}: {
+  assessment: RecoveryAssessment;
+  title: string;
+  body: string;
+  busy: string | null;
+  onCheck: () => void;
+  onReceipt?: () => void;
+  onResume?: () => void;
+}) {
+  const bad = assessment.status === 'ManualInterventionRequired';
+  const small = 'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-45 cursor-pointer';
+  return (
+    <div
+      className={`mt-2 rounded-lg border p-2 ${bad ? 'border-[#C83E37]/30 bg-[#FDF2F1] text-[#C83E37]' : 'border-[#B86B21]/30 bg-white text-[#9A5718]'}`}
+      data-testid="recovery-notice"
+      data-recovery-status={assessment.status}
+    >
+      <p className="flex items-start gap-1.5 font-semibold">
+        {bad ? <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+        {title}
+      </p>
+      <p className="mt-0.5 text-[#4A423D]">{body}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" disabled={busy !== null} onClick={onCheck} className={`${small} border-[#E8E2D9] bg-white text-[#231D1A]`}>
+          <RefreshCw className="h-3 w-3" aria-hidden="true" /> Check payment status
+        </button>
+        {onReceipt && (
+          <button type="button" disabled={busy !== null} onClick={onReceipt} className={`${small} border-[#1F6E4A]/40 bg-white text-[#1F6E4A]`}>
+            Complete receipt
+          </button>
+        )}
+        {onResume && (
+          <button type="button" disabled={busy !== null} onClick={onResume} className={`${small} border-[#1F6E4A]/40 bg-white text-[#1F6E4A]`}>
+            Resume my payment
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const OUTSTANDING_TEXT: Record<string, string> = {
+  authorisation_not_recorded: 'a payment parked on Unyt is not yet recorded on the booking',
+  lock_pending: 'the escrow service has to lock the payment',
+  lock_not_recorded: 'the lock happened on Unyt; the booking record is catching up',
+  cancellation_pending: 'the escrow service has to apply the cancellation policy',
+  settlement_pending: 'the escrow service has to settle the stay',
+  dispute_awaiting_award: 'the escrow service has to resolve the dispute',
+  execution_not_recorded: 'an execution on Unyt is not yet on the booking record',
+  receipt_pending: 'a payout is waiting for your account to receive it',
+  late_payment_return_pending: 'the escrow service has to return a payment made after the deadline',
+  previous_execution_failed: 'the last attempt was refused by the escrow agreement',
+};
+
+/** Recovery details for the curious, kept out of the main flow. */
+function RecoveryDetails({ assessment: a, currency, lastChecked }: { assessment: RecoveryAssessment; currency: string; lastChecked: number | null }) {
+  const acc = a.accounting;
+  return (
+    <div className="rounded-lg border border-[#E8E2D9] bg-white p-2 text-[#4A423D]" data-testid="recovery-details">
+      <p className="font-semibold text-[#6B625C]">Payment recovery details</p>
+      <ul className="mt-1 space-y-0.5">
+        <li>
+          Outstanding: {a.outstanding ? OUTSTANDING_TEXT[a.outstanding] ?? a.outstanding : 'nothing'}
+          {lastChecked ? ` · checked ${new Date(lastChecked).toLocaleTimeString()}` : ''}
+        </li>
+        <li>
+          Last verified execution:{' '}
+          {a.last_verified_execution ? `${a.last_verified_execution.outcome} (${a.last_verified_execution.rave.slice(0, 12)}…)` : 'none yet'}
+          {' · '}
+          {a.financial_outcome_verified ? 'checked against the terms on Unyt' : 'no verified financial outcome yet'}
+        </li>
+        {acc && (
+          <li className="tabular-nums">
+            In escrow: {acc.paid_in} {currency} paid in = host {acc.to_host} + guest {acc.to_guest} + fee {acc.to_fee} + still locked{' '}
+            {acc.still_locked}
+            {acc.balanced ? ' (balances)' : ` (does not balance by ${acc.unaccounted})`}
+          </li>
+        )}
+        <li>
+          Recovery: only the agreement&apos;s original escrow executor can lock, settle or refund. Neither you nor HoloHomes can release
+          the money another way, and there is no automatic timeout.
+        </li>
+      </ul>
+    </div>
   );
 }
 

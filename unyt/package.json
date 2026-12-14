@@ -7,9 +7,13 @@
     "fetch": "bash devnet/fetch-unyt.sh",
     "devnet": "node devnet/devnet.ts",
     "executor": "node devnet/executor.ts",
+    "executor:once": "node devnet/executor.ts --once",
+    "recovery:status": "node devnet/executor.ts --status",
     "test:unit": "node --test test/unit/*.test.ts",
     "test:live": "node --test --test-concurrency=1 --test-timeout=1200000 test/live/*.test.ts",
+    "test:recovery": "node --test --test-concurrency=1 --test-timeout=1800000 test/live/09-recovery.test.ts",
     "smoke": "node devnet/phase-a-smoke.ts",
+    "probe": "node devnet/capability-probe.ts",
     "price:check": "node devnet/price-check.ts",
     "test": "npm run test:unit"
   },

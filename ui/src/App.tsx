@@ -21,7 +21,7 @@ import {
   type SearchOutput,
 } from './adapters';
 import { countNights, formatRangeShort } from './lib/dates';
-import { lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
+import { executorDelayMessage, lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
 import {
   computeUnreadMessagesByThread,
   detectBookingStatusTransitions,
@@ -140,6 +140,8 @@ export default function App() {
   );
   const notifStateRef = useRef<AgentNotificationState>(notifState);
   const notifBaselineSeededRef = useRef(false);
+  /** Bookings already told about the current executor delay, by "viewer:request". */
+  const delayNotifiedRef = useRef(new Set<string>());
   const seenMessageIdsRef = useRef<Set<string>>(new Set());
   const pollInFlightRef = useRef(false);
   // Every booking fetch takes a number; one that finishes after a newer fetch started is
@@ -626,6 +628,24 @@ export default function App() {
         if (message) {
           nextUnseenGuestUpdates.add(tr.booking.request_hash);
           if (isPostBoot) showToast(message);
+        }
+      }
+
+      // One notice per delay episode: an executor delay is an observation, so it is said once
+      // (and again only if the booking is delayed afresh), never as a claim that money moved.
+      for (const [list, viewer] of [[hostReqs, 'host'], [trips, 'guest']] as const) {
+        for (const b of list) {
+          const lc = lifecycleOf(b);
+          const key = `${viewer}:${b.request_hash}`;
+          if (!lc.executor_delayed) {
+            delayNotifiedRef.current.delete(key);
+            continue;
+          }
+          if (delayNotifiedRef.current.has(key)) continue;
+          delayNotifiedRef.current.add(key);
+          const title = lookup[b.request.listing_hash]?.title ?? (viewer === 'guest' ? 'your stay' : 'your listing');
+          const message = executorDelayMessage(lc, viewer, title, formatRangeShort(b.request.check_in, b.request.check_out));
+          if (isPostBoot && message) showToast(message);
         }
       }
 

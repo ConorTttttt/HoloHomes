@@ -22,6 +22,8 @@ export interface LocalConductor {
   appPort: number;
   bootstrapUrl: string;
   admin: AdminWebsocket;
+  /** The conductor process id (for resource monitoring in tests). */
+  pid: number | undefined;
   stop(): Promise<void>;
 }
 
@@ -155,25 +157,40 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
   await waitForLine(conductor, /Conductor ready\./, 'holochain');
 
   const admin = await connectAdmin(adminPort);
-  const appPort = (await admin.attachAppInterface({ allowed_origins: '*', ...(opts.appPort ? { port: opts.appPort } : {}) })).port;
+  // A restarted conductor restores the app interfaces it had; reuse the one on the wanted port.
+  const restored = opts.appPort ? (await admin.listAppInterfaces()).find(i => i.port === opts.appPort) : undefined;
+  const appPort = restored?.port ?? (await admin.attachAppInterface({ allowed_origins: '*', ...(opts.appPort ? { port: opts.appPort } : {}) })).port;
 
   return {
     adminPort,
     appPort,
     bootstrapUrl,
     admin,
+    pid: conductor.pid,
     async stop() {
       try {
         await admin.client.close();
       } catch {
         /* already closed */
       }
-      for (const child of children.reverse()) {
-        if (child.exitCode === null) {
-          child.kill('SIGTERM');
-          await new Promise(r => setTimeout(r, 300));
-          if (child.exitCode === null) child.kill('SIGKILL');
-        }
+      // Wait for each process to really exit: a restart on the same data directory must not open
+      // the databases while the old conductor still holds them ("database is locked").
+      const exited = (child: ChildProcess, ms: number) =>
+        child.exitCode !== null || child.signalCode !== null
+          ? Promise.resolve(true)
+          : new Promise<boolean>(resolve => {
+              const timer = setTimeout(() => resolve(false), ms);
+              child.once('exit', () => {
+                clearTimeout(timer);
+                resolve(true);
+              });
+            });
+      for (const child of [...children].reverse()) {
+        if (child.exitCode !== null || child.signalCode !== null) continue;
+        child.kill('SIGTERM');
+        if (await exited(child, 10_000)) continue;
+        child.kill('SIGKILL');
+        if (!(await exited(child, 10_000))) throw new Error(`process ${child.pid} did not exit after SIGKILL`);
       }
     },
   };

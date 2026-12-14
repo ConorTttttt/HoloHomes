@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FlaskConical, Loader2 } from 'lucide-react';
-import { collectPayouts, runExecutorPass, type BookingPaymentView } from '../../../unyt/lib/escrow.ts';
+import { collectPayouts, runExecutorPass, type BookingPaymentView, type BookingViewWithLifecycle } from '../../../unyt/lib/escrow.ts';
+import { recoveryReport, type BookingRecoveryReport } from '../../../unyt/lib/recovery.ts';
 import { latestPriceSheet, type DemoPriceSheet } from '../../../unyt/lib/price-oracle.ts';
 import { b64, unitAmount, type UnitMap } from '../../../unyt/lib/transactor.ts';
 import { useEscrowSession } from './EscrowPanel';
@@ -17,6 +18,8 @@ export function DevEscrowPanel() {
   const [balance, setBalance] = useState<UnitMap | null>(null);
   const [priceSheet, setPriceSheet] = useState<DemoPriceSheet | null>(null);
   const [work, setWork] = useState<BookingPaymentView[]>([]);
+  // Read-only recovery view: outstanding operations, verified outcomes, conservation.
+  const [report, setReport] = useState<BookingRecoveryReport[]>([]);
   const [awards, setAwards] = useState<Record<string, string>>({});
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -27,7 +30,14 @@ export function DevEscrowPanel() {
     if (!session) return;
     setBalance((await session.unyt.getLedger()).balance);
     setPriceSheet(await latestPriceSheet(session.unyt));
-    if (isExecutor) setWork(await session.hh.getEscrowWork());
+    if (isExecutor) {
+      const w = await session.hh.getEscrowWork();
+      setWork(w);
+      setReport(await recoveryReport(session, w.map(view => ({ view })), 'executor'));
+    } else {
+      const mine = (await session.hh.call<BookingViewWithLifecycle[]>('get_my_bookings')) ?? [];
+      setReport(await recoveryReport(session, mine.filter(b => b.payment).map(b => ({ view: b.payment!, lifecycle: b.lifecycle })), 'guest'));
+    }
   }, [session, isExecutor]);
 
   useEffect(() => {
@@ -45,7 +55,9 @@ export function DevEscrowPanel() {
     setBusy(true);
     try {
       const results = await runExecutorPass({ hh: session.hh, unyt: session.unyt, service: session.service, log: note }, { resolutions });
-      results.forEach(r => note(`${r.booking.slice(0, 12)}… ${r.outcome ?? r.error}`));
+      results
+        .filter(r => r.action !== 'idle' && r.action !== 'skipped_closed')
+        .forEach(r => note(`${r.booking.slice(0, 12)}… ${r.action}${r.outcome ? ` ${r.outcome}` : ''}${r.error ? `: ${r.error}` : ''}`));
       if (!results.length) note('nothing to do');
       const got = await collectPayouts(session.unyt);
       if (got.length) note(`collected ${got.length} fee payout(s)`);
@@ -113,8 +125,12 @@ export function DevEscrowPanel() {
                 className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#231D1A] px-3 py-1.5 font-semibold text-white disabled:opacity-50 cursor-pointer"
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                Run executor pass now
+                Run reconciliation once
               </button>
+              <p className="mt-1 text-[10px] text-[#6B625C]">
+                Records anything Unyt already executed, then runs only what is due. Stop the executor with
+                <span className="font-mono"> --no-executor</span> to reproduce outages.
+              </p>
               <ul className="mt-3 space-y-2">
                 {work.map(v => {
                   const ref = b64(v.request_hash);
@@ -142,6 +158,32 @@ export function DevEscrowPanel() {
                     </li>
                   );
                 })}
+              </ul>
+            </div>
+          )}
+          {report.length > 0 && (
+            <div className="mt-3 border-t border-[#E8E2D9] pt-3" data-testid="dev-recovery-report">
+              <p className="font-semibold">Recovery status ({isExecutor ? 'bookings this executor runs' : 'your trips'}), read-only</p>
+              <ul className="mt-1 space-y-1">
+                {report.map(r => (
+                  <li key={r.booking} className="rounded border border-[#E8E2D9] p-1.5">
+                    <span className="font-mono">{r.booking.slice(0, 12)}…</span> {r.booking_status}/{r.payment_status} ·{' '}
+                    <span className="font-semibold">{r.assessment.status}</span>
+                    {r.assessment.outstanding && <> · outstanding {r.assessment.outstanding}</>}
+                    <br />
+                    Unyt: {r.assessment.verified_outcome ?? 'no execution'}
+                    {r.assessment.unrecorded.length > 0 && <> · {r.assessment.unrecorded.length} not on HoloHomes yet</>}
+                    {r.assessment.accounting && (
+                      <>
+                        {' '}
+                        · in {r.assessment.accounting.paid_in} = out {r.assessment.accounting.to_host}+{r.assessment.accounting.to_guest}+
+                        {r.assessment.accounting.to_fee} + locked {r.assessment.accounting.still_locked}{' '}
+                        {r.assessment.accounting.balanced ? '✓' : '✗ UNBALANCED'}
+                      </>
+                    )}
+                    {r.assessment.problems.length > 0 && <div className="text-[#C83E37]">{r.assessment.problems.join('; ')}</div>}
+                  </li>
+                ))}
               </ul>
             </div>
           )}

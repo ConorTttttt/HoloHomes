@@ -313,8 +313,22 @@ for a while and may be offline; nothing has been released or refunded yet". Noth
 - the dates stay held, except for an Expired booking whose payment is still being returned;
 - no money is claimed.
 
-When the executor returns, its next pass runs the agreement and reconciles the RAVEs into `EscrowExecuted` events,
-and the lifecycle moves on. Expired bookings with a parked payment show in "Upcoming & active" until the return is
+When the executor returns, its next pass first records any RAVEs that already ran, then runs the agreement only if
+something is due, and the lifecycle moves on.
+
+A separate **recovery status** is derived on the client from the lifecycle, the verified Unyt record and the viewer's
+pending receipts (`assessRecovery` in `unyt/lib/recovery.ts`). It is never stored, and it is not a second state
+machine. It can say, for example:
+- `Synchronising`: Unyt already shows the outcome;
+- `ReceiptPending`: a payout is waiting for your client to collect it;
+- `ExecutorUnavailable`: the executor is needed, and nobody else can act.
+
+See [ESCROW_RECOVERY.md](ESCROW_RECOVERY.md#the-recovery-status). The executor delay also raises one notification
+per episode (`executorDelayMessage`).
+
+A late `PaymentAuthorised` from a guest whose client stopped mid-payment is accepted when the booking does not yet
+name an agreement. It only names the agreement and never changes a money state. This is a coordinator change, so the
+DNA hash is unchanged. Expired bookings with a parked payment show in "Upcoming & active" until the return is
 recorded, so money in motion is never hidden in "Cancelled".
 
 ## Guarantees

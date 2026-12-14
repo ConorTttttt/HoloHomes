@@ -22,7 +22,9 @@ refunds or holds it for a dispute, according to terms the host signed on HoloHom
 | Who may write terms and events; terms are immutable and match the listing's policy | **Enforced by HoloHomes validation** | `04`; Rust unit tests in the integrity zome |
 | The agreement's terms equal the host-signed HoloHomes terms | **Checked by clients and the executor, not by Unyt.** Unyt cannot read HoloHomes data. | `04` tamper test; `verifyEscrowAgreement` |
 | When the agreement runs, and the award in a dispute | **Trusted executor** | see the trust model below |
-| Executor replacement or failover, migrating an open lock, production key management | **Not implemented** | see Limitations |
+| Executor replacement or failover, migrating an open lock, production key management | **Not possible on the pinned Unyt release**: one `AuthorizedExecutor` per agreement, fixed at creation | [UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md) |
+| After a crash or outage, the executor records what already ran and runs only what is due, exactly once | **Verified live** | `09` TESTs 1–8, 15 |
+| Guest and host can verify the money outcome on Unyt without the executor, and collect their own payouts | **Verified live** | `09` TESTs 2, 6 |
 | Only the network's named pricing oracle can publish conversion sheets | **Enforced by Unyt** | `06` (host and progenitor refused) |
 | The HoloFuel reference price shown at booking | **DEMO ONLY: HOT from CoinGecko, not HoloFuel.** Must be replaced before release. | see "Demo pricing oracle" |
 
@@ -189,18 +191,29 @@ The executor is the HoloHomes test service, named in the `EscrowService` and in 
 
 **If it disappears:**
 - unpaid reservations still expire on their own;
-- parked but unlocked payments stay parked;
-- locked funds stay locked until an executor with that key runs again.
+- parked but unlocked payments stay parked: only the executor they were parked to can unpark them;
+- locked funds stay locked until an executor with that key runs again. No second executor, timeout or participant
+  action can release them on the pinned Unyt release ([capability matrix](UNYT_RECOVERY_CAPABILITIES.md));
+- guests and hosts still see a verified account of what the escrow holds and has paid, and the UI says plainly that
+  the original executor is needed ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md)).
 
 The UI calls it a "trusted test executor", never trustless.
 
 ## Reconciliation and recovery
 
-The executor keeps no state of its own. Each pass does three things for each booking that names it:
-1. verifies the agreement;
-2. runs it; a run with nothing to do is refused by the script and records nothing;
-3. calls `reconcile`, which reads the agreement's RAVEs from Unyt (`get_raves_for_smart_agreement`) and records any
-   `EscrowExecuted` that HoloHomes lacks. This step is idempotent: one event per RAVE.
+The full design is in [ESCROW_RECOVERY.md](ESCROW_RECOVERY.md), and operations are in
+[EXECUTOR_RUNBOOK.md](EXECUTOR_RUNBOOK.md).
+
+The executor keeps no state of its own. Each pass does five things for each booking that names it:
+1. finds the agreement, including one whose guest never recorded `PaymentAuthorised` (a payment parked to it on Unyt);
+2. verifies the agreement;
+3. **reconciles first**: it reads the agreement's RAVEs from Unyt (`get_raves_for_smart_agreement`), verifies each
+   against the terms and its author, and records any `EscrowExecuted` that HoloHomes lacks. One event per RAVE;
+4. runs the agreement unless it is closed with nothing parked; a run with nothing to do is refused by the script;
+5. reconciles again.
+
+Failures are classified (idle, script refusal, terminal, retryable). Retryable ones back off per booking, with
+jitter and bounded attempts.
 
 As a result, a crash between writing a RAVE and recording it heals on the next pass, and a duplicate run is a no-op.
 While the executor is offline, bookings stay in their pending state (payment processing, cancellation pending,
@@ -317,15 +330,16 @@ Dev-only safeguards:
 
 ## Limitations and next steps
 
-- **Single trusted executor.** Not implemented yet: replacement, multi-executor quorum, timeouts that let the guest
-  reclaim money without the executor, and migrating an open lock to a new agreement. Before any real money, a
-  guest-reclaim path after a deadline is the first thing to add.
+- **Single trusted executor.** Replacement, multi-executor quorum, timeouts that let the guest reclaim money without
+  the executor, and migrating an open lock are **not possible on `unyt-sandbox v1.0.0-dev.1`**. The capability matrix
+  verifies this, and lists the upstream Unyt changes that would allow them. Reconciliation, verification and receipt
+  recovery are implemented ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md)).
 - **Cross-DNA validation is impossible.** HoloHomes validation cannot check Unyt, and vice versa. The terms ↔
   agreement link is checked by clients and the executor (`verifyEscrowAgreement`, `verifyExecution`).
 - **Eventual consistency.** Status lags the network by seconds. Actions that need the other party's view to have
   caught up, such as host check-in right after a lock, can be refused until it has. The UI shows the zome's message.
-- **Restart tests.** These simulate an executor crash and an agent going offline on one conductor. They do not
-  restart the conductor process itself.
+- **Restart tests.** `05` simulates an executor crash and an agent going offline. `09` TESTs 14 and 15 also kill the
+  conductor process and restart it on its persisted data.
 - **Escrow UI on devnet only.** The guest and host escrow UI is wired to the local devnet. The hApp hc-spin launches
   (`npm start`) does not include Unyt, so the escrow panels stay hidden there.
 - **Exchange rate.** 1 HHT-GBP per GBP (and likewise for EUR and USD) is a test convention. There is no conversion

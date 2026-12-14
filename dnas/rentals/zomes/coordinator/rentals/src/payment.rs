@@ -373,8 +373,11 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
     // enforces the financial ordering; this keeps the HoloHomes record coherent.
     let state = derive_state(&terms, &host, &events, sys_time()?);
     match &input.kind {
+        // A late PaymentAuthorised is accepted only to name the agreement of a payment the
+        // executor already acted on (recovery after the guest's client stopped mid-payment).
         BookingEventKind::PaymentAuthorised { .. }
-            if !matches!(state.payment_status, PaymentStatus::Unpaid | PaymentStatus::PaymentFailed) =>
+            if !matches!(state.payment_status, PaymentStatus::Unpaid | PaymentStatus::PaymentFailed)
+                && state.unyt_agreement.is_some() =>
         {
             return Err(guest_error("This booking's payment has already been authorised"));
         }
@@ -506,6 +509,12 @@ pub fn derive_state_from<'a>(
             BookingEventKind::PaymentAuthorised { unyt_agreement, .. } => {
                 if s.payment_status == PaymentStatus::Unpaid || s.payment_status == PaymentStatus::PaymentFailed {
                     s.payment_status = PaymentStatus::AuthorisationPending;
+                    s.unyt_agreement = Some(unyt_agreement.clone());
+                } else if s.unyt_agreement.is_none() {
+                    // Recovery backfill: the guest's client parked the payment but stopped before
+                    // recording it, and the executor has since run the agreement. The late event
+                    // only names the agreement; it never moves a money state (only executor
+                    // events do).
                     s.unyt_agreement = Some(unyt_agreement.clone());
                 }
             }

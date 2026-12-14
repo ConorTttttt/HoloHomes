@@ -13,6 +13,12 @@ A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.1 / hdi 0.8.1; 
 - Bookings can be paid in **HHT test credits** through a **Unyt Smart Agreement**. The agreement locks the guest's
   payment, then settles it, refunds it or holds it for a dispute. This runs on a private test network with a trusted
   test executor, and HHT has no real monetary value. See [docs/UNYT_INTEGRATION.md](docs/UNYT_INTEGRATION.md).
+- If the escrow executor crashes, stalls or restarts, its next pass re-derives every outstanding operation from Unyt
+  and HoloHomes, records what already ran, and runs only what is due. Guests and hosts can verify the money outcome
+  on Unyt and collect their own payouts. The pinned Unyt release does **not** allow a second executor or a participant
+  timeout, so locked funds still depend on the one executor key. See [docs/ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md),
+  [docs/UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md) and
+  [docs/EXECUTOR_RUNBOOK.md](docs/EXECUTOR_RUNBOOK.md).
 - The HoloFuel reference price shown at booking is **demo pricing**: the HOT token price from CoinGecko, published
   by a Unyt pricing oracle agent. **TODO(release): upgrade to actual HoloFuel pricing before the actual release.**
 
@@ -42,6 +48,8 @@ npm run test:geo            # geo unit tests (fast, no conductor)
 npm test                    # build, pack, then run everything including Sweettests
 npm run test:live -w unyt   # booking escrow on the real Unyt hApp (needs HOLOCHAIN_BIN=holochain 0.7.1)
 npm run devnet -w unyt      # local HoloHomes Test network; then `npm run dev -w ui`, open ?devnet=guest
+npm run test:recovery -w unyt   # escrow recovery and executor-outage tests on real Unyt (TESTs 1–16)
+npm run recovery:status -w unyt # read-only: outstanding escrow work and verified outcomes on the devnet
 ```
 
 The first Sweettest build compiles the `holochain` crate and takes around 10 minutes.
@@ -183,6 +191,8 @@ login for those cases.
 ## Not done yet
 
 - A UI. Qwik (as in ProofPoll) or Svelte, packaged with Kangaroo-Electron.
+- Independent escrow recovery (a second executor, or a guest reclaim after a deadline). This needs Unyt capabilities
+  the pinned release lacks; see [docs/UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md#what-unyt-would-need-for-independent-recovery).
 - Host-to-guest reviews, and messaging, which could use ProofPoll's encrypted-entry pattern.
 - Network-enforced (integrity) escrow review rules. These need an integrity schema change and so a
   new DNA hash; see [docs/BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md#reviews).

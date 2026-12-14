@@ -1387,4 +1387,32 @@ mod tests {
         );
         assert_eq!(c.as_(&guest()), c.as_(&guest()));
     }
+
+    #[test]
+    fn late_payment_authorisation_only_names_the_agreement() {
+        // The guest parked, their client stopped, and the executor locked and recorded first.
+        let req = request(10.0);
+        let t = terms(&req, 0.0, "HHT-GBP", 0);
+        let events = [Ev(executor(), 0.2, executed("locked")), Ev(guest(), 0.3, authorised())];
+        let facts: Vec<(AgentPubKey, BookingEventKind)> = events.iter().map(|Ev(a, _, k)| (a.clone(), k.clone())).collect();
+        let s = derive_state_from(&t, &host(), facts.iter().map(|(a, k)| EventFact { author: a, kind: k }), at(0.4));
+        assert_eq!(s.payment_status, crate::payment::PaymentStatus::FundsLocked, "money state comes from the executor only");
+        assert_eq!(s.booking_status, crate::payment::BookingStatus::Confirmed);
+        assert_eq!(s.unyt_agreement.as_deref(), Some("a"), "the late event names the agreement");
+    }
+
+    #[test]
+    fn a_second_authorisation_never_replaces_the_agreement() {
+        let req = request(10.0);
+        let t = terms(&req, 0.0, "HHT-GBP", 0);
+        let other = BookingEventKind::PaymentAuthorised { unyt_agreement: "b".into(), unyt_spend: "s2".into() };
+        let facts = [
+            (guest(), authorised()),
+            (executor(), executed("locked")),
+            (guest(), other),
+        ];
+        let s = derive_state_from(&t, &host(), facts.iter().map(|(a, k)| EventFact { author: a, kind: k }), at(0.4));
+        assert_eq!(s.unyt_agreement.as_deref(), Some("a"));
+        assert_eq!(s.payment_status, crate::payment::PaymentStatus::FundsLocked);
+    }
 }

@@ -78,6 +78,18 @@ export interface Stack {
   /** One escrow service per listing currency, each settling in that currency's HHT unit. */
   services: Record<EscrowFiat, { hash: B64; service: EscrowService }>;
   addParticipant(name: string): Promise<Participant>;
+  /**
+   * Disables a participant's apps and stops tracking it, to free conductor memory in long suites
+   * (each participant runs a Unyt and a HoloHomes cell). Its chain stays on disk and what it
+   * published stays on the DHT; it is not reconnected by `restart()`.
+   */
+  retire(p: Participant): Promise<void>;
+  /**
+   * Stops the conductor process and starts a new one on the same data directory, keystore and
+   * ports, then reconnects every participant's clients. A genuine process restart: everything
+   * the participants see afterwards comes from persisted chains and the DHT.
+   */
+  restart(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -109,21 +121,26 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
     const network = await setupTestNetwork(progenitor.unyt, { creditLimit: CREDIT_LIMIT, pricingOracle: oracleKey });
     log(`Unyt network up: DNA ${unytDnaHash}, global definition ${network.globalDefinition}`);
 
+    // The conductor participants join through; `restart()` replaces it.
+    let live = conductor;
     const joinUnyt = async (name: string, key: Uint8Array) => {
-      await installApp(admin, { appId: `unyt-${name}`, happPath: UNYT_HAPP, agentKey: key, roleProperties: unytProps });
-      const unyt = new UnytClient(await connectApp(admin, conductor.appPort, `unyt-${name}`));
+      await installApp(live.admin, { appId: `unyt-${name}`, happPath: UNYT_HAPP, agentKey: key, roleProperties: unytProps });
+      const unyt = new UnytClient(await connectApp(live.admin, live.appPort, `unyt-${name}`));
       await retry(`${name} joins Unyt`, () => unyt.init());
       await retry(`${name} sees the global definition`, () => unyt.getCurrentGlobalDefinition());
       await retry(`${name} credit check`, () => unyt.initiateCreditCheck());
       log(`${name}: ${b64(key)}`);
       return unyt;
     };
+    const participants: Participant[] = [];
     const addParticipant = async (name: string): Promise<Participant> => {
-      const key = await admin.generateAgentPubKey();
+      const key = await live.admin.generateAgentPubKey();
       const unyt = await joinUnyt(name, key);
-      await installApp(admin, { appId: `holohomes-${name}`, happPath: HOLOHOMES_HAPP, agentKey: key });
-      const hh = new HoloHomesClient(await connectApp(admin, conductor.appPort, `holohomes-${name}`));
-      return { name, key, unyt, hh };
+      await installApp(live.admin, { appId: `holohomes-${name}`, happPath: HOLOHOMES_HAPP, agentKey: key });
+      const hh = new HoloHomesClient(await connectApp(live.admin, live.appPort, `holohomes-${name}`));
+      const p = { name, key, unyt, hh };
+      participants.push(p);
+      return p;
     };
 
     const oracle = { name: 'price-oracle', key: oracleKey, unyt: await joinUnyt('price-oracle', oracleKey) };
@@ -155,7 +172,7 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
     const { hash: serviceHash, service } = services.GBP;
     log(`escrow template ${codeTemplate}; EscrowServices ${HHT_UNITS.map(u => `${u.currency} ${services[u.fiat].hash}`).join(', ')}`);
 
-    return {
+    const stack: Stack = {
       conductor,
       unytDnaHash,
       network,
@@ -169,8 +186,44 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
       service,
       services,
       addParticipant,
-      stop: () => conductor.stop(),
+      async retire(p) {
+        const i = participants.indexOf(p);
+        if (i < 0 || p === stack.ops || p === stack.host || p === stack.guest) return;
+        participants.splice(i, 1);
+        for (const app of [`unyt-${p.name}`, `holohomes-${p.name}`]) {
+          await live.admin.disableApp({ installed_app_id: app });
+        }
+      },
+      async restart() {
+        const { adminPort, appPort } = stack.conductor;
+        await stack.conductor.stop();
+        stack.conductor = await startLocalConductor({
+          dataDir: opts.dataDir,
+          adminPort,
+          appPort,
+          logFile: path.join(opts.dataDir, 'conductor.log'),
+        });
+        live = stack.conductor;
+        const a = stack.conductor.admin;
+        // The progenitor's app is `unyt-admin` (its name); every other Unyt app is `unyt-<name>`.
+        stack.progenitor.unyt = new UnytClient(await connectApp(a, appPort, 'unyt-admin'));
+        stack.oracle.unyt = new UnytClient(await connectApp(a, appPort, `unyt-${stack.oracle.name}`));
+        for (const p of participants) {
+          p.unyt = new UnytClient(await connectApp(a, appPort, `unyt-${p.name}`));
+          p.hh = new HoloHomesClient(await connectApp(a, appPort, `holohomes-${p.name}`));
+        }
+        // The conductor accepts connections before every cell has started ("CellNotRunning",
+        // transient "database is locked"): wait until each participant's cells answer.
+        await retry('progenitor cell ready', () => stack.progenitor.unyt.getLedger(), 40, 500);
+        for (const p of participants) {
+          await retry(`${p.name} Unyt cell ready`, () => p.unyt.getLedger(), 40, 500);
+          await retry(`${p.name} HoloHomes cell ready`, () => p.hh.getEscrowServices(), 40, 500);
+        }
+        log(`conductor restarted on admin :${adminPort}, app :${appPort} with persisted data`);
+      },
+      stop: () => stack.conductor.stop(),
     };
+    return stack;
   } catch (e) {
     await conductor.stop();
     throw e;

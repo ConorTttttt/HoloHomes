@@ -10,6 +10,7 @@ import {
   statusBadge,
   statusExplanation,
   transitionMessage,
+  executorDelayMessage,
   tripGroup,
   type BookingLifecycle,
   type LifecycleStatus,
@@ -150,3 +151,26 @@ test('mock non-escrow lifecycle matches the coordinator rules', () => {
   assert.match(cancelled.review.reason ?? '', /cancelled before a stay/);
   assert.equal(mockNonEscrowLifecycle(booking('Declined'), GUEST, HOST, false, NOW).review.reason, 'Only accepted bookings can be reviewed');
 });
+
+test('executor delay: one plain notice, never a claim that money moved', () => {
+  assert.equal(executorDelayMessage(escrow('SettlementPending', 'SettlementPending', { awaiting_executor: true }), 'guest', 'Cottage', '1–4 Jan'), null);
+  const settle = escrowDelay('SettlementPending', 'SettlementPending');
+  assert.equal(
+    executorDelayMessage(settle, 'guest', 'Cottage', '1–4 Jan'),
+    'Your payment for Cottage (1–4 Jan) is locked. Settlement is waiting for the escrow service to reconnect.',
+  );
+  const cancel = executorDelayMessage(escrowDelay('CancellationPending', 'FundsLocked'), 'guest', 'Cottage', '1–4 Jan')!;
+  assert.match(cancel, /nothing has been refunded yet/);
+  for (const [status, pay] of [['AwaitingPayment', 'AuthorisationPending'], ['Disputed', 'Disputed'], ['SettlementPending', 'SettlementPending']] as const) {
+    for (const viewer of ['guest', 'host'] as const) {
+      const m = executorDelayMessage(escrowDelay(status, pay), viewer, 'Cottage', '1–4 Jan')!;
+      assert.doesNotMatch(m, /refunded in full|has been paid|settled\b|released/i, m);
+    }
+  }
+  assert.match(statusExplanation(settle, 'guest'), /temporarily unavailable; we will check again automatically/);
+  assert.match(statusExplanation(settle, 'guest'), /original executor/);
+});
+
+function escrowDelay(status: LifecycleStatus, payment: PaymentStatus): BookingLifecycle {
+  return escrow(status, payment, { awaiting_executor: true, executor_delayed: true });
+}

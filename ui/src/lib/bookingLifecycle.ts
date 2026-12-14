@@ -232,7 +232,7 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
   const d = lc.deadlines;
   const g = viewer === 'guest';
   const delay = lc.executor_delayed
-    ? ' The escrow executor has not acted for a while and may be offline; no funds have been released or refunded yet.'
+    ? ' The escrow service is temporarily unavailable; we will check again automatically. Nothing has been released or refunded yet, and only this agreement\'s original executor can complete the next step.'
     : '';
   switch (lc.status) {
     case 'Requested':
@@ -397,6 +397,32 @@ export function transitionMessage(
       return lc.payment_status === 'Settled' ? `Settled: ${at}.` : null;
     default:
       return null;
+  }
+}
+
+/**
+ * A one-off notice when the escrow step a booking waits for has been delayed past the
+ * lifecycle's threshold. An observation, never a claim that money moved or that the executor is gone.
+ */
+export function executorDelayMessage(lc: BookingLifecycle, viewer: Viewer, title: string, dates: string): string | null {
+  if (!lc.executor_delayed) return null;
+  const at = `${title} (${dates})`;
+  const g = viewer === 'guest';
+  switch (lc.status) {
+    case 'SettlementPending':
+      return g
+        ? `Your payment for ${at} is locked. Settlement is waiting for the escrow service to reconnect.`
+        : `Your payout for ${at} is waiting for the escrow service to reconnect.`;
+    case 'CancellationPending':
+      return `The cancellation of ${at} is recorded. The refund waits for the escrow service to reconnect; nothing has been refunded yet.`;
+    case 'AwaitingPayment':
+      return g
+        ? `Your payment for ${at} is parked and waits for the escrow service to lock it.`
+        : `The guest's payment for ${at} waits for the escrow service to lock it.`;
+    case 'Disputed':
+      return `The dispute on ${at} waits for the escrow service. Funds stay locked.`;
+    default:
+      return `The escrow service is temporarily unavailable for ${at}. We will check again automatically.`;
   }
 }
 
