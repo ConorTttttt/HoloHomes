@@ -27,6 +27,7 @@ import {
   findOrphanPayment,
   spendStanding,
   guestShareOfLock,
+  lateHostOrNull,
   readEscrowExecution,
   verifyExecution,
   type BookingPaymentView,
@@ -139,7 +140,14 @@ export function verifyTransactions(view: BookingPaymentView, txs: UnytTransactio
     if (!amountEq(allocated.other, '0')) problems.push(`RAVE pays ${allocated.other} to someone other than the host, the guest or the fee receiver`);
     if (!amountEq(allocated.guest, ex.paid_guest)) problems.push(`RAVE pays the guest ${allocated.guest}, reports ${ex.paid_guest}`);
     const paidIn = consumedPayments(tx, unit);
-    const share = guestShareOfLock(view.terms, ex.outcome, allocated.host);
+    const late = lateHostOrNull(view);
+    const share =
+      ex.outcome === 'guest_cancelled_late' && late === null
+        ? null
+        : guestShareOfLock(view.terms, ex.outcome, allocated.host, late ?? undefined);
+    if (share === null && ex.outcome === 'guest_cancelled_late') {
+      problems.push("cannot check a late cancellation: this booking's price breakdown is not known");
+    }
     if (share !== null) {
       const wantGuest = addAmounts(share, paidIn);
       if (!amountEq(allocated.guest, wantGuest)) {

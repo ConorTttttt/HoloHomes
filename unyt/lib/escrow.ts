@@ -26,6 +26,8 @@ import {
   type UnytTransaction,
 } from './transactor.ts';
 import { latestPriceSheet, priceInputFor } from './price-oracle.ts';
+import type { PriceBreakdown } from './pricing.ts';
+export type { PriceBreakdown } from './pricing.ts';
 import { classifyError, RetryTracker, type ErrorClass } from './retry.ts';
 
 export const ESCROW_TEMPLATE_TITLE = 'holohomes_booking_escrow';
@@ -172,6 +174,18 @@ export interface BookingPaymentView {
   terms_hash: ActionHash;
   terms: PaymentTerms;
   events: BookingEventView[];
+  /**
+   * How the signed terms were priced, for this reader: `Itemised` (an hh-pricing-v2 quote that
+   * agrees with them), `Legacy` (written before hh-pricing-v2: nightly price only), `Unknown`
+   * (the quote has not synchronised yet) or `Inconsistent` (never paid against). Absent from
+   * coordinators older than hh-pricing-v2, which only ever write legacy terms.
+   */
+  pricing?: PricingTerms;
+  /** The itemised quote the host's terms were written from, when visible. */
+  agreed_quote?: AgreedQuote | null;
+  quote_problems?: string[];
+  /** What the escrow pays the host on a late guest cancellation (see `escrowLateCancelHostAmount`). */
+  late_cancel_host_payout?: string | null;
   state: {
     booking_status: BookingStatus;
     payment_status: PaymentStatus;
@@ -183,6 +197,21 @@ export interface BookingPaymentView {
     host_checked_out: boolean;
     releases_dates: boolean;
   };
+}
+
+export type PricingTerms = 'Itemised' | 'Legacy' | 'Unknown' | 'Inconsistent';
+
+/** The quote recorded with the host's signed terms (the coordinator's `AgreedQuote`). */
+export interface AgreedQuote {
+  listing_hash: ActionHash;
+  listing_revision: ActionHash;
+  breakdown: PriceBreakdown;
+}
+
+export interface QuoteVerification {
+  pricing: PricingTerms;
+  problems: string[];
+  recomputed: PriceBreakdown | null;
 }
 
 export interface PaymentQuote {
@@ -200,6 +229,10 @@ export interface PaymentQuote {
   cancel_deadline: number;
   host_settle_after: number;
   test_network: boolean;
+  /** The itemised hh-pricing-v2 price. `accommodation` above is its `host_accommodation`. */
+  breakdown: PriceBreakdown;
+  /** The listing revision the price was read from. */
+  listing_revision: ActionHash;
 }
 
 /** Calls into the HoloHomes `rentals` zome. */
@@ -227,6 +260,8 @@ export class HoloHomesClient {
   getBookingCurrency = (request_hash: ActionHash) => this.call<string>('get_booking_currency', request_hash);
   getBookingPayment = (request_hash: ActionHash) => this.call<BookingPaymentView | null>('get_booking_payment', request_hash);
   getEscrowWork = () => this.call<BookingPaymentView[]>('get_escrow_work');
+  /** Recomputes the booking's agreed quote from the listing revision it names. */
+  verifyBookingQuote = (request_hash: ActionHash) => this.call<QuoteVerification>('verify_booking_quote', request_hash);
   recordEvent = (request_hash: ActionHash, kind: BookingEventKind, note = '') =>
     this.call<unknown>('record_booking_event', { request_hash, kind, note });
   /** One booking with its coordinator-derived lifecycle (see docs/BOOKING_LIFECYCLE.md). */
@@ -325,6 +360,7 @@ export interface EscrowTermsInput {
   deposit: string;
   service_fee: string;
   total: string;
+  /** What the script pays the host on a late guest cancellation (see `escrowLateCancelHostAmount`). */
   late_cancel_host_amount: string;
   payment_deadline: string;
   cancel_deadline: string;
@@ -334,12 +370,59 @@ export interface EscrowTermsInput {
   unit: string;
   /** DEMO pricing reference, carried into the agreement when the terms have one. */
   price_reference?: PriceReference;
+  /**
+   * hh-pricing-v2 agreements only: the pricing rules, the cleaning fee inside `accommodation`, and
+   * the host-signed late-cancellation amount the payout above never exceeds. The script does not
+   * read them; they make the agreement state which rules it follows.
+   */
+  pricing_version?: string;
+  cleaning_fee?: string;
+  signed_late_cancel_host_amount?: string;
 }
 
+/** The pricing rules of a view's terms; coordinators older than hh-pricing-v2 only write legacy terms. */
+export const pricingOf = (view: BookingPaymentView): PricingTerms => view.pricing ?? 'Legacy';
+
+/**
+ * What the escrow pays the host if the guest cancels after the free-cancellation deadline. For
+ * itemised (hh-pricing-v2) terms it is the policy's share of the discounted nights, so a cleaning
+ * fee is always refunded before the stay begins; it never exceeds the signed
+ * `late_cancel_host_amount`. For legacy terms (nightly price only) it is the signed amount, as before.
+ */
+export function escrowLateCancelHostAmount(view: BookingPaymentView): string {
+  const pricing = pricingOf(view);
+  if (pricing === 'Legacy') return view.terms.late_cancel_host_amount;
+  if (pricing === 'Itemised' && view.late_cancel_host_payout) {
+    if (toMicros(view.late_cancel_host_payout) > toMicros(view.terms.late_cancel_host_amount)) {
+      throw new Error('The agreed late-cancellation payout exceeds the signed amount');
+    }
+    return view.late_cancel_host_payout;
+  }
+  throw new Error(
+    pricing === 'Unknown'
+      ? "This booking's price breakdown has not synchronised yet; try again in a moment"
+      : `This booking's price breakdown contradicts its signed terms: ${(view.quote_problems ?? []).join('; ')}`,
+  );
+}
+
+/**
+ * The agreement's Fixed terms for a booking. Legacy terms produce exactly the terms every
+ * agreement before hh-pricing-v2 was created with, so existing agreements still verify and are
+ * never reinterpreted. Throws when the pricing rules are not known (see `escrowLateCancelHostAmount`).
+ */
 export function escrowTerms(view: BookingPaymentView): EscrowTermsInput {
   const t = view.terms;
+  const late = escrowLateCancelHostAmount(view);
+  const itemised = pricingOf(view) === 'Itemised' && view.agreed_quote;
   return {
     ...(t.price_reference ? { price_reference: { ...t.price_reference, priced_at: Number(t.price_reference.priced_at) } } : {}),
+    ...(itemised
+      ? {
+          pricing_version: view.agreed_quote!.breakdown.pricing_version,
+          cleaning_fee: view.agreed_quote!.breakdown.cleaning_fee,
+          signed_late_cancel_host_amount: t.late_cancel_host_amount,
+        }
+      : {}),
     booking_ref: b64(view.request_hash),
     terms_hash: b64(view.terms_hash),
     host: b64(view.host),
@@ -349,7 +432,7 @@ export function escrowTerms(view: BookingPaymentView): EscrowTermsInput {
     deposit: t.deposit,
     service_fee: t.service_fee,
     total: t.total,
-    late_cancel_host_amount: t.late_cancel_host_amount,
+    late_cancel_host_amount: late,
     payment_deadline: utc19(t.payment_deadline),
     cancel_deadline: utc19(t.cancel_deadline),
     host_settle_after: utc19(t.host_settle_after),
@@ -424,7 +507,12 @@ const asB64 = (x: unknown): string => (x instanceof Uint8Array ? encodeHashToBas
  * agreement these terms describe: our template, our executor, our roles, our Fixed terms.
  */
 export function verifyEscrowAgreement(view: BookingPaymentView, sa: SmartAgreementExt, codeTemplate: B64): string[] {
-  const expected = buildEscrowAgreement(view, codeTemplate);
+  let expected: SmartAgreementInput;
+  try {
+    expected = buildEscrowAgreement(view, codeTemplate);
+  } catch (e) {
+    return [`cannot check the agreement: ${e instanceof Error ? e.message : String(e)}`];
+  }
   const problems: string[] = [];
   if (asB64(sa.code_template_id) !== codeTemplate) problems.push('agreement does not use the HoloHomes escrow template');
   const exec = sa.executor_rules as { AuthorizedExecutor?: unknown };
@@ -496,12 +584,17 @@ export const FEE_OUTCOMES: ReadonlySet<EscrowOutcome> = new Set<EscrowOutcome>([
  * exception: the lock keeps the total, so the guest gets the consumed payments minus the total.
  * Null for outcomes that do not spend the lock in a fixed way.
  */
-export function guestShareOfLock(terms: PaymentTerms, outcome: EscrowOutcome, paidHost: string): string | null {
+export function guestShareOfLock(
+  terms: PaymentTerms,
+  outcome: EscrowOutcome,
+  paidHost: string,
+  lateCancelHostAmount: string = terms.late_cancel_host_amount,
+): string | null {
   switch (outcome) {
     case 'settled':
       return terms.deposit;
     case 'guest_cancelled_late':
-      return fromMicros(toMicros(terms.total) - toMicros(terms.late_cancel_host_amount) - toMicros(terms.service_fee));
+      return fromMicros(toMicros(terms.total) - toMicros(lateCancelHostAmount) - toMicros(terms.service_fee));
     case 'guest_cancelled_full_refund':
     case 'host_cancelled_full_refund':
       return terms.total;
@@ -520,6 +613,15 @@ export function guestShareOfLock(terms: PaymentTerms, outcome: EscrowOutcome, pa
   }
 }
 
+/** `escrowLateCancelHostAmount`, or null when the booking's pricing rules are not known. */
+export const lateHostOrNull = (view: BookingPaymentView): string | null => {
+  try {
+    return escrowLateCancelHostAmount(view);
+  } catch {
+    return null;
+  }
+};
+
 export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): string[] {
   const problems: string[] = [];
   const t = view.terms;
@@ -534,7 +636,7 @@ export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): 
   if (!amountEq(fee, ex.paid_fee)) problems.push(`RAVE pays the fee receiver ${fee}, reports ${ex.paid_fee}`);
   const expectHost: Partial<Record<EscrowOutcome, string>> = {
     settled: t.accommodation,
-    guest_cancelled_late: t.late_cancel_host_amount,
+    guest_cancelled_late: lateHostOrNull(view) ?? undefined,
     guest_cancelled_full_refund: '0',
     host_cancelled_full_refund: '0',
     expired: '0',
@@ -542,6 +644,9 @@ export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): 
     locked: '0',
   };
   const want = expectHost[ex.outcome];
+  if (ex.outcome === 'guest_cancelled_late' && want === undefined) {
+    problems.push("cannot check a late cancellation: this booking's price breakdown is not known");
+  }
   if (want !== undefined && !amountEq(host, want)) problems.push(`outcome ${ex.outcome} should pay the host ${want}, not ${host}`);
   // The service fee is taken exactly once, and only by the outcomes the script charges it on.
   const wantFee = FEE_OUTCOMES.has(ex.outcome) ? t.service_fee : '0';
@@ -625,8 +730,37 @@ export async function findOrphanPayment(ctx: Pick<EscrowContext, 'unyt'>, view: 
  * at any step: an existing agreement is reused, and a payment already parked on it is recorded
  * instead of being made a second time. (A deliberate top-up after `PaymentFailed` parks again.)
  */
-export async function authorisePayment(ctx: EscrowContext, view: BookingPaymentView, service: EscrowService) {
+export async function authorisePayment(
+  ctx: EscrowContext,
+  view: BookingPaymentView,
+  service: EscrowService,
+  /**
+   * The terms the guest reviewed (by default, `view`'s). Payment is refused if the booking's
+   * current signed terms are not exactly these: a stale screen never authorises other terms.
+   */
+  reviewed: { terms_hash: ActionHash | B64; total: string } = { terms_hash: view.terms_hash, total: view.terms.total },
+) {
   if (b64(ctx.hh.myPubKey) !== b64(view.guest)) throw new Error('Only the guest can pay for this booking');
+  const current = await ctx.hh.getBookingPayment(view.request_hash);
+  if (!current) throw new Error("This booking's payment terms are not visible yet");
+  if (b64(current.terms_hash) !== b64(reviewed.terms_hash) || !amountEq(current.terms.total, reviewed.total) || b64(current.terms_hash) !== b64(view.terms_hash)) {
+    throw new Error('The signed terms differ from the ones you reviewed. Review the current terms before paying.');
+  }
+  const pricing = pricingOf(current);
+  if (pricing !== 'Itemised' && pricing !== 'Legacy') {
+    throw new Error(
+      pricing === 'Unknown'
+        ? "This booking's price breakdown has not synchronised yet; try again in a moment"
+        : `Refusing to pay: the price breakdown contradicts the signed terms (${(current.quote_problems ?? []).join('; ')})`,
+    );
+  }
+  if (pricing === 'Itemised') {
+    // The quote must be what the listing revision it names actually prices (a later listing
+    // change does not matter: the revision is immutable).
+    const check = await ctx.hh.verifyBookingQuote(view.request_hash);
+    if (check.problems.length) throw new Error(`Refusing to pay: ${check.problems.join('; ')}`);
+  }
+  view = current;
   if (view.state.payment_status !== 'Unpaid' && view.state.payment_status !== 'PaymentFailed') {
     throw new Error(`This booking's payment is already ${view.state.payment_status}`);
   }
