@@ -7,6 +7,7 @@
  * groupings and sentences, so every screen says the same thing about the same booking.
  */
 import type { ActionHash, BookingView } from '../adapters/HoloHomesAdapter';
+import type { PaymentStatus } from '../../../unyt/lib/escrow.ts';
 
 export type LifecycleStatus =
   | 'Requested'
@@ -43,17 +44,8 @@ export const LIFECYCLE_STATUSES: readonly LifecycleStatus[] = [
   'Disputed',
 ];
 
-/** The escrow's money state (mirrors `PaymentStatus` in the coordinator). */
-export type PaymentStatus =
-  | 'Unpaid'
-  | 'AuthorisationPending'
-  | 'FundsLocked'
-  | 'PaymentFailed'
-  | 'SettlementPending'
-  | 'Settled'
-  | 'PartiallyRefunded'
-  | 'Refunded'
-  | 'Disputed';
+/** The escrow's money state: one definition, shared with the Unyt client (mirrors the coordinator). */
+export type { PaymentStatus };
 
 export type EscrowApplicability = 'NotApplicable' | 'Escrow' | 'Unknown';
 export type Party = 'Guest' | 'Host';

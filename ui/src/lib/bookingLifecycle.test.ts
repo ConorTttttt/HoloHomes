@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { BookingView } from '../adapters/HoloHomesAdapter';
 import { mockNonEscrowLifecycle } from '../adapters/mockLifecycle';
 import {
@@ -174,3 +175,39 @@ test('executor delay: one plain notice, never a claim that money moved', () => {
 function escrowDelay(status: LifecycleStatus, payment: PaymentStatus): BookingLifecycle {
   return escrow(status, payment, { awaiting_executor: true, executor_delayed: true });
 }
+
+// ── Contract with the coordinator (lifecycle.rs) ──────────────────────────────────────────────
+// The coordinator serialises these types with serde's default naming, so the TypeScript mirror
+// must use exactly the same variant and field names. These tests read the Rust source.
+
+
+const LIFECYCLE_RS = readFileSync(
+  new URL('../../../dnas/rentals/zomes/coordinator/rentals/src/lifecycle.rs', import.meta.url),
+  'utf8',
+);
+
+/** The body of `pub enum|struct <name> { ... }`: its variant or field names, doc comments skipped. */
+function rustItemNames(kind: 'enum' | 'struct', name: string): string[] {
+  const start = LIFECYCLE_RS.indexOf(`pub ${kind} ${name} {`);
+  assert.ok(start >= 0, `pub ${kind} ${name} not found in lifecycle.rs`);
+  const body = LIFECYCLE_RS.slice(LIFECYCLE_RS.indexOf('{', start) + 1, LIFECYCLE_RS.indexOf('\n}', start));
+  return body
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('//') && !l.startsWith('#'))
+    .map((l) => (kind === 'struct' ? l.replace(/^pub\s+/, '').replace(/:.*$/, '') : l.replace(/[,{(].*$/, '')).trim())
+    .filter(Boolean);
+}
+
+test('LifecycleStatus mirrors the coordinator enum exactly, in order', () => {
+  assert.deepEqual([...LIFECYCLE_STATUSES], rustItemNames('enum', 'LifecycleStatus'));
+});
+
+test('the lifecycle object has exactly the fields the coordinator serialises', () => {
+  const lc = mockNonEscrowLifecycle(booking('Accepted'), GUEST, HOST, false, NOW);
+  const sorted = (xs: string[]) => [...xs].sort();
+  assert.deepEqual(sorted(Object.keys(lc)), sorted(rustItemNames('struct', 'BookingLifecycle')));
+  assert.deepEqual(sorted(Object.keys(lc.actions)), sorted(rustItemNames('struct', 'LifecycleActions')));
+  assert.deepEqual(sorted(Object.keys(lc.deadlines)), sorted(rustItemNames('struct', 'LifecycleDeadlines')));
+  assert.deepEqual(sorted(Object.keys(lc.review)), sorted(rustItemNames('struct', 'ReviewEligibility')));
+});

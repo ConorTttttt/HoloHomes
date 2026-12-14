@@ -11,6 +11,7 @@
  */
 import { encodeHashToBase64, type ActionHash, type AgentPubKey, type AppClient } from '@holochain/client';
 import {
+  addAmounts,
   amountEq,
   b64,
   fromMicros,
@@ -105,40 +106,55 @@ export type BookingEventKind =
     }
   | { ExecutionFailed: { reason: string } };
 
-export type EscrowOutcome =
-  | 'locked'
-  | 'expired'
-  | 'cancelled_before_confirmation'
-  | 'settled'
-  | 'host_cancelled_full_refund'
-  | 'guest_cancelled_full_refund'
-  | 'guest_cancelled_late'
-  | 'disputed'
-  | 'dispute_resolved'
-  | 'held'
-  | 'late_payment_returned';
+/**
+ * The outcomes the escrow script (templates/holohomes_booking_escrow/execution_code.rhai) reports.
+ * A contract test checks this list against the script and the coordinator.
+ */
+export const ESCROW_OUTCOMES = [
+  'locked',
+  'expired',
+  'cancelled_before_confirmation',
+  'settled',
+  'host_cancelled_full_refund',
+  'guest_cancelled_full_refund',
+  'guest_cancelled_late',
+  'disputed',
+  'dispute_resolved',
+  'held',
+  'late_payment_returned',
+] as const;
+export type EscrowOutcome = (typeof ESCROW_OUTCOMES)[number];
 
-export type BookingStatus =
-  | 'AwaitingPayment'
-  | 'Confirmed'
-  | 'CheckedIn'
-  | 'CheckedOut'
-  | 'SettlementPending'
-  | 'Completed'
-  | 'Cancelled'
-  | 'Expired'
-  | 'Disputed';
+/** Mirrors `BookingStatus` in the rentals coordinator (payment.rs); checked by a contract test. */
+export const BOOKING_STATUSES = [
+  'AwaitingPayment',
+  'Confirmed',
+  'CheckedIn',
+  'CheckedOut',
+  'SettlementPending',
+  'Completed',
+  'Cancelled',
+  'Expired',
+  'Disputed',
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
-export type PaymentStatus =
-  | 'Unpaid'
-  | 'AuthorisationPending'
-  | 'FundsLocked'
-  | 'PaymentFailed'
-  | 'SettlementPending'
-  | 'Settled'
-  | 'PartiallyRefunded'
-  | 'Refunded'
-  | 'Disputed';
+/**
+ * The escrow's money state. Mirrors `PaymentStatus` in the rentals coordinator (payment.rs);
+ * checked by a contract test. The UI re-exports this type rather than defining its own.
+ */
+export const PAYMENT_STATUSES = [
+  'Unpaid',
+  'AuthorisationPending',
+  'FundsLocked',
+  'PaymentFailed',
+  'SettlementPending',
+  'Settled',
+  'PartiallyRefunded',
+  'Refunded',
+  'Disputed',
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export interface BookingEventView {
   event_hash: ActionHash;
@@ -470,6 +486,40 @@ export function paidTo(output: RaveOutput, receiver: AgentPubKey | B64, unit: st
 }
 
 /** Checks that a RAVE's allocations agree with the outcome it reports and the booking terms. */
+/** The outcomes on which the escrow script pays the HoloHomes service fee (once). */
+export const FEE_OUTCOMES: ReadonlySet<EscrowOutcome> = new Set<EscrowOutcome>(['settled', 'guest_cancelled_late', 'dispute_resolved']);
+
+/**
+ * What the escrow script pays the guest *out of the lock* for an outcome, per the terms. A run
+ * also returns any payment it consumed (a duplicate, or the excess over the total when locking),
+ * so the guest's whole allocation is this plus the run's consumed payments. `locked` is the
+ * exception: the lock keeps the total, so the guest gets the consumed payments minus the total.
+ * Null for outcomes that do not spend the lock in a fixed way.
+ */
+export function guestShareOfLock(terms: PaymentTerms, outcome: EscrowOutcome, paidHost: string): string | null {
+  switch (outcome) {
+    case 'settled':
+      return terms.deposit;
+    case 'guest_cancelled_late':
+      return fromMicros(toMicros(terms.total) - toMicros(terms.late_cancel_host_amount) - toMicros(terms.service_fee));
+    case 'guest_cancelled_full_refund':
+    case 'host_cancelled_full_refund':
+      return terms.total;
+    case 'dispute_resolved':
+      return fromMicros(toMicros(terms.accommodation) + toMicros(terms.deposit) - toMicros(paidHost));
+    case 'disputed':
+    case 'held':
+    case 'expired':
+    case 'cancelled_before_confirmation':
+    case 'late_payment_returned':
+      return '0';
+    case 'locked':
+      return fromMicros(-toMicros(terms.total));
+    default:
+      return null;
+  }
+}
+
 export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): string[] {
   const problems: string[] = [];
   const t = view.terms;
@@ -493,6 +543,12 @@ export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): 
   };
   const want = expectHost[ex.outcome];
   if (want !== undefined && !amountEq(host, want)) problems.push(`outcome ${ex.outcome} should pay the host ${want}, not ${host}`);
+  // The service fee is taken exactly once, and only by the outcomes the script charges it on.
+  const wantFee = FEE_OUTCOMES.has(ex.outcome) ? t.service_fee : '0';
+  if (!amountEq(fee, wantFee)) problems.push(`outcome ${ex.outcome} should pay the fee receiver ${wantFee}, not ${fee}`);
+  if (ex.outcome === 'dispute_resolved' && toMicros(host) > toMicros(addAmounts(t.accommodation, t.deposit))) {
+    problems.push(`dispute award ${host} exceeds accommodation + deposit (${addAmounts(t.accommodation, t.deposit)})`);
+  }
   if (ex.outcome === 'locked' && !amountEq(unitAmount(ex.output.locked, unit), t.total)) {
     problems.push(`lock holds ${unitAmount(ex.output.locked, unit)} ${t.currency}, terms say ${t.total}`);
   }

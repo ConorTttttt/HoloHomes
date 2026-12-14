@@ -290,8 +290,12 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   });
   const recoveryNote = recoveryMessage(recovery, viewer, t.currency);
   const progress = steps(viewer, view, lifecycle);
-  const lateCancel = Date.now() * 1000 > t.cancel_deadline;
-  const lateRefund = subAmounts(subAmounts(t.total, t.late_cancel_host_amount), t.service_fee);
+  // The coordinator's estimate follows the escrow script's policy; use it, so the refund shown is
+  // computed in one place. The local formula is only for an older coordinator without estimates.
+  const estimate = lifecycle?.cancellation?.route === 'Escrow' ? lifecycle.cancellation : null;
+  const lateCancel = estimate ? estimate.late : Date.now() * 1000 > t.cancel_deadline;
+  const lateRefund =
+    estimate?.guest_refund ?? subAmounts(subAmounts(t.total, t.late_cancel_host_amount), t.service_fee);
   const open =
     (s.payment_status === 'FundsLocked' || s.payment_status === 'SettlementPending') &&
     lifecycle?.status !== 'CancellationPending';

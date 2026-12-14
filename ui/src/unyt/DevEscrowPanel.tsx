@@ -3,7 +3,7 @@ import { FlaskConical, Loader2 } from 'lucide-react';
 import { collectPayouts, runExecutorPass, type BookingPaymentView, type BookingViewWithLifecycle } from '../../../unyt/lib/escrow.ts';
 import { recoveryReport, type BookingRecoveryReport } from '../../../unyt/lib/recovery.ts';
 import { latestPriceSheet, type DemoPriceSheet } from '../../../unyt/lib/price-oracle.ts';
-import { b64, unitAmount, type UnitMap } from '../../../unyt/lib/transactor.ts';
+import { addAmounts, b64, unitAmount, type UnitMap } from '../../../unyt/lib/transactor.ts';
 import { useEscrowSession } from './EscrowPanel';
 import { currentDevnet } from './session';
 
@@ -142,7 +142,7 @@ export function DevEscrowPanel() {
                           <input
                             value={awards[ref] ?? ''}
                             onChange={e => setAwards(a => ({ ...a, [ref]: e.target.value }))}
-                            placeholder={`host award, 0–${Number(v.terms.accommodation) + Number(v.terms.deposit)}`}
+                            placeholder={`host award, 0–${addAmounts(v.terms.accommodation, v.terms.deposit)}`}
                             className="w-40 rounded-lg border border-[#E8E2D9] px-2 py-1"
                           />
                           <button

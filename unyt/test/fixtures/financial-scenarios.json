@@ -1,0 +1,105 @@
+{
+  "_comment": [
+    "Representative escrow bookings and the exact amounts each outcome must move. Read by:",
+    "  - the rentals coordinator's Rust unit tests (quote, policy derivation, cancellation estimate);",
+    "  - unyt/test/unit/financial-conservation.test.ts (RAVE verification, accounting, conservation).",
+    "The outcomes follow unyt/templates/holohomes_booking_escrow/execution_code.rhai.",
+    "Amounts are exact decimal strings with at most 6 decimals (HHT precision); micros are strings to stay exact in JSON.",
+    "Each scenario is priced in its listing currency and settles in that currency's HHT unit (GBP 0, EUR 1, USD 2)."
+  ],
+  "amount_vectors": [
+    ["0", "0"],
+    ["5", "5000000"],
+    ["0.5", "500000"],
+    ["12.000001", "12000001"],
+    ["89.99", "89990000"],
+    ["123.456789", "123456789"],
+    ["999999.999999", "999999999999"]
+  ],
+  "scenarios": [
+    {
+      "name": "GBP flexible, 3 nights (the reference booking)",
+      "listing_currency": "GBP",
+      "currency": "HHT-GBP",
+      "unit_index": 0,
+      "nightly": "50",
+      "nightly_f64": 50,
+      "nights": 3,
+      "deposit_nights": 1,
+      "service_fee": "5",
+      "policy": "flexible_v1",
+      "quote": { "accommodation": "150", "deposit": "50", "service_fee": "5", "total": "205", "late_cancel_host_amount": "75" },
+      "dispute_award": "100",
+      "outcomes": {
+        "settled": { "host": "150", "guest": "50", "fee": "5" },
+        "host_cancelled_full_refund": { "host": "0", "guest": "205", "fee": "0" },
+        "guest_cancelled_full_refund": { "host": "0", "guest": "205", "fee": "0" },
+        "guest_cancelled_late": { "host": "75", "guest": "125", "fee": "5" },
+        "dispute_resolved": { "host": "100", "guest": "100", "fee": "5" }
+      }
+    },
+    {
+      "name": "EUR moderate, 4 nights, cents in every amount",
+      "listing_currency": "EUR",
+      "currency": "HHT-EUR",
+      "unit_index": 1,
+      "nightly": "89.99",
+      "nightly_f64": 89.99,
+      "nights": 4,
+      "deposit_nights": 1,
+      "service_fee": "4.5",
+      "policy": "moderate_v1",
+      "quote": { "accommodation": "359.96", "deposit": "89.99", "service_fee": "4.5", "total": "454.45", "late_cancel_host_amount": "179.98" },
+      "dispute_award": "200.5",
+      "outcomes": {
+        "settled": { "host": "359.96", "guest": "89.99", "fee": "4.5" },
+        "host_cancelled_full_refund": { "host": "0", "guest": "454.45", "fee": "0" },
+        "guest_cancelled_full_refund": { "host": "0", "guest": "454.45", "fee": "0" },
+        "guest_cancelled_late": { "host": "179.98", "guest": "269.97", "fee": "4.5" },
+        "dispute_resolved": { "host": "200.5", "guest": "249.45", "fee": "4.5" }
+      }
+    },
+    {
+      "name": "USD strict, 2 nights, full precision, two-night deposit, award of zero",
+      "listing_currency": "USD",
+      "currency": "HHT-USD",
+      "unit_index": 2,
+      "nightly": "123.456789",
+      "nightly_f64": 123.456789,
+      "nights": 2,
+      "deposit_nights": 2,
+      "service_fee": "7.25",
+      "policy": "strict_v1",
+      "quote": { "accommodation": "246.913578", "deposit": "246.913578", "service_fee": "7.25", "total": "501.077156", "late_cancel_host_amount": "246.913578" },
+      "dispute_award": "0",
+      "outcomes": {
+        "settled": { "host": "246.913578", "guest": "246.913578", "fee": "7.25" },
+        "host_cancelled_full_refund": { "host": "0", "guest": "501.077156", "fee": "0" },
+        "guest_cancelled_full_refund": { "host": "0", "guest": "501.077156", "fee": "0" },
+        "guest_cancelled_late": { "host": "246.913578", "guest": "246.913578", "fee": "7.25" },
+        "dispute_resolved": { "host": "0", "guest": "493.827156", "fee": "7.25" }
+      }
+    },
+    {
+      "name": "GBP flexible, the late-cancellation share truncates at the micro-unit",
+      "listing_currency": "GBP",
+      "currency": "HHT-GBP",
+      "unit_index": 0,
+      "nightly": "33.333333",
+      "nightly_f64": 33.333333,
+      "nights": 3,
+      "deposit_nights": 1,
+      "service_fee": "1",
+      "policy": "flexible_v1",
+      "quote": { "accommodation": "99.999999", "deposit": "33.333333", "service_fee": "1", "total": "134.333332", "late_cancel_host_amount": "49.999999" },
+      "dispute_award": "50",
+      "outcomes": {
+        "settled": { "host": "99.999999", "guest": "33.333333", "fee": "1" },
+        "host_cancelled_full_refund": { "host": "0", "guest": "134.333332", "fee": "0" },
+        "guest_cancelled_full_refund": { "host": "0", "guest": "134.333332", "fee": "0" },
+        "guest_cancelled_late": { "host": "49.999999", "guest": "83.333333", "fee": "1" },
+        "dispute_resolved": { "host": "50", "guest": "83.333332", "fee": "1" }
+      }
+    }
+  ]
+}

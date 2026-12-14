@@ -26,6 +26,7 @@ import {
   CLOSED_OUTCOMES,
   findOrphanPayment,
   spendStanding,
+  guestShareOfLock,
   readEscrowExecution,
   verifyExecution,
   type BookingPaymentView,
@@ -116,7 +117,13 @@ export function verifyTransactions(view: BookingPaymentView, txs: UnytTransactio
   const unit = String(view.terms.unit_index);
   const executor = b64(view.terms.executor);
   const out: VerifiedExecution[] = [];
+  // A RAVE read twice (two reads merged, or a DHT read that returns a duplicate) is one
+  // execution: counting it twice would double a payout or a lock in the accounting.
+  const seen = new Set<B64>();
   for (const tx of txs) {
+    const id = b64(tx.id as B64 | Uint8Array);
+    if (seen.has(id)) continue;
+    seen.add(id);
     const ex = readEscrowExecution(tx);
     if (!ex) continue;
     const author = tx.creator ? b64(tx.creator as B64 | Uint8Array) : null;
@@ -131,7 +138,15 @@ export function verifyTransactions(view: BookingPaymentView, txs: UnytTransactio
     }
     if (!amountEq(allocated.other, '0')) problems.push(`RAVE pays ${allocated.other} to someone other than the host, the guest or the fee receiver`);
     if (!amountEq(allocated.guest, ex.paid_guest)) problems.push(`RAVE pays the guest ${allocated.guest}, reports ${ex.paid_guest}`);
-    out.push({ ...ex, problems, executor: author, paid_in: consumedPayments(tx, unit), allocated });
+    const paidIn = consumedPayments(tx, unit);
+    const share = guestShareOfLock(view.terms, ex.outcome, allocated.host);
+    if (share !== null) {
+      const wantGuest = addAmounts(share, paidIn);
+      if (!amountEq(allocated.guest, wantGuest)) {
+        problems.push(`outcome ${ex.outcome} should pay the guest ${wantGuest} (${share} from the lock + ${paidIn} returned), not ${allocated.guest}`);
+      }
+    }
+    out.push({ ...ex, problems, executor: author, paid_in: paidIn, allocated });
   }
   return out.sort((a, b) => a.timestamp - b.timestamp);
 }
