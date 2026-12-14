@@ -19,7 +19,15 @@ export default defineConfig({
       name: 'holohomes-devnet',
       apply: 'serve',
       configureServer(server) {
-        server.middlewares.use('/@holohomes-devnet/devnet.json', (_req, res) => {
+        server.middlewares.use('/@holohomes-devnet/devnet.json', (req, res) => {
+          // The file holds the devnet agents' zome-call signing keys. The dev server listens on
+          // every interface (`host: true`, for hc-spin), so serve it to this machine only.
+          const from = req.socket.remoteAddress ?? '';
+          if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(from)) {
+            res.statusCode = 403;
+            res.end('the devnet connection file is served to this machine only');
+            return;
+          }
           const file = path.resolve(ROOT_DIR, '../unyt/.devnet/devnet.json');
           if (!fs.existsSync(file)) {
             res.statusCode = 404;
