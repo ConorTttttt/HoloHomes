@@ -11,9 +11,10 @@ import { BOOKING_STATUSES, ESCROW_OUTCOMES, PAYMENT_STATUSES } from '../../lib/e
 const repo = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
 const PAYMENT_RS = repo('dnas/rentals/zomes/coordinator/rentals/src/payment.rs');
 const RHAI = repo('unyt/templates/holohomes_booking_escrow/execution_code.rhai');
+const INTEGRITY_PAYMENT_RS = repo('dnas/rentals/zomes/integrity/rentals/src/payment.rs');
 
 /** The variant names of `pub enum <name> { ... }` in Rust source (unit variants, doc comments skipped). */
-export function rustEnumVariants(source: string, name: string): string[] {
+function rustEnumVariants(source: string, name: string): string[] {
   const start = source.indexOf(`pub enum ${name} {`);
   assert.ok(start >= 0, `pub enum ${name} not found`);
   const body = source.slice(source.indexOf('{', start) + 1, source.indexOf('\n}', start));
@@ -36,6 +37,14 @@ test('EscrowOutcome lists exactly the outcomes the escrow script can report', ()
     for (const o of m.slice(1)) if (o) fromScript.add(o);
   }
   assert.deepEqual([...fromScript].sort(), [...ESCROW_OUTCOMES].sort());
+});
+
+test('integrity validation accepts exactly the outcomes the escrow script reports', () => {
+  // EscrowExecuted events with any other outcome are rejected by validation, so the lists must match.
+  const m = /pub const ESCROW_OUTCOMES: \[&str; \d+\] = \[([^\]]*)\]/.exec(INTEGRITY_PAYMENT_RS);
+  assert.ok(m, 'ESCROW_OUTCOMES not found in the integrity zome');
+  const integrity = [...m[1].matchAll(/"([a-z_]+)"/g)].map(x => x[1]);
+  assert.deepEqual([...integrity].sort(), [...ESCROW_OUTCOMES].sort());
 });
 
 test('the coordinator handles every outcome the escrow script reports', () => {
