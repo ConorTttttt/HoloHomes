@@ -226,8 +226,10 @@ pub struct UpdateListingInput {
 /// Updates everything except the location, which is fixed so the geo index stays correct.
 #[hdk_extern]
 pub fn update_listing(input: UpdateListingInput) -> ExternResult<Record> {
-    let previous: Listing =
-        decode_entry(&must_get_record(input.previous_listing_hash.clone(), false)?)?;
+    let previous: Listing = decode_entry(&must_get_record(
+        input.previous_listing_hash.clone(),
+        false,
+    )?)?;
     let updated = Listing {
         title: input.title,
         description: input.description,
@@ -237,7 +239,9 @@ pub fn update_listing(input: UpdateListingInput) -> ExternResult<Record> {
         currency: input.currency.unwrap_or(previous.currency),
         cleaning_fee: input.cleaning_fee.unwrap_or(previous.cleaning_fee),
         weekend_multiplier: input.weekend_multiplier.or(previous.weekend_multiplier),
-        custom_day_prices: input.custom_day_prices.unwrap_or(previous.custom_day_prices),
+        custom_day_prices: input
+            .custom_day_prices
+            .unwrap_or(previous.custom_day_prices),
         accepts_holofuel: input.accepts_holofuel.unwrap_or(previous.accepts_holofuel),
         nightly_price_hf: input.nightly_price_hf.or(previous.nightly_price_hf),
         discounts: input.discounts.or(previous.discounts),

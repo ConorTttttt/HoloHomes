@@ -79,7 +79,11 @@ pub async fn create_listing_with_guests(
     record.action_address().clone()
 }
 
-pub fn booking_input(listing_hash: &ActionHash, check_in_days: i64, check_out_days: i64) -> RequestBookingInput {
+pub fn booking_input(
+    listing_hash: &ActionHash,
+    check_in_days: i64,
+    check_out_days: i64,
+) -> RequestBookingInput {
     RequestBookingInput {
         listing_hash: listing_hash.clone(),
         check_in: days_from_now(check_in_days),
@@ -117,7 +121,10 @@ pub async fn get_booking(
         .expect("booking not found")
 }
 
-pub fn response_input(request_hash: &ActionHash, decision: BookingDecision) -> RespondToBookingInput {
+pub fn response_input(
+    request_hash: &ActionHash,
+    decision: BookingDecision,
+) -> RespondToBookingInput {
     RespondToBookingInput {
         request_hash: request_hash.clone(),
         decision,

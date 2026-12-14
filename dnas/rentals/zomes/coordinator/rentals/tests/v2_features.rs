@@ -91,7 +91,10 @@ async fn v2_listing_fields_sync_across_peers_and_validate() {
     assert_eq!(listing.bedrooms, 3);
     assert_eq!(listing.beds, 4);
     assert_eq!(listing.bathrooms, 2.5);
-    assert_eq!(listing.amenities, vec!["Fast Wi-Fi", "Terrace", "Workspace"]);
+    assert_eq!(
+        listing.amenities,
+        vec!["Fast Wi-Fi", "Terrace", "Workspace"]
+    );
     assert_eq!(listing.category, "City Loft");
     assert_eq!(listing.cancellation_policy, CancellationPolicy::Moderate);
     assert_eq!(listing.host_name.as_deref(), Some("Sofia"));
@@ -236,8 +239,12 @@ async fn guest_can_withdraw_pending_booking_but_not_accepted_or_by_host() {
 
     // Host (non-guest) cannot withdraw the guest's booking request.
     assert_error_contains(
-        host.call_fallible::<_, Record>(&host_zome, "withdraw_booking_request", pending_req.clone())
-            .await,
+        host.call_fallible::<_, Record>(
+            &host_zome,
+            "withdraw_booking_request",
+            pending_req.clone(),
+        )
+        .await,
         "Only the guest",
     );
 
@@ -748,4 +755,3 @@ async fn cancelling_upcoming_accepted_booking_frees_dates_and_rejects_third_part
         )
         .await;
 }
-

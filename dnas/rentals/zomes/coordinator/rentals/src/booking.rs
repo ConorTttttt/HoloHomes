@@ -82,7 +82,8 @@ pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> 
         ));
     }
     let me = agent_info()?.agent_initial_pubkey;
-    let request: BookingRequest = decode_entry(&must_get_record(input.request_hash.clone(), false)?)?;
+    let request: BookingRequest =
+        decode_entry(&must_get_record(input.request_hash.clone(), false)?)?;
     let listing_record = must_get_record(request.listing_hash.clone(), false)?;
     if listing_record.action().author() != &me {
         return Err(guest_error(
@@ -97,7 +98,9 @@ pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> 
                 "Cannot respond to a booking request that was withdrawn by the guest",
             ));
         }
-        return Err(guest_error("You have already responded to this booking request"));
+        return Err(guest_error(
+            "You have already responded to this booking request",
+        ));
     }
 
     let my_responses = my_booking_responses()?;
@@ -105,7 +108,9 @@ pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> 
         .iter()
         .any(|response| response.request_hash == input.request_hash)
     {
-        return Err(guest_error("You have already responded to this booking request"));
+        return Err(guest_error(
+            "You have already responded to this booking request",
+        ));
     }
     if input.decision == BookingDecision::Accepted {
         // Only the host can accept, so this agent's own chain lists every acceptance. Each
@@ -168,9 +173,9 @@ pub fn withdraw_booking_request(request_hash: ActionHash) -> ExternResult<Record
             BookingDecision::Declined => Err(guest_error(
                 "Cannot withdraw a booking that has already been declined",
             )),
-            BookingDecision::Withdrawn => Err(guest_error(
-                "Booking request has already been withdrawn",
-            )),
+            BookingDecision::Withdrawn => {
+                Err(guest_error("Booking request has already been withdrawn"))
+            }
             BookingDecision::Cancelled => Err(guest_error(
                 "Cannot withdraw a booking that has already been cancelled",
             )),
@@ -258,10 +263,9 @@ pub fn cancel_booking(input: CancelBookingInput) -> ExternResult<Record> {
             _ => "This booking can no longer be cancelled",
         }));
     }
-    let accepted_response_hash = lc
-        .accepted_response_hash
-        .clone()
-        .ok_or_else(|| guest_error("The host's acceptance is not visible yet; try again shortly"))?;
+    let accepted_response_hash = lc.accepted_response_hash.clone().ok_or_else(|| {
+        guest_error("The host's acceptance is not visible yet; try again shortly")
+    })?;
 
     let response_hash = create_entry(&EntryTypes::BookingResponse(BookingResponse {
         request_hash: input.booking_request_hash.clone(),
@@ -304,13 +308,22 @@ pub fn record_escrow_cancellation(input: CancelBookingInput) -> ExternResult<Rec
             return Ok(record);
         }
     }
-    let view = ctx.view(resolved, Some(listing_record.action().author().clone()), false)?;
+    let view = ctx.view(
+        resolved,
+        Some(listing_record.action().author().clone()),
+        false,
+    )?;
     let lc = view.lifecycle.as_ref().expect("views carry a lifecycle");
     // The executor may already have refunded by the time this is recorded.
     let refunded_already = lc.status == LifecycleStatus::Cancelled
         && matches!(
             lc.last_outcome.as_deref(),
-            Some("host_cancelled_full_refund" | "guest_cancelled_full_refund" | "guest_cancelled_late" | "cancelled_before_confirmation")
+            Some(
+                "host_cancelled_full_refund"
+                    | "guest_cancelled_full_refund"
+                    | "guest_cancelled_late"
+                    | "cancelled_before_confirmation"
+            )
         );
     if !(lc.actions.can_escrow_cancel || refunded_already) {
         return Err(guest_error(match lc.escrow {
@@ -323,13 +336,14 @@ pub fn record_escrow_cancellation(input: CancelBookingInput) -> ExternResult<Rec
             EscrowApplicability::Escrow if lc.payment_status == Some(PaymentStatus::Unpaid) => {
                 "No payment has been made yet: use cancel_booking"
             }
-            EscrowApplicability::Escrow => "This booking can no longer be cancelled through the escrow",
+            EscrowApplicability::Escrow => {
+                "This booking can no longer be cancelled through the escrow"
+            }
         }));
     }
-    let accepted_response_hash = lc
-        .accepted_response_hash
-        .clone()
-        .ok_or_else(|| guest_error("The host's acceptance is not visible yet; try again shortly"))?;
+    let accepted_response_hash = lc.accepted_response_hash.clone().ok_or_else(|| {
+        guest_error("The host's acceptance is not visible yet; try again shortly")
+    })?;
     if ctx.now >= request.check_out {
         return Err(guest_error(
             "Cannot cancel a booking after check-out has already passed",
@@ -443,10 +457,16 @@ impl ResolvedBooking {
     }
 
     fn ordinarily_cancelled(&self) -> bool {
-        self.responses.iter().any(|(_, r)| r.decision == BookingDecision::Cancelled)
+        self.responses
+            .iter()
+            .any(|(_, r)| r.decision == BookingDecision::Cancelled)
     }
 
-    fn payment_view_with(&self, terms: &(Record, PaymentTerms), now: Timestamp) -> BookingPaymentView {
+    fn payment_view_with(
+        &self,
+        terms: &(Record, PaymentTerms),
+        now: Timestamp,
+    ) -> BookingPaymentView {
         payment_view_from(
             &self.request_hash,
             &self.request_record,
@@ -461,7 +481,9 @@ impl ResolvedBooking {
 
     /// The escrow view, when payment terms are visible.
     pub fn payment_view(&self, now: Timestamp) -> Option<BookingPaymentView> {
-        self.terms.as_ref().map(|terms| self.payment_view_with(terms, now))
+        self.terms
+            .as_ref()
+            .map(|terms| self.payment_view_with(terms, now))
     }
 }
 
@@ -564,7 +586,10 @@ impl LifecycleCtx {
             for record in query(filter)? {
                 match rentals_entry(&record)? {
                     Some(EntryTypes::PaymentTerms(terms)) => {
-                        chain.terms.entry(terms.request_hash.clone()).or_insert((record, terms));
+                        chain
+                            .terms
+                            .entry(terms.request_hash.clone())
+                            .or_insert((record, terms));
                     }
                     Some(EntryTypes::BookingEvent(event)) => {
                         chain.evented.insert(event.request_hash);
@@ -578,7 +603,10 @@ impl LifecycleCtx {
     }
 
     /// Terms this agent wrote, from its own source chain.
-    fn my_terms_for(&self, request_hash: &ActionHash) -> ExternResult<Option<(Record, PaymentTerms)>> {
+    fn my_terms_for(
+        &self,
+        request_hash: &ActionHash,
+    ) -> ExternResult<Option<(Record, PaymentTerms)>> {
         self.with_my_chain(|chain| chain.terms.get(request_hash).cloned())
     }
 
@@ -600,7 +628,12 @@ impl LifecycleCtx {
         let accepted = resolved.accepted_response().cloned();
 
         let mut host = host
-            .or_else(|| resolved.terms.as_ref().map(|(r, _)| r.action().author().clone()))
+            .or_else(|| {
+                resolved
+                    .terms
+                    .as_ref()
+                    .map(|(r, _)| r.action().author().clone())
+            })
             .or_else(|| accepted.as_ref().map(|r| r.action().author().clone()))
             .or_else(|| {
                 resolved
@@ -635,7 +668,10 @@ impl LifecycleCtx {
         };
 
         let mut terms = resolved.terms.clone();
-        let escrow = if matches!(decision, DecisionInput::Accepted { .. } | DecisionInput::Cancelled { .. }) {
+        let escrow = if matches!(
+            decision,
+            DecisionInput::Accepted { .. } | DecisionInput::Cancelled { .. }
+        ) {
             if terms.is_none() && host.as_ref() == Some(&self.me) {
                 terms = self.my_terms_for(&resolved.request_hash)?;
             }
@@ -674,7 +710,9 @@ impl LifecycleCtx {
             EscrowApplicability::NotApplicable
         };
 
-        let payment = terms.as_ref().map(|t| resolved.payment_view_with(t, self.now));
+        let payment = terms
+            .as_ref()
+            .map(|t| resolved.payment_view_with(t, self.now));
         let lifecycle = derive_lifecycle(
             &LifecycleInput {
                 request: &resolved.request,
@@ -711,7 +749,11 @@ enum AcceptCommit {
 /// so escrow terms sit two actions after the acceptance on the host's chain. Reading that one
 /// action from the host's agent activity tells a booking without escrow from one whose terms
 /// have not reached this reader yet. Any failure to read it is "unknown", never "no escrow".
-fn terms_in_accept_commit(host: &AgentPubKey, accepted: &Record, request_hash: &ActionHash) -> AcceptCommit {
+fn terms_in_accept_commit(
+    host: &AgentPubKey,
+    accepted: &Record,
+    request_hash: &ActionHash,
+) -> AcceptCommit {
     let seq = accepted.action().action_seq() + 2;
     let Ok(activity) = get_agent_activity(
         host.clone(),
@@ -721,7 +763,12 @@ fn terms_in_accept_commit(host: &AgentPubKey, accepted: &Record, request_hash: &
     ) else {
         return AcceptCommit::Unknown;
     };
-    let Some((_, hash)) = activity.valid_activity.iter().find(|(s, _)| *s == seq).cloned() else {
+    let Some((_, hash)) = activity
+        .valid_activity
+        .iter()
+        .find(|(s, _)| *s == seq)
+        .cloned()
+    else {
         // Nothing after the acceptance's own commit. If the authority has seen that commit's
         // last action (the response link) and nothing beyond, the commit held no terms. If it
         // has seen later actions it has not validated yet, we cannot tell.
@@ -911,7 +958,12 @@ pub fn unblock_dates(input: UnblockDatesInput) -> ExternResult<Vec<BusyRange>> {
             continue;
         };
         let block: HostDateBlock = decode_entry(&record)?;
-        if !ranges_overlap(block.check_in, block.check_out, input.check_in, input.check_out) {
+        if !ranges_overlap(
+            block.check_in,
+            block.check_out,
+            input.check_in,
+            input.check_out,
+        ) {
             remaining.push(BusyRange {
                 check_in: block.check_in,
                 check_out: block.check_out,
@@ -972,8 +1024,11 @@ pub fn unblock_dates(input: UnblockDatesInput) -> ExternResult<Vec<BusyRange>> {
 /// All booking requests for a listing, with the host's responses and their lifecycle. For the
 /// host's inbox.
 #[hdk_extern]
-pub fn get_booking_requests_for_listing(listing_hash: ActionHash) -> ExternResult<Vec<BookingView>> {
-    let host = get(listing_hash.clone(), GetOptions::default())?.map(|r| r.action().author().clone());
+pub fn get_booking_requests_for_listing(
+    listing_hash: ActionHash,
+) -> ExternResult<Vec<BookingView>> {
+    let host =
+        get(listing_hash.clone(), GetOptions::default())?.map(|r| r.action().author().clone());
     let links = get_links(
         LinkQuery::try_new(listing_hash, LinkTypes::ListingToBookingRequests)?,
         GetStrategy::Network,

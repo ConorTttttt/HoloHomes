@@ -41,9 +41,9 @@ pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
                 .unwrap_or_else(|| "This booking cannot be reviewed".into()),
         ));
     }
-    let accepted_response_hash = lifecycle
-        .accepted_response_hash
-        .ok_or_else(|| guest_error("The host's acceptance is not visible yet; try again shortly"))?;
+    let accepted_response_hash = lifecycle.accepted_response_hash.ok_or_else(|| {
+        guest_error("The host's acceptance is not visible yet; try again shortly")
+    })?;
 
     // Re-check for a review on the network just before writing.
     let existing = get_links(
@@ -182,8 +182,12 @@ pub fn get_reviews_for_listing(listing_hash: ActionHash) -> ExternResult<Listing
 }
 
 /// The agent `reviewer` is linked to by the attestation at `link_hash`, unless it was revoked.
-fn active_identity(link_hash: &ActionHash, reviewer: &AgentPubKey) -> ExternResult<Option<AgentPubKey>> {
-    let Some(Details::Record(details)) = get_details(link_hash.clone(), GetOptions::default())? else {
+fn active_identity(
+    link_hash: &ActionHash,
+    reviewer: &AgentPubKey,
+) -> ExternResult<Option<AgentPubKey>> {
+    let Some(Details::Record(details)) = get_details(link_hash.clone(), GetOptions::default())?
+    else {
         return Ok(None);
     };
     if !details.deletes.is_empty() {

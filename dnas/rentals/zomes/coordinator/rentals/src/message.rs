@@ -127,14 +127,20 @@ fn collect_messages_from_links(links: Vec<Link>) -> ExternResult<Vec<MessageView
         }
         views.push(record_to_message_view(record)?);
     }
-    views.sort_by(|a, b| a.sent_at.cmp(&b.sent_at).then_with(|| a.message_hash.cmp(&b.message_hash)));
+    views.sort_by(|a, b| {
+        a.sent_at
+            .cmp(&b.sent_at)
+            .then_with(|| a.message_hash.cmp(&b.message_hash))
+    });
     Ok(views)
 }
 
 /// All messages in a specific booking request thread (including Pending, Accepted, Declined,
 /// Withdrawn, and Cancelled requests).
 #[hdk_extern]
-pub fn get_messages_for_booking(booking_request_hash: ActionHash) -> ExternResult<Vec<MessageView>> {
+pub fn get_messages_for_booking(
+    booking_request_hash: ActionHash,
+) -> ExternResult<Vec<MessageView>> {
     let links = get_links(
         LinkQuery::try_new(booking_request_hash, LinkTypes::BookingRequestToMessages)?,
         GetStrategy::Network,
@@ -164,4 +170,3 @@ pub fn get_my_messages() -> ExternResult<Vec<MessageView>> {
     )?;
     collect_messages_from_links(links)
 }
-

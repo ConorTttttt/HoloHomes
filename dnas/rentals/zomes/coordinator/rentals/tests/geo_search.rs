@@ -106,7 +106,11 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
         .await;
     await_consistency(&cells).await.unwrap();
     let after_archive: SearchListingsOutput = guest
-        .call(&guest_zome, "search_listings", search(3.0, SearchMethod::Both))
+        .call(
+            &guest_zome,
+            "search_listings",
+            search(3.0, SearchMethod::Both),
+        )
         .await;
     assert_eq!(titles(&after_archive), ["Alfama flat"]);
 }
