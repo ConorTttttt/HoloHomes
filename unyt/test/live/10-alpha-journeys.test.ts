@@ -273,7 +273,7 @@ test('JOURNEY 4: an ordinary booking without escrow is accepted, holds dates, an
   const lc = await lifecycle(stack.host, req, l => l.status === 'AcceptedNoEscrow');
   assert.deepEqual([lc.escrow, lc.payment_status, lc.holds_dates, lc.actions.can_pay, lc.actions.can_cancel], ['NotApplicable', null, true, false, true]);
   // The guest is never told there is escrow, and is offered nothing that could move money.
-  const g = await lifecycle(stack.guest, req, l => l.status === 'AcceptedNoEscrow' || l.status === 'Synchronising');
+  const g = await lifecycle(stack.guest, req, l => l.status === 'AcceptedNoEscrow');
   assert.ok(!g.actions.can_pay && !g.actions.can_escrow_cancel && g.escrow !== 'Escrow', `guest: ${g.status} / ${g.escrow}`);
   await until('calendar holds the dates', async () => covers(await busy(stack.guest, listing), checkIn, checkOut) || null);
   assert.equal(await stack.guest.hh.getBookingPayment(req), null, 'no payment terms');
@@ -291,12 +291,9 @@ test('JOURNEY 4: an ordinary booking without escrow is accepted, holds dates, an
   for (const k of Object.keys(before)) assert.ok(amountEq(after[k], before[k]), `${k}: no money moved`);
 });
 
-// KNOWN DEFECT (docs/INTEGRATION_REPORT.md, defect 11): on a real conductor the guest's
-// `terms_in_accept_commit` keeps answering Unknown, so a booking accepted without escrow shows
-// "Synchronising" to the guest until the 10-minute grace period ends. The Sweettest
-// `cancellations_route_by_payment_state` (H) passes, so the difference is in how agent activity
-// is answered live. Kept as a todo so it is reported on every run until fixed.
-test('JOURNEY 4b: the guest reads a booking accepted without escrow as such within a minute', { todo: 'defect 11: guest stays Synchronising on a real conductor' }, async () => {
+// Defect 11 regression (docs/INTEGRATION_REPORT.md): before acceptance tags the guest read this as
+// "Synchronising" for 10 minutes on a real conductor. Suite 11 covers the wider synchronisation cases.
+test('JOURNEY 4b: the guest reads a booking accepted without escrow as such within a minute', async () => {
   const { req } = await plainBooking('Alpha legacy cottage (guest view)', 60);
   const lc = await lifecycle(stack.guest, req, l => l.status === 'AcceptedNoEscrow');
   assert.deepEqual([lc.escrow, lc.actions.can_cancel], ['NotApplicable', true]);

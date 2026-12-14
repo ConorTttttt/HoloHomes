@@ -78,6 +78,9 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Suite 11 builds the hApp from an older commit (scripts/build-legacy-happ.sh).
+          fetch-depth: 0
       - uses: cachix/install-nix-action@v31
       - uses: cachix/cachix-action@v15
         with:
@@ -97,7 +100,9 @@ jobs:
         run: nix develop -c npm run fetch -w unyt
       - name: Build and pack the hApp
         run: nix develop -c npm run build:happ
-      - name: Live suites 01-08 and 10 (escrow, currencies, lifecycle, alpha journeys)
+      - name: Build the pre-acceptance-tag hApp for the legacy compatibility tests
+        run: nix develop -c bash scripts/build-legacy-happ.sh
+      - name: Live suites 01-08, 10 and 11 (escrow, currencies, lifecycle, alpha journeys, booking sync)
         run: nix develop -c bash -c 'cd unyt && node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/live/*.test.ts | grep -v 09-recovery)'
       - name: Live recovery suite 09 (executor outages, restarts; bounded conductor memory)
         run: nix develop -c npm run test:recovery -w unyt

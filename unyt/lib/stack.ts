@@ -77,7 +77,12 @@ export interface Stack {
   service: EscrowService;
   /** One escrow service per listing currency, each settling in that currency's HHT unit. */
   services: Record<EscrowFiat, { hash: B64; service: EscrowService }>;
-  addParticipant(name: string): Promise<Participant>;
+  /**
+   * Adds an agent with its own Unyt and HoloHomes cells. `holohomesHapp` installs another build of
+   * the HoloHomes hApp for it (e.g. an older coordinator); it joins the same network only if its
+   * DNA hash is the same.
+   */
+  addParticipant(name: string, opts?: { holohomesHapp?: string }): Promise<Participant>;
   /**
    * Disables a participant's apps and stops tracking it, to free conductor memory in long suites
    * (each participant runs a Unyt and a HoloHomes cell). Its chain stays on disk and what it
@@ -133,10 +138,10 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
       return unyt;
     };
     const participants: Participant[] = [];
-    const addParticipant = async (name: string): Promise<Participant> => {
+    const addParticipant = async (name: string, opts: { holohomesHapp?: string } = {}): Promise<Participant> => {
       const key = await live.admin.generateAgentPubKey();
       const unyt = await joinUnyt(name, key);
-      await installApp(live.admin, { appId: `holohomes-${name}`, happPath: HOLOHOMES_HAPP, agentKey: key });
+      await installApp(live.admin, { appId: `holohomes-${name}`, happPath: opts.holohomesHapp ?? HOLOHOMES_HAPP, agentKey: key });
       const hh = new HoloHomesClient(await connectApp(live.admin, live.appPort, `holohomes-${name}`));
       const p = { name, key, unyt, hh };
       participants.push(p);

@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::lifecycle::{
-    derive_lifecycle, BookingLifecycle, DecisionInput, EscrowApplicability, LifecycleInput,
-    LifecycleStatus, TERMS_SYNC_GRACE_MICROS,
+    derive_lifecycle, escrow_applicability, AcceptMode, ApplicabilityFacts, BookingLifecycle,
+    CommitLookup, DecisionInput, EscrowApplicability, LifecycleInput, LifecycleStatus,
 };
 use crate::listing::latest_listing_record;
 use crate::payment::{payment_view_from, BookingPaymentView, PaymentStatus};
@@ -73,8 +73,54 @@ pub struct RespondToBookingInput {
 
 /// The host accepts or declines a request. Accepting is refused if the dates overlap a
 /// booking this host already accepted for the same listing, or if the guest withdrew it.
+/// Tag on the host's `BookingRequestToResponse` link to an acceptance: the payment mode the
+/// host accepted with, written in the same commit as the response and signed by the host. It
+/// lets every reader tell a booking accepted without escrow from one whose payment terms have
+/// not reached it yet, without inferring anything from what it cannot see. Links written before
+/// these tags existed have an empty tag and are resolved as before (see `AcceptEvidence`).
+pub const ACCEPT_TAG_NO_ESCROW: &[u8] = b"hh.accept.v1:no-escrow";
+pub const ACCEPT_TAG_ESCROW: &[u8] = b"hh.accept.v1:escrow";
+
+/// What the host's signed response link says about an acceptance's payment mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AcceptEvidence {
+    /// Accepted without escrow.
+    NoEscrow,
+    /// Accepted with escrow: payment terms exist, whether or not this reader sees them yet.
+    Escrow,
+    /// Written before acceptance tags existed (or an unknown tag): resolved the old way.
+    Untagged,
+    /// More than one link with different tags: treated as escrow, never as "no escrow".
+    Conflicting,
+}
+
+impl AcceptEvidence {
+    pub fn from_tag(tag: &[u8]) -> Self {
+        match tag {
+            ACCEPT_TAG_NO_ESCROW => Self::NoEscrow,
+            ACCEPT_TAG_ESCROW => Self::Escrow,
+            _ => Self::Untagged,
+        }
+    }
+
+    fn merge(self, other: Self) -> Self {
+        if self == other {
+            self
+        } else {
+            Self::Conflicting
+        }
+    }
+}
+
+/// Plain acceptance (no escrow), decline: the host answers a booking request.
 #[hdk_extern]
 pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> {
+    respond(input, false)
+}
+
+/// Writes the host's response and its link. `with_escrow` only marks the acceptance's link: the
+/// caller (`accept_booking_with_escrow`) writes the terms in the same commit.
+pub(crate) fn respond(input: RespondToBookingInput, with_escrow: bool) -> ExternResult<Record> {
     if input.decision == BookingDecision::Withdrawn || input.decision == BookingDecision::Cancelled
     {
         return Err(guest_error(
@@ -139,6 +185,11 @@ pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> 
         }
     }
 
+    let tag: &[u8] = match (input.decision, with_escrow) {
+        (BookingDecision::Accepted, true) => ACCEPT_TAG_ESCROW,
+        (BookingDecision::Accepted, false) => ACCEPT_TAG_NO_ESCROW,
+        _ => &[],
+    };
     let response_hash = create_entry(&EntryTypes::BookingResponse(BookingResponse {
         request_hash: input.request_hash.clone(),
         decision: input.decision,
@@ -149,7 +200,7 @@ pub fn respond_to_booking(input: RespondToBookingInput) -> ExternResult<Record> 
         input.request_hash,
         response_hash.clone(),
         LinkTypes::BookingRequestToResponse,
-        (),
+        LinkTag::new(tag),
     )?;
     must_get_record(response_hash, true)
 }
@@ -438,6 +489,9 @@ pub(crate) struct ResolvedBooking {
     /// In commit order.
     pub events: Vec<(Record, BookingEvent)>,
     pub review_hash: Option<ActionHash>,
+    /// What the host's link to the acceptance says about its payment mode (`None`: no visible
+    /// acceptance).
+    pub accept_evidence: Option<AcceptEvidence>,
 }
 
 impl ResolvedBooking {
@@ -506,12 +560,21 @@ pub(crate) fn resolve_booking(request_record: Record) -> ExternResult<ResolvedBo
     links.sort_by_key(|link| link.timestamp);
     let mut review_hash = None;
     let mut to_fetch = Vec::new();
+    let mut response_tags: Vec<(AnyLinkableHash, AgentPubKey, AcceptEvidence)> = Vec::new();
     for link in links {
         match LinkTypes::from_type(link.zome_index, link.link_type)? {
             Some(LinkTypes::BookingRequestToReview) => {
                 if review_hash.is_none() {
                     review_hash = link.target.into_action_hash();
                 }
+            }
+            Some(LinkTypes::BookingRequestToResponse) => {
+                response_tags.push((
+                    link.target.clone(),
+                    link.author.clone(),
+                    AcceptEvidence::from_tag(&link.tag.0),
+                ));
+                to_fetch.push(link)
             }
             Some(_) => to_fetch.push(link),
             None => {}
@@ -537,6 +600,19 @@ pub(crate) fn resolve_booking(request_record: Record) -> ExternResult<ResolvedBo
         }
     }
     events.sort_by_key(|(record, _)| record.action().timestamp());
+    // Only the response's own author can link it (integrity checks that); the author check here
+    // keeps that true even for a reader that has not validated the link itself.
+    let accept_evidence = responses
+        .iter()
+        .find(|(_, r)| r.decision == BookingDecision::Accepted)
+        .and_then(|(record, _)| {
+            let target = AnyLinkableHash::from(record.action_address().clone());
+            response_tags
+                .iter()
+                .filter(|(t, author, _)| t == &target && author == record.action().author())
+                .map(|(_, _, evidence)| *evidence)
+                .reduce(AcceptEvidence::merge)
+        });
     Ok(ResolvedBooking {
         request_hash,
         request_record,
@@ -545,6 +621,7 @@ pub(crate) fn resolve_booking(request_record: Record) -> ExternResult<ResolvedBo
         terms,
         events,
         review_hash,
+        accept_evidence,
     })
 }
 
@@ -675,37 +752,44 @@ impl LifecycleCtx {
             if terms.is_none() && host.as_ref() == Some(&self.me) {
                 terms = self.my_terms_for(&resolved.request_hash)?;
             }
-            if terms.is_some() {
-                EscrowApplicability::Escrow
-            } else if host.as_ref() == Some(&self.me) {
-                // The host's own chain holds every term it wrote.
-                EscrowApplicability::NotApplicable
-            } else if self.i_recorded_events_for(&resolved.request_hash)? {
-                // This agent paid into (or signalled) an escrow for it: terms exist even though
-                // they are not visible here yet.
-                EscrowApplicability::Unknown
-            } else {
-                let decided = accepted.as_ref().or(effective.as_ref().map(|(r, _)| r));
-                match (decided, host.as_ref()) {
-                    (Some(record), _)
-                        if self.now.as_micros() - record.action().timestamp().as_micros()
-                            >= TERMS_SYNC_GRACE_MICROS =>
-                    {
-                        EscrowApplicability::NotApplicable
+            let viewer_is_host = host.as_ref() == Some(&self.me);
+            let viewer_recorded_events = terms.is_none()
+                && !viewer_is_host
+                && self.i_recorded_events_for(&resolved.request_hash)?;
+            let decided = accepted.as_ref().or(effective.as_ref().map(|(r, _)| r));
+            let facts = ApplicabilityFacts {
+                terms_visible: terms.is_some(),
+                viewer_is_host,
+                viewer_recorded_events,
+                mode: match resolved.accept_evidence {
+                    Some(AcceptEvidence::NoEscrow) => AcceptMode::NoEscrow,
+                    Some(AcceptEvidence::Escrow | AcceptEvidence::Conflicting) => {
+                        AcceptMode::Escrow
                     }
-                    (Some(record), Some(host)) if self.resolve_ambiguity && accepted.is_some() => {
-                        match terms_in_accept_commit(host, record, &resolved.request_hash) {
-                            AcceptCommit::Terms(found) => {
-                                terms = Some(found);
-                                EscrowApplicability::Escrow
-                            }
-                            AcceptCommit::NoTerms => EscrowApplicability::NotApplicable,
-                            AcceptCommit::Unknown => EscrowApplicability::Unknown,
-                        }
+                    Some(AcceptEvidence::Untagged) | None => AcceptMode::Unstated,
+                },
+                decided_age_micros: decided
+                    .map(|r| self.now.as_micros() - r.action().timestamp().as_micros()),
+                may_look_up: self.resolve_ambiguity && accepted.is_some() && host.is_some(),
+            };
+            let mut found = None;
+            let escrow = escrow_applicability(&facts, || {
+                let (Some(record), Some(host)) = (accepted.as_ref(), host.as_ref()) else {
+                    return CommitLookup::Unknown;
+                };
+                match terms_in_accept_commit(host, record, &resolved.request_hash) {
+                    AcceptCommit::Terms(t) => {
+                        found = Some(t);
+                        CommitLookup::Terms
                     }
-                    _ => EscrowApplicability::Unknown,
+                    AcceptCommit::NoTerms => CommitLookup::NoTerms,
+                    AcceptCommit::Unknown => CommitLookup::Unknown,
                 }
+            });
+            if found.is_some() {
+                terms = found;
             }
+            escrow
         } else {
             EscrowApplicability::NotApplicable
         };
@@ -755,27 +839,51 @@ fn terms_in_accept_commit(
     request_hash: &ActionHash,
 ) -> AcceptCommit {
     let seq = accepted.action().action_seq() + 2;
-    let Ok(activity) = get_agent_activity(
-        host.clone(),
-        ChainQueryFilter::new().sequence_range(ChainQueryFilterRange::ActionSeqRange(seq, seq)),
-        ActivityRequest::Full,
-        GetOptions::default(),
-    ) else {
-        return AcceptCommit::Unknown;
+    let activity_at = |options: GetOptions| {
+        get_agent_activity(
+            host.clone(),
+            ChainQueryFilter::new().sequence_range(ChainQueryFilterRange::ActionSeqRange(seq, seq)),
+            ActivityRequest::Full,
+            options,
+        )
+        .ok()
     };
-    let Some((_, hash)) = activity
-        .valid_activity
-        .iter()
-        .find(|(s, _)| *s == seq)
-        .cloned()
-    else {
-        // Nothing after the acceptance's own commit. If the authority has seen that commit's
-        // last action (the response link) and nothing beyond, the commit held no terms. If it
-        // has seen later actions it has not validated yet, we cannot tell.
-        return match activity.highest_observed.map(|h| h.action_seq) {
-            Some(highest) if highest + 1 == seq => AcceptCommit::NoTerms,
-            _ => AcceptCommit::Unknown,
-        };
+    let network = activity_at(GetOptions::default());
+    let found_at = |activity: &Option<AgentActivityStatus>| {
+        activity
+            .as_ref()
+            .and_then(|a| a.valid_activity.iter().find(|(s, _)| *s == seq).cloned())
+    };
+    let hash = match found_at(&network) {
+        Some((_, hash)) => hash,
+        None => {
+            // The network read reports nothing at all (`ChainStatus::Empty`) when no remote
+            // authority answers: on Holochain 0.7.1 it does not fall back to this node's own
+            // store even when this node is an authority holding the host's activity (every agent
+            // on one conductor, a small or partly offline network). The local store is then
+            // asked for the same action, and only a positive find counts.
+            let network_answered = network
+                .as_ref()
+                .is_some_and(|a| !matches!(a.status, ChainStatus::Empty));
+            if !network_answered {
+                if let Some((_, hash)) = found_at(&activity_at(GetOptions::local())) {
+                    hash
+                } else {
+                    return AcceptCommit::Unknown;
+                }
+            } else {
+                // Nothing after the acceptance's own commit. If the authority has seen that
+                // commit's last action (the response link) and nothing beyond, the commit held no
+                // terms. If it has seen later actions it has not validated yet, we cannot tell.
+                return match network
+                    .and_then(|a| a.highest_observed)
+                    .map(|h| h.action_seq)
+                {
+                    Some(highest) if highest + 1 == seq => AcceptCommit::NoTerms,
+                    _ => AcceptCommit::Unknown,
+                };
+            }
+        }
     };
     match get(hash, GetOptions::default()) {
         Ok(Some(record)) => match rentals_entry(&record) {
@@ -1055,4 +1163,42 @@ pub fn get_my_bookings() -> ExternResult<Vec<BookingView>> {
         .into_iter()
         .map(|record| ctx.view(resolve_booking(record)?, None, false))
         .collect()
+}
+
+#[cfg(test)]
+mod accept_evidence_tests {
+    use super::*;
+
+    #[test]
+    fn tags_name_the_payment_mode_and_anything_else_is_legacy() {
+        assert_eq!(
+            AcceptEvidence::from_tag(ACCEPT_TAG_NO_ESCROW),
+            AcceptEvidence::NoEscrow
+        );
+        assert_eq!(
+            AcceptEvidence::from_tag(ACCEPT_TAG_ESCROW),
+            AcceptEvidence::Escrow
+        );
+        assert_eq!(AcceptEvidence::from_tag(&[]), AcceptEvidence::Untagged);
+        assert_eq!(
+            AcceptEvidence::from_tag(b"hh.accept.v2:something"),
+            AcceptEvidence::Untagged
+        );
+        assert_ne!(ACCEPT_TAG_NO_ESCROW, ACCEPT_TAG_ESCROW);
+    }
+
+    #[test]
+    fn disagreeing_links_never_read_as_no_escrow() {
+        use AcceptEvidence::*;
+        assert_eq!(NoEscrow.merge(NoEscrow), NoEscrow);
+        assert_eq!(Escrow.merge(Escrow), Escrow);
+        for (a, b) in [
+            (NoEscrow, Escrow),
+            (Escrow, NoEscrow),
+            (NoEscrow, Untagged),
+            (Untagged, Escrow),
+        ] {
+            assert_eq!(a.merge(b), Conflicting);
+        }
+    }
 }

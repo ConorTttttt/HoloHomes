@@ -23,10 +23,84 @@ use rentals_integrity::*;
 
 use crate::payment::{BookingPaymentView, BookingStatus, PaymentStatus};
 
-/// How long after an acceptance a reader keeps saying "synchronising" when it cannot see
-/// payment terms and cannot prove there are none. After this, an acceptance without visible
-/// terms is read as a booking without escrow. See [`EscrowApplicability`].
+/// For an acceptance written before acceptance tags existed (see [`AcceptMode::Unstated`]): how
+/// long a reader keeps saying "synchronising" when it cannot see payment terms and cannot prove
+/// there are none. After this, such an acceptance without visible terms is read as a booking
+/// without escrow. A tagged acceptance never relies on it. See [`EscrowApplicability`].
 pub const TERMS_SYNC_GRACE_MICROS: i64 = 10 * 60 * 1_000_000;
+
+/// The payment mode an acceptance was made with, as the host's signed response link states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AcceptMode {
+    /// Accepted without escrow.
+    NoEscrow,
+    /// Accepted with escrow (or the host's links disagree, which is treated the same).
+    Escrow,
+    /// Not stated: an acceptance from before acceptance tags, or none visible.
+    Unstated,
+}
+
+/// What looking for payment terms in the acceptance's own commit on the host's chain found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitLookup {
+    Terms,
+    NoTerms,
+    Unknown,
+}
+
+/// What a reader knows when deciding whether an accepted (or cancelled) booking uses escrow.
+#[derive(Debug, Clone, Copy)]
+pub struct ApplicabilityFacts {
+    pub terms_visible: bool,
+    pub viewer_is_host: bool,
+    /// The reader recorded escrow events for it (paid or signalled): terms exist.
+    pub viewer_recorded_events: bool,
+    pub mode: AcceptMode,
+    /// Time since the deciding response, if one is visible.
+    pub decided_age_micros: Option<i64>,
+    /// Whether this read may spend a network lookup on the host's chain.
+    pub may_look_up: bool,
+}
+
+/// Decides [`EscrowApplicability`] from what the reader holds, looking at the host's chain only
+/// when that can change the answer. Invariants:
+/// - visible terms always mean escrow;
+/// - an acceptance tagged as escrow is never read as "no escrow", however long its terms take;
+/// - only an explicit "no escrow" tag, a positive find on the host's chain, or (for untagged,
+///   older acceptances only) the grace period, give "no escrow".
+pub fn escrow_applicability(
+    f: &ApplicabilityFacts,
+    look_up: impl FnOnce() -> CommitLookup,
+) -> EscrowApplicability {
+    use EscrowApplicability::*;
+    if f.terms_visible {
+        return Escrow;
+    }
+    if f.viewer_is_host {
+        // The host's own chain holds every term it wrote.
+        return NotApplicable;
+    }
+    if f.viewer_recorded_events {
+        return Unknown;
+    }
+    match f.mode {
+        // Terms the host adds later with `set_payment_terms` take over once visible.
+        AcceptMode::NoEscrow => NotApplicable,
+        AcceptMode::Escrow => match f.may_look_up.then(look_up) {
+            Some(CommitLookup::Terms) => Escrow,
+            _ => Unknown,
+        },
+        AcceptMode::Unstated => match f.decided_age_micros {
+            Some(age) if age >= TERMS_SYNC_GRACE_MICROS => NotApplicable,
+            Some(_) if f.may_look_up => match look_up() {
+                CommitLookup::Terms => Escrow,
+                CommitLookup::NoTerms => NotApplicable,
+                CommitLookup::Unknown => Unknown,
+            },
+            _ => Unknown,
+        },
+    }
+}
 
 /// When an executor step has been awaited this long, the UI says the executor may be offline.
 pub const EXECUTOR_DELAY_MICROS: i64 = 2 * 60 * 1_000_000;
@@ -722,6 +796,116 @@ fn review_eligibility(
             already_reviewed: false,
         },
         L::Requested | L::Withdrawn | L::Declined => unreachable!("handled above"),
+    }
+}
+
+#[cfg(test)]
+mod applicability_tests {
+    use super::*;
+    use EscrowApplicability::*;
+
+    const MIN: i64 = 60 * 1_000_000;
+
+    fn facts(mode: AcceptMode, age_min: i64) -> ApplicabilityFacts {
+        ApplicabilityFacts {
+            terms_visible: false,
+            viewer_is_host: false,
+            viewer_recorded_events: false,
+            mode,
+            decided_age_micros: Some(age_min * MIN),
+            may_look_up: true,
+        }
+    }
+    fn never() -> CommitLookup {
+        panic!("the host's chain must not be consulted here")
+    }
+
+    #[test]
+    fn a_no_escrow_tag_is_read_at_once_without_a_lookup() {
+        assert_eq!(
+            escrow_applicability(&facts(AcceptMode::NoEscrow, 0), never),
+            NotApplicable
+        );
+    }
+
+    #[test]
+    fn an_escrow_tag_without_visible_terms_stays_unknown_forever() {
+        for age in [0, 9, 10, 11, 60 * 24 * 30] {
+            for found in [CommitLookup::NoTerms, CommitLookup::Unknown] {
+                assert_eq!(
+                    escrow_applicability(&facts(AcceptMode::Escrow, age), || found),
+                    Unknown,
+                    "age {age} min, lookup {found:?}"
+                );
+            }
+        }
+        let no_lookup = ApplicabilityFacts {
+            may_look_up: false,
+            ..facts(AcceptMode::Escrow, 30)
+        };
+        assert_eq!(escrow_applicability(&no_lookup, never), Unknown);
+    }
+
+    #[test]
+    fn an_escrow_tag_resolves_when_its_terms_are_found_on_the_hosts_chain() {
+        assert_eq!(
+            escrow_applicability(&facts(AcceptMode::Escrow, 0), || CommitLookup::Terms),
+            Escrow
+        );
+    }
+
+    #[test]
+    fn visible_terms_win_over_any_tag() {
+        for mode in [
+            AcceptMode::NoEscrow,
+            AcceptMode::Escrow,
+            AcceptMode::Unstated,
+        ] {
+            let f = ApplicabilityFacts {
+                terms_visible: true,
+                ..facts(mode, 0)
+            };
+            assert_eq!(escrow_applicability(&f, never), Escrow);
+        }
+    }
+
+    #[test]
+    fn the_host_and_a_guest_who_paid_are_never_asked_to_wait_or_guess() {
+        let host = ApplicabilityFacts {
+            viewer_is_host: true,
+            ..facts(AcceptMode::Unstated, 0)
+        };
+        assert_eq!(escrow_applicability(&host, never), NotApplicable);
+        let paid = ApplicabilityFacts {
+            viewer_recorded_events: true,
+            ..facts(AcceptMode::NoEscrow, 0)
+        };
+        assert_eq!(escrow_applicability(&paid, never), Unknown);
+    }
+
+    #[test]
+    fn legacy_untagged_acceptances_keep_the_old_rules() {
+        let f = facts(AcceptMode::Unstated, 1);
+        assert_eq!(escrow_applicability(&f, || CommitLookup::Terms), Escrow);
+        assert_eq!(
+            escrow_applicability(&f, || CommitLookup::NoTerms),
+            NotApplicable
+        );
+        assert_eq!(escrow_applicability(&f, || CommitLookup::Unknown), Unknown);
+        assert_eq!(
+            escrow_applicability(&facts(AcceptMode::Unstated, 10), never),
+            NotApplicable
+        );
+        let calendar = ApplicabilityFacts {
+            may_look_up: false,
+            ..f
+        };
+        assert_eq!(escrow_applicability(&calendar, never), Unknown);
+        let unseen = ApplicabilityFacts {
+            decided_age_micros: None,
+            ..f
+        };
+        assert_eq!(escrow_applicability(&unseen, never), Unknown);
     }
 }
 

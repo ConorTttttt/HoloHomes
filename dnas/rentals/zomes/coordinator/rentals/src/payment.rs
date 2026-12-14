@@ -8,7 +8,7 @@
 use hdk::prelude::*;
 use rentals_integrity::*;
 
-use crate::booking::{booking_response_record, respond_to_booking, RespondToBookingInput};
+use crate::booking::{booking_response_record, respond, RespondToBookingInput};
 use crate::listing::latest_listing_record;
 use crate::{decode_entry, guest_error, must_get_record, records_for_links};
 
@@ -229,11 +229,14 @@ pub struct AcceptWithEscrowOutput {
 pub fn accept_booking_with_escrow(
     input: AcceptWithEscrowInput,
 ) -> ExternResult<AcceptWithEscrowOutput> {
-    let response_record = respond_to_booking(RespondToBookingInput {
-        request_hash: input.request_hash.clone(),
-        decision: BookingDecision::Accepted,
-        note: input.note,
-    })?;
+    let response_record = respond(
+        RespondToBookingInput {
+            request_hash: input.request_hash.clone(),
+            decision: BookingDecision::Accepted,
+            note: input.note,
+        },
+        true,
+    )?;
     let (terms_hash, terms) = create_terms(
         &input.request_hash,
         &response_record,
