@@ -20,8 +20,8 @@ locally.
 ## Prerequisites
 
 ```bash
-export HOLOCHAIN_BIN=$HOME/unyt-tools/holochain-0.7.1/bin/holochain   # must be 0.7.1
-npm install && npm run fetch -w unyt && npm run build:happ
+nix develop          # holochain 0.7.1 on PATH; outside Nix, set HOLOCHAIN_BIN to a 0.7.1 binary
+npm ci && npm run fetch -w unyt && npm run build:happ
 ```
 
 ## Lifecycle

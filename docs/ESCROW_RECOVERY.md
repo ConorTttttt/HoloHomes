@@ -280,8 +280,8 @@ dev builds with `?devnet=`.
 ## Testing
 
 ```bash
-export HOLOCHAIN_BIN=$HOME/unyt-tools/holochain-0.7.1/bin/holochain   # 0.7.1 required
-export HC_TMP=/a/roomy/disk                                            # ~0.5 GB per conductor
+nix develop                        # holochain 0.7.1 on PATH (or set HOLOCHAIN_BIN to a 0.7.1 binary)
+export HC_TMP=/a/roomy/disk          # ~0.5 GB per conductor
 npm run build:happ
 cargo test -p rentals --lib          # derive_state backfill, lifecycle (pure)
 npm run test -w unyt                 # recovery unit tests (fixtures only)

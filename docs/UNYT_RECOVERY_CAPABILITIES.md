@@ -8,7 +8,7 @@ be recovered, and by whom, if the HoloHomes escrow executor stops?
 | Component | Version | How it was examined |
 |---|---|---|
 | Unyt hApp / DNA | `unyt-sandbox v1.0.0-dev.1` (`unyt/vendor/VERSION`): `unyt.happ` sha256 `e8a28319…`, `alliance.dna` sha256 `5ef488a8…`, built with hdk 0.7.1 / hdi 0.8.1 | Unpacked with `hc dna unpack`, then validation and extern strings read from the **pinned** `transactor_integrity.wasm` and `transactor.wasm`. Each rule was then run live by the probe described below. |
-| DNA and `rave_engine` source | `unytco/unyt-app` checkout at `v1.0.3-2-g01880b0`, a later release than the pinned one, in `~/unyt-tools/unyt-app` | Used to read the logic behind each validation message. **Every message quoted below also appears verbatim in the pinned wasm.** Where the logic may have changed between releases, the live probe is the evidence. |
+| DNA and `rave_engine` source | `unytco/unyt-app` checkout at `v1.0.3-2-g01880b0`, a later release than the pinned one, in a local checkout | Used to read the logic behind each validation message. **Every message quoted below also appears verbatim in the pinned wasm.** Where the logic may have changed between releases, the live probe is the evidence. |
 | Smart Agreement library | `smart_agreement_library @ b1b5b60` (`unyt/vendor`) | `docs/smart_agreement_rules.md` |
 | Holochain | 0.7.1 (`holochain-0.7.1/src/core/sys_validate.rs`) | Rules for action timestamps |
 | Live probe | `npm run probe -w unyt` (`unyt/devnet/capability-probe.ts`) | Runs each question against the pinned hApp on a private conductor. Its output is summarised under each row. |

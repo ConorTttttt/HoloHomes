@@ -34,7 +34,7 @@ import {
 } from '../lib/dates';
 import { formatMoney, getCurrencyOption, type CurrencyCode, type PriceCurrency } from '../lib/currency';
 import { formatCalendarCellPrice, getNightlyDayQuote } from '../lib/pricing';
-import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
+import { CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { HostLocationPicker } from './HostLocationPicker';
 import { PhotoImg } from './PhotoImg';
 import { shortKey } from './Header';
