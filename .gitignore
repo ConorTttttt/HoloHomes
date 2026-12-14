@@ -24,3 +24,10 @@
 .hc*
 .running
 .hc
+
+# cargo-sweep marker
+sweep.timestamp
+
+# Unyt devnet state and downloaded Unyt release (fetched by `npm run fetch -w unyt`)
+/unyt/.devnet/
+/unyt/vendor/
