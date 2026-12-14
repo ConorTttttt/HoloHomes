@@ -15,10 +15,15 @@
     "smoke": "node devnet/phase-a-smoke.ts",
     "probe": "node devnet/capability-probe.ts",
     "price:check": "node devnet/price-check.ts",
-    "test": "npm run test:unit"
+    "test": "npm run test:unit",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@holochain/client": "^0.21.2",
     "@msgpack/msgpack": "^3.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^7.0.2"
   }
 }

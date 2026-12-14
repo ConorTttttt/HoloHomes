@@ -1,0 +1,61 @@
+# Fast validation: no conductor, no network beyond package registries. Runs on every push and PR.
+name: CI
+
+on:
+  push:
+    branches: [main, 'integration/**', 'feat/**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TypeScript (types, unit tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: UI type check
+        run: npx -w ui tsc --noEmit -p .
+      - name: Unyt client type check
+        run: npm run typecheck -w unyt
+      - name: UI unit tests
+        run: npm run test -w ui
+      - name: Unyt unit tests (escrow, recovery, financial conservation, domain contracts)
+        run: npm run test -w unyt
+      - name: UI production build
+        run: npm run build -w ui
+
+  rust:
+    name: Rust (format, unit tests, wasm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-unit
+      # Only the coordinator crates. rustfmt changes in the integrity zomes, geo_utils or
+      # identity_attestation move panic locations in the integrity wasm and so change the DNA hash.
+      - name: Format (coordinator crates)
+        run: cargo fmt -p rentals -p agent_linking --check
+      - name: Pure crate tests (geo, identity attestation)
+        run: cargo test -p geo_utils -p identity_attestation
+      - name: Coordinator unit tests (lifecycle, quotes, shared financial fixture)
+        run: cargo test -p rentals --lib
+      - name: Zomes compile to wasm
+        run: npm run build:zomes
