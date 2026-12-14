@@ -270,21 +270,36 @@ party can re-send from CancellationPending: `record_escrow_cancellation` is idem
 
 The rules here are mostly about not reading "I can't see it yet" as "it doesn't exist".
 
-- **Terms not yet visible after an escrow accept.** `accept_booking_with_escrow` writes the response at sequence `n`,
-  the request link at `n+1`, and the terms at `n+2`, in one commit. A reader that sees the acceptance but not the
-  terms works out escrow applicability like this:
-  1. If it is the host, it reads its own chain, which is authoritative.
-  2. If it has recorded booking events for this request itself, escrow is certain, so the answer is Unknown and
-     never "no escrow".
-  3. If the acceptance is older than `TERMS_SYNC_GRACE_MICROS` (10 min), it reads NotApplicable.
-  4. Otherwise, single-booking reads (`get_booking`, `create_review`, `cancel_booking`,
-     `record_escrow_cancellation`) ask the host's agent activity for the action at `n+2`:
-     - PaymentTerms for this request → Escrow;
-     - a different action, or none while the chain head is `n+1` → NotApplicable;
-     - anything else → Unknown.
-  5. List reads skip step 4 to stay cheap, and report Synchronising.
+- **Which payment mode an acceptance has.** The host's link from the request to its acceptance
+  (`BookingRequestToResponse`) carries the payment mode as its tag, written in the same commit as the response and
+  signed by the host: `hh.accept.v1:no-escrow` (`respond_to_booking`) or `hh.accept.v1:escrow`
+  (`accept_booking_with_escrow`, which writes the response at sequence `n`, the link at `n+1` and the terms at `n+2`).
+  Integrity does not constrain link tags, so this needed no DNA change. A reader that sees the acceptance but not the
+  terms decides with `escrow_applicability` (lifecycle.rs, pure and unit-tested):
+  1. Visible terms always mean Escrow.
+  2. The host reads its own chain, which is authoritative.
+  3. If the reader recorded booking events for this request itself, escrow is certain: Unknown, never "no escrow".
+  4. **Tagged no-escrow** → NotApplicable at once. (Terms the host adds later with `set_payment_terms` take over as
+     soon as they are visible.)
+  5. **Tagged escrow** (or links that disagree) → the terms are owed. Single-booking reads look for them at `n+2` on
+     the host's chain; until they are found the answer is Unknown, **however long it takes**. It never becomes
+     "no escrow".
+  6. **Untagged** (an acceptance written by a coordinator older than the tags) keeps the earlier rules: after
+     `TERMS_SYNC_GRACE_MICROS` (10 min) NotApplicable; before that, single-booking reads ask the host's agent
+     activity for the action at `n+2` (PaymentTerms → Escrow; another action, or none while the chain head is `n+1`
+     → NotApplicable; anything else → Unknown). When the network read reports nothing at all (`ChainStatus::Empty`:
+     no remote authority answered), the reader's own store is asked for the same action, and only a positive find
+     counts.
+  7. List reads skip the host-chain lookups to stay cheap.
 
   Synchronising holds the dates and offers no actions, so nothing can bypass an escrow that is about to appear.
+
+  Why the tag (defect 11): on Holochain 0.7.1 a network-strategy `get_agent_activity` that finds no remote peer
+  (`NoPeersForLocation`) returns an empty answer and does not fall back to the local store, even when this node is an
+  authority holding the data. With every agent on one conductor (the devnet, the live tests) and on small or partly
+  offline networks, step 6 could not prove "no terms", and a guest saw a booking accepted without escrow as
+  Synchronising for the full 10 minutes (measured: 602 s). With the tag it is read at once (measured: 20 ms). The
+  Sweettests, with one conductor per agent, always had a remote authority, which is why they passed.
 - **Stale responses in the UI.** Every booking fetch in `App` takes a generation number. A slow background poll that
   finishes after a newer refresh is dropped. The escrow panel does the same for its own fetches.
 - **Reconciliation after a mutation.** Every mutation calls the app-wide refresh: trips, host requests, busy ranges,
@@ -365,7 +380,7 @@ cargo test -p rentals --lib
 #     E  host cancels a paid booking: pending, then refunded
 #     F  dispute, then resolution, then review
 #     G  a duplicate RAVE is a no-op
-#     H  non-escrow regression
+#     H  non-escrow regression (the guest reads it at once)
 #     I  GBP/EUR/USD terms and units
 #     J  ordinary cancel of a paid booking refused
 #     K  review rejection by the coordinator
@@ -390,9 +405,11 @@ For a manual check on the local devnet:
 ## Known limitations
 
 - **Integrity cannot enforce the escrow-aware review rules.** A schema change would be needed; see *Reviews*.
-- **`set_payment_terms` after a plain accept is ambiguous for a while.** The terms are not in the accept commit, so a
-  reader past the grace period, which cannot see them yet, treats the booking as non-escrow until they arrive.
-  `accept_booking_with_escrow` (which the UI uses) does not have this problem.
+- **`set_payment_terms` after a plain accept.** The acceptance says "no escrow", so a reader that cannot see the later
+  terms yet treats the booking as non-escrow (no payment offered) until they arrive. `accept_booking_with_escrow`
+  (which the UI uses) does not have this problem.
+- **Acceptances from older coordinators** (no tag) still rely on the host's chain or the 10-minute grace period; see
+  *Eventual consistency*.
 - **An expired booking can briefly look Expired before a lagging lock event arrives.** The escrow's own expiry rules
   are the same, and the executor returns a late lock as `late_payment_returned`.
 - **Cancellation order.** The Unyt signal is parked before the HoloHomes record. If the record fails, the cancellation

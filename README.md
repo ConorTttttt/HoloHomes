@@ -22,6 +22,9 @@ See [docs/ALPHA_1.md](docs/ALPHA_1.md) for the guest and host walkthrough,
 - **Bookings.** Guests request stays; hosts accept or decline. One canonical **booking lifecycle** is derived by the
   coordinator for each reader and drives every screen, the calendar, cancellation and review eligibility
   ([BOOKING_LIFECYCLE.md](docs/BOOKING_LIFECYCLE.md)).
+- **Exact pricing.** Every amount is integer micro-units. The listing page shows a labelled estimate and, where escrow
+  is available, the coordinator's escrow price for the chosen dates; the payment step points out any change in the
+  signed terms ([PRICING.md](docs/PRICING.md)).
 - **Messaging** between guest and host on each booking, and **reviews** after a completed stay.
 - **Escrow payments (devnet).** A host can accept with escrow. The guest's payment in the listing's own currency unit
   (HHT-GBP, HHT-EUR or HHT-USD) is locked by a Unyt Smart Agreement, then settled (host paid, deposit returned, service
@@ -84,8 +87,10 @@ npm run test -w ui               # UI: lifecycle presentation, identity isolatio
 npm run test -w unyt             # Unyt client: escrow, recovery, financial conservation, domain contracts
 npm run typecheck -w unyt        # Unyt client type check (the UI's is part of `npm run build -w ui`)
 cargo fmt -p rentals -p agent_linking --check   # coordinator crates only (see KNOWN_LIMITATIONS: DNA hash)
-cargo test --workspace           # pure Rust tests and the multi-agent Sweettests (needs build:happ first)
-npm run test:live -w unyt        # live suites 01-10 on the real Unyt hApp (~45 min; set HC_TMP to a roomy disk)
+cargo test --workspace           # pure Rust tests and the multi-agent Sweettests (needs build:happ first;
+                                 #   on a small machine run one test file at a time, see KNOWN_LIMITATIONS)
+bash scripts/build-legacy-happ.sh   # the pre-acceptance-tag hApp that live suite 11 tests compatibility with
+npm run test:live -w unyt        # live suites 01-11 on the real Unyt hApp (~50 min; set HC_TMP to a roomy disk)
 npm run test:recovery -w unyt    # executor outage and restart suite only (09)
 ```
 
@@ -118,7 +123,7 @@ docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKIN
 |---|---|
 | "missing field access" when installing an app | The conductor is 0.7.0. Use `nix develop`, or set `HOLOCHAIN_BIN` to a 0.7.1 binary. |
 | `Failed to canonicalize resource path ... rentals.wasm` | An old `build:happ`. Pull, and use `npm run build:happ` (it stages wasm from any `CARGO_TARGET_DIR`). |
-| A guest sees **Synchronising** after the host accepted | The host's records have not reached the guest yet. It resolves once they gossip (at most 10 minutes without terms). For bookings accepted without escrow the guest currently waits the full 10 minutes on networked conductors: a known defect (`docs/KNOWN_LIMITATIONS.md`). |
+| A guest sees **Synchronising** after the host accepted | The host's records have not reached the guest yet. A booking accepted with escrow resolves when its terms arrive; one accepted without escrow is read at once. Only acceptances from an older version can take up to 10 minutes (`docs/BOOKING_LIFECYCLE.md`). |
 | **The escrow service is temporarily unavailable** | The executor is offline. Start it with `npm run executor -w unyt`; it reconciles before running anything. |
 | Disk fills during live tests | Each conductor uses ~0.5 GB. Set `HC_TMP` (and `TMPDIR`) to a roomy disk. |
 | Live suite killed by the OOM killer | Run it in a memory-capped scope; see [ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md#testing). |

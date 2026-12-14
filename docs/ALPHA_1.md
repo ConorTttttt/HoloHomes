@@ -64,7 +64,8 @@ Open three windows:
 ### A successful stay
 
 1. **Guest:** search near London, open the cottage, choose 3 nights and request the stay. The booking panel shows the
-   escrow quote: 3 × 50 + 50 refundable deposit + 5 service fee = **205 HHT-GBP**.
+   listing's estimate (labelled as such) and, below it, the escrow price: 3 × 50 + 50 refundable deposit + 5 service
+   fee = **205 HHT-GBP**. The escrow price is what is paid; see [PRICING.md](PRICING.md).
 2. **Host:** *Hosting → Requests → Accept with HHT escrow*. The dates are now held, and the guest's trip shows
    **Awaiting payment** with a payment deadline.
 3. **Guest:** *Trips → the booking → Pay 205 HHT-GBP* and confirm. The trip shows the payment as waiting for the escrow
@@ -93,8 +94,7 @@ Open three windows:
 
 `npm start` launches the hApp in hc-spin with two agents (`AGENTS=3 npm start` for three). Listings, search, bookings,
 messaging and reviews work there. There is no escrow in this mode: accepted bookings show **Accepted (no escrow)** and
-payment is arranged outside HoloHomes. The guest may see **Synchronising** for up to 10 minutes first
-(a known defect, see [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#distributed-consistency)).
+payment is arranged outside HoloHomes.
 
 ## The booking lifecycle
 

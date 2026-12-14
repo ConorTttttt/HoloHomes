@@ -50,6 +50,17 @@ checked by the guest's client before paying and by the executor before running, 
 The guest and host escrow panels connect to the local devnet (`?devnet=` in a development build). A production build,
 and a session started with `npm start` (hc-spin), contain no escrow UI and show ordinary bookings only.
 
+### Pricing
+
+- **Escrow charges the nightly price only.** The escrow price (and the terms a host signs) is nightly price × nights,
+  a refundable deposit and the escrow service's fee. A listing's cleaning fee, weekend rates, custom day prices and
+  discounts appear in the listing **estimate** but are not part of escrow payments. The listing page shows both,
+  labelled, and says so; see [PRICING.md](PRICING.md). Whether escrow should apply the listing's pricing rules is an
+  open product decision; doing it changes the terms hosts sign from then on (a coordinator change, no new DNA hash).
+- The listing estimate's 2% network fee is a presentation of the HoloHomes model, not an amount anyone pays in Alpha 1;
+  escrow's fee is the escrow service's `service_fee`.
+- Amounts shown in another currency or in HoloFuel are indicative conversions at fixed demo rates.
+
 ## Distributed consistency
 
 HoloHomes derives every booking's state (the *lifecycle*) at read time from the signed records **the reader's node
@@ -57,9 +68,11 @@ holds**. Nothing is stored as "the" state. This has consequences:
 
 - **Eventual consistency.** The guest and the host can briefly see different states while records gossip. A guest who
   cannot yet see whether the host attached payment terms sees **Synchronising** (for up to 10 minutes), never a guess.
-  **Known defect (Alpha 1):** on networked conductors the guest of a booking accepted *without* escrow currently
-  sees Synchronising for the full 10 minutes before **Accepted (no escrow)**; the host's view is immediate. No money
-  action is offered meanwhile. See defect 11 in [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md).
+  A booking accepted **without** escrow is read as such at once: the host's signed acceptance link states its payment
+  mode (defect 11, fixed; see [BOOKING_LIFECYCLE.md](BOOKING_LIFECYCLE.md#eventual-consistency)). A booking accepted
+  **with** escrow shows Synchronising until its terms arrive, however long that takes, and never as a booking without
+  escrow. Acceptances written by an older coordinator (before the tag) can still show Synchronising for up to 10
+  minutes, until the host's chain proves there are no terms.
 - **Double booking: complete on one host device, best effort across devices.** Only the listing's host can accept, so
   acceptance checks the host's *own source chain* for an overlapping booking that still holds the dates. Concurrent
   acceptances on one cell serialise on its chain head: exactly one succeeds (live test `10`, journey 2). A host running
@@ -109,6 +122,19 @@ holds**. Nothing is stored as "the" state. This has consequences:
 - A Holochain 0.7.1 conductor's memory grows by about 1 GB per participant in long live suites, and disabling apps does
   not release it. Suite `09` retires participants and restarts the conductor above `HH_TEST_MAX_CONDUCTOR_MB`
   (default 3000). Run it on a machine with at least 8 GB free, or in a memory-capped scope.
+- Sweettests run one conductor per agent; a single test can peak around 6 GB, and linking each test binary costs
+  about 0.7 GB per build job. On a machine without 16 GB to spare, build with `CARGO_BUILD_JOBS=2` and run one test
+  per process (`cargo test -p rentals --test <file> -- --exact <name> --test-threads=1`) in a memory-capped scope
+  (`systemd-run --user --scope -p MemoryMax=6G`). An uncapped `cargo test --workspace` alongside an editor exhausted a
+  30 GB development machine once.
+- The live tests and the devnet run every agent on **one** conductor. On Holochain 0.7.1 a network read that finds no
+  remote peer returns nothing rather than the local data (this is what hid defect 11 from the Sweettests, which run one
+  conductor per agent). New code that reads agent activity or other authority data should not rely on a network
+  answer alone.
+- Live suite `11` builds the hApp from an older commit (`scripts/build-legacy-happ.sh`) to test compatibility; it
+  needs the git history (CI checks out with `fetch-depth: 0`).
+- The development server (`npm run dev -w ui`) listens on every network interface (for hc-spin). The devnet connection
+  file it serves, which holds the devnet agents' signing keys, is served to the local machine only.
 - Live tests use real time. A review after an escrow stay cannot be reached live, because an escrow stay in the past
   cannot lock (its payment deadline is its check-in). The Sweettests cover that step with recorded executor events.
 
