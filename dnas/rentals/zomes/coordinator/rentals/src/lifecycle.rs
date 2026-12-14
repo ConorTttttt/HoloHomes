@@ -22,6 +22,7 @@ use hdk::prelude::*;
 use rentals_integrity::*;
 
 use crate::payment::{BookingPaymentView, BookingStatus, PaymentStatus};
+use crate::pricing::PricingTerms;
 
 /// For an acceptance written before acceptance tags existed (see [`AcceptMode::Unstated`]): how
 /// long a reader keeps saying "synchronising" when it cannot see payment terms and cannot prove
@@ -632,7 +633,12 @@ fn escrow_lifecycle(
     };
     let has_agreement = s.unyt_agreement.is_some();
     let a = &mut lc.actions;
-    a.can_pay = me == Party::Guest && lc.payment_required;
+    // Pay only against terms whose pricing rules are known and consistent: itemised terms that
+    // agree with their quote, or legacy terms. Unknown waits for the quote to synchronise;
+    // inconsistent terms are never paid.
+    a.can_pay = me == Party::Guest
+        && lc.payment_required
+        && matches!(view.pricing, PricingTerms::Itemised | PricingTerms::Legacy);
     a.can_cancel = status == L::AwaitingPayment
         && s.payment_status == PaymentStatus::Unpaid
         && !deadline_passed
@@ -717,8 +723,14 @@ fn escrow_cancellation_estimate(
     let amount = |s: &str| parse_amount(s).unwrap_or(0);
     let total = amount(&t.total);
     let late = by == Party::Guest && now > t.cancel_deadline;
+    // The escrow pays the host the agreed late-cancellation payout (never the cleaning fee);
+    // the signed amount is its upper bound when the payout is not known.
+    let late_host = view
+        .late_cancel_host_payout
+        .as_deref()
+        .unwrap_or(&t.late_cancel_host_amount);
     let (host, fee) = if late {
-        (amount(&t.late_cancel_host_amount), amount(&t.service_fee))
+        (amount(late_host), amount(&t.service_fee))
     } else {
         (0, 0)
     };
@@ -1043,9 +1055,13 @@ mod tests {
             check_in: req.check_in,
             check_out: req.check_out,
             terms_hash: hash(14),
+            late_cancel_host_payout: Some(terms.late_cancel_host_amount.clone()),
             terms,
             events,
             state,
+            pricing: PricingTerms::Legacy,
+            agreed_quote: None,
+            quote_problems: Vec::new(),
         }
     }
 

@@ -87,6 +87,9 @@ pub fn create_listing(input: CreateListingInput) -> ExternResult<Record> {
         host_name: input.host_name,
         neighborhood: input.neighborhood,
     };
+    if let Some(problem) = crate::pricing::listing_pricing_problem(&listing) {
+        return Err(crate::guest_error(problem));
+    }
     let listing_hash = create_entry(&EntryTypes::Listing(listing))?;
 
     let tag = GeoIndexTag { location }
@@ -258,6 +261,9 @@ pub fn update_listing(input: UpdateListingInput) -> ExternResult<Record> {
         neighborhood: input.neighborhood.or(previous.neighborhood),
         ..previous
     };
+    if let Some(problem) = crate::pricing::listing_pricing_problem(&updated) {
+        return Err(crate::guest_error(problem));
+    }
     let updated_hash = update_entry(input.previous_listing_hash, &updated)?;
     create_link(
         input.original_listing_hash,

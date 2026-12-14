@@ -10,6 +10,7 @@ use rentals_integrity::*;
 
 use crate::booking::{booking_response_record, respond, RespondToBookingInput};
 use crate::listing::latest_listing_record;
+use crate::pricing::*;
 use crate::{decode_entry, guest_error, must_get_record, records_for_links};
 
 // ── Escrow services ─────────────────────────────────────────────────────────────────────────
@@ -77,28 +78,36 @@ pub struct PaymentQuote {
     /// The listing's currency (1 HHT-EUR is quoted as 1 EUR).
     pub display_currency: String,
     pub nights: u32,
+    /// The listing's nightly (base) rate.
     pub nightly: String,
+    /// The host's accommodation entitlement: discounted nights + cleaning fee. This is the
+    /// `accommodation` of the terms the host would sign.
     pub accommodation: String,
     pub deposit: String,
     pub service_fee: String,
     pub total: String,
     pub policy: String,
+    /// The signed terms' late-cancellation amount (`accommodation` × policy share). The escrow
+    /// pays `breakdown.late_cancel_host_payout`, which never includes the cleaning fee.
     pub late_cancel_host_amount: String,
     pub cancel_deadline: Timestamp,
     pub host_settle_after: Timestamp,
     pub test_network: bool,
+    /// The itemised price (`hh-pricing-v2`).
+    pub breakdown: PriceBreakdown,
+    /// The listing revision the price was read from.
+    pub listing_revision: ActionHash,
 }
 
 /// A listing's `nightly_price` (an `f64` in the integrity schema) rounded once to integer
 /// micro-units. Every later amount is integer arithmetic on the result.
+#[cfg(test)]
 pub(crate) fn nightly_micros(price: f64) -> Option<i128> {
-    if !price.is_finite() || price <= 0.0 {
-        return None;
-    }
-    Some((price * 1_000_000.0).round() as i128)
+    listed_micros(price, "nightly price").ok().flatten()
 }
 
-/// The amounts of an escrow quote, in micro-units of the escrow unit.
+/// The amounts of a nightly-price-only escrow quote, in micro-units of the escrow unit.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct QuoteAmounts {
     pub nights: u32,
@@ -108,10 +117,10 @@ pub(crate) struct QuoteAmounts {
     pub fee: i128,
 }
 
-/// The pricing contract for escrow (docs/PRICING.md): whole nights rounded down (at least one),
-/// the listed nightly price read once to micro-units, then integer arithmetic only.
-/// `unyt/lib/pricing.ts` `escrowQuoteAmounts` is its TypeScript twin; both are tested against
-/// `unyt/test/fixtures/pricing-scenarios.json`.
+/// The original escrow quote (nightly price × nights, deposit, fee), which is `price_stay` for a
+/// listing with no weekend rates, custom prices, cleaning fee or discounts. Kept so the original
+/// shared fixture (`escrow_quotes`) keeps proving that such listings price exactly as before.
+#[cfg(test)]
 pub(crate) fn quote_amounts(
     nightly_price: f64,
     check_in: Timestamp,
@@ -119,29 +128,26 @@ pub(crate) fn quote_amounts(
     deposit_nights: u32,
     service_fee: &str,
 ) -> Result<QuoteAmounts, String> {
-    let stay = check_out.as_micros() - check_in.as_micros();
-    if stay < MICROS_PER_DAY {
-        return Err("A stay must be at least one night".into());
-    }
-    let nights = u32::try_from(stay / MICROS_PER_DAY).map_err(|_| "This stay is too long")?;
-    let nightly = nightly_micros(nightly_price).ok_or("This listing has no nightly price")?;
-    let accommodation = nightly
-        .checked_mul(nights as i128)
-        .ok_or("This stay's price is too large")?;
-    let deposit = nightly
-        .checked_mul(deposit_nights as i128)
-        .ok_or("This stay's deposit is too large")?;
-    let fee = parse_amount(service_fee)?;
+    let none = std::collections::BTreeMap::new();
+    let rules = PriceRules {
+        nightly_price,
+        weekend_multiplier: None,
+        custom_day_prices: &none,
+        cleaning_fee: 0.0,
+        discounts: None,
+    };
+    let (_, a) = price_stay(&rules, check_in, check_out, deposit_nights, service_fee, 0)?;
     Ok(QuoteAmounts {
-        nights,
-        nightly,
-        accommodation,
-        deposit,
-        fee,
+        nights: a.nights,
+        nightly: a.base_rate,
+        accommodation: a.host_accommodation,
+        deposit: a.deposit,
+        fee: a.fee,
     })
 }
 
 fn quote_for(
+    listing_record: &Record,
     listing: &Listing,
     check_in: Timestamp,
     check_out: Timestamp,
@@ -160,38 +166,41 @@ fn quote_for(
             ),
         }));
     }
-    let QuoteAmounts {
-        nights,
-        nightly,
-        accommodation,
-        deposit,
-        fee,
-    } = quote_amounts(
-        listing.nightly_price,
+    let policy = escrow_policy_for(listing.cancellation_policy);
+    let (breakdown, amounts) = price_stay(
+        &PriceRules::of(listing),
         check_in,
         check_out,
         service.deposit_nights,
         &service.service_fee,
+        policy.late_cancel_host_bps,
     )
     .map_err(guest_error)?;
-    let policy = escrow_policy_for(listing.cancellation_policy);
-    let derived = derive_terms(policy, check_in, check_out, accepted_at, accommodation);
+    let derived = derive_terms(
+        policy,
+        check_in,
+        check_out,
+        accepted_at,
+        amounts.host_accommodation,
+    );
     Ok((
         PaymentQuote {
             currency: service.currency.clone(),
             unit_index: service.unit_index,
             display_currency: listing.currency.clone(),
-            nights,
-            nightly: format_amount(nightly),
-            accommodation: format_amount(accommodation),
-            deposit: format_amount(deposit),
-            service_fee: format_amount(fee),
-            total: format_amount(accommodation + deposit + fee),
+            nights: amounts.nights,
+            nightly: format_amount(amounts.base_rate),
+            accommodation: format_amount(amounts.host_accommodation),
+            deposit: format_amount(amounts.deposit),
+            service_fee: format_amount(amounts.fee),
+            total: format_amount(amounts.total),
             policy: policy.id.to_string(),
             late_cancel_host_amount: format_amount(derived.late_cancel_host_amount),
             cancel_deadline: derived.cancel_deadline,
             host_settle_after: derived.host_settle_after,
             test_network: service.test_network,
+            breakdown,
+            listing_revision: listing_record.action_address().clone(),
         },
         derived,
     ))
@@ -221,6 +230,7 @@ pub fn quote_booking_payment(input: QuoteInput) -> ExternResult<PaymentQuote> {
     let listing: Listing = decode_entry(&listing_record)?;
     let (_, service) = get_service(&input.escrow_service_hash)?;
     Ok(quote_for(
+        &listing_record,
         &listing,
         input.check_in,
         input.check_out,
@@ -340,6 +350,7 @@ fn create_terms(
     let listing: Listing = decode_entry(&listing_record)?;
     let (service_record, service) = get_service(service_hash)?;
     let (quote, derived) = quote_for(
+        &listing_record,
         &listing,
         request.check_in,
         request.check_out,
@@ -395,11 +406,18 @@ fn create_terms(
         price_reference,
     };
     let terms_hash = create_entry(&EntryTypes::PaymentTerms(terms.clone()))?;
+    // The itemised quote the terms were written from travels in the tag of the host's link to
+    // them, in the same commit: as fixed as the terms, with no change to the integrity zome.
+    let agreed = AgreedQuote {
+        listing_hash: request.listing_hash.clone(),
+        listing_revision: quote.listing_revision.clone(),
+        breakdown: quote.breakdown.clone(),
+    };
     create_link(
         request_hash.clone(),
         terms_hash.clone(),
         LinkTypes::BookingRequestToPaymentTerms,
-        (),
+        encode_quote_tag(&agreed)?,
     )?;
     create_link(
         terms.executor.clone(),
@@ -749,6 +767,59 @@ pub struct BookingPaymentView {
     pub terms: PaymentTerms,
     pub events: Vec<BookingEventView>,
     pub state: DerivedState,
+    /// How the signed terms were priced, for this reader (see [`PricingTerms`]).
+    pub pricing: PricingTerms,
+    /// The itemised quote the host's terms were written from, when one is visible.
+    pub agreed_quote: Option<AgreedQuote>,
+    /// What contradicts the signed terms in that quote (empty unless `pricing` is `Inconsistent`).
+    pub quote_problems: Vec<String>,
+    /// What the escrow pays the host if the guest cancels late: the quote's
+    /// `late_cancel_host_payout` for itemised terms, the signed amount for legacy terms.
+    pub late_cancel_host_payout: Option<String>,
+}
+
+/// A visible link from a booking request to payment terms: target, author, tag.
+pub(crate) type TermsLinkTag = (AnyLinkableHash, AgentPubKey, Vec<u8>);
+
+/// How the terms in `terms_record` were priced, from the host's links to them.
+pub(crate) fn pricing_of(
+    request: &BookingRequest,
+    terms_record: &Record,
+    terms: &PaymentTerms,
+    links: &[TermsLinkTag],
+) -> (
+    PricingTerms,
+    Option<AgreedQuote>,
+    Vec<String>,
+    Option<String>,
+) {
+    let target = AnyLinkableHash::from(terms_record.action_address().clone());
+    let author = terms_record.action().author();
+    // Only the terms' author can link them (integrity checks that); checked again here.
+    let own: Vec<&TermsLinkTag> = links
+        .iter()
+        .filter(|(t, a, _)| t == &target && a == author)
+        .collect();
+    if own.is_empty() {
+        return (PricingTerms::Unknown, None, Vec::new(), None);
+    }
+    match own.iter().find_map(|(_, _, tag)| decode_quote_tag(tag)) {
+        None => (
+            PricingTerms::Legacy,
+            None,
+            Vec::new(),
+            Some(terms.late_cancel_host_amount.clone()),
+        ),
+        Some(quote) => {
+            let problems = agreed_quote_problems(&quote, terms, request);
+            if problems.is_empty() {
+                let late = quote.breakdown.late_cancel_host_payout.clone();
+                (PricingTerms::Itemised, Some(quote), problems, Some(late))
+            } else {
+                (PricingTerms::Inconsistent, Some(quote), problems, None)
+            }
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -767,9 +838,12 @@ pub(crate) fn payment_view_from(
     terms_record: &Record,
     terms: &PaymentTerms,
     events: &[(Record, BookingEvent)],
+    terms_links: &[TermsLinkTag],
     ordinarily_cancelled: bool,
     now: Timestamp,
 ) -> BookingPaymentView {
+    let (pricing, agreed_quote, quote_problems, late_cancel_host_payout) =
+        pricing_of(request, terms_record, terms, terms_links);
     let host = terms_record.action().author().clone();
     let mut state = derive_state(terms, &host, events, now);
     // An unpaid booking can still be cancelled the ordinary way (`cancel_booking`); once money
@@ -796,6 +870,10 @@ pub(crate) fn payment_view_from(
             })
             .collect(),
         state,
+        pricing,
+        agreed_quote,
+        quote_problems,
+        late_cancel_host_payout,
     }
 }
 
@@ -833,6 +911,91 @@ pub fn get_escrow_work() -> ExternResult<Vec<BookingPaymentView>> {
     }
     views.sort_by_key(|v| std::cmp::Reverse(v.check_in));
     Ok(views)
+}
+
+// ── Independent verification of an agreed quote ──────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct QuoteVerification {
+    pub pricing: PricingTerms,
+    /// Empty when the quote was recomputed from the listing revision it names and matched the
+    /// signed terms exactly (or the terms are legacy and carry no quote to check).
+    pub problems: Vec<String>,
+    /// The breakdown recomputed from that listing revision, the request's dates and the chosen
+    /// escrow service.
+    pub recomputed: Option<PriceBreakdown>,
+}
+
+/// Recomputes a booking's agreed quote from the listing revision it names, so a client can
+/// check that the host's signed terms follow the listing's published prices. A later change to
+/// the listing does not affect the result: the revision is an immutable record.
+#[hdk_extern]
+pub fn verify_booking_quote(request_hash: ActionHash) -> ExternResult<QuoteVerification> {
+    let view = booking_payment_view(&request_hash)?
+        .ok_or_else(|| guest_error("This booking has no payment terms"))?;
+    let mut problems = view.quote_problems.clone();
+    let Some(agreed) = view.agreed_quote.clone() else {
+        return Ok(QuoteVerification {
+            pricing: view.pricing,
+            problems,
+            recomputed: None,
+        });
+    };
+    let request: BookingRequest = decode_entry(&must_get_record(request_hash, false)?)?;
+    let revision = must_get_record(agreed.listing_revision.clone(), false)?;
+    let listing: Listing = decode_entry(&revision)?;
+    if revision.action().author() != &view.host {
+        problems.push("the quoted listing revision was not written by the host".into());
+    }
+    if agreed.listing_revision != agreed.listing_hash {
+        let updates = get_links(
+            LinkQuery::try_new(agreed.listing_hash.clone(), LinkTypes::ListingUpdates)?,
+            GetStrategy::Network,
+        )?;
+        let target = AnyLinkableHash::from(agreed.listing_revision.clone());
+        if !updates
+            .iter()
+            .any(|l| l.target == target && l.author == view.host)
+        {
+            problems.push("the quoted listing revision is not a revision of this listing".into());
+        }
+    }
+    let (_, service) = get_service(&view.terms.escrow_service_hash)?;
+    let policy = escrow_policy_for(listing.cancellation_policy);
+    if policy.id != view.terms.policy {
+        problems.push(format!(
+            "the listing revision's policy {} differs from the signed {}",
+            policy.id, view.terms.policy
+        ));
+    }
+    let recomputed = match price_stay(
+        &PriceRules::of(&listing),
+        request.check_in,
+        request.check_out,
+        service.deposit_nights,
+        &service.service_fee,
+        policy.late_cancel_host_bps,
+    ) {
+        Ok((breakdown, _)) => {
+            if breakdown != agreed.breakdown {
+                problems.push("the quote differs from the listing revision's prices".into());
+            }
+            Some(breakdown)
+        }
+        Err(e) => {
+            problems.push(format!("the listing revision cannot be priced: {e}"));
+            None
+        }
+    };
+    Ok(QuoteVerification {
+        pricing: if problems.is_empty() {
+            view.pricing
+        } else {
+            PricingTerms::Inconsistent
+        },
+        problems,
+        recomputed,
+    })
 }
 
 #[cfg(test)]

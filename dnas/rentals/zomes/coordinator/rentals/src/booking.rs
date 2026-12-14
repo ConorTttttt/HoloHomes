@@ -9,7 +9,7 @@ use crate::lifecycle::{
     CommitLookup, DecisionInput, EscrowApplicability, LifecycleInput, LifecycleStatus,
 };
 use crate::listing::latest_listing_record;
-use crate::payment::{payment_view_from, BookingPaymentView, PaymentStatus};
+use crate::payment::{payment_view_from, BookingPaymentView, PaymentStatus, TermsLinkTag};
 use crate::{
     decode_entry, guest_error, link_strategy, must_get_record, records_for_links, rentals_entry,
 };
@@ -492,6 +492,8 @@ pub(crate) struct ResolvedBooking {
     /// What the host's link to the acceptance says about its payment mode (`None`: no visible
     /// acceptance).
     pub accept_evidence: Option<AcceptEvidence>,
+    /// The tags of the visible links to payment terms (they carry the agreed quote).
+    pub terms_links: Vec<TermsLinkTag>,
 }
 
 impl ResolvedBooking {
@@ -519,8 +521,11 @@ impl ResolvedBooking {
     fn payment_view_with(
         &self,
         terms: &(Record, PaymentTerms),
+        own_links: &[TermsLinkTag],
         now: Timestamp,
     ) -> BookingPaymentView {
+        let mut links = self.terms_links.clone();
+        links.extend_from_slice(own_links);
         payment_view_from(
             &self.request_hash,
             &self.request_record,
@@ -528,6 +533,7 @@ impl ResolvedBooking {
             &terms.0,
             &terms.1,
             &self.events,
+            &links,
             self.ordinarily_cancelled(),
             now,
         )
@@ -537,7 +543,7 @@ impl ResolvedBooking {
     pub fn payment_view(&self, now: Timestamp) -> Option<BookingPaymentView> {
         self.terms
             .as_ref()
-            .map(|terms| self.payment_view_with(terms, now))
+            .map(|terms| self.payment_view_with(terms, &[], now))
     }
 }
 
@@ -561,12 +567,17 @@ pub(crate) fn resolve_booking(request_record: Record) -> ExternResult<ResolvedBo
     let mut review_hash = None;
     let mut to_fetch = Vec::new();
     let mut response_tags: Vec<(AnyLinkableHash, AgentPubKey, AcceptEvidence)> = Vec::new();
+    let mut terms_links: Vec<TermsLinkTag> = Vec::new();
     for link in links {
         match LinkTypes::from_type(link.zome_index, link.link_type)? {
             Some(LinkTypes::BookingRequestToReview) => {
                 if review_hash.is_none() {
                     review_hash = link.target.into_action_hash();
                 }
+            }
+            Some(LinkTypes::BookingRequestToPaymentTerms) => {
+                terms_links.push((link.target.clone(), link.author.clone(), link.tag.0.clone()));
+                to_fetch.push(link)
             }
             Some(LinkTypes::BookingRequestToResponse) => {
                 response_tags.push((
@@ -622,6 +633,7 @@ pub(crate) fn resolve_booking(request_record: Record) -> ExternResult<ResolvedBo
         events,
         review_hash,
         accept_evidence,
+        terms_links,
     })
 }
 
@@ -642,6 +654,8 @@ struct MyChain {
     terms: HashMap<ActionHash, (Record, PaymentTerms)>,
     /// Bookings this agent recorded a `BookingEvent` for (so they have escrow terms).
     evented: std::collections::HashSet<ActionHash>,
+    /// This agent's own links to payment terms, with their tags (the agreed quote).
+    terms_links: Vec<TermsLinkTag>,
 }
 
 impl LifecycleCtx {
@@ -672,6 +686,20 @@ impl LifecycleCtx {
                         chain.evented.insert(event.request_hash);
                     }
                     _ => {}
+                }
+            }
+            let links = ChainQueryFilter::new().action_type(ActionType::CreateLink);
+            for record in query(links)? {
+                if let ActionData::CreateLink(link) = &record.action().data {
+                    if let Ok(Some(LinkTypes::BookingRequestToPaymentTerms)) =
+                        LinkTypes::from_type(link.zome_index, link.link_type)
+                    {
+                        chain.terms_links.push((
+                            link.target_address.clone(),
+                            record.action().author().clone(),
+                            link.tag.0.clone(),
+                        ));
+                    }
                 }
             }
             *self.my_chain.borrow_mut() = Some(chain);
@@ -794,9 +822,14 @@ impl LifecycleCtx {
             EscrowApplicability::NotApplicable
         };
 
+        let own_links = if terms.is_some() && host.as_ref() == Some(&self.me) {
+            self.with_my_chain(|chain| chain.terms_links.clone())?
+        } else {
+            Vec::new()
+        };
         let payment = terms
             .as_ref()
-            .map(|t| resolved.payment_view_with(t, self.now));
+            .map(|t| resolved.payment_view_with(t, &own_links, self.now));
         let lifecycle = derive_lifecycle(
             &LifecycleInput {
                 request: &resolved.request,
