@@ -10,13 +10,16 @@ import {
 import {
   CENT_MICROS,
   feeMicros,
-  multiply,
   percentOf,
   priceMicros,
+  priceStay,
   roundHalfUp,
   stayNights,
   toDisplayNumber,
+  weekendRateMicros,
+  type PriceBreakdown,
 } from '../../../unyt/lib/pricing.ts';
+import { toMicros } from '../../../unyt/lib/amounts.ts';
 import { fromMicros } from '../../../unyt/lib/amounts.ts';
 import {
   addDaysIso,
@@ -123,6 +126,11 @@ export type DetailedStayPricing = {
   /** True when real dates (at least one night) were given; otherwise this is a sample estimate. */
   datesValid: boolean;
   /**
+   * The canonical hh-pricing-v2 breakdown of the accommodation (no deposit or escrow fee), the
+   * same rules the escrow quote and the host's signed terms use. Null if the listing cannot be priced.
+   */
+  breakdown: PriceBreakdown | null;
+  /**
    * The same amounts as exact decimal strings in `currency` (the number fields above are these,
    * for display). total = discountedSubtotal + cleaningFee + p2pFee exactly.
    */
@@ -211,16 +219,23 @@ export function getNightlyDayQuote(
 }
 
 /**
- * One night's price in exact micro-units: the listed nightly price (or the day's custom price) as
- * listed; a weekend multiplier and a special offer are applied and rounded half-up to the cent.
+ * One night's price in exact micro-units, by the hh-pricing-v2 rules (`priceStay`): the day's
+ * custom price, else the weekend rate on Friday and Saturday nights, else the nightly price; a
+ * special offer is applied per night and rounded half-up to the cent.
  */
 function nightlyMicros(isoDate: string, extras: ListingExtras | undefined) {
   const baseNightly = priceMicros(extras?.nightly_price) ?? priceMicros(110)!;
   const custom = priceMicros(extras?.custom_day_prices?.[isoDate]);
   const isCustom = custom !== null;
   const isWeekend = isWeekendNight(isoDate);
-  const multiplier = extras?.weekend_multiplier ?? 1;
-  const base = isCustom ? custom : isWeekend && multiplier > 1 ? multiply(baseNightly, multiplier) : baseNightly;
+  const multiplier = extras?.weekend_multiplier;
+  let weekendRate = baseNightly;
+  try {
+    weekendRate = weekendRateMicros(baseNightly, multiplier);
+  } catch {
+    // An out-of-range multiplier (refused by validation) prices weekends at the nightly rate.
+  }
+  const base = isCustom ? custom : isWeekend ? weekendRate : baseNightly;
   const offer = getActiveSpecialOfferForDate(extras, isoDate);
   const discountPercent = offer?.percent ?? 0;
   const off = discountPercent > 0 ? percentOf(base, discountPercent) : 0n;
@@ -259,39 +274,36 @@ export function calculateDetailedStayPricing(
     nightPrices.push(nightlyMicros(iso, extras));
   }
 
-  const originalSubtotal = nightPrices.reduce((acc, n) => acc + n.base, 0n);
-
-  // Evaluate all eligible discounts and pick the best discount for the guest
-  const discounts = extras?.discounts;
-  const candidates: { percent: number; label: string; amount: bigint }[] = [];
-
-  if (nights >= 28 && discounts?.monthly_percent && discounts.monthly_percent > 0) {
-    const pct = discounts.monthly_percent;
-    candidates.push({ percent: pct, label: `Monthly stay discount (${pct}% off)`, amount: percentOf(originalSubtotal, pct) });
+  // The accommodation, discounts and cleaning fee follow the canonical rules (`priceStay`), so the
+  // estimate's stay lines equal the escrow quote's for every listing.
+  let breakdown: PriceBreakdown | null = null;
+  try {
+    const startUs = isoDateToUnixUs(startIso);
+    breakdown = priceStay(
+      {
+        nightly_price: extras?.nightly_price && extras.nightly_price > 0 ? extras.nightly_price : 110,
+        weekend_multiplier: extras?.weekend_multiplier ?? null,
+        custom_day_prices: extras?.custom_day_prices ?? null,
+        cleaning_fee: toDisplayNumber(cleaning),
+        discounts: extras?.discounts ?? null,
+      },
+      { checkInUs: startUs, checkOutUs: startUs + nights * 86_400_000_000, depositNights: 0, serviceFee: '0', lateCancelHostBps: 0 },
+    );
+  } catch {
+    breakdown = null;
   }
-
-  if (nights >= 7 && discounts?.weekly_percent && discounts.weekly_percent > 0) {
-    const pct = discounts.weekly_percent;
-    candidates.push({ percent: pct, label: `Weekly stay discount (${pct}% off)`, amount: percentOf(originalSubtotal, pct) });
-  }
-
-  // Special offer applies to matching nights within the stay
-  const offerSavings = nightPrices.reduce((acc, n) => acc + (n.base - n.discounted), 0n);
+  const originalSubtotal = breakdown ? toMicros(breakdown.accommodation_subtotal) : nightPrices.reduce((acc, n) => acc + n.base, 0n);
   const firstOfferQuote = nightlyQuotes.find((q) => q.discountPercent > 0);
-  if (offerSavings > 0n && firstOfferQuote) {
-    candidates.push({
-      percent: firstOfferQuote.discountPercent,
-      label: firstOfferQuote.discountLabel ?? `Special offer (${firstOfferQuote.discountPercent}% off)`,
-      amount: offerSavings,
-    });
-  }
-
-  candidates.sort((a, b) => (b.amount > a.amount ? 1 : b.amount < a.amount ? -1 : 0));
-  const best = candidates[0] ?? null;
-
-  const discountAmount = best ? (best.amount > originalSubtotal ? originalSubtotal : best.amount) : 0n;
-  const discountPercent = best?.percent ?? 0;
-  const discountLabel = best?.label ?? null;
+  const applied = breakdown?.discount ?? null;
+  const discountAmount = applied ? toMicros(applied.amount) : 0n;
+  const discountPercent = applied?.percent ?? 0;
+  const discountLabel = !applied
+    ? null
+    : applied.kind === 'Monthly'
+      ? `Monthly stay discount (${applied.percent}% off)`
+      : applied.kind === 'Weekly'
+        ? `Weekly stay discount (${applied.percent}% off)`
+        : (firstOfferQuote?.discountLabel ?? `Special offer (${applied.percent}% off)`);
   const discountedSubtotal = originalSubtotal - discountAmount;
 
   // The 2% HoloHomes network fee of the estimate (not the escrow service fee), to the cent.
@@ -350,6 +362,7 @@ export function calculateDetailedStayPricing(
     discountAmountHf: acceptsHolofuel ? toHf(n(discountAmount)) : null,
     subtotalHf: acceptsHolofuel ? toHf(n(originalSubtotal)) : null,
     datesValid,
+    breakdown,
     exact: {
       originalSubtotal: fromMicros(originalSubtotal),
       discountAmount: fromMicros(discountAmount),

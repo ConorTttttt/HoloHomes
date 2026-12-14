@@ -5,6 +5,7 @@
  * record of what was shown.
  */
 import { amountEq } from '../../../unyt/lib/amounts.ts';
+import type { PriceBreakdown } from '../../../unyt/lib/pricing.ts';
 
 type QuoteStorage = Pick<Storage, 'getItem' | 'setItem'>;
 const defaultStorage = (): QuoteStorage | null => (typeof localStorage === 'undefined' ? null : localStorage);
@@ -15,6 +16,8 @@ export type ShownQuote = {
   deposit: string;
   service_fee: string;
   total: string;
+  /** The itemised price shown (hh-pricing-v2), when the coordinator gave one. */
+  breakdown?: PriceBreakdown;
   /** When it was shown (Unix ms). */
   shownAt: number;
 };
@@ -34,7 +37,13 @@ function load(agent: string, storage: QuoteStorage | null): Record<string, Shown
   }
 }
 
-export function rememberShownQuote(agent: string, requestHash: string, quote: QuotedParts, storage: QuoteStorage | null = defaultStorage(), now = Date.now()) {
+export function rememberShownQuote(
+  agent: string,
+  requestHash: string,
+  quote: QuotedParts & { breakdown?: PriceBreakdown },
+  storage: QuoteStorage | null = defaultStorage(),
+  now = Date.now(),
+) {
   if (!storage) return;
   const all = load(agent, storage);
   all[requestHash] = {
@@ -43,6 +52,7 @@ export function rememberShownQuote(agent: string, requestHash: string, quote: Qu
     deposit: quote.deposit,
     service_fee: quote.service_fee,
     total: quote.total,
+    ...(quote.breakdown ? { breakdown: quote.breakdown } : {}),
     shownAt: now,
   };
   const kept = Object.entries(all)
@@ -65,4 +75,25 @@ export function quoteChanges(shown: QuotedParts, terms: QuotedParts): QuoteChang
     if (!amountEq(shown[part], terms[part])) changes.push({ part, was: shown[part], now: terms[part] });
   }
   return changes;
+}
+
+export type BreakdownChange = { line: string; was: string; now: string };
+
+/**
+ * Which itemised lines differ between the breakdown shown when requesting and the one the host's
+ * terms were written from, compared exactly. Empty when either side has no breakdown.
+ */
+export function breakdownChanges(shown: PriceBreakdown | undefined, agreed: PriceBreakdown | null | undefined): BreakdownChange[] {
+  if (!shown || !agreed) return [];
+  const discount = (b: PriceBreakdown) => (b.discount ? `${b.discount.kind} ${b.discount.percent}% (−${b.discount.amount})` : 'none');
+  const lines: [string, string, string, boolean][] = [
+    ['Nightly rate', shown.base_rate, agreed.base_rate, true],
+    ['Weekend rate', shown.weekend_rate, agreed.weekend_rate, true],
+    ['Accommodation before discounts', shown.accommodation_subtotal, agreed.accommodation_subtotal, true],
+    ['Discount', discount(shown), discount(agreed), false],
+    ['Cleaning fee', shown.cleaning_fee, agreed.cleaning_fee, true],
+  ];
+  return lines
+    .filter(([, was, now, amount]) => (amount ? !amountEq(was, now) : was !== now))
+    .map(([line, was, now]) => ({ line, was, now }));
 }

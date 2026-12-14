@@ -252,7 +252,7 @@ function extrasFromDhtListing(raw: RawListing, author?: AgentPubKey): ListingExt
     price_currency: toPriceCurrency(raw.currency),
     nightly_price:
       typeof raw.nightly_price === 'number' && raw.nightly_price > 0 ? raw.nightly_price : 95,
-    cleaning_fee: typeof raw.cleaning_fee === 'number' ? raw.cleaning_fee : 20,
+    cleaning_fee: typeof raw.cleaning_fee === 'number' ? raw.cleaning_fee : 0,
     category: normalizeCategory(raw.category),
     property_type: raw.property_type || 'Entire home',
     bedrooms:

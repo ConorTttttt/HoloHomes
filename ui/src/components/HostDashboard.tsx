@@ -34,6 +34,7 @@ import {
 } from '../lib/dates';
 import { formatMoney, getCurrencyOption, type CurrencyCode, type PriceCurrency } from '../lib/currency';
 import { formatCalendarCellPrice, getNightlyDayQuote } from '../lib/pricing';
+import { checkPricingConfig, toCents } from '../lib/pricingValidation';
 import { CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { HostLocationPicker } from './HostLocationPicker';
 import { PhotoImg } from './PhotoImg';
@@ -520,6 +521,19 @@ export function HostDashboard({
             : undefined,
       };
 
+      const weekendMultiplier = pWeekendPct > 0 ? Number((1 + pWeekendPct / 100).toFixed(2)) : 1;
+      const check = checkPricingConfig({
+        currency: existing.price_currency ?? 'GBP',
+        nightly_price: existing.nightly_price ?? 0,
+        cleaning_fee: existing.cleaning_fee,
+        weekend_multiplier: weekendMultiplier,
+        custom_day_prices: existing.custom_day_prices,
+        discounts,
+      });
+      if (check.errors.length) {
+        onToast(check.errors.join(' '), true);
+        return;
+      }
       await adapter.updateListing({
         original_listing_hash: activeCalListingView.listing_hash,
         previous_listing_hash: activeCalListingView.record.signed_action.hashed.hash,
@@ -537,7 +551,7 @@ export function HostDashboard({
         },
       });
       await onRefresh();
-      onToast('Updated pricing, HoloFuel settings, and discounts.');
+      onToast(['Updated pricing, HoloFuel settings, and discounts.', ...check.warnings].join(' '));
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to save pricing settings', true);
     } finally {
@@ -552,7 +566,19 @@ export function HostDashboard({
     if (nextValue === null || !Number.isFinite(nextValue) || nextValue <= 0) {
       delete nextCustom[iso];
     } else {
-      nextCustom[iso] = Math.round(nextValue);
+      nextCustom[iso] = toCents(nextValue);
+    }
+    const check = checkPricingConfig({
+      currency: existing.price_currency ?? 'GBP',
+      nightly_price: existing.nightly_price ?? 0,
+      cleaning_fee: existing.cleaning_fee,
+      weekend_multiplier: existing.weekend_multiplier,
+      custom_day_prices: nextCustom,
+      discounts: existing.discounts,
+    });
+    if (check.errors.length) {
+      onToast(check.errors.join(' '), true);
+      return;
     }
     try {
       await adapter.updateListing({
@@ -572,7 +598,7 @@ export function HostDashboard({
       onToast(
         nextValue === null
           ? `Reset ${iso} back to standard rate.`
-          : `Set custom nightly rate ${formatMoney(Math.round(nextValue), calCurrency, calCurrency)} for ${iso}.`,
+          : `Set custom nightly rate ${formatMoney(toCents(nextValue), calCurrency, calCurrency)} for ${iso}.`,
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Could not update day price', true);
@@ -584,7 +610,23 @@ export function HostDashboard({
       setWizardStep(2);
       return;
     }
-    const parsedRate = Math.round(Number(wNightlyRateInput));
+    // Prices are kept to the cent: 89.99 stays 89.99.
+    const parsedRate = toCents(Number(wNightlyRateInput));
+    const wizardCheck = checkPricingConfig({
+      currency: wPriceCurrency,
+      nightly_price: parsedRate,
+      cleaning_fee: wCleaningFee,
+      weekend_multiplier: wWeekendPct > 0 ? Number((1 + wWeekendPct / 100).toFixed(2)) : 1,
+      custom_day_prices: editingListing?.listing.extras?.custom_day_prices,
+      discounts: {
+        weekly_percent: wWeeklyPct > 0 ? wWeeklyPct : undefined,
+        monthly_percent: wMonthlyPct > 0 ? wMonthlyPct : undefined,
+      },
+    });
+    if (wizardCheck.errors.length) {
+      onToast(wizardCheck.errors.join(' '), true);
+      return;
+    }
     setPublishing(true);
     try {
       const parsedHf = Number(wNightlyHf);

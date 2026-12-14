@@ -5,7 +5,8 @@
  * selection is discarded.
  */
 import { useEffect, useState } from 'react';
-import { escrowServiceFor, type PaymentQuote } from '../../../unyt/lib/escrow.ts';
+import { escrowServiceFor, type PaymentQuote, type PriceBreakdown } from '../../../unyt/lib/escrow.ts';
+import type { DiscountKind } from '../../../unyt/lib/pricing.ts';
 import { raw } from '../../../unyt/lib/transactor.ts';
 import { useEscrowSession } from './EscrowPanel';
 
@@ -51,6 +52,67 @@ export function useEscrowQuote(
   return { state: value, me: session?.me ?? null };
 }
 
+const DISCOUNT_LABEL: Record<DiscountKind, string> = {
+  Weekly: 'Weekly discount',
+  Monthly: 'Monthly discount',
+  Promotion: 'Promotional discount',
+};
+
+/**
+ * The itemised hh-pricing-v2 price, line by line, in the escrow currency. Every line is an exact
+ * amount from the coordinator; nothing is recomputed here. Used by the listing page's escrow price
+ * and the booking's payment panel. TODO(wallet): when the wallet branch's PaymentBreakdownCard
+ * lands, have it take a `PriceBreakdown` and replace this.
+ */
+export function PriceBreakdownLines({
+  b,
+  currency,
+  viewer = 'guest',
+}: {
+  b: PriceBreakdown;
+  currency: string;
+  viewer?: 'guest' | 'host';
+}) {
+  const amount = (a: string) => `${a} ${currency}`;
+  const row = (label: string, value: string, opts: { testid?: string; strong?: boolean; muted?: boolean } = {}) => (
+    <div
+      key={label}
+      data-testid={opts.testid}
+      className={`flex justify-between gap-3 ${opts.strong ? 'border-t border-[#0f766e]/20 pt-1.5 font-bold' : ''} ${opts.muted ? 'text-[#4A423D]' : ''}`}
+    >
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+  const nights = (n: number) => `${n} ${n === 1 ? 'night' : 'nights'}`;
+  const lines = [];
+  if (b.standard_nights > 0) lines.push(row(`${nights(b.standard_nights)} × ${amount(b.base_rate)}`, amount(b.standard_amount)));
+  if (b.weekend_nights > 0) lines.push(row(`${nights(b.weekend_nights)} (Fri/Sat) × ${amount(b.weekend_rate)}`, amount(b.weekend_amount)));
+  if (b.custom_nights > 0) lines.push(row(`${nights(b.custom_nights)} at the host's date prices`, amount(b.custom_amount)));
+  lines.push(row('Accommodation subtotal', amount(b.accommodation_subtotal), { testid: 'breakdown-subtotal' }));
+  if (b.discount) {
+    lines.push(
+      row(`${DISCOUNT_LABEL[b.discount.kind]} (${b.discount.percent}%)`, `−${amount(b.discount.amount)}`, { testid: 'breakdown-discount' }),
+    );
+  }
+  if (b.cleaning_fee !== '0') lines.push(row('Cleaning fee (once per stay)', amount(b.cleaning_fee), { testid: 'breakdown-cleaning' }));
+  if (viewer === 'guest') {
+    lines.push(row('HoloHomes escrow fee (refunded if cancelled in time)', amount(b.service_fee)));
+    lines.push(row('Refundable deposit (returned after check-out)', amount(b.deposit)));
+    lines.push(row('Total payment', amount(b.total), { strong: true, testid: 'breakdown-total' }));
+  } else {
+    lines.push(row('Your payout when the stay settles', amount(b.host_accommodation), { strong: true, testid: 'breakdown-host-payout' }));
+    lines.push(
+      row(
+        `Held with it, not yours: deposit ${amount(b.deposit)} (the guest's), escrow fee ${amount(b.service_fee)}`,
+        '',
+        { muted: true },
+      ),
+    );
+  }
+  return <div className="space-y-1">{lines}</div>;
+}
+
 export function EscrowQuoteSummary({ state }: { state: EscrowQuoteState }) {
   if (state.kind === 'none') return null;
   if (state.kind === 'loading') {
@@ -72,27 +134,34 @@ export function EscrowQuoteSummary({ state }: { state: EscrowQuoteState }) {
   return (
     <div data-testid="escrow-quote" className="space-y-1.5 rounded-xl border border-[#0f766e]/30 bg-[#F0FAF8] p-3.5 text-xs tabular-nums text-[#231D1A]">
       <div className="font-semibold">Escrow price (what you would authorise)</div>
-      <div className="flex justify-between">
-        <span>
-          {q.nights} {q.nights === 1 ? 'night' : 'nights'} × {amount(q.nightly)}
-        </span>
-        <span>{amount(q.accommodation)}</span>
-      </div>
-      <div className="flex justify-between">
-        <span>Refundable deposit</span>
-        <span>{amount(q.deposit)}</span>
-      </div>
-      <div className="flex justify-between">
-        <span>HoloHomes escrow fee</span>
-        <span>{amount(q.service_fee)}</span>
-      </div>
-      <div className="flex justify-between border-t border-[#0f766e]/20 pt-1.5 font-bold">
-        <span>Total</span>
-        <span>{amount(q.total)}</span>
-      </div>
+      {q.breakdown ? (
+        <PriceBreakdownLines b={q.breakdown} currency={q.currency} />
+      ) : (
+        <>
+          <div className="flex justify-between">
+            <span>
+              {q.nights} {q.nights === 1 ? 'night' : 'nights'} × {amount(q.nightly)}
+            </span>
+            <span>{amount(q.accommodation)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Refundable deposit</span>
+            <span>{amount(q.deposit)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>HoloHomes escrow fee</span>
+            <span>{amount(q.service_fee)}</span>
+          </div>
+          <div className="flex justify-between border-t border-[#0f766e]/20 pt-1.5 font-bold">
+            <span>Total</span>
+            <span>{amount(q.total)}</span>
+          </div>
+        </>
+      )}
       <p className="text-[11px] leading-snug text-[#4A423D]">
-        If the host accepts with escrow, this is the amount you pay, fixed in the terms the host signs. Escrow charges the
-        nightly price only: the estimate's cleaning fee, weekend rates and discounts do not apply to it.
+        If the host accepts with escrow, this is the amount you pay, fixed in the terms the host signs. A price change
+        before the host accepts is shown to you, and must be confirmed, before you pay. Cancelling before the stay begins
+        always refunds the cleaning fee and the deposit; see the cancellation policy for the nights.
         {q.test_network && <> HHT test credits · no real monetary value.</>}
       </p>
     </div>

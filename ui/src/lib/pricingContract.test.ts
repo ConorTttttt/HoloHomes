@@ -76,3 +76,41 @@ test('invalid date ranges never produce a dated estimate', () => {
   }
   assert.equal(calculateDetailedStayPricing(extrasOf({ nightly_price: 50 }), null, null, 2).datesValid, false);
 });
+
+type StayQuote = {
+  name: string;
+  listing_currency: string;
+  listing: { nightly_price: number; weekend_multiplier: number | null; custom_day_prices: Record<string, number>; cleaning_fee: number; discounts: ListingExtras['discounts'] | null };
+  check_in_us: number;
+  check_out_us: number;
+  expect?: Record<string, unknown> & { accommodation_subtotal: string; discounted_accommodation: string; cleaning_fee: string; host_accommodation: string };
+};
+const stayQuotes = (JSON.parse(readFileSync(new URL('../../../unyt/test/fixtures/pricing-scenarios.json', import.meta.url), 'utf8')) as { stay_quotes: StayQuote[] }).stay_quotes;
+
+test('the listing estimate prices the stay exactly as the escrow quote does, for every canonical fixture case', () => {
+  let checked = 0;
+  for (const q of stayQuotes) {
+    if (!q.expect) continue;
+    const extras = extrasOf({
+      price_currency: q.listing_currency as ListingExtras['price_currency'],
+      nightly_price: q.listing.nightly_price,
+      weekend_multiplier: q.listing.weekend_multiplier ?? undefined,
+      custom_day_prices: q.listing.custom_day_prices,
+      cleaning_fee: q.listing.cleaning_fee,
+      discounts: q.listing.discounts ?? undefined,
+    });
+    const p = calculateDetailedStayPricing(extras, q.check_in_us, q.check_out_us);
+    assert.ok(p.breakdown, q.name);
+    for (const k of ['nights', 'standard_nights', 'weekend_nights', 'custom_nights', 'accommodation_subtotal', 'discount', 'discounted_accommodation', 'cleaning_fee', 'host_accommodation'] as const) {
+      assert.deepEqual(p.breakdown![k], q.expect[k], `${q.name}: ${k}`);
+    }
+    // The estimate's own lines are the same exact amounts.
+    assert.equal(p.exact.originalSubtotal, q.expect.accommodation_subtotal, q.name);
+    assert.equal(p.exact.discountedSubtotal, q.expect.discounted_accommodation, q.name);
+    assert.equal(addAmounts(p.exact.discountedSubtotal, p.exact.cleaningFee), q.expect.host_accommodation, q.name);
+    // The per-night calendar quotes add up to the same subtotal.
+    assert.equal(addAmounts(...p.nightlyQuotes.map(n => n.exact.basePrice)), q.expect.accommodation_subtotal, `${q.name}: nightly quotes`);
+    checked++;
+  }
+  assert.ok(checked >= 25);
+});

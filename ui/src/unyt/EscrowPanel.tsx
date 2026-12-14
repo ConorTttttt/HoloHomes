@@ -15,6 +15,7 @@ import {
   authorisePayment,
   escrowServiceForBooking,
   findOrphanPayment,
+  lateHostOrNull,
   paidTo,
   sendEscrowSignal,
   type BookingPaymentView,
@@ -30,7 +31,8 @@ import {
 } from '../../../unyt/lib/recovery.ts';
 import { addAmounts, b64, raw, subAmounts, toMicros, unitAmount, type UnytTransaction } from '../../../unyt/lib/transactor.ts';
 import { getEscrowSession, type EscrowSession } from './session';
-import { quoteChanges, shownQuote } from '../lib/quoteMemory';
+import { breakdownChanges, quoteChanges, shownQuote } from '../lib/quoteMemory';
+import { PriceBreakdownLines } from './EscrowQuote';
 import { statusExplanation, type BookingLifecycle } from '../lib/bookingLifecycle';
 
 type Viewer = 'guest' | 'host';
@@ -123,7 +125,7 @@ function headline(
     }
     if (outcome === 'guest_cancelled_late') {
       return viewer === 'guest'
-        ? { tone: 'muted', title: 'Cancelled after the free-cancellation deadline', body: `You were refunded ${HHT(received)}. The host kept ${HHT(t.late_cancel_host_amount)} under the ${t.policy} policy.` }
+        ? { tone: 'muted', title: 'Cancelled after the free-cancellation deadline', body: `You were refunded ${HHT(received)}. The host kept ${HHT(lateHostOrNull(v) ?? t.late_cancel_host_amount)} under the ${t.policy} policy; the cleaning fee and deposit came back to you.` }
         : { tone: 'good', title: 'Guest cancelled late', body: `Under the ${t.policy} policy you received ${HHT(received)}. The rest was refunded to the guest.` };
     }
     return viewer === 'guest'
@@ -183,6 +185,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   // A financial action waiting for an explicit confirmation.
   const [confirming, setConfirming] = useState<{ label: string; text: string; run: () => void } | null>(null);
+  /** The terms (hash and total) the guest explicitly accepted after a price change. */
+  const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const inFlight = useRef(false);
   const [balance, setBalance] = useState<string | null>(null);
   const [arriving, setArriving] = useState('0');
@@ -296,7 +300,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const estimate = lifecycle?.cancellation?.route === 'Escrow' ? lifecycle.cancellation : null;
   const lateCancel = estimate ? estimate.late : Date.now() * 1000 > t.cancel_deadline;
   const lateRefund =
-    estimate?.guest_refund ?? subAmounts(subAmounts(t.total, t.late_cancel_host_amount), t.service_fee);
+    estimate?.guest_refund ?? subAmounts(subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount), t.service_fee);
   const open =
     (s.payment_status === 'FundsLocked' || s.payment_status === 'SettlementPending') &&
     lifecycle?.status !== 'CancellationPending';
@@ -359,16 +363,34 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   // The escrow price shown when this guest requested the stay, if it differs from the signed terms.
   const shown = viewer === 'guest' ? shownQuote(session.me, requestHash) : null;
   const priceChanges = shown ? quoteChanges(shown, t) : [];
-  if (viewer === 'guest' && canPay) {
+  const lineChanges = shown ? breakdownChanges(shown.breakdown, view.agreed_quote?.breakdown) : [];
+  const priceChanged = priceChanges.length > 0 || lineChanges.length > 0;
+  // A changed price is paid only after the guest has explicitly accepted these exact terms.
+  const termsKey = `${b64(view.terms_hash)}|${t.total}`;
+  const needsAcknowledgement = viewer === 'guest' && canPay && priceChanged && acknowledged !== termsKey;
+  if (viewer === 'guest' && canPay && needsAcknowledgement) {
+    primary = (
+      <span data-testid="pay-needs-acknowledgement" className="text-[#7C4A14]">
+        Confirm the changed price below to pay.
+      </span>
+    );
+  } else if (viewer === 'guest' && canPay) {
     primary = button(
       `Pay ${HHT(t.total)}`,
       confirmFirst(
         'Pay',
-        `${priceChanges.length > 0 ? `The price changed since you requested: ${HHT(shown!.total)} then, ${HHT(t.total)} in the host's terms. ` : ''}Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms.`,
+        `${priceChanged && shown ? `The price changed since you requested: ${HHT(shown!.total)} then, ${HHT(t.total)} in the host's terms. ` : ''}Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms.`,
         () =>
           act(
             'Pay',
-            () => authorisePayment(ctx, view, session.services.find(sv => b64(sv.service_hash) === b64(t.escrow_service_hash))?.service ?? session.service),
+            () =>
+              authorisePayment(
+                ctx,
+                view,
+                session.services.find(sv => b64(sv.service_hash) === b64(t.escrow_service_hash))?.service ?? session.service,
+                // Only these reviewed terms can be paid; anything else is refused as stale.
+                { terms_hash: view.terms_hash, total: t.total },
+              ),
             'Payment sent. It is locked as soon as the escrow service runs.',
           ),
       ),
@@ -482,12 +504,29 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       {/* The money, from this person's side */}
       {viewer === 'guest' ? (
         <p className="mt-3 tabular-nums text-[#4A423D]">
-          You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay +{' '}
+          You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
+          {view.agreed_quote && view.agreed_quote.breakdown.cleaning_fee !== '0' ? ` (cleaning ${HHT(view.agreed_quote.breakdown.cleaning_fee)} included)` : ''} +{' '}
           {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes fee.
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
       ) : null}
-      {viewer === 'guest' && canPay && priceChanges.length > 0 ? (
+      {view.agreed_quote && (view.pricing ?? 'Legacy') === 'Itemised' ? (
+        <details className="mt-2 rounded-lg border border-[#E8E2D9] bg-white px-3 py-2 tabular-nums" data-testid="agreed-breakdown" open={viewer === 'guest' && canPay}>
+          <summary className="cursor-pointer font-semibold">Agreed price breakdown (fixed when the host accepted)</summary>
+          <div className="mt-1.5">
+            <PriceBreakdownLines b={view.agreed_quote.breakdown} currency={t.currency} viewer={viewer} />
+          </div>
+        </details>
+      ) : null}
+      {view.pricing === 'Unknown' ? (
+        <p className="mt-2 text-[#6B625C]" data-testid="pricing-synchronising">The price breakdown is still synchronising; payment opens when it arrives.</p>
+      ) : view.pricing === 'Inconsistent' ? (
+        <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-[#C83E37]/30 bg-white p-2 text-[#C83E37]" data-testid="pricing-inconsistent">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          The host's price breakdown contradicts the signed terms, so this booking cannot be paid: {(view.quote_problems ?? []).join('; ')}
+        </p>
+      ) : null}
+      {viewer === 'guest' && canPay && priceChanged ? (
         <div data-testid="price-changed" className="mt-2 rounded-lg border border-[#B86B21]/40 bg-[#FFF7ED] px-3 py-2 tabular-nums text-[#7C4A14]">
           <p className="font-semibold">The price differs from the escrow price you saw when you requested this stay.</p>
           <ul className="mt-1 list-disc pl-4">
@@ -497,13 +536,28 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
                 {c.part === 'currency' ? `${c.was} → ${c.now}` : `${fmtHht(c.was, shown!.currency)} → ${HHT(c.now)}`}
               </li>
             ))}
+            {lineChanges.map(c => (
+              <li key={c.line}>
+                {c.line}: {c.was} → {c.now}
+              </li>
+            ))}
           </ul>
           <p className="mt-1">You pay what the host's signed terms say, shown above. Check it before paying.</p>
+          <label className="mt-1.5 flex items-start gap-2 font-semibold">
+            <input
+              type="checkbox"
+              data-testid="acknowledge-price-change"
+              checked={acknowledged === termsKey}
+              onChange={e => setAcknowledged(e.target.checked ? termsKey : null)}
+            />
+            <span>I accept the new price of {HHT(t.total)}.</span>
+          </label>
         </div>
       ) : null}
       {viewer === 'guest' ? null : (
         <p className="mt-3 tabular-nums text-[#4A423D]">
-          You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay. The guest's{' '}
+          You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay
+          {view.agreed_quote && view.agreed_quote.breakdown.cleaning_fee !== '0' ? ` (cleaning fee ${HHT(view.agreed_quote.breakdown.cleaning_fee)} included)` : ''}. The guest's{' '}
           {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.
           {isPositive(received) && <> Received so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
@@ -539,7 +593,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         <div className="mt-2 space-y-3 border-t border-[#E8E2D9] pt-3">
           <p className="text-[#6B625C]">
             Cancellation policy <span className="font-mono">{t.policy}</span> (a demo policy): free cancellation until{' '}
-            {when(t.cancel_deadline)}. After that, a guest cancellation leaves the host {HHT(t.late_cancel_host_amount)}.
+            {when(t.cancel_deadline)}. After that, a guest cancellation leaves the host {HHT(lateHostOrNull(view) ?? t.late_cancel_host_amount)}
+            {lateHostOrNull(view) !== null && lateHostOrNull(view) !== t.late_cancel_host_amount ? <> (the policy share of the nights; the cleaning fee is refunded)</> : null}.
           </p>
 
           {(canCheckOut || canEscrowCancel || canDispute) && (

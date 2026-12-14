@@ -38,3 +38,21 @@ test('memory is bounded and keeps the most recent quotes; unreadable data is ign
   storage.setItem(quoteMemoryKey('b'), 'not json');
   assert.equal(shownQuote('b', 'r1', storage), null);
 });
+
+test('itemised lines that changed between the request and acceptance are listed', async () => {
+  const { breakdownChanges } = await import('./quoteMemory');
+  const { priceStay } = await import('../../../unyt/lib/pricing.ts');
+  const monday = Date.UTC(2027, 0, 4) * 1000;
+  const stay = { checkInUs: monday, checkOutUs: monday + 7 * 86_400_000_000, depositNights: 1, serviceFee: '5', lateCancelHostBps: 5000 };
+  const before = priceStay({ nightly_price: 100, cleaning_fee: 30 }, stay);
+  const after = priceStay({ nightly_price: 100, cleaning_fee: 45, discounts: { weekly_percent: 10 } }, stay);
+  assert.deepEqual(breakdownChanges(before, before), []);
+  assert.deepEqual(
+    breakdownChanges(before, after).map(c => c.line),
+    ['Discount', 'Cleaning fee'],
+  );
+  assert.deepEqual(breakdownChanges(undefined, after), [], 'nothing to compare without a remembered breakdown');
+  const storage = memoryStorage();
+  rememberShownQuote('agentA', 'req9', { ...quote, breakdown: before }, storage, 2);
+  assert.deepEqual(shownQuote('agentA', 'req9', storage)?.breakdown, before);
+});
