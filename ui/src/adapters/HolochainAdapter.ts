@@ -81,7 +81,7 @@ const VALID_CATEGORIES: readonly ListingCategory[] = [
  * Listing v2 fields, booking withdrawals, booking cancellations, host manual date blocks,
  * and host–guest messaging now live directly on the Holochain DHT via the v2 `rentals` zomes.
  */
-type LocalClientState = {
+export type LocalClientState = {
   preferredCurrency: CurrencyCode;
   savedListingHashes: ActionHash[];
   savedTripLists: SavedTripList[];
@@ -106,11 +106,31 @@ function defaultLocalState(): LocalClientState {
   };
 }
 
-function loadLocalState(): LocalClientState {
+type PrefsStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+const defaultStorage = (): PrefsStorage | null => (typeof localStorage === 'undefined' ? null : localStorage);
+
+/**
+ * Preferences, saved stays and trip lists belong to one identity. Devnet agents (and anyone who
+ * switches identity) share the browser origin, so the storage key names the agent.
+ */
+export const localPrefsKey = (agent: AgentPubKey) => `${LOCAL_META_STORAGE_KEY}:${agent}`;
+
+export function loadLocalState(agent: AgentPubKey, storage: PrefsStorage | null = defaultStorage()): LocalClientState {
   const fallback = defaultLocalState();
-  if (typeof localStorage === 'undefined') return fallback;
+  if (!storage) return fallback;
   try {
-    const raw = localStorage.getItem(LOCAL_META_STORAGE_KEY);
+    let raw = storage.getItem(localPrefsKey(agent));
+    if (!raw) {
+      // Before preferences were per identity they lived under one shared key. Hand that state to
+      // the first identity that loads, once, then remove it so no other identity inherits it.
+      const legacy = storage.getItem(LOCAL_META_STORAGE_KEY);
+      if (legacy) {
+        storage.setItem(localPrefsKey(agent), legacy);
+        storage.removeItem(LOCAL_META_STORAGE_KEY);
+        raw = legacy;
+      }
+    }
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<LocalClientState>;
     return {
@@ -125,10 +145,10 @@ function loadLocalState(): LocalClientState {
   }
 }
 
-function saveLocalState(meta: LocalClientState): void {
-  if (typeof localStorage === 'undefined') return;
+export function saveLocalState(agent: AgentPubKey, meta: LocalClientState, storage: PrefsStorage | null = defaultStorage()): void {
+  if (!storage) return;
   try {
-    localStorage.setItem(LOCAL_META_STORAGE_KEY, JSON.stringify(meta));
+    storage.setItem(localPrefsKey(agent), JSON.stringify(meta));
   } catch {
     // Ignore storage quota / private-mode errors
   }
@@ -354,7 +374,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
   private simulatedLatencyMs = 0;
 
   constructor(private readonly api: Api) {
-    this.meta = loadLocalState();
+    this.meta = loadLocalState(this.myAgent);
   }
 
   static async connect(): Promise<HolochainAdapter> {
@@ -367,7 +387,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
   }
 
   private saveMeta(): void {
-    saveLocalState(this.meta);
+    saveLocalState(this.myAgent, this.meta);
   }
 
   private convertListing(raw: RawListing, author?: AgentPubKey): Listing {
