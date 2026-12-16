@@ -29,6 +29,7 @@ import {
   guestShareOfLock,
   lateHostOrNull,
   readEscrowExecution,
+  retryTransientCommit,
   verifyExecution,
   type BookingPaymentView,
   type BookingViewWithLifecycle,
@@ -486,7 +487,7 @@ export async function resumeAuthorisation(ctx: EscrowContext, view: BookingPayme
   if (b64(ctx.hh.myPubKey) !== b64(view.guest)) throw new Error('Only the guest can resume their payment');
   const orphan = await findOrphanPayment(ctx, view);
   if (!orphan) return null;
-  await ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: orphan.agreement, unyt_spend: orphan.spend } });
+  await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: orphan.agreement, unyt_spend: orphan.spend } }));
   return orphan;
 }
 

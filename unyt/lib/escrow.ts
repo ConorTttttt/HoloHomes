@@ -730,6 +730,58 @@ export async function findOrphanPayment(ctx: Pick<EscrowContext, 'unyt'>, view: 
  * at any step: an existing agreement is reused, and a payment already parked on it is recorded
  * instead of being made a second time. (A deliberate top-up after `PaymentFailed` parks again.)
  */
+/**
+ * True for a commit Holochain refused only because its validation needs a record this conductor
+ * cannot fetch as valid yet ("DepMissingFromDht"; Holochain says it "may be retried"). Typically
+ * the record was published seconds ago, for instance by a host who has just come back online. The
+ * same commit succeeds once the record has propagated (suite 14, INT 2).
+ */
+export function isTransientCommitError(e: unknown): boolean {
+  return /DepMissingFromDht|could not be completed but may be retried/i.test(e instanceof Error ? e.message : String(e));
+}
+
+/**
+ * Runs a commit, retrying it while it fails with a transient missing dependency, for up to
+ * `timeoutMs` (backing off from 0.5 s to 5 s). Any other error is thrown at once.
+ */
+export async function retryTransientCommit<T>(
+  commit: () => Promise<T>,
+  opts: { timeoutMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+): Promise<{ value: T; attempts: number }> {
+  const { timeoutMs = 60_000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), now = Date.now } = opts;
+  const t0 = now();
+  for (let attempts = 1, delay = 500; ; attempts++, delay = Math.min(delay * 2, 5_000)) {
+    try {
+      return { value: await commit(), attempts };
+    } catch (e) {
+      if (!isTransientCommitError(e) || now() - t0 + delay > timeoutMs) throw e;
+      await sleep(delay);
+    }
+  }
+}
+
+/**
+ * The guest's payment is parked on Unyt, but HoloHomes could not record `PaymentAuthorised`. The
+ * money is safe: the executor finds the parked payment by its agreement and locks it, and
+ * `resumeAuthorisation` records it later. Never pay again in response to this error.
+ */
+export class PaymentNotRecordedError extends Error {
+  readonly agreement: B64;
+  readonly spend: B64;
+  readonly reason: unknown;
+  constructor(agreement: B64, spend: B64, reason: unknown) {
+    super(
+      'Your payment is in escrow, but this booking could not record it yet ' +
+        `(${reason instanceof Error ? reason.message : String(reason)}). Do not pay again: the escrow service will still lock it, ` +
+        'and "Resume payment" records it on the booking.',
+    );
+    this.name = 'PaymentNotRecordedError';
+    this.agreement = agreement;
+    this.spend = spend;
+    this.reason = reason;
+  }
+}
+
 export async function authorisePayment(
   ctx: EscrowContext,
   view: BookingPaymentView,
@@ -773,8 +825,8 @@ export async function authorisePayment(
   if (view.state.payment_status === 'Unpaid') {
     const orphan = await findOrphanPayment(ctx, view);
     if (orphan && orphan.agreement === agreement) {
-      await ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: agreement, unyt_spend: orphan.spend } });
-      return { agreement, spend: orphan.spend, resumed: true };
+      const { attempts } = await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: agreement, unyt_spend: orphan.spend } }));
+      return { agreement, spend: orphan.spend, resumed: true, recordAttempts: attempts };
     }
   }
   const spend = await ctx.unyt.createParkedSpend({
@@ -784,8 +836,13 @@ export async function authorisePayment(
     executor: view.terms.executor,
     spender_payload: { booking_ref: b64(view.request_hash) },
   });
-  await ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: agreement, unyt_spend: b64(spend) } });
-  return { agreement, spend: b64(spend), resumed: false };
+  // The money is parked from here on: a failure to record it must say so, never invite a second payment.
+  try {
+    const { attempts } = await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: agreement, unyt_spend: b64(spend) } }));
+    return { agreement, spend: b64(spend), resumed: false, recordAttempts: attempts };
+  } catch (e) {
+    throw new PaymentNotRecordedError(agreement, b64(spend), e);
+  }
 }
 
 export type SignalKind = 'checkout' | 'cancel' | 'dispute';
@@ -813,9 +870,10 @@ export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentV
   // record_escrow_cancellation is idempotent and stays open to the cancelling party.
   let mirrored = true;
   try {
-    if (kind === 'checkout') await ctx.hh.recordEvent(view.request_hash, 'CheckedOut');
-    if (kind === 'dispute') await ctx.hh.recordEvent(view.request_hash, { DisputeOpened: { reason } });
-    if (kind === 'cancel') await ctx.hh.recordEscrowCancellation(view.request_hash, reason || null);
+    const opts = { timeoutMs: 30_000 };
+    if (kind === 'checkout') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, 'CheckedOut'), opts);
+    if (kind === 'dispute') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { DisputeOpened: { reason } }), opts);
+    if (kind === 'cancel') await retryTransientCommit(() => ctx.hh.recordEscrowCancellation(view.request_hash, reason || null), opts);
   } catch {
     mirrored = false;
   }
