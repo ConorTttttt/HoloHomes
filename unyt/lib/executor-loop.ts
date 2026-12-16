@@ -62,6 +62,7 @@ export async function executorLoop(initial: ExecutorContext, opts: LoopOptions =
     try {
       const results = await runExecutorPass(ctx, { resolutions: opts.resolutions, retries });
       for (const r of results) {
+        if (r.action === 'executed') log(`executor: ${r.booking} agreement executed (${r.rave})`);
         if (r.action === 'recorded') log(`executor: ${r.booking} → ${r.outcome} recorded (${r.rave})`);
         if (r.action === 'discovered_orphan_payment') log(`executor: ${r.booking} has a payment parked with no authorisation event; handling it`);
       }

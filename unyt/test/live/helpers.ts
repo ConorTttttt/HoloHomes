@@ -11,6 +11,9 @@ import { retry, sleep, startStack, until, type Participant, type Stack } from '.
 import { b64, raw, subAmounts, unitAmount, type B64 } from '../../lib/transactor.ts';
 
 export const DAY = 86_400_000_000; // micros
+
+/** What these helpers need of a test network: a single-conductor `Stack` or a multi-conductor `Topology`. */
+export type EscrowNet = Pick<Stack, 'host' | 'guest' | 'ops' | 'service' | 'serviceHash'>;
 export const nowMicros = () => Date.now() * 1000;
 
 export async function liveStack(label: string): Promise<Stack> {
@@ -41,7 +44,7 @@ export async function createCottage(
 
 /** Guest requests `nights` nights starting `startInDays` from now; host accepts with escrow. */
 export async function requestAndAccept(
-  stack: Stack,
+  stack: EscrowNet,
   listing: ActionHash,
   opts: { guest?: Participant; startInDays?: number; nights?: number; startAt?: number; serviceHash?: B64 } = {},
 ) {
@@ -70,7 +73,7 @@ export function paymentView(who: Participant, request: ActionHash, ready: (v: Bo
 export const ctx = (p: Participant): EscrowContext => ({ hh: p.hh, unyt: p.unyt });
 
 /** Runs executor passes until the booking shows `outcome` as its last outcome. */
-export async function executeUntil(stack: Stack, request: ActionHash, outcome: string, resolutions?: Map<string, string>) {
+export async function executeUntil(stack: EscrowNet, request: ActionHash, outcome: string, resolutions?: Map<string, string>) {
   return until(`escrow outcome ${outcome}`, async () => {
     await runExecutorPass({ ...ctx(stack.ops), service: stack.service }, { resolutions });
     const v = await stack.ops.hh.getBookingPayment(request);
@@ -83,14 +86,14 @@ export async function balance(p: Participant, unit = '0'): Promise<string> {
   return unitAmount((await p.unyt.getLedger()).balance, unit);
 }
 
-export async function balances(stack: Stack, extra: Participant[] = [], unit = '0') {
+export async function balances(stack: EscrowNet, extra: Participant[] = [], unit = '0') {
   const out: Record<string, string> = {};
   for (const p of [stack.host, stack.guest, stack.ops, ...extra]) out[p.name] = await balance(p, unit);
   return out;
 }
 
 /** Ledger changes in `unit` since `before`, as plain numbers (exact here: all test amounts are whole HHT). */
-export async function delta(stack: Stack, before: Record<string, string>, extra: Participant[] = [], unit = '0') {
+export async function delta(stack: EscrowNet, before: Record<string, string>, extra: Participant[] = [], unit = '0') {
   const now = await balances(stack, extra, unit);
   return Object.fromEntries(Object.keys(now).map(k => [k, Number(subAmounts(now[k], before[k] ?? '0'))]));
 }
