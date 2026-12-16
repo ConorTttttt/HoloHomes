@@ -497,7 +497,7 @@ export interface ExecutorProcess {
 
 export async function startExecutorProcess(
   t: Topology,
-  opts: { intervalMs?: number; log?: (line: string) => void; connectionFile?: string } = {},
+  opts: { intervalMs?: number; log?: (line: string) => void; connectionFile?: string; startupTimeoutMs?: number } = {},
 ): Promise<ExecutorProcess> {
   const file = opts.connectionFile ?? path.join(t.root, 'executor', 'devnet.json');
   await t.writeConnectionFile('executor', file);
@@ -551,6 +551,12 @@ export async function startExecutorProcess(
     },
   };
   child.once('exit', () => (proc.exited = true));
-  await proc.waitFor(/startup recovery pass/, { timeoutMs: 120_000 });
+  try {
+    await proc.waitFor(/startup recovery pass/, { timeoutMs: opts.startupTimeoutMs ?? 120_000 });
+  } catch (e) {
+    // Never leave an executor running behind a failed start: two loops on one key would compete.
+    await proc.kill();
+    throw e;
+  }
   return proc;
 }

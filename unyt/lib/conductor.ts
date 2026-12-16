@@ -37,6 +37,20 @@ export interface LocalConductor {
   resume(): void;
 }
 
+/**
+ * The longest interval between a conductor's polls of the bootstrap server: how long, at most,
+ * before its peers learn a restarted conductor's new address (docs/MULTI_CONDUCTOR_TESTING.md,
+ * "Restarts"). 30 s on HoloHomes test networks; `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=300000` restores
+ * the Holochain 0.7.1 default.
+ */
+export function bootstrapPollMaxMs(): number {
+  const raw = process.env.HOLOHOMES_BOOTSTRAP_POLL_MAX_MS ?? '30000';
+  const ms = Number(raw);
+  // kitsune2's minimum backoff is 5 s; the maximum cannot be lower.
+  if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
+  return ms;
+}
+
 /** A local `kitsune2-bootstrap-srv`, which is also the network's iroh relay. */
 export interface BootstrapServer {
   url: string;
@@ -204,6 +218,12 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
       '  advanced:',
       '    irohTransport:',
       '      relayAllowPlainText: true',
+      // A restarted conductor comes back under a new network identity (kitsune2_transport_iroh
+      // 0.5 does not keep it), and its peers find the new address through the bootstrap server.
+      // They poll it with a backoff that grows to 5 minutes by default, so a restarted participant
+      // could stay unreachable that long. Test networks poll at most this often instead.
+      '    coreBootstrap:',
+      `      backoffMaxMs: ${bootstrapPollMaxMs()}`,
       '',
     ].join('\n'),
   );
@@ -236,9 +256,13 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
   const restored = opts.appPort ? (await admin.listAppInterfaces()).find(i => i.port === opts.appPort) : undefined;
   const appPort = restored?.port ?? (await admin.attachAppInterface({ allowed_origins: '*', ...(opts.appPort ? { port: opts.appPort } : {}) })).port;
 
+  let adminClosed = false;
   const closeAdmin = async () => {
+    if (adminClosed) return;
+    adminClosed = true;
+    // close() waits for the socket's close event, which never comes if the socket is already gone.
     try {
-      await admin.client.close();
+      await Promise.race([admin.client.close(), new Promise<void>(r => setTimeout(r, 2_000).unref())]);
     } catch {
       /* already closed */
     }
