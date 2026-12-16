@@ -9,6 +9,8 @@
     "executor": "node devnet/executor.ts",
     "executor:once": "node devnet/executor.ts --once",
     "recovery:status": "node devnet/executor.ts --status",
+    "net:operator": "node devnet/network-node.ts operator",
+    "net:join": "node devnet/network-node.ts join",
     "test:unit": "node --test test/unit/*.test.ts",
     "test:live": "node --test --test-concurrency=1 --test-timeout=1200000 test/live/0*.test.ts test/live/1[0-2]-*.test.ts",
     "test:recovery": "node --test --test-concurrency=1 --test-timeout=1800000 test/live/09-recovery.test.ts",
