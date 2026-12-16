@@ -6,7 +6,7 @@
  * point at the local bootstrap server, which also runs the iroh relay.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import {
@@ -24,7 +24,27 @@ export interface LocalConductor {
   admin: AdminWebsocket;
   /** The conductor process id (for resource monitoring in tests). */
   pid: number | undefined;
+  /** Graceful stop (SIGTERM, then SIGKILL), waiting until every process has exited. */
   stop(): Promise<void>;
+  /** Fault injection: kills the conductor with SIGKILL (no shutdown), as a crash or power loss would. */
+  crash(): Promise<void>;
+  /**
+   * Fault injection: freezes (SIGSTOP) or thaws (SIGCONT) the conductor process. A frozen
+   * conductor answers nobody, so to its peers it is a node whose network dropped without a clean
+   * disconnect; on thawing it reconnects and catches up.
+   */
+  pause(): void;
+  resume(): void;
+}
+
+/** A local `kitsune2-bootstrap-srv`, which is also the network's iroh relay. */
+export interface BootstrapServer {
+  url: string;
+  pid: number | undefined;
+  stop(): Promise<void>;
+  /** Fault injection: freeze and thaw the bootstrap and relay server. */
+  pause(): void;
+  resume(): void;
 }
 
 const ORIGIN = 'holohomes-unyt-devnet';
@@ -96,6 +116,53 @@ export function checkHolochainVersion(bin = HOLOCHAIN_BIN): string {
   return out;
 }
 
+/** Waits until `child` has exited, or `ms` has passed (false). */
+function exited(child: ChildProcess, ms: number): Promise<boolean> {
+  return child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve(true)
+    : new Promise<boolean>(resolve => {
+        const timer = setTimeout(() => resolve(false), ms);
+        child.once('exit', () => {
+          clearTimeout(timer);
+          resolve(true);
+        });
+      });
+}
+
+/** Stops processes in reverse start order: SIGTERM, then SIGKILL, waiting for each to exit. */
+async function stopAll(children: ChildProcess[], graceful = true) {
+  for (const child of [...children].reverse()) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    // A frozen process cannot act on SIGTERM; thaw it first.
+    child.kill('SIGCONT');
+    if (graceful) {
+      child.kill('SIGTERM');
+      if (await exited(child, 10_000)) continue;
+    }
+    child.kill('SIGKILL');
+    if (!(await exited(child, 10_000))) throw new Error(`process ${child.pid} did not exit after SIGKILL`);
+  }
+}
+
+/**
+ * Starts a bootstrap and relay server. `listen` defaults to loopback only; use `0.0.0.0:<port>`
+ * to serve conductors on other machines (see docs/NETWORK_TOPOLOGY.md).
+ */
+export async function startBootstrap(listen = '127.0.0.1:0'): Promise<BootstrapServer> {
+  const child = spawn('kitsune2-bootstrap-srv', ['--listen', listen], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const [, addr] = await waitForLine(child, /#kitsune2_bootstrap_srv#listening#([0-9.:]+)#/, 'kitsune2-bootstrap-srv');
+  // Keep reading its output so a chatty server never blocks on a full pipe.
+  child.stdout?.resume();
+  child.stderr?.resume();
+  return {
+    url: `http://${addr}`,
+    pid: child.pid,
+    stop: () => stopAll([child]),
+    pause: () => void child.kill('SIGSTOP'),
+    resume: () => void child.kill('SIGCONT'),
+  };
+}
+
 export async function startLocalConductor(opts: StartOptions): Promise<LocalConductor> {
   checkHolochainVersion();
   mkdirSync(opts.dataDir, { recursive: true });
@@ -143,7 +210,15 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
 
   const conductor = spawn(HOLOCHAIN_BIN, ['--piped', '-c', configPath], {
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, RUST_LOG: process.env.RUST_LOG ?? 'warn', WASM_LOG: process.env.WASM_LOG ?? 'warn' },
+    env: {
+      ...process.env,
+      RUST_LOG: process.env.RUST_LOG ?? 'warn',
+      WASM_LOG: process.env.WASM_LOG ?? 'warn',
+      // glibc gives each busy thread its own malloc arena; across a conductor's many runtime
+      // threads that held ~2 GB RSS per conductor with one participant, against ~1.1 GB with two
+      // arenas (measured, docs/MULTI_CONDUCTOR_TESTING.md). Test and devnet conductors only.
+      MALLOC_ARENA_MAX: process.env.MALLOC_ARENA_MAX ?? '2',
+    },
   });
   children.push(conductor);
   conductor.stdin?.write('devnet-passphrase\n');
@@ -161,39 +236,45 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
   const restored = opts.appPort ? (await admin.listAppInterfaces()).find(i => i.port === opts.appPort) : undefined;
   const appPort = restored?.port ?? (await admin.attachAppInterface({ allowed_origins: '*', ...(opts.appPort ? { port: opts.appPort } : {}) })).port;
 
+  const closeAdmin = async () => {
+    try {
+      await admin.client.close();
+    } catch {
+      /* already closed */
+    }
+  };
   return {
     adminPort,
     appPort,
     bootstrapUrl,
     admin,
     pid: conductor.pid,
+    // Wait for each process to really exit: a restart on the same data directory must not open
+    // the databases while the old conductor still holds them ("database is locked").
     async stop() {
-      try {
-        await admin.client.close();
-      } catch {
-        /* already closed */
-      }
-      // Wait for each process to really exit: a restart on the same data directory must not open
-      // the databases while the old conductor still holds them ("database is locked").
-      const exited = (child: ChildProcess, ms: number) =>
-        child.exitCode !== null || child.signalCode !== null
-          ? Promise.resolve(true)
-          : new Promise<boolean>(resolve => {
-              const timer = setTimeout(() => resolve(false), ms);
-              child.once('exit', () => {
-                clearTimeout(timer);
-                resolve(true);
-              });
-            });
-      for (const child of [...children].reverse()) {
-        if (child.exitCode !== null || child.signalCode !== null) continue;
-        child.kill('SIGTERM');
-        if (await exited(child, 10_000)) continue;
-        child.kill('SIGKILL');
-        if (!(await exited(child, 10_000))) throw new Error(`process ${child.pid} did not exit after SIGKILL`);
-      }
+      await closeAdmin();
+      await stopAll(children);
     },
+    async crash() {
+      await stopAll([conductor], false);
+      await closeAdmin();
+      await stopAll(children);
+    },
+    pause: () => void conductor.kill('SIGSTOP'),
+    resume: () => void conductor.kill('SIGCONT'),
   };
+}
+
+/** Resident memory of a process in MB, from /proc (Linux), or null if it is gone. */
+export function rssMb(pid: number | undefined): number | null {
+  if (!pid) return null;
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, 'utf8');
+    const kb = /VmRSS:\s+(\d+)\s+kB/.exec(status)?.[1];
+    return kb ? Math.round(Number(kb) / 1024) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function connectAdmin(adminPort: number): Promise<AdminWebsocket> {
@@ -210,17 +291,24 @@ export interface InstallOptions {
   agentKey: AgentPubKey;
   /** Per-role DNA properties, e.g. `{ alliance: { progenitor_pubkey } }`. */
   roleProperties?: Record<string, unknown>;
+  /**
+   * A network seed for every role in `roleProperties` and in `seedRoles`. It changes the DNA hash
+   * the cells run under (not the hApp's code), so only agents installed with the same seed meet.
+   */
   networkSeed?: string;
+  seedRoles?: string[];
 }
 
 export async function installApp(admin: AdminWebsocket, opts: InstallOptions): Promise<AppInfo> {
   const existing = (await admin.listApps({})).find(app => app.installed_app_id === opts.appId);
   if (existing) return existing;
   const roles_settings: Record<string, { type: 'provisioned'; value: { modifiers: { properties?: unknown; network_seed?: string } } }> = {};
-  for (const [role, properties] of Object.entries(opts.roleProperties ?? {})) {
+  const roles = new Set([...Object.keys(opts.roleProperties ?? {}), ...(opts.networkSeed ? (opts.seedRoles ?? []) : [])]);
+  for (const role of roles) {
+    const properties = opts.roleProperties?.[role];
     roles_settings[role] = {
       type: 'provisioned',
-      value: { modifiers: { properties, ...(opts.networkSeed ? { network_seed: opts.networkSeed } : {}) } },
+      value: { modifiers: { ...(properties !== undefined ? { properties } : {}), ...(opts.networkSeed ? { network_seed: opts.networkSeed } : {}) } },
     };
   }
   const info = await admin.installApp({
