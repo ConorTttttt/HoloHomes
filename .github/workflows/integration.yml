@@ -25,6 +25,10 @@ on:
         description: Run the live Unyt suites (real conductor, about 40 minutes)
         type: boolean
         default: true
+      network:
+        description: Run the multi-conductor network suites (independent guest, host and executor conductors, about 35 minutes)
+        type: boolean
+        default: true
 
 concurrency:
   group: integration-${{ github.ref }}
@@ -102,8 +106,8 @@ jobs:
         run: nix develop -c npm run build:happ
       - name: Build the pre-acceptance-tag hApp for the legacy compatibility tests
         run: nix develop -c bash scripts/build-legacy-happ.sh
-      - name: Live suites 01-08, 10 and 11 (escrow, currencies, lifecycle, alpha journeys, booking sync)
-        run: nix develop -c bash -c 'cd unyt && node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/live/*.test.ts | grep -v 09-recovery)'
+      - name: Live suites 01-08 and 10-12 (escrow, currencies, lifecycle, alpha journeys, booking sync, pricing)
+        run: nix develop -c bash -c 'cd unyt && node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/live/0*.test.ts test/live/1[0-2]-*.test.ts | grep -v 09-recovery)'
       - name: Live recovery suite 09 (executor outages, restarts; bounded conductor memory)
         run: nix develop -c npm run test:recovery -w unyt
       - name: Conductor logs on failure
@@ -111,5 +115,54 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: conductor-logs
+          path: .hc-tmp/**/conductor.log
+          retention-days: 7
+
+  # Guest, host and executor on independent conductor processes (own storage, keystores, agents and
+  # app installs) on a private network with its own bootstrap/relay server and network seed; the
+  # executor loop runs as its own process. Suite 14 stops, crashes, freezes and restarts them.
+  network-unyt:
+    name: Multi-conductor network suites
+    needs: happ-and-sweettests
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v15
+        with:
+          name: holochain-ci
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-sweettest
+          save-if: false
+      - uses: actions/cache@v4
+        with:
+          path: unyt/vendor
+          key: unyt-vendor-${{ hashFiles('unyt/devnet/fetch-unyt.sh') }}
+      - run: mkdir -p "$HC_TMP" "$HC_TMP/reports"
+      - name: Install
+        run: nix develop -c npm ci
+      - name: Fetch the pinned Unyt release (sha256-verified)
+        run: nix develop -c npm run fetch -w unyt
+      - name: Build and pack the hApp
+        run: nix develop -c npm run build:happ
+      - name: Network suites 13 (booking journey) and 14 (interruptions), one after the other
+        env:
+          HH_NET_REPORT_DIR: ${{ github.workspace }}/.hc-tmp/reports
+        run: nix develop -c npm run test:network -w unyt
+      - name: Propagation and memory report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-report
+          path: .hc-tmp/reports/*.json
+          retention-days: 14
+      - name: Conductor logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-conductor-logs
           path: .hc-tmp/**/conductor.log
           retention-days: 7
