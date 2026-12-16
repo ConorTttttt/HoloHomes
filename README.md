@@ -26,7 +26,7 @@ See [docs/ALPHA_1.md](docs/ALPHA_1.md) for the guest and host walkthrough,
   is available, the coordinator's escrow price for the chosen dates; the payment step points out any change in the
   signed terms ([PRICING.md](docs/PRICING.md)).
 - **Messaging** between guest and host on each booking, and **reviews** after a completed stay.
-- **Escrow payments (devnet).** A host can accept with escrow. The guest's payment in the listing's own currency unit
+- **Escrow payments (test networks).** A host can accept with escrow. The guest's payment in the listing's own currency unit
   (HHT-GBP, HHT-EUR or HHT-USD) is locked by a Unyt Smart Agreement, then settled (host paid, deposit returned, service
   fee taken once), refunded under the cancellation policy, or held for a dispute
   ([UNYT_INTEGRATION.md](docs/UNYT_INTEGRATION.md)).
@@ -50,7 +50,7 @@ or participant timeout ([UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPAB
 |---|---|---|
 | Holochain conductor, `hc`, lair | **0.7.1** | Provided by `nix develop` (Holonix `main-0.7`, conductor pinned to 0.7.1 in `flake.nix`). A 0.7.0 conductor cannot install the hdk 0.7.1 DNAs. |
 | hdk / hdi | 0.7.1 / 0.8.1 | Pinned in `Cargo.toml`. |
-| Rust | stable, with `wasm32-unknown-unknown` | Provided by `nix develop`. |
+| Rust | stable, with `wasm32-unknown-unknown` | Provided by `nix develop` (rustc 1.95.0). The Alpha 1 hApp was built with rustc 1.99.0. Another compiler, or another machine, gives another DNA hash, so distribute the built hApp rather than rebuild it (see KNOWN_LIMITATIONS). |
 | Node.js | 24 (22.18+ works) | Tests run TypeScript directly with `node --test`. |
 | Unyt hApp | `unyt-sandbox v1.0.0-dev.1` | Downloaded and sha256-verified by `npm run fetch -w unyt`. |
 
@@ -75,6 +75,7 @@ takes around 10 minutes; on a machine with little free RAM, cap the jobs with `C
 | UI preview | `npm run dev -w ui` | Mock adapter with seeded listings, in the browser. No conductor. |
 | Two-agent hApp | `npm start` (`AGENTS=3 npm start` for more) | hc-spin launches the hApp with one window per agent. Listings, search, bookings, messages and reviews; **no escrow**. |
 | Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HoloHomes + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops` in separate windows. |
+| Test network across machines | `npm run net:operator -w unyt` on one machine, `npm run net:join -w unyt` on each participant's | The executor, host and guest each on their own conductor, on one machine or several ([NETWORK_TOPOLOGY.md](docs/NETWORK_TOPOLOGY.md)). |
 
 The devnet and the `?devnet=` sessions exist only in development builds. See [docs/ALPHA_1.md](docs/ALPHA_1.md) for
 the full guest and host demonstration, and `npm run devnet -w unyt -- --no-executor` with `npm run executor -w unyt`
@@ -88,10 +89,11 @@ npm run test -w unyt             # Unyt client: escrow, recovery, financial cons
 npm run typecheck -w unyt        # Unyt client type check (the UI's is part of `npm run build -w ui`)
 cargo fmt -p rentals -p agent_linking --check   # coordinator crates only (see KNOWN_LIMITATIONS: DNA hash)
 cargo test --workspace           # pure Rust tests and the multi-agent Sweettests (needs build:happ first;
-                                 #   on a small machine run one test file at a time, see KNOWN_LIMITATIONS)
+                                 #   on a small machine run one test per process, see KNOWN_LIMITATIONS)
 bash scripts/build-legacy-happ.sh   # the pre-acceptance-tag hApp that live suite 11 tests compatibility with
-npm run test:live -w unyt        # live suites 01-11 on the real Unyt hApp (~50 min; set HC_TMP to a roomy disk)
+npm run test:live -w unyt        # live suites 01-12 on the real Unyt hApp, one conductor (~50 min; set HC_TMP to a roomy disk)
 npm run test:recovery -w unyt    # executor outage and restart suite only (09)
+npm run test:network -w unyt     # live suites 13-14: guest, host and executor on independent conductors (~20 min)
 ```
 
 CI runs the fast checks on every push ([ci.yml](.github/workflows/ci.yml)) and the hApp, Sweettests and live suites
@@ -113,8 +115,9 @@ workdir/happ.yaml         the hApp (installed id and bundle name keep the histor
 ui/                       React + MapLibre client; adapters for Holochain, the devnet and a browser mock
 unyt/                     Unyt integration: escrow template (Rhai), shared client, devnet, executor,
                           unit, contract, conservation and live tests
-docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKING_LIFECYCLE,
-                          UNYT_INTEGRATION, ESCROW_RECOVERY, UNYT_RECOVERY_CAPABILITIES, EXECUTOR_RUNBOOK
+docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKING_LIFECYCLE, PRICING,
+                          UNYT_INTEGRATION, ESCROW_RECOVERY, UNYT_RECOVERY_CAPABILITIES, EXECUTOR_RUNBOOK,
+                          MULTI_CONDUCTOR_TESTING, NETWORK_TOPOLOGY
 ```
 
 ## Troubleshooting

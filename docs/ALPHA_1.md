@@ -19,11 +19,14 @@ Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **
 | Calendar occupancy and release | Implemented | Sweettests `lifecycle`, `v2_features`; live `08`, `10` |
 | Messaging | Implemented | Sweettest `v2_features` |
 | Reviews after a completed stay, with Flowsta attestation | Implemented | Sweettests `bookings`, `identity`, `lifecycle` |
-| Escrow: quote, authorise, lock, settle, deposit return, fee | Implemented (devnet) | live `01`, `07`, `08`, `10` |
-| Cancellation routing and refunds under the policy | Implemented (devnet) | live `02`, `08`; Sweettest `lifecycle` |
-| Disputes and awards | Implemented (devnet) | live `05`, `09`; Sweettest `lifecycle` |
+| Escrow: quote, authorise, lock, settle, deposit return, fee | Implemented (test network) | live `01`, `07`, `08`, `10`, `13` |
+| Itemised escrow pricing (`hh-pricing-v2`: weekend and custom rates, one best discount, cleaning fee) and immutable agreed quotes | Implemented | pricing fixtures (Rust, TS, UI); Sweettest `pricing`; live `12`, `13` |
+| Cancellation routing and refunds under the policy | Implemented (test network) | live `02`, `08`; Sweettest `lifecycle` |
+| Disputes and awards | Implemented (test network) | live `05`, `09`; Sweettest `lifecycle` |
 | HHT-GBP, HHT-EUR, HHT-USD, one Unyt unit each | Implemented | live `07`, `09`, `10`; financial fixture tests |
 | Executor reconciliation after crash, stall or restart | Implemented | live `05`, `09`; recovery unit tests |
+| Guest, host and executor on independent conductors, including offline, crashed and restarted participants | Verified on one machine (separate processes, storage and keys) | live `13`, `14`; [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md) |
+| Participants on separate machines | Tooling and procedure, rehearsed on one machine; not yet run on separate machines | [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
 | Participant recovery without the executor | **Not possible** on the pinned Unyt | [UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md) |
 | Demo pricing oracle (HOT stand-in) | Implemented, **demo only** | live `06` |
 | Travel Wallet, account dashboard, onboarding | **Not in Alpha 1** | [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md#outstanding-work) |
@@ -65,7 +68,8 @@ Open three windows:
 
 1. **Guest:** search near London, open the cottage, choose 3 nights and request the stay. The booking panel shows the
    listing's estimate (labelled as such) and, below it, the escrow price: 3 × 50 + 50 refundable deposit + 5 service
-   fee = **205 HHT-GBP**. The escrow price is what is paid; see [PRICING.md](PRICING.md).
+   fee = **205 HHT-GBP** (the cottage has no weekend rate, discount or cleaning fee; a listing with them is priced
+   line by line). The escrow price is what is paid; see [PRICING.md](PRICING.md).
 2. **Host:** *Hosting → Requests → Accept with HHT escrow*. The dates are now held, and the guest's trip shows
    **Awaiting payment** with a payment deadline.
 3. **Guest:** *Trips → the booking → Pay 205 HHT-GBP* and confirm. The trip shows the payment as waiting for the escrow
@@ -107,7 +111,8 @@ status (Unpaid, AuthorisationPending, FundsLocked, …) is reported separately. 
 ## How escrow works
 
 1. The host's acceptance writes `PaymentTerms` (amounts, currency unit, executor, fee receiver, policy deadlines) in
-   the same commit as the acceptance. They are immutable.
+   the same commit as the acceptance, with the itemised quote and the listing revision it was priced from. They are
+   immutable: a later price change affects new requests only.
 2. The guest's client creates a Unyt agreement from the `holohomes_booking_escrow` template, checks that it matches
    the terms, and parks the total.
 3. The executor runs the agreement. The Rhai script decides what is due and pays exactly that: it locks the payment,
@@ -129,12 +134,24 @@ They **cannot** release locked money without the executor. The pinned Unyt runti
 and gives the script no clock but the executor's. If the executor key is lost, locked money stays locked. See
 [ESCROW_RECOVERY.md](ESCROW_RECOVERY.md) and [EXECUTOR_RUNBOOK.md](EXECUTOR_RUNBOOK.md).
 
+## Running on independent conductors
+
+The devnet above puts every agent on one conductor. To run the guest, host and executor as separate conductors,
+on one machine or several, use `npm run net:operator -w unyt` on the executor's machine and
+`npm run net:join -w unyt` for each participant; each joined participant gets its own UI connection file.
+[NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) has the procedure and its requirements.
+
 ## Running the tests
 
 ```bash
 npm run test -w ui && npm run test -w unyt && npm run typecheck -w unyt
-cargo test --workspace                       # after npm run build:happ
-HC_TMP=/roomy/disk npm run test:live -w unyt # live suites 01-10 on the real Unyt hApp
+cargo test --workspace                          # after npm run build:happ
+HC_TMP=/roomy/disk npm run test:live -w unyt    # live suites 01-12: the real Unyt hApp, one conductor
+HC_TMP=/roomy/disk npm run test:network -w unyt # live suites 13-14: three independent conductors
 ```
+
+Each conductor peaks at about 1.1–1.5 GB with `MALLOC_ARENA_MAX=2` (set by the harness). Run one live suite at a
+time, under a memory cap on a shared workstation; [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#memory)
+has the measured figures.
 
 Results for this release are in [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md#test-results).

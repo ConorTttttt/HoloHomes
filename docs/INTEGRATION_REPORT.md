@@ -1,6 +1,8 @@
 # Alpha 1 integration report
 
-Branch `integration/alpha-1`, built on 2026-12-14 from `a497ed2`. Not merged into `main`.
+Branch `integration/alpha-1`, built on 2026-12-14 from `a497ed2`. Not merged into `main`. Later passes: the
+[stabilisation milestone](#stabilisation-milestone), the [pricing milestone](#pricing-milestone-hh-pricing-v2) and the
+[multi-conductor milestone](#multi-conductor-milestone).
 
 ## Inventory
 
@@ -321,6 +323,206 @@ memory-capped process, one at a time (Sweettests 6 GB per test; live suites 5 GB
 No test was skipped or marked todo, and no existing expectation was weakened. The one changed assertion (the UI
 network fee 7 → 6.52) corrects a rounding to whole units that the old float code did.
 
+## Pricing milestone (`hh-pricing-v2`)
+
+Commits `86c9953`, `d9f6af7`, `fa0391c` (another session, 2026-12-15) and `9bd5cb8` (its live suite, committed in
+the multi-conductor milestone). Escrow now prices a stay with the listing's own rules: weekend and custom day rates,
+the single best weekly, monthly or promotional discount, and a cleaning fee charged once, plus the deposit and the
+escrow service's fee. Rust (`price_stay`) and TypeScript (`priceStay`) implement the same integer rules and are pinned
+by 30 itemised fixture cases from an independent Python `Decimal` oracle. The itemised quote and its listing revision
+travel in the tag of the host's terms link, written in the acceptance commit. The integrity zome and the DNA hash are
+unchanged. The product question left open by the stabilisation milestone (should escrow charge cleaning fees,
+weekend rates and discounts?) was settled this way.
+
+State found at the start of the multi-conductor milestone:
+
+| Item | State | Action |
+|---|---|---|
+| Coordinator pricing, agreement building, stale-payment refusal, UI itemisation | Committed | — |
+| Live suite `12` (pricing against real Unyt agreements) | Written and passing (6/6), **not committed** | Committed as `9bd5cb8` |
+| Documentation | **Not updated**: `PRICING.md` and `KNOWN_LIMITATIONS.md` still said escrow charges the nightly price only | Rewritten: [PRICING.md](PRICING.md) (rules, worked example, cancellation matrix, immutable terms), `UNYT_INTEGRATION.md`, `KNOWN_LIMITATIONS.md`, `ALPHA_1.md` |
+| Browser check of the price-changed notice | Not done | Still open (covered by unit tests) |
+
+## Multi-conductor milestone
+
+Third pass on `integration/alpha-1` (2026-12-16): run the guest, host and escrow executor on independent conductors
+and test the booking, payment and recovery flows across a real network. This milestone changed no zome code. The DNA
+hash is unchanged (`uhC0ki0TWdZc_MypS7Ob5O1_CwRfeUgmvq61rNI0fPedrXM1zgTjN`) when built with the reference compiler;
+another compiler gives another hash (see [Clean installation](#clean-installation)).
+
+### Starting state
+
+| Location | Branch | State |
+|---|---|---|
+| `holohomes-integration/` | `integration/alpha-1` at `fa0391c` | Pricing milestone committed; suite `12` uncommitted |
+| `holohomes/` | `feat/escrow-recovery` at `a497ed2` | Recovery work still uncommitted; byte-identical to what `032a702` integrated. Not touched. |
+| `holohomes-wallet/` | `feat/wallet-onboarding` at `a497ed2` | Antigravity's worktree: 22 uncommitted entries, unchanged since 2026-12-14 16:12, **no commits**. Not touched. |
+
+No branch had new commits to integrate. The wallet work is still uncommitted in another agent's worktree, so it is
+**not integrated**; [Uncommitted feature work](#uncommitted-feature-work-not-integrated) still applies.
+
+### What was built
+
+| Commit | Change |
+|---|---|
+| `5760374` | Test conductors: their own bootstrap/relay server (`kitsune2-bootstrap-srv`), `crash` (SIGKILL), `pause`/`resume` (SIGSTOP/SIGCONT), restart on the same ports and data, `MALLOC_ARENA_MAX=2`, per-role network seeds |
+| `c6384fc` | `unyt/lib/topology.ts`: one conductor process per participant, isolated network, propagation measurement, memory sampling, executor loop as its own process; `executor.ts` takes `--devnet <file>` and stops cleanly on SIGTERM |
+| `259aec9` | Live suite `13`: the booking journey across conductors (NET 1–7) |
+| `da213fd` | Defect 12: participant records that wait on a dependency still propagating are retried (`retryTransientCommit`); a payment that is parked but not recorded raises `PaymentNotRecordedError` |
+| `c8e6126` | Defect 13: test conductors poll the bootstrap server at least every 30 s (`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS`); a failed executor start kills its process; closing a conductor is idempotent and bounded |
+| `8850db2` | Live suite `14`: interruptions, restarts, competing guests and convergence (INT 1–10); `test:live` runs `01`–`12`, `test:network` runs `13` and `14` |
+| `9772e1d` | CI: a `network-unyt` job runs suites 13 and 14 and uploads the propagation and memory report; the live job runs `01`–`08` and `10`–`12` |
+| `1b95fef` | Defect 20: the UI's HoloHomes calls and `acceptWithEscrow` retry a write refused only because a record is still propagating |
+| `d16de41` | `unyt/devnet/network-node.ts`: `net:operator` and `net:join` for participants on separate machines, with [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) and its one-machine rehearsal (defect 21) |
+| `85ddd95` | Defect 22: the network suites always stop their conductors, even when the report cannot be written |
+| Last commit | Documentation: [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md), this report, and the pricing, limitation, recovery and Alpha 1 updates |
+
+### Results
+
+[MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#results) has every measurement.
+
+| Suite | Tests | Result |
+|---|---|---|
+| `13` booking journey across conductors | 7 | **7 pass** (171 s; again in 169 s after defect 20's fix) |
+| `14` interruptions and convergence | 10 | **10 pass** (run 5, 962 s; all ten again in run 6, after defect 20's fix) |
+| `net:operator` / `net:join` rehearsal (three nodes, paid escrow booking, restart, wrong hApp refused) | 1 script | **pass** (third run, 224 s; see [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md#rehearsing-on-one-machine)) |
+
+Suite 14 needed five runs to pass. Runs 1 to 4 found defects 12, 13 and 15 to 17 (below), and each was fixed without
+loosening an assertion. Run 5 passed all ten tests. In it:
+
+- A guest, host or executor that was offline caught up on its return. Nothing was paid, locked, settled or refunded
+  twice. No reader ever saw an escrow booking as free, or a money action on a booking without terms.
+- A crash between Unyt executing a settlement and HoloHomes recording it was recorded on restart, 65 s later, without a
+  second execution.
+- Two guests on separate conductors competed for the same nights: exactly one acceptance succeeded. Unpaid, it expired
+  on every conductor, and the nights went to the other guest.
+- After everything, the guest, host and executor conductors agreed on all nine bookings and their calendars. Every
+  escrow verified, every payout was collected once, and each unit's balance changes summed to minus what is still
+  locked.
+- A restarted executor took 65–68 s to act again (defect 13, with the 30 s poll cap). Catch-up after a guest restart
+  took between 1.6 s and 62 s across runs.
+
+### Defects and findings
+
+Running the participants on separate conductors found two product defects (12 and 20) and a network configuration
+problem (13) that one shared conductor had hidden. None lost or duplicated money. Defect 11's fix holds across conductors: the guest read the no-escrow acceptance
+after 1.1 s, against 602 s before the fix on one conductor.
+
+| # | Found | Kind | Resolution |
+|---|---|---|---|
+| 12 | **The guest's payment failed after its money was parked.** Suite 14, INT 2: the guest paid seconds after the host's conductor came back online. Holochain refused the `PaymentAuthorised` record with `DepMissingFromDht` ("may be retried"): validating it needs the host's terms, which the guest could read but not yet fetch as validated. The spend was already parked on Unyt, so `authorisePayment` threw after the money had moved, and the payment view kept no agreement reference. The executor still found the parked payment and locked it (INT 2 ended Confirmed/FundsLocked on every conductor). | Product (Unyt client) | `retryTransientCommit` retries exactly this error, for up to 60 s with back-off. If recording still fails, `PaymentNotRecordedError` says the money is in escrow, must not be paid again, and that "Resume payment" records it. `resumeAuthorisation` and the HoloHomes mirrors of checkout, cancel and dispute signals retry the same way. Unit tests: `transient-commit.test.ts`. |
+| 13 | **A restarted executor was unreachable for minutes.** A restarted conductor comes back under a new network identity (kitsune2's iroh transport does not keep it), and its peers learn the new address at their next bootstrap poll. That poll backs off to 5 minutes by default. In run 2 the executor received nothing for over 2 minutes after each restart, so locks, settlements and refunds waited. With the 30 s cap it locked 68 s after a restart (runs 3 and 5). | Network configuration (Holochain 0.7.1 defaults) | Test networks (the harness, `net:operator`, `net:join`) cap the poll at 30 s (`coreBootstrap.backoffMaxMs`, `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS`). Waits that need a restarted node are bounded by the poll interval plus 5 minutes. See [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts). |
+| 14 | Three conductors installing at once exceeded a 5 GB cap (about 2 GB each); the kernel killed the run | Test harness | Participants are installed one after another, and conductors run with `MALLOC_ARENA_MAX=2` (about 1.1–1.4 GB each) |
+| 15 | A failed executor start left that executor running, so two loops could act on one key; stopping a conductor twice hung the topology's shutdown | Test harness | A failed start kills its process; closing a conductor's admin socket is idempotent and bounded |
+| 16 | The convergence check skipped any booking with no agreement reference, so a locked booking whose authorisation was never recorded (defect 12) dropped out of the accounts. The conservation check caught it. | Test weakness | A booking without an agreement must be unpaid. An orphaned payment is recorded by the returning guest (`resumeAuthorisation`), as its booking screen offers, and then accounted. |
+| 17 | Assumptions carried over from single-conductor runs: "never free" asserted before the acceptance arrived; Unyt outcomes read as soon as the HoloHomes lifecycle said Confirmed (the two DHTs sync separately); the executor's ledger read while its conductor was stopped; `AcceptedNoEscrow` expected for a past stay (correctly `Completed`) | Test assumptions | Corrected; every invariant still applies once the information it needs has arrived |
+| 18 | The executor's log did not distinguish running an agreement from recording it | Observability | `executor: <booking> agreement executed` is logged before `→ <outcome> recorded`, so a test can prove nothing ran twice |
+| 19 | `PRICING.md` and `KNOWN_LIMITATIONS.md` described the pre-`hh-pricing-v2` rules | Documentation | Rewritten |
+| 20 | **A host who accepted a request seconds after it arrived could be refused.** Found by the network-node rehearsal: the host read the guest's request and accepted at once. Holochain refused the acceptance with `DepMissingFromDht`, because the request was not yet validated on the host's conductor. In the UI the host would have seen a raw error, though nothing had been written and the same acceptance succeeds moments later. The live suites' helpers retried acceptances, which hid it. | Product (UI and client) | The UI's HoloHomes calls (`ui/src/api.ts`) and `acceptWithEscrow` retry exactly this error for up to 30 s. Such a call wrote nothing, and neither coordinator acts before its commit (signals come from `post_commit`), so a retry cannot duplicate anything. Unit tests in `ui/src/api.test.ts` and `transient-commit.test.ts`. |
+| 21 | `net:join` and `net:operator` resolved relative paths from `unyt/`, not from where the command was typed, so the documented commands pointed at the wrong files | Tooling | Paths given on the command line resolve from npm's `INIT_CWD`; the rehearsal joins through npm with relative paths |
+| 22 | When writing the JSON report failed (run 6: the report directory did not exist), the suites' teardown threw before stopping the network, leaving three conductors and the bootstrap server running inside the test's service | Test harness | The report directory is created, and the network is stopped in a `finally`, whatever fails before it |
+
+Behaviour observed and documented as limitations, not defects:
+
+- **Acceptance written just before going offline.** A host who closes the app straight after accepting may not have
+  published the acceptance yet. The guest sees the request as undecided until the host returns (INT 2: not visible
+  within 90 s; 5–6 s after the host's conductor came back). Nothing wrong is shown in between.
+- **Catch-up after a restart** takes until peers learn the new address (defect 13), then publish retries or gossip.
+- **Requests for past dates** are accepted (a past no-escrow stay is at once reviewable).
+- **A guest withdrawing while the host accepts**: the earliest timestamp decides, and the race cannot be made
+  deterministic in a test.
+
+See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#distributed-consistency) and its
+[guarantee table](KNOWN_LIMITATIONS.md#which-component-guarantees-what).
+
+### Memory
+
+Peak RSS in suite 13: executor conductor 1,426 MB, guest 1,219 MB, host 1,110 MB, bootstrap server 12 MB, test
+process 119 MB; 3,832 MB in all (5,017 MB for the scope, page cache included).
+
+In suite 14 four conductors ran together (a second guest joined for INT 9): 2,570 MB in all at that point. Peak RSS
+over the run was 1,371 MB for the executor, 1,303 MB for the second guest, 1,255 MB for the host and 1,162 MB for the
+guest, 3,741 MB in all. The cgroup peaked at 4,921 MB under its 6 GB cap.
+
+Every heavy run in this milestone ran alone under a 6 GB cap with swap off (`systemd-run --user -p MemoryMax=6G -p
+MemorySwapMax=0`), and builds used `CARGO_BUILD_JOBS=2`. Long runs used a named transient service (`--unit=<name>`), so
+that each could be stopped by its own name and outlived the editor session.
+
+### Clean installation
+
+A fresh clone of `integration/alpha-1` at `d16de41`, in a new directory on another disk, following the README:
+
+| Step | Result |
+|---|---|
+| `nix develop` | holochain 0.7.1, `hc` 0.7.1, Node 24.18.0, npm 11.16.0, rustc 1.95.0, `kitsune2-bootstrap-srv` present |
+| `npm ci` | 216 packages in 3 s. npm 11 left three install scripts unapproved (`bufferutil`, two `esbuild` versions); nothing below needed them |
+| `npm run fetch -w unyt` | Unyt hApp and alliance DNA fetched and sha256-verified; smart agreement library at its pinned commit |
+| UI and Unyt type checks | pass |
+| UI unit tests, Unyt unit tests | **72 / 72**, **83 / 83** |
+| UI production build | pass (0.4 s); the dev-only devnet loader is not in the bundle |
+| `npm run build:happ` in `nix develop` (rustc 1.95.0), own `CARGO_TARGET_DIR`, 6 GB cap, 2 jobs | pass in 48 s; DNA hash **`uhC0khTWwmkzSsWrGJVmS_ufeVJCKtMOeI8l6sVQ-G_9asVNErvxt`**, not the Alpha 1 hash |
+| `npm run build:happ` with rustc 1.99.0 (rustup stable, as the development machine builds), own `CARGO_TARGET_DIR` | pass in 40 s; DNA hash **`uhC0ki0TWdZc_MypS7Ob5O1_CwRfeUgmvq61rNI0fPedrXM1zgTjN`**, identical to Alpha 1 |
+
+The code reproduces the Alpha 1 DNA hash, but only with the compiler the reference was built with. The Nix shell's older
+rustc emits different wasm for every zome. The wasm also embeds absolute paths of the build machine, so another user's
+build is expected to differ even with rustc 1.99.0. CI builds in `nix develop`, so its hApp has the second hash. Its
+tests are still consistent, because they all use the hApp CI built. Alpha 1 testers must therefore receive the built
+`holo_airbnb.happ`; building it themselves would put them on another network. Making the hash reproducible anywhere
+(pinning rustc in `flake.nix`, remapping paths) changes the DNA hash once, and is left as a release decision
+([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#data-model-and-build)).
+
+### Regression
+
+All runs on 2026-12-16, on the code of `d16de41` (`85ddd95` changes only the network suites' teardown, checked by
+a further suite 13 run: 7 / 7), on the development machine, one heavy job at a time,
+each in its own memory-capped service (6 GB, swap off). No Rust or integrity code changed in this milestone, so the
+DNA hash of the reference build is unchanged.
+
+| Check | Result |
+|---|---|
+| UI and Unyt type checks | pass |
+| UI unit tests | **72 / 72** (was 70; 2 new `Api` retry tests) |
+| Unyt unit, fixture and contract tests | **83 / 83** (was 77; 6 new transient-commit tests) |
+| Rust format (`cargo fmt -p rentals -p agent_linking --check`) | pass |
+| Rust unit tests (`--lib -p rentals -p geo_utils -p identity_attestation -p agent_linking`) | **42 / 42** (rentals 34, geo_utils 8) |
+| Sweettests (`-p rentals --tests`) | **18 / 18** (availability 3, bookings 2, geo_search 1, identity 1, pricing 1, lifecycle 4, v2_features 6) |
+| Live `13`, `14` (independent conductors) | **7 / 7**, **10 / 10**. In suite 14's run 6, all ten tests passed and then the teardown failed on a report directory missing from the launch environment (defect 22, fixed). |
+| Live `01`–`08`, `10`–`12` (one conductor) | **45 / 45** (8.3 min; 0 skipped, 0 todo) |
+| Live `09` recovery | **16 / 16** (4.5 min) |
+
+The Sweettest files ran whole except `lifecycle` and `v2_features`, which ran one test per process. Run as one
+process, `lifecycle`'s four tests exceeded the 6 GB cap, and the kernel stopped that run. No test was skipped or
+marked todo. The corrections to suite 14 during the milestone (defects 16 and 17) made checks stricter, or made them
+wait until the information they need had arrived. None removed an assertion.
+
+### Alpha 1 readiness
+
+**Verdict: ready for a supervised Alpha 1 on a HoloHomes Test network, on these conditions.**
+
+What is now shown:
+
+- Guest, host and executor on independent conductors complete every booking and escrow flow: discovery, request,
+  messages, both kinds of acceptance, itemised terms, payment, lock, checkout, settlement, receipts, cancellation,
+  refund and review. Each participant reads only what reached its own conductor over the network (suites `13` and
+  `14`).
+- Offline, crashed, frozen and restarted participants converge. Nothing was paid, locked, settled or refunded twice.
+  Value was conserved per unit. An escrow booking never read as free, and no money action was offered without terms.
+- The per-machine tooling (`net:operator`, `net:join`) works end to end on one machine.
+
+Conditions:
+
+1. **Distribute one built hApp.** Testers must not build it themselves (see Clean installation). Build the release hApp
+   once, record its DNA hash, and give every participant that file.
+2. **Run the multi-machine procedure once on real machines** before inviting testers. It has been rehearsed on one
+   machine only: NAT, relays and real latency are untested.
+3. **Run test nodes with `net:operator` and `net:join`.** They cap the bootstrap poll at 30 s. A conductor started
+   with Holochain's defaults can take several minutes to be found again after a restart. Even with the cap, a
+   restarted executor acts after about 65–70 s, and a returning participant catches up within about a minute.
+4. **Tell testers what is not there:** no Travel Wallet or onboarding UI (uncommitted in another worktree), test
+   credits only, and a single trusted executor key with no failover on the pinned Unyt.
+5. **Run the GitHub workflows** (including the new `network-unyt` job) once the branch is pushed. Nothing has been
+   pushed, so none of them has run on GitHub's runners.
+
 ## Outstanding work
 
 ### Uncommitted feature work (not integrated)
@@ -349,7 +551,9 @@ When it is committed, expect to merge these files by hand, because both sides ch
 
 - Commit the recovery work onto `feat/escrow-recovery` (or retire that branch in favour of this one), and remove the two
   stray empty files `devnet` and `node` in `holohomes/`.
-- Product decision: whether escrow should charge cleaning fees, weekend rates and discounts. Today it charges the
-  nightly price only and the page says so.
-- Run the GitHub workflows once the branch is pushed (the live job now needs full git history for the legacy hApp).
+- Run the GitHub workflows once the branch is pushed. The live job needs full git history for the legacy hApp, and
+  the `network-unyt` job (suites `13` and `14`) has not yet run on GitHub's runners.
+- Run the multi-machine procedure ([NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md)) on separate machines; it has been
+  rehearsed on one machine only.
+- Browser check of the price-changed notice (covered by unit tests).
 - Concurrent acceptance from two devices with the same host key is not testable on one conductor and is not supported.

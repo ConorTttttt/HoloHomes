@@ -59,8 +59,8 @@ The test process holds each participant's websocket client, as each participant'
 
 - The same checkout of `integration/alpha-1`, with `npm ci` and `npm run fetch -w unyt` done.
 - The **same packed hApp**. Build it once (`npm run build:happ`) and copy `workdir/holo_airbnb.happ`
-  to every machine (rebuilding on another machine can give another DNA hash; see
-  [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#data-model-and-build)). `unyt/vendor/unyt.happ` is
+  to every machine. Rebuilding the same commit with another compiler, or on another machine, gives
+  another DNA hash ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#data-model-and-build)). `unyt/vendor/unyt.happ` is
   fetched and sha256-checked, so it is identical everywhere.
 - Holochain **0.7.1** (`nix develop`, or `HOLOCHAIN_BIN` pointing at a 0.7.1 conductor) and
   `kitsune2-bootstrap-srv` on the operator.

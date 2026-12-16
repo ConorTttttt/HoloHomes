@@ -12,7 +12,9 @@ refunds or holds it for a dispute, according to terms the host signed on HoloHom
 
 | Claim | Status | Evidence |
 |---|---|---|
-| The released Unyt hApp runs, unmodified, next to HoloHomes on one conductor. Each participant uses the same agent key in both. | **Verified live** | every test in `unyt/test/live` |
+| The released Unyt hApp runs, unmodified, next to HoloHomes on each participant's conductor. Each participant uses the same agent key in both. | **Verified live** | every test in `unyt/test/live` |
+| Guest, host and executor work on **independent conductors** (own process, storage, keystore, keys and apps) over a private network: quote, terms, payment, lock, settlement, receipts, refunds and reconciliation | **Verified live** | `13`, `14`; [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md) |
+| A participant offline, crashed or cut off recovers from its persisted data and converges; nothing runs twice and value is conserved | **Verified live** | `14` |
 | HHT-GBP, HHT-EUR and HHT-USD are real Unyt mutual-credit units, each with its own 1,000 credit limit per participant and zero fees | **Verified live** | `unyt/devnet/phase-a-smoke.ts`; `07` credit limits; reconciliation test |
 | A booking locks and settles only in its listing currency's unit; balances in other units never move | **Verified live** | `07` EUR booking (GBP balances unchanged) |
 | A payment parked in another unit is refused by the escrow script | **Enforced by the agreement** | `07` wrong-unit payment |
@@ -33,7 +35,8 @@ Unit tests in `unyt/test/unit` use fixtures and say so. They are not evidence of
 ## Architecture
 
 ```
-  each participant's conductor (the devnet: one conductor, four agents)
+  each participant's conductor (devnet and suites 01-12: one conductor for every agent;
+  suites 13-14 and network-node.ts: one conductor per participant)
   ┌───────────────────────────────────────────────────────────────────┐
   │ HoloHomes hApp (rentals DNA)       Unyt hApp (alliance DNA, as released)
   │  Listing, BookingRequest/Response   HHT-GBP/EUR/USD units, credit limits, fees
@@ -65,8 +68,9 @@ the executor (see below).
 Amounts are strings with up to 6 decimals, handled as integer micro-units: `i128` in Rust and `bigint` in
 TypeScript. They are never floats.
 
-The listing's nightly price is the one float in the path. The quote converts it once, rounding to 6 dp, at
-**1 HHT-GBP = 1 GBP, 1 HHT-EUR = 1 EUR, 1 HHT-USD = 1 USD**.
+The listing's prices (nightly, weekend multiplier, custom day prices, cleaning fee) are the only floats in
+the path. The quote reads each once into micro-units and prices the stay with the integer rules of
+`hh-pricing-v2` ([PRICING.md](PRICING.md)), at **1 HHT-GBP = 1 GBP, 1 HHT-EUR = 1 EUR, 1 HHT-USD = 1 USD**.
 
 ### Currencies
 
@@ -127,7 +131,9 @@ screen reads. It is never stored. [BOOKING_LIFECYCLE.md](BOOKING_LIFECYCLE.md) h
 from the escrow state machine, permissions and eventual-consistency rules. The steps below are the escrow
 side of that lifecycle.
 
-1. **Quote.** `quote_booking_payment`, e.g. 3 × 50 + 50 deposit + 5 fee = 205 HHT-GBP for a GBP listing.
+1. **Quote.** `quote_booking_payment` returns the itemised `hh-pricing-v2` price, e.g. 3 × 50 + 50 deposit + 5 fee =
+   205 HHT-GBP for a GBP listing with no extra rules. The host's terms are written from the same function, and the
+   quote with its listing revision is recorded beside them ([PRICING.md](PRICING.md#immutable-booking-terms)).
 2. **Request.** The guest sends a request.
 3. **Accept with escrow.** The host's `accept_booking_with_escrow` writes `Accepted` and `PaymentTerms` in one commit.
    - The dates are held provisionally until the payment deadline: `min(accepted + 48 h, check-in)`.
@@ -138,7 +144,8 @@ side of that lifecycle.
    executor records `EscrowExecuted(locked)`, and the booking is `Confirmed / FundsLocked`.
 6. **Check-in.** Guest and host may record `CheckedIn`. This is informational.
 7. **Checkout.** The guest parks a `checkout` signal. A host checkout releases money only after check-out + 24 h.
-8. **Settle.** The executor runs the agreement: host 150, guest 50 (deposit), fee receiver 5. On Unyt each
+8. **Settle.** The executor runs the agreement: host 150 (the host accommodation: discounted nights and any cleaning
+   fee), guest 50 (deposit), fee receiver 5. On Unyt each
    receiver's own client must write a receipt for a payout before it counts in their ledger. The UI does this
    automatically for the booking's payouts, and the executor loop does it for the fee.
 
@@ -163,12 +170,14 @@ Cancellation, disputes and failures:
 
 | HoloHomes policy | Escrow policy | Free cancellation until | Late guest cancellation |
 |---|---|---|---|
-| Flexible | `flexible_v1` | 1 day before check-in | host keeps 50% of accommodation |
+| Flexible | `flexible_v1` | 1 day before check-in | host keeps 50% of the nights |
 | Moderate | `moderate_v1` | 5 days before | host keeps 50% |
 | Strict | `strict_v1` | 7 days before | host keeps 100% |
 
-The security deposit is always returned unless a dispute award says otherwise. The service fee is kept when a
-confirmed booking is cancelled late, and refunded on full refunds.
+The share is of the (discounted) nights only: a cleaning fee is refunded whenever a stay is cancelled before it
+begins (itemised terms; legacy terms have no cleaning fee). The security deposit is always returned unless a dispute
+award says otherwise. The service fee is kept when a confirmed booking is cancelled late, and refunded on full
+refunds. The full matrix is in [PRICING.md](PRICING.md#cancellation-and-refund-policy-matrix).
 
 ## Trust model: the executor
 
@@ -322,7 +331,7 @@ Dev-only safeguards:
 | Dispute | `05` dispute (out-of-range award refused; award 100) |
 | Executor unavailability | `05` executor offline (its apps disabled) |
 | Restart / recovery | `05` RAVE written before a "crash", reconciled exactly once |
-| Network interruption | `05` guest offline during settlement |
+| Network interruption | `05` guest offline during settlement; `14` guest, host and executor conductors stopped, crashed, frozen and restarted |
 | Balance reconciliation | `05` reconciliation |
 | Demo pricing oracle (extra) | `06` only the oracle publishes; price fixed in terms and agreement; wrong currency refused |
 | Per-currency units (extra) | `07` separate credit limits; EUR booking settles in HHT-EUR only; wrong-unit payment and wrong-currency service refused |
@@ -335,11 +344,13 @@ Dev-only safeguards:
   recovery are implemented ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md)).
 - **Cross-DNA validation is impossible.** HoloHomes validation cannot check Unyt, and vice versa. The terms ↔
   agreement link is checked by clients and the executor (`verifyEscrowAgreement`, `verifyExecution`).
-- **Eventual consistency.** Status lags the network by seconds. Actions that need the other party's view to have
+- **Eventual consistency.** Status lags the network by seconds (1–3 s typical between independent conductors,
+  measured in `13`/`14`). Actions that need the other party's view to have
   caught up, such as host check-in right after a lock, can be refused until it has. The UI shows the zome's message.
 - **Restart tests.** `05` simulates an executor crash and an agent going offline. `09` TESTs 14 and 15 also kill the
   conductor process and restart it on its persisted data.
-- **Escrow UI on devnet only.** The guest and host escrow UI is wired to the local devnet. The hApp hc-spin launches
+- **Escrow UI on test networks only.** The guest and host escrow UI is wired to a test network connection file:
+  the local devnet, or one participant of a multi-machine network ([NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md)). The hApp hc-spin launches
   (`npm start`) does not include Unyt, so the escrow panels stay hidden there.
 - **Exchange rate.** 1 HHT-GBP per GBP (and likewise for EUR and USD) is a test convention. There is no conversion
   between HHT units.

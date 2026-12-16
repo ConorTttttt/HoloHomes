@@ -118,6 +118,18 @@ Errors fall into four classes:
   it.
 - **Whole-pass failures.** A connection loss is retried with backoff and an optional reconnect (`executorLoop`).
 - **Restarts.** The schedule is only a schedule. Losing it on a restart loses nothing.
+- **Participant records that wait on the network.** A guest or host record whose validation needs a record their
+  conductor cannot fetch as validated yet fails with `DepMissingFromDht` ("may be retried"). This happens, for
+  example, when the guest pays seconds after the host's conductor comes back online (multi-conductor suite `14`,
+  INT 2). `retryTransientCommit` (`unyt/lib/escrow.ts`) retries exactly that error for up to 60 s. It wraps
+  `PaymentAuthorised` in `authorisePayment` and `resumeAuthorisation`, and the HoloHomes mirrors of checkout, cancel
+  and dispute signals. If the payment record still fails, the spend is already parked: `authorisePayment` throws
+  `PaymentNotRecordedError`, which tells the guest that the money is in escrow, not to pay again, and that "Resume
+  payment" records it. The executor locks the parked payment in any case.
+  The same error can meet any HoloHomes write that refers to another participant's record, such as a host accepting
+  a request seconds after it arrived. The UI's HoloHomes calls (`ui/src/api.ts`) and `acceptWithEscrow` retry it
+  for up to 30 s. Such a call wrote nothing, and neither coordinator acts before its commit (signals come from
+  `post_commit`), so a retry cannot duplicate anything.
 
 ## The recovery status
 
@@ -307,6 +319,7 @@ npm run probe -w unyt                # re-check the capability matrix against th
 | 13 Multiple currencies | `09` (GBP, EUR, USD) | agent offline |
 | 14 Guest and host restart, orphaned payment | `09` | apps cycled, clients rebuilt, conductor restart |
 | 15 Conductor restart | `09` | **the conductor process is killed and restarted on its persisted data** |
+| Independent conductors | `14` (INT 1–10) | guest, host and executor each on their own conductor: stopped, crashed, frozen and restarted; see [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md) |
 | 16 Conservation of value | `09`, and in every financial test | — |
 
 Timing is real: no clock overrides were added, in tests or in production code.
