@@ -49,10 +49,12 @@ before(async () => {
   executor = await startExecutorProcess(net, { intervalMs: 1000, log: process.env.VERBOSE ? l => console.log(`  [executor] ${l}`) : undefined });
 });
 after(async () => {
-  await executor?.stop();
-  if (net) {
-    writeNetworkReport(net, 'booking');
-    await net.stop();
+  // Stop the conductors even if stopping the executor or writing the report fails.
+  try {
+    await executor?.stop();
+    if (net) writeNetworkReport(net, 'booking');
+  } finally {
+    await net?.stop();
   }
 });
 

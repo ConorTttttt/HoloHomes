@@ -4,7 +4,7 @@
  * Everything here waits for observed state. A wait that succeeds reports how long it took (a
  * propagation or recovery time); a wait that times out fails with every state it saw.
  */
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
@@ -184,7 +184,11 @@ export function writeNetworkReport(net: Topology, label: string) {
   };
   const file = path.join(net.root, 'network-report.json');
   writeFileSync(file, JSON.stringify(report, null, 2));
-  if (process.env.HH_NET_REPORT_DIR) writeFileSync(path.join(process.env.HH_NET_REPORT_DIR, `network-report-${label}.json`), JSON.stringify(report, null, 2));
+  const dir = process.env.HH_NET_REPORT_DIR;
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, `network-report-${label}.json`), JSON.stringify(report, null, 2));
+  }
   console.log(`# net report ${label}: ${file}`);
   console.log(`# net memory peak (MB, RSS): ${JSON.stringify(report.memory_peak)}; cgroup peak ${report.cgroup_memory_peak_mb ?? 'n/a'} MB`);
 }

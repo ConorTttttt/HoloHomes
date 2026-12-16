@@ -75,10 +75,12 @@ before(async () => {
   for (const u of UNITS) startLedgers[u] = await balances(net, [], u);
 });
 after(async () => {
-  await executor?.stop();
-  if (net) {
-    writeNetworkReport(net, 'interruptions');
-    await net.stop();
+  // Stop the conductors even if stopping the executor or writing the report fails.
+  try {
+    await executor?.stop();
+    if (net) writeNetworkReport(net, 'interruptions');
+  } finally {
+    await net?.stop();
   }
 });
 
