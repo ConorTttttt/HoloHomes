@@ -5,7 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isTransientCommitError, PaymentNotRecordedError, retryTransientCommit } from '../../lib/escrow.ts';
+import type { AppClient } from '@holochain/client';
+import { HoloHomesClient, isTransientCommitError, PaymentNotRecordedError, retryTransientCommit } from '../../lib/escrow.ts';
 
 // The message Holochain 0.7.1 returned in suite 14 when the guest recorded its payment seconds
 // after the host's conductor came back online.
@@ -97,4 +98,37 @@ test('a payment that could not be recorded says the money is in escrow and must 
   assert.match(e.message, /in escrow/);
   assert.match(e.message, /Do not pay again/);
   assert.match(e.message, /Resume payment/);
+});
+
+test('a host accepting with escrow before the request has validated on its conductor is retried, not failed', async () => {
+  // Found by the network-node rehearsal: the host saw the guest's request and accepted at once.
+  const calls: string[] = [];
+  const answers: (() => unknown)[] = [
+    () => {
+      throw new Error(DEP_MISSING);
+    },
+    () => ({ response_hash: new Uint8Array(39), terms_hash: new Uint8Array(39), terms: {} }),
+  ];
+  const client = {
+    myPubKey: new Uint8Array(39),
+    callZome: async (req: { fn_name: string }) => {
+      calls.push(req.fn_name);
+      return answers.shift()!();
+    },
+  } as unknown as AppClient;
+  const accepted = await new HoloHomesClient(client).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) });
+  assert.ok(accepted.terms_hash);
+  assert.deepEqual(calls, ['accept_booking_with_escrow', 'accept_booking_with_escrow']);
+
+  // Any other refusal (dates taken, not the host, ...) is reported at once.
+  const refused: string[] = [];
+  const strict = {
+    myPubKey: new Uint8Array(39),
+    callZome: async (req: { fn_name: string }) => {
+      refused.push(req.fn_name);
+      throw new Error('Guest precondition failed: these dates overlap an accepted booking');
+    },
+  } as unknown as AppClient;
+  await assert.rejects(new HoloHomesClient(strict).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) }), /overlap/);
+  assert.equal(refused.length, 1);
 });

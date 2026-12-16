@@ -251,11 +251,22 @@ export class HoloHomesClient {
   publishEscrowService = (service: EscrowService) => this.call<unknown>('publish_escrow_service', service);
   quote = (input: { listing_hash: ActionHash; check_in: number; check_out: number; escrow_service_hash: ActionHash }) =>
     this.call<PaymentQuote>('quote_booking_payment', input);
-  acceptWithEscrow = (input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string; price?: PriceInput | null }) =>
-    this.call<{ response_hash: ActionHash; terms_hash: ActionHash; terms: PaymentTerms }>('accept_booking_with_escrow', {
-      note: '',
-      ...input,
-    });
+  /**
+   * A host who accepts as soon as a request arrives can be refused with `DepMissingFromDht`: the
+   * request is readable but not yet validated on the host's conductor. Such a call wrote nothing,
+   * so it is retried for up to 30 s (see `retryTransientCommit`).
+   */
+  acceptWithEscrow = async (input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string; price?: PriceInput | null }) =>
+    (
+      await retryTransientCommit(
+        () =>
+          this.call<{ response_hash: ActionHash; terms_hash: ActionHash; terms: PaymentTerms }>('accept_booking_with_escrow', {
+            note: '',
+            ...input,
+          }),
+        { timeoutMs: 30_000 },
+      )
+    ).value;
   /** The listing currency a booking is priced in (GBP, EUR, USD or HF). */
   getBookingCurrency = (request_hash: ActionHash) => this.call<string>('get_booking_currency', request_hash);
   getBookingPayment = (request_hash: ActionHash) => this.call<BookingPaymentView | null>('get_booking_payment', request_hash);
@@ -725,12 +736,6 @@ export async function findOrphanPayment(ctx: Pick<EscrowContext, 'unyt'>, view: 
 }
 
 /**
- * Guest: creates the booking's escrow agreement on Unyt (from the host-signed terms), parks the
- * total on it, and records `PaymentAuthorised` on HoloHomes. Safe to retry after an interruption
- * at any step: an existing agreement is reused, and a payment already parked on it is recorded
- * instead of being made a second time. (A deliberate top-up after `PaymentFailed` parks again.)
- */
-/**
  * True for a commit Holochain refused only because its validation needs a record this conductor
  * cannot fetch as valid yet ("DepMissingFromDht"; Holochain says it "may be retried"). Typically
  * the record was published seconds ago, for instance by a host who has just come back online. The
@@ -782,6 +787,12 @@ export class PaymentNotRecordedError extends Error {
   }
 }
 
+/**
+ * Guest: creates the booking's escrow agreement on Unyt (from the host-signed terms), parks the
+ * total on it, and records `PaymentAuthorised` on HoloHomes. Safe to retry after an interruption
+ * at any step: an existing agreement is reused, and a payment already parked on it is recorded
+ * instead of being made a second time. (A deliberate top-up after `PaymentFailed` parks again.)
+ */
 export async function authorisePayment(
   ctx: EscrowContext,
   view: BookingPaymentView,

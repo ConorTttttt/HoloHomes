@@ -6,7 +6,7 @@ import {
 } from '@holochain/client';
 import { decode } from '@msgpack/msgpack';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
-import type { BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
 
 const ROLE = 'rentals';
 
@@ -206,8 +206,19 @@ export class Api {
     return this.client.myPubKey;
   }
 
-  private call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
-    return this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>;
+  /**
+   * A write that depends on a record still arriving over the network (a listing just found, a
+   * request just received) can be refused with "could not be completed but may be retried"
+   * (`DepMissingFromDht`). Such a call wrote nothing, and neither coordinator acts before its
+   * commit (signals come from `post_commit`), so it is retried for up to 30 s. Other errors are
+   * returned at once.
+   */
+  private async call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
+    const { value } = await retryTransientCommit(
+      () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
+      { timeoutMs: 30_000 },
+    );
+    return value;
   }
 
   // Listings and search
