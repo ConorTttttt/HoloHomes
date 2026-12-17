@@ -9,7 +9,7 @@ signs, what the Unyt agreement locks and what settlement pays are the same itemi
 |---|---|---|
 | What it is | What the guest authorises when a host accepts with escrow | A guide to a stay's cost for any listing |
 | Computed by | The coordinator: `quote_booking_payment`, and the same `price_stay` when the host signs the terms (`accept_booking_with_escrow`) | The UI (`calculateDetailedStayPricing`), using `priceStay` for the stay lines |
-| Includes | Nights at their rates, the one best discount, the cleaning fee, the refundable deposit, the escrow service fee | The same stay lines, plus an illustrative 2% HoloHomes network fee that nobody pays in Alpha 1 |
+| Includes | Nights at their rates, the one best discount, the cleaning fee, the refundable deposit, the escrow service fee | The same stay lines only (the stay price, equal to `host_accommodation`); no deposit, escrow fee or illustrative fee |
 | Authoritative for payment | Yes: the signed `PaymentTerms`, with the itemised quote recorded beside them | No, never |
 
 ## The rules (`hh-pricing-v2`)
@@ -143,7 +143,6 @@ independent Python `Decimal` oracle (`stay_quotes_oracle.py`). They are checked 
 
 - `Listing` prices are `f64` in the integrity schema (read once into micro-units). Changing the type
   needs a new DNA hash.
-- No taxes, market pricing or currency exchange. The listing estimate's 2% network fee is
-  illustrative only.
+- No taxes, market pricing or currency exchange.
 - Whether the guest accepted a changed price is enforced by the client (Pay is disabled until they
   tick the box), not by validation.

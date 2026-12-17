@@ -58,8 +58,10 @@ started with `npm start` (hc-spin), contain no escrow UI and show ordinary booki
   the single best weekly, monthly or promotional discount, a cleaning fee charged once), plus the
   refundable deposit and the escrow service's fee. See [PRICING.md](PRICING.md). Bookings accepted
   before `hh-pricing-v2` keep their legacy (nightly price only) terms and agreements.
-- The listing estimate's 2% network fee is a presentation of the HoloHomes model, not an amount anyone
-  pays in Alpha 1; escrow's fee is the escrow service's `service_fee`.
+- The listing page's estimate is the stay price only (nights, the one best discount, cleaning). Escrow's
+  deposit and its `service_fee` appear in the Unyt quotation, which is the amount the guest pays.
+- An offer a host pauses is removed from the published listing; its settings, for resuming, are kept on
+  that device only ([PROPERTY_LOCATION_AND_OFFERS.md](PROPERTY_LOCATION_AND_OFFERS.md#3-host-offer-management)).
 - Amounts shown in another currency or in HoloFuel are indicative conversions at fixed demo rates.
 - No taxes, market pricing or currency exchange.
 - That a guest accepted a changed price before paying is enforced by the client, not by validation.
@@ -116,6 +118,11 @@ holds**. Nothing is stored as "the" state. This has consequences:
   **messages** and reviews are ordinary public entries. Every peer of the network stores and can read them, nothing is
   encrypted, and nothing can be deleted (messages and reviews are permanent). Testers must not put real personal
   details into them. Private messaging (encrypted, or as private entries) needs an integrity change and so a new DNA.
+- **A listing's exact location is public.** `Listing.location`, its geohash and H3 cell are stored exactly on the
+  DHT; the property page shows guests only an approximate area, but any peer can read the point. A listing's
+  location cannot change after publishing (integrity rule); moving means a replacement listing. See
+  [PROPERTY_LOCATION_AND_OFFERS.md](PROPERTY_LOCATION_AND_OFFERS.md#backend-requirements) for the backend changes
+  real location privacy and in-place relocation need.
 - **The test network is open to anyone holding `network.json`.** There is no membrane: anyone who can reach the
   bootstrap server and has the network description can join. Keep the bootstrap port firewalled to the test machines.
 - **The UI for a test network is a development build** (`npm run dev -w ui`) from a checkout of the release commit.
