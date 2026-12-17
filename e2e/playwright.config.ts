@@ -13,6 +13,9 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
+    // Live runs share one devnet, so a failure cannot be rerun as it was: keep what happened.
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
     baseURL,
     headless: true,
     viewport: { width: 1360, height: 900 },

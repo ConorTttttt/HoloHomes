@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { ActionHash } from '@holochain/client';
 import { cellIdForRole, rssMb } from '../../lib/conductor.ts';
-import { authorisePayment, collectPayouts, sendEscrowSignal, type BookingPaymentView, type BookingViewWithLifecycle, type PaymentTerms } from '../../lib/escrow.ts';
+import { authorisePayment, collectPayouts, retryTransientCommit, sendEscrowSignal, type BookingPaymentView, type BookingViewWithLifecycle, type PaymentTerms } from '../../lib/escrow.ts';
 import { priceStay } from '../../lib/pricing.ts';
 import { accountEscrow, verifiedHistory } from '../../lib/recovery.ts';
 import type { Participant } from '../../lib/stack.ts';
@@ -374,7 +374,9 @@ test('NET 5 (defect 11 across conductors): a booking accepted without escrow rea
   const co = ci + 2 * DAY;
   const r = await requestStay(net.guest, plainListing, ci, co);
   await waitFor(t, net, 'second request reaches the host', () => hostSeesRequest(plainListing, r));
-  await net.host.hh.call('respond_to_booking', { request_hash: r, decision: 'Accepted', note: '' });
+  // Seeing the request is not the same as being able to validate against it: Holochain can refuse
+  // the acceptance with a retryable DepMissingFromDht for a moment longer.
+  await retryTransientCommit(() => net.host.hh.call('respond_to_booking', { request_hash: r, decision: 'Accepted', note: '' }));
   const t0 = Date.now();
   const g = await watch(net.guest, r, lc => lc.status === 'AcceptedNoEscrow', { t0, timeoutMs: 180_000 });
   measured(t, net, 'no-escrow acceptance reaches the guest (AcceptedNoEscrow)', g.ms);

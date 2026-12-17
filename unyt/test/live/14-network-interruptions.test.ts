@@ -434,6 +434,10 @@ test('INT 9: two guests on two conductors compete for the same nights; exactly o
   const four = net.memory();
   t.diagnostic(`net memory with four conductors (MB): ${JSON.stringify(four)}`);
   const l = await listing('Contested cottage');
+  // guest-b's conductor joined moments ago: let the listing reach both guests before the expiry clock starts.
+  for (const g of [net.guest, guestB]) {
+    await waitFor(t, net, `listing (INT9) reaches ${g.name}`, async () => (await g.hh.call('get_listing', l)) ?? null);
+  }
   // Check-ins about three minutes away, so an unpaid acceptance expires in real time.
   const aIn = nowMicros() + 180 * 1_000_000;
   const bIn = aIn + 30 * 1_000_000;

@@ -140,11 +140,21 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       for (const p of [hPage, stale]) {
         await expect(p.getByTestId('pending-payouts-card')).toContainText(`${newPrice.host_accommodation} HHT-GBP`, { timeout: 45_000 });
       }
-      await hPage.getByTestId('collect-pending-payments-btn').click();
-      await expect(hPage.getByTestId('payout-collection-result')).toContainText(`${newPrice.host_accommodation} HHT-GBP`, { timeout: 30_000 });
-      // The stale tab still offers the payout; collecting it again writes nothing.
-      await stale.getByTestId('collect-pending-payments-btn').click();
-      await expect(stale.getByTestId('payout-collection-result')).toContainText(/1 payment was already collected/i, { timeout: 30_000 });
+      // Both tabs press Collect at the same moment (a second tab, or a second device on the same
+      // agent). Exactly one writes the receipt; the other finds the payout already collected.
+      // Pressing them one after the other is not deterministic: the second tab refreshes itself
+      // when the bookings change and then, correctly, no longer offers the payout.
+      await Promise.all([hPage, stale].map(p => p.getByTestId('collect-pending-payments-btn').click()));
+      const outcomes = await Promise.all(
+        [hPage, stale].map(async p => {
+          const result = p.getByTestId('payout-collection-result');
+          await expect(result).toContainText(/collected/i, { timeout: 30_000 });
+          return result.innerText();
+        }),
+      );
+      const won = outcomes.filter(t => !/already collected/i.test(t) && t.includes(`${newPrice.host_accommodation} HHT-GBP`));
+      const lost = outcomes.filter(t => /1 payment was already collected/i.test(t));
+      expect({ won: won.length, lost: lost.length }, JSON.stringify(outcomes)).toEqual({ won: 1, lost: 1 });
       await stale.close();
 
       const chainFinal = await queryConductorBalances('0');
