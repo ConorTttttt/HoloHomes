@@ -117,6 +117,9 @@ Hiding coordinates in the UI does **not** make them private:
 
 Real location privacy needs the backend change in [Backend requirements](#backend-requirements), item 2.
 
+> **Update:** item 2 is implemented on the experimental branch `feat/private-property-locations`. It is a new DNA,
+> not part of Alpha 1. See [PROPERTY_PRIVACY.md](PROPERTY_PRIVACY.md) and [LOCATION_MIGRATION.md](LOCATION_MIGRATION.md).
+
 ## 3. Host offer management
 
 Each hosted property card has a prominent **"Manage pricing & offers"** action. Its summary reads, for example,

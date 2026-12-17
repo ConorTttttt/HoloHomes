@@ -122,7 +122,11 @@ holds**. Nothing is stored as "the" state. This has consequences:
   DHT; the property page shows guests only an approximate area, but any peer can read the point. A listing's
   location cannot change after publishing (integrity rule); moving means a replacement listing. See
   [PROPERTY_LOCATION_AND_OFFERS.md](PROPERTY_LOCATION_AND_OFFERS.md#backend-requirements) for the backend changes
-  real location privacy and in-place relocation need.
+  real location privacy and in-place relocation need. This applies to the Alpha 1 DNA. The experimental branch
+  `feat/private-property-locations` (a new DNA, not released) publishes only a coarse public area and shares the address
+  privately with confirmed guests ([PROPERTY_PRIVACY.md](PROPERTY_PRIVACY.md),
+  [PRIVATE_ARRIVAL_INFORMATION.md](PRIVATE_ARRIVAL_INFORMATION.md)). Alpha 1 history stays exposed
+  ([LOCATION_MIGRATION.md](LOCATION_MIGRATION.md)).
 - **The test network is open to anyone holding `network.json`.** There is no membrane: anyone who can reach the
   bootstrap server and has the network description can join. Keep the bootstrap port firewalled to the test machines.
 - **The UI for a test network is a development build** (`npm run dev -w ui`) from a checkout of the release commit.
