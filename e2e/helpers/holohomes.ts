@@ -1,0 +1,463 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { connectAdmin, connectApp } from '../../unyt/lib/conductor.ts';
+import { HoloHomesClient, runExecutorPass } from '../../unyt/lib/escrow.ts';
+import { UnytClient, b64, raw, unitAmount } from '../../unyt/lib/transactor.ts';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const REPO_ROOT = path.resolve(__dirname, '..', '..');
+export const DEVNET_JSON_PATH = path.join(REPO_ROOT, 'unyt', '.devnet', 'devnet.json');
+export const SCREENSHOTS_DIR = path.join(REPO_ROOT, 'docs', 'screenshots');
+
+export interface AgentSession {
+  context: BrowserContext;
+  page: Page;
+}
+
+export interface WalletCardReading {
+  symbol: string;
+  ledgerBalance: string;
+  spendingPower: string | null;
+  heldInEscrow: string;
+  pendingRefunds: string;
+  pendingHostPayouts: string;
+  readyToCollect: string | null;
+}
+
+export function loadDevnetJson(): {
+  adminPort: number;
+  appPort: number;
+  network: {
+    name: string;
+    currencies: Array<{ symbol: string; fiat: string; index: string; name: string; testOnly: boolean }>;
+    codeTemplate: string;
+    executor: string;
+    exampleListing: string;
+    exampleListingEur: string;
+  };
+  agents: Record<string, { pubKey: string }>;
+} {
+  return JSON.parse(readFileSync(DEVNET_JSON_PATH, 'utf8'));
+}
+
+async function waitVisible(locator: ReturnType<Page['locator']>, timeout = 5000): Promise<boolean> {
+  return locator
+    .waitFor({ state: 'visible', timeout })
+    .then(() => true)
+    .catch(() => false);
+}
+
+async function dismissOnboardingIfOpen(page: Page): Promise<void> {
+  const skipBtn = page.getByRole('button', { name: 'Skip welcome guide' });
+  if (await waitVisible(skipBtn, 6000)) {
+    await skipBtn.click();
+    await expect(skipBtn).toBeHidden();
+  }
+}
+
+export async function openDevnetSession(
+  browser: Browser,
+  agentName: 'guest' | 'host' | 'holohomes-ops',
+): Promise<AgentSession> {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(`/?devnet=${agentName}`);
+  await expect(page.getByRole('banner')).toBeVisible({ timeout: 30_000 });
+  await dismissOnboardingIfOpen(page);
+  return { context, page };
+}
+
+export const openGuestSession = (browser: Browser) => openDevnetSession(browser, 'guest');
+export const openHostSession = (browser: Browser) => openDevnetSession(browser, 'host');
+export const openExecutorSession = (browser: Browser) => openDevnetSession(browser, 'holohomes-ops');
+
+export async function openMockSession(
+  browser: Browser,
+  query = '',
+): Promise<AgentSession> {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  const page = await context.newPage();
+  await page.goto(`/${query}`);
+  await expect(page.getByRole('banner')).toBeVisible({ timeout: 20_000 });
+  return { context, page };
+}
+
+export async function navigateView(
+  page: Page,
+  view: 'Explore' | 'Trips' | 'Hosting' | 'Wallet' | 'Account',
+): Promise<void> {
+  const banner = page.getByRole('banner');
+  if (view === 'Account') {
+    await banner.getByRole('button', { name: /Account/i }).click();
+    return;
+  }
+  if (view === 'Hosting') {
+    await banner.getByRole('button', { name: /Hosting/i }).click();
+    return;
+  }
+  await banner.getByRole('button', { name: new RegExp(`^${view}`, 'i') }).first().click();
+}
+
+export async function discoverListing(
+  page: Page,
+  title: string,
+  hubLabel = 'London',
+): Promise<void> {
+  await navigateView(page, 'Explore');
+  const clearBtn = page.getByRole('button', { name: 'Clear destination' });
+  if (await waitVisible(clearBtn, 2000)) {
+    await clearBtn.click();
+  } else {
+    await page.locator('#search-destination').click();
+  }
+  await page.getByRole('button', { name: hubLabel, exact: true }).first().click();
+
+  const expandBtn = page.getByRole('button', { name: /Expand to regional \(500 km\)/i });
+  if (await waitVisible(expandBtn, 4000)) {
+    await expandBtn.click();
+  }
+
+  const listingHeading = page.getByRole('heading', { name: title }).first();
+  await expect(listingHeading).toBeVisible({ timeout: 25_000 });
+  await listingHeading.click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+}
+
+/**
+ * Picks consecutive open dates in the property availability calendar starting at `offsetIndex`
+ * available days from the first selectable day, then submits the booking request.
+ */
+export async function selectAvailableDatesAndRequestBooking(
+  page: Page,
+  nights = 3,
+  offsetDays = 10,
+  message = 'E2E automated stay request',
+): Promise<{ checkInIso: string; checkOutIso: string }> {
+  const calendar = page.getByTestId('property-availability-calendar');
+  await expect(calendar).toBeVisible();
+
+  // Advance one month forward so check-in is safely in the future beyond payment/cancel deadlines
+  const nextMonthBtn = page.getByRole('button', { name: 'Next availability month' });
+  await nextMonthBtn.click();
+
+  const enabledDays = calendar.locator('button:not([disabled])');
+  const count = await enabledDays.count();
+  const startIdx = Math.min(offsetDays, Math.max(0, count - nights - 2));
+  const checkInBtn = enabledDays.nth(startIdx);
+  const checkOutBtn = enabledDays.nth(startIdx + nights);
+
+  const checkInLabel = (await checkInBtn.getAttribute('aria-label')) ?? '';
+  const checkOutLabel = (await checkOutBtn.getAttribute('aria-label')) ?? '';
+  const checkInIso = checkInLabel.slice(0, 10);
+  const checkOutIso = checkOutLabel.slice(0, 10);
+
+  await checkInBtn.click();
+  await checkOutBtn.click();
+
+  // Ensure authoritative listing escrow quote is rendered when live Unyt is active
+  await expect(page.getByTestId('listing-escrow-quote')).toBeVisible({ timeout: 20_000 });
+
+  const noteBox = page.getByPlaceholder('Introduce yourself and share your arrival plans...');
+  await noteBox.fill(message);
+
+  return { checkInIso, checkOutIso };
+}
+
+export async function submitBookingRequest(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Request Booking/i }).click();
+  await expect(page.getByRole('button', { name: 'View in My Trips' })).toBeVisible({ timeout: 25_000 });
+}
+
+export async function selectTripsTab(
+  page: Page,
+  tab: 'Upcoming' | 'Requests' | 'Past' | 'Cancelled',
+): Promise<void> {
+  const labelMap = {
+    Upcoming: /Upcoming & active/i,
+    Requests: /^Requests/i,
+    Past: /^Past/i,
+    Cancelled: /Cancelled & expired/i,
+  };
+  await page.getByRole('tab', { name: labelMap[tab] }).click();
+}
+
+export function escrowPanelLocator(page: Page, viewer: 'guest' | 'host', requestHash?: string) {
+  return requestHash
+    ? page.locator(`[data-testid="escrow-panel-${viewer}"][data-request-hash="${requestHash}"]`)
+    : page.getByTestId(`escrow-panel-${viewer}`).first();
+}
+
+export async function acceptBookingWithEscrow(
+  hostPage: Page,
+  listingTitle: string,
+): Promise<void> {
+  await navigateView(hostPage, 'Hosting');
+  await hostPage.getByRole('tab', { name: /Requests/i }).click();
+
+  const requestCard = hostPage.locator('article', { hasText: listingTitle }).first();
+  await expect(requestCard).toBeVisible({ timeout: 30_000 });
+  const acceptBtn = requestCard.getByRole('button', { name: 'Accept with HHT escrow' });
+  await expect(acceptBtn).toBeEnabled({ timeout: 15_000 });
+  await acceptBtn.click();
+
+  // Wait for it to appear under Bookings with escrow panel
+  await expect(
+    hostPage.getByTestId('escrow-panel-host').first(),
+  ).toBeVisible({ timeout: 30_000 });
+}
+
+export async function reviewBreakdownAndAuthorisePayment(
+  guestPage: Page,
+  expectedTotalText?: string,
+  requestHash?: string,
+): Promise<void> {
+  await navigateView(guestPage, 'Trips');
+  await selectTripsTab(guestPage, 'Upcoming');
+  const escrowPanel = requestHash
+    ? escrowPanelLocator(guestPage, 'guest', requestHash)
+    : guestPage
+        .locator('[data-testid="escrow-panel-guest"]')
+        .filter({ has: guestPage.getByTestId('escrow-payment-breakdown') })
+        .first();
+  await expect(escrowPanel).toBeVisible({ timeout: 30_000 });
+
+  const breakdown = escrowPanel.getByTestId('escrow-payment-breakdown');
+  await expect(breakdown).toBeVisible({ timeout: 20_000 });
+  if (expectedTotalText) {
+    await expect(breakdown).toContainText(expectedTotalText);
+  }
+
+  const payBtn = escrowPanel.getByRole('button', { name: /^Pay / });
+  await expect(payBtn).toBeEnabled();
+  await payBtn.click();
+}
+
+export async function waitForEscrowPanelText(
+  page: Page,
+  viewer: 'guest' | 'host',
+  pattern: RegExp,
+  timeout = 45_000,
+  requestHash?: string,
+): Promise<void> {
+  const panel = escrowPanelLocator(page, viewer, requestHash);
+  await expect(panel).toContainText(pattern, { timeout });
+}
+
+export async function waitForBookingInTripsTab(
+  page: Page,
+  tab: 'Upcoming' | 'Requests' | 'Past' | 'Cancelled',
+  requestHash: string,
+  pattern: RegExp,
+  timeout = 45_000,
+): Promise<void> {
+  await expect(async () => {
+    await selectTripsTab(page, tab);
+    const panel = escrowPanelLocator(page, 'guest', requestHash);
+    await expect(panel).toBeVisible({ timeout: 2000 });
+    await expect(panel).toContainText(pattern, { timeout: 2000 });
+  }).toPass({ timeout });
+}
+
+export async function readWalletBalances(
+  page: Page,
+): Promise<Record<string, WalletCardReading>> {
+  await navigateView(page, 'Wallet');
+  await expect(page.getByText('Wallet connected')).toBeVisible({ timeout: 25_000 });
+
+  const cards = page.locator('[data-testid^="currency-card-"]');
+  const count = await cards.count();
+  const readings: Record<string, WalletCardReading> = {};
+
+  for (let i = 0; i < count; i++) {
+    const card = cards.nth(i);
+    const symbol = (await card.getAttribute('data-currency')) ?? '';
+    const ledgerBalance = (await card.getByTestId('ledger-balance').innerText()).trim();
+    const spendingLoc = card.getByTestId('spending-power');
+    const spendingPower = (await spendingLoc.count()) > 0 ? (await spendingLoc.innerText()).trim() : null;
+    const heldInEscrow = (await card.getByTestId('held-in-escrow').innerText()).trim();
+    const pendingRefunds = (await card.getByTestId('pending-refunds').innerText()).trim();
+    const pendingHostPayouts = (await card.getByTestId('pending-host-payouts').innerText()).trim();
+    const readyLoc = card.getByTestId('ready-to-collect');
+    const readyToCollect = (await readyLoc.count()) > 0 ? (await readyLoc.innerText()).trim() : null;
+
+    readings[symbol] = {
+      symbol,
+      ledgerBalance,
+      spendingPower,
+      heldInEscrow,
+      pendingRefunds,
+      pendingHostPayouts,
+      readyToCollect,
+    };
+  }
+
+  return readings;
+}
+
+export async function collectPendingPaymentsInWallet(page: Page): Promise<void> {
+  await navigateView(page, 'Wallet');
+  const card = page.getByTestId('pending-payouts-card');
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  const btn = page.getByTestId('collect-pending-payments-btn');
+  await expect(btn).toBeEnabled();
+  await btn.click();
+  await expect(page.getByTestId('payout-collection-result')).toBeVisible({ timeout: 30_000 });
+}
+
+/**
+ * Queries the live Unyt conductor directly via AdminWebsocket to read authoritative
+ * per-unit ledger balances and verify zero-sum mutual-credit conservation:
+ *   guest + host + ops + openLocked === 0
+ */
+export async function queryConductorBalances(unitIndex = '0'): Promise<{
+  guest: string;
+  host: string;
+  ops: string;
+  openLocksTotal: string;
+}> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const gApp = await connectApp(admin, dn.appPort, 'unyt-guest');
+    const hApp = await connectApp(admin, dn.appPort, 'unyt-host');
+    const oApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
+    const opsHhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
+    clients.push(gApp as never, hApp as never, oApp as never, opsHhApp as never);
+
+    const guestUnyt = new UnytClient(gApp);
+    const hostUnyt = new UnytClient(hApp);
+    const opsUnyt = new UnytClient(oApp);
+    const opsHH = new HoloHomesClient(opsHhApp);
+
+    const [gLed, hLed, oLed, work] = await Promise.all([
+      guestUnyt.getLedger(),
+      hostUnyt.getLedger(),
+      opsUnyt.getLedger(),
+      opsHH.getEscrowWork(),
+    ]);
+
+    let lockedMicros = 0n;
+    for (const v of work) {
+      if (String(v.terms.unit_index) !== unitIndex) continue;
+      if (
+        v.state.payment_status === 'FundsLocked' ||
+        v.state.payment_status === 'SettlementPending' ||
+        v.state.payment_status === 'Disputed'
+      ) {
+        const wholeFrac = v.terms.total.split('.');
+        const frac = (wholeFrac[1] ?? '').padEnd(6, '0').slice(0, 6);
+        lockedMicros += BigInt(wholeFrac[0]) * 1_000_000n + BigInt(frac);
+      }
+    }
+
+    const whole = lockedMicros / 1_000_000n;
+    const frac = (lockedMicros % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+    const openLocksTotal = `${whole}${frac ? `.${frac}` : ''}`;
+
+    return {
+      guest: unitAmount(gLed.balance, unitIndex),
+      host: unitAmount(hLed.balance, unitIndex),
+      ops: unitAmount(oLed.balance, unitIndex),
+      openLocksTotal,
+    };
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}
+
+export async function runSingleExecutorPass(): Promise<void> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const hhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
+    const unytApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
+    clients.push(hhApp as never, unytApp as never);
+    const opsHH = new HoloHomesClient(hhApp);
+    const opsUnyt = new UnytClient(unytApp);
+    const services = await opsHH.getEscrowServices();
+    const svc = services.find(s => s.service.code_template === dn.network.codeTemplate)?.service;
+    if (svc) {
+      await runExecutorPass({ hh: opsHH, unyt: opsUnyt, service: svc });
+    }
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}
+
+export async function createLiveListingDirect(opts: {
+  title: string;
+  nightly: number;
+  currency: 'GBP' | 'EUR' | 'USD';
+  lat?: number;
+  lng?: number;
+}): Promise<string> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const hostApp = await connectApp(admin, dn.appPort, 'holohomes-host');
+    clients.push(hostApp as never);
+    const hostHH = new HoloHomesClient(hostApp);
+    const rec = (await hostHH.call('create_listing', {
+      title: opts.title,
+      description: `E2E test listing in ${opts.currency}.`,
+      location: { lat: opts.lat ?? 51.5245, lng: opts.lng ?? -0.0754 },
+      max_guests: 4,
+      nightly_price: opts.nightly,
+      currency: opts.currency,
+      cancellation_policy: 'Flexible',
+      property_type: 'House',
+      bedrooms: 2,
+      beds: 2,
+      bathrooms: 1,
+      amenities: ['Wifi', 'Kitchen'],
+      host_name: 'Test host',
+    })) as { signed_action: { hashed: { hash: Uint8Array } } };
+    return b64(rec.signed_action.hashed.hash);
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}
+
+export async function triggerTestEscrowSetup(opts: {
+  listingHash: string;
+  nights: number;
+  startInDays: number;
+  currency: 'GBP' | 'EUR' | 'USD';
+}): Promise<string> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const gApp = await connectApp(admin, dn.appPort, 'holohomes-guest');
+    const hApp = await connectApp(admin, dn.appPort, 'holohomes-host');
+    clients.push(gApp as never, hApp as never);
+    const guestHH = new HoloHomesClient(gApp);
+    const hostHH = new HoloHomesClient(hApp);
+    const DAY = 86_400_000_000;
+    const checkIn = Math.floor((Date.now() * 1000) / DAY + opts.startInDays) * DAY;
+    const checkOut = checkIn + opts.nights * DAY;
+    const req = (await guestHH.call('request_booking', {
+      listing_hash: raw(opts.listingHash),
+      check_in: checkIn,
+      check_out: checkOut,
+      guests: 2,
+      message: 'Scenario booking',
+    })) as { signed_action: { hashed: { hash: Uint8Array } } };
+    const reqHash = req.signed_action.hashed.hash;
+    const services = await hostHH.getEscrowServices();
+    const svc = services.find(s => s.service.currency === `HHT-${opts.currency}`)!;
+    await hostHH.acceptWithEscrow({ request_hash: reqHash, escrow_service_hash: svc.service_hash });
+    return b64(reqHash);
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}

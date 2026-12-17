@@ -1,0 +1,40 @@
+import { defineConfig } from '@playwright/test';
+
+const baseURL = process.env.HOLOHOMES_UI_URL || 'http://localhost:5173';
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_BIN;
+
+export default defineConfig({
+  testDir: './tests',
+  timeout: 180_000,
+  expect: {
+    timeout: 25_000,
+  },
+  fullyParallel: false,
+  workers: 1,
+  reporter: [['list']],
+  use: {
+    baseURL,
+    headless: true,
+    viewport: { width: 1360, height: 900 },
+    launchOptions: {
+      ...(executablePath ? { executablePath } : {}),
+      args: [
+        '--no-sandbox',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-webgl',
+        '--ignore-gpu-blocklist',
+      ],
+    },
+  },
+  projects: [
+    {
+      name: 'mock',
+      testMatch: /mock-.*\.spec\.ts/,
+    },
+    {
+      name: 'live',
+      testMatch: /live-.*\.spec\.ts/,
+    },
+  ],
+});
