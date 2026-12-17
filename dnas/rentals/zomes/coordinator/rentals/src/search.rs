@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use geo_utils::{
-    euclidean_km, geohash, geohash_search_plan, h3_cell, h3_search_plan, haversine_km, GeoPoint,
-    LISTING_GEOHASH_PRECISION, LISTING_H3_RESOLUTION,
+    euclidean_km, geohash, geohash_search_plan, h3_search_plan, haversine_km, parse_public_cell,
+    public_area, public_area_of_cell, GeoPoint, DEFAULT_PUBLIC_AREA_RESOLUTION,
+    LISTING_GEOHASH_PRECISION,
 };
 use hdk::prelude::*;
 use rentals_integrity::*;
@@ -56,8 +57,12 @@ pub struct ListingMatch {
     /// The latest version of the listing.
     pub record: Record,
     pub listing: Listing,
+    /// Distances are to the listing's public area centre, not the home: the home can be up to
+    /// `public_area_radius_km` from that centre in any direction.
     pub haversine_km: f64,
     pub euclidean_km: f64,
+    /// The radius of the listing's public area, in kilometres.
+    pub public_area_radius_km: f64,
     pub rating: RatingOverview,
     /// This listing's accepted booking date ranges, so a guest can see what's already
     /// taken without a separate call. Empty if nothing has been accepted yet.
@@ -159,6 +164,10 @@ pub fn search_listings(input: SearchListingsInput) -> ExternResult<SearchListing
             }
         }
 
+        let public_area_radius_km = parse_public_cell(&listing.h3_cell)
+            .and_then(public_area_of_cell)
+            .map(|area| area.radius_km)
+            .unwrap_or(0.0);
         output.matches.push(ListingMatch {
             rating: rating_overview(&listing_hash)?,
             listing_hash,
@@ -166,6 +175,7 @@ pub fn search_listings(input: SearchListingsInput) -> ExternResult<SearchListing
             listing,
             haversine_km: distance,
             euclidean_km: euclidean_km(input.center, location),
+            public_area_radius_km,
             busy_ranges,
         });
     }
@@ -218,17 +228,40 @@ pub fn distance_between(input: DistanceInput) -> ExternResult<DistanceOutput> {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct LocationEncoding {
+    /// Geohash of the public centre.
     pub geohash: String,
+    /// The public area cell.
     pub h3_cell: String,
+    pub public_area_resolution: u8,
+    /// The public area's centre: what the listing will publish as its location.
+    pub public_centre: GeoPoint,
+    /// The farthest the home can be from `public_centre`, in kilometres.
+    pub radius_km: f64,
 }
 
-/// The geohash and H3 cell a listing at `location` would get, for previews in the UI.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct EncodeLocationInput {
+    pub location: GeoPoint,
+    #[serde(default)]
+    pub public_area_resolution: Option<u8>,
+}
+
+/// The public area a listing at `location` would publish, for previews in the host's UI.
+/// Runs locally; nothing is committed.
 #[hdk_extern]
-pub fn encode_location(location: GeoPoint) -> ExternResult<LocationEncoding> {
+pub fn encode_location(input: EncodeLocationInput) -> ExternResult<LocationEncoding> {
+    let area = public_area(
+        input.location,
+        input
+            .public_area_resolution
+            .unwrap_or(DEFAULT_PUBLIC_AREA_RESOLUTION),
+    )
+    .map_err(geo_error)?;
     Ok(LocationEncoding {
-        geohash: geohash(location, LISTING_GEOHASH_PRECISION).map_err(geo_error)?,
-        h3_cell: h3_cell(location, LISTING_H3_RESOLUTION)
-            .map_err(geo_error)?
-            .to_string(),
+        geohash: geohash(area.centre, LISTING_GEOHASH_PRECISION).map_err(geo_error)?,
+        h3_cell: area.cell.to_string(),
+        public_area_resolution: area.resolution,
+        public_centre: area.centre,
+        radius_km: area.radius_km,
     })
 }

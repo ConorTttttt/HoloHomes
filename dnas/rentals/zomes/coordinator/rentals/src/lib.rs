@@ -1,3 +1,4 @@
+pub mod arrival;
 pub mod booking;
 pub mod lifecycle;
 pub mod listing;
@@ -13,6 +14,9 @@ use rentals_integrity::*;
 
 #[hdk_extern]
 pub fn init() -> ExternResult<InitCallbackResult> {
+    // Lets a guest's conductor ask this conductor to check its booking and deliver its arrival
+    // information. The function checks the caller itself; nothing private is returned.
+    arrival::grant_arrival_requests()?;
     Ok(InitCallbackResult::Pass)
 }
 
