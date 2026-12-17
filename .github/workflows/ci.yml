@@ -42,9 +42,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # The canonical zome compiler (rust-toolchain.toml; docs/REPRODUCIBLE_BUILDS.md).
+      - uses: dtolnay/rust-toolchain@master
         with:
-          components: rustfmt
+          toolchain: 1.99.0
+          components: rustfmt, clippy
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
@@ -57,5 +59,9 @@ jobs:
         run: cargo test -p geo_utils -p identity_attestation
       - name: Coordinator unit tests (lifecycle, quotes, shared financial fixture)
         run: cargo test -p rentals --lib
-      - name: Zomes compile to wasm
+      # Canonical flags and path remapping; refuses a different compiler. The DNA identity itself is
+      # checked in the Nix jobs (integration.yml, reproducible.yml), which have hc.
+      - name: Zomes compile to wasm (canonical configuration)
+        env:
+          HH_CANONICAL_STRICT: '1'
         run: npm run build:zomes

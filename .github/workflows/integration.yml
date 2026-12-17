@@ -14,6 +14,8 @@ on:
       - 'workdir/**'
       - 'Cargo.*'
       - 'flake.*'
+      - 'rust-toolchain.toml'
+      - 'release/**'
       - 'package*.json'
       - 'scripts/**'
       - '.github/workflows/integration.yml'
@@ -62,17 +64,31 @@ jobs:
         run: nix develop -c bash -c 'holochain --version && hc --version && node --version && rustc --version'
       - name: Install
         run: nix develop -c npm ci
-      - name: Build zomes and pack the hApp
-        run: nix develop -c npm run build:happ
-      - name: DNA hash
-        run: nix develop -c hc dna hash dnas/rentals/workdir/rentals.dna | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Canonical build (pinned rustc, path remapping, manifest)
+        env:
+          HH_SKIP_IDENTITY_CHECK: '1'
+        run: nix develop -c npm run build:canonical
+      # Fails on any difference from release/dna-identity.json, and says whether it is build drift
+      # (toolchain or configuration) or an integrity change. It never updates the expected identity.
+      - name: DNA identity
+        run: |
+          nix develop -c npm run verify:dna -- --dist dist 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
       - name: Sweettests and unit tests
         run: nix develop -c cargo test --workspace -- --test-threads=2
+      # The canonical artefacts, for supervised Alpha 1 distribution (docs/RELEASE_PROCESS.md).
+      # A workflow artefact only: nothing is published as a release.
       - uses: actions/upload-artifact@v4
         with:
-          name: holo_airbnb.happ
-          path: workdir/holo_airbnb.happ
-          retention-days: 7
+          name: holohomes-canonical-${{ github.sha }}
+          path: |
+            dist/holo_airbnb.happ
+            dist/rentals.dna
+            dist/wasm/*.wasm
+            dist/holohomes-manifest.json
+            dist/build-info.json
+            dist/SHA256SUMS
+          retention-days: 30
 
   live-unyt:
     name: Live Unyt suites
@@ -102,13 +118,25 @@ jobs:
         run: nix develop -c npm ci
       - name: Fetch the pinned Unyt release (sha256-verified)
         run: nix develop -c npm run fetch -w unyt
-      - name: Build and pack the hApp
-        run: nix develop -c npm run build:happ
+      - uses: actions/download-artifact@v4
+        with:
+          name: holohomes-canonical-${{ github.sha }}
+          path: ci-artefacts
+      - name: Build and pack the hApp, and compare with the first job's build (another runner)
+        env:
+          HH_SKIP_IDENTITY_CHECK: '1'
+        run: |
+          nix develop -c npm run build:canonical
+          nix develop -c node scripts/release.mjs compare dist ci-artefacts
       - name: Build the pre-acceptance-tag hApp for the legacy compatibility tests
         run: nix develop -c bash scripts/build-legacy-happ.sh
       - name: Live suites 01-08 and 10-12 (escrow, currencies, lifecycle, alpha journeys, booking sync, pricing)
+        env:
+          HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
         run: nix develop -c bash -c 'cd unyt && node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/live/0*.test.ts test/live/1[0-2]-*.test.ts | grep -v 09-recovery)'
       - name: Live recovery suite 09 (executor outages, restarts; bounded conductor memory)
+        env:
+          HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
         run: nix develop -c npm run test:recovery -w unyt
       - name: Conductor logs on failure
         if: failure()
@@ -133,10 +161,6 @@ jobs:
       - uses: cachix/cachix-action@v15
         with:
           name: holochain-ci
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: rust-sweettest
-          save-if: false
       - uses: actions/cache@v4
         with:
           path: unyt/vendor
@@ -146,10 +170,16 @@ jobs:
         run: nix develop -c npm ci
       - name: Fetch the pinned Unyt release (sha256-verified)
         run: nix develop -c npm run fetch -w unyt
-      - name: Build and pack the hApp
-        run: nix develop -c npm run build:happ
+      # These suites run the first job's canonical artefacts as distributed, after verifying them.
+      - uses: actions/download-artifact@v4
+        with:
+          name: holohomes-canonical-${{ github.sha }}
+          path: dist
+      - name: Verify the canonical artefacts (checksums, unpacked DNA hash, every zome)
+        run: nix develop -c npm run verify:artefacts -- --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --identity
       - name: Network suites 13 (booking journey) and 14 (interruptions), one after the other
         env:
+          HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
           HH_NET_REPORT_DIR: ${{ github.workspace }}/.hc-tmp/reports
         run: nix develop -c npm run test:network -w unyt
       - name: Propagation and memory report
