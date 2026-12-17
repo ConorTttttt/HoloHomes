@@ -47,6 +47,7 @@ import { HHT_UNITS, setupTestNetwork } from '../lib/network.ts';
 import { DEPOSIT_NIGHTS, HOLOHOMES_HAPP, retry, SERVICE_FEE } from '../lib/stack.ts';
 import { DEFAULT_NETWORK_CREDIT_LIMIT } from '../lib/topology.ts';
 import { b64, UnytClient, type B64 } from '../lib/transactor.ts';
+import { identityFile } from '../../scripts/dna-identity.mjs';
 
 const UNYT_ROLE = 'alliance';
 
@@ -170,8 +171,7 @@ function requireCanonical(release: ReturnType<typeof holohomesRelease>) {
         'or pass --happ and --manifest for distributed artefacts (--allow-unverified-happ for a private experiment).',
     );
   }
-  const identityFile = path.join(REPO_ROOT, 'release', 'dna-identity.json');
-  const canonical = JSON.parse(readFileSync(identityFile, 'utf8')).dnaHash as B64;
+  const canonical = JSON.parse(readFileSync(identityFile(), 'utf8')).dnaHash as B64;
   if (release.manifest.dna.hash !== canonical) {
     throw new Error(`the hApp's DNA ${release.manifest.dna.hash} is not the canonical HoloHomes DNA ${canonical} (release/dna-identity.json); see docs/DNA_VERSIONING.md`);
   }

@@ -62,7 +62,7 @@ waitline "$R/op.log" 'network ready' 400
 NET="$R/op/network.json"
 [ "$(json "$NET" schema)" = 2 ] || fail "network.json schema"
 [ "$(json "$NET" holohomes.happSha256)" = "$(json "$MANIFEST" happ.sha256)" ] || fail "network.json hApp checksum is not the manifest's"
-[ "$(json "$NET" holohomes.dnaIdentity)" = "$(json "$REPO/release/dna-identity.json" dnaHash)" ] || fail "network.json DNA identity is not canonical"
+[ "$(json "$NET" holohomes.dnaIdentity)" = "$(node "$REPO/scripts/dna-identity.mjs" --field dnaHash)" ] || fail "network.json DNA identity is not canonical"
 [ "$(json "$NET" holohomes.verified)" = true ] || fail "network.json does not record a verified hApp"
 [ "$(grep -c -iE 'secret|signingKey|privateKey|capSecret' "$NET")" = 0 ] || fail "network.json holds secret-looking fields"
 echo "network.json: schema 2, hApp $(json "$NET" holohomes.happSha256 | cut -c1-16)…, DNA identity $(json "$NET" holohomes.dnaIdentity), cell DNA on this network $(json "$NET" holohomesDnaHash), seed $(json "$NET" networkSeed); no secrets"

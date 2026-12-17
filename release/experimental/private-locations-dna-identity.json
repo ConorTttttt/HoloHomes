@@ -1,0 +1,25 @@
+{
+  "schema": "holohomes-dna-identity/1",
+  "experimental": true,
+  "comment": "EXPERIMENTAL DNA of branch feat/private-property-locations: public area only, private entries, sealed arrival information (docs/PROPERTY_PRIVACY.md). Not a release identity: it does not replace release/dna-identity.json (Alpha 1), is never packaged (scripts/package-alpha.sh refuses it) and no network is migrated to it. Recorded by hand from a canonical build; change it by hand only, for an intended integrity change on this branch.",
+  "dna": "rentals",
+  "dnaHash": "uhC0kUoqXkQdsKHOn8sh2oidvbLsnozMkD8MoD_ib-2z5OneQ80Be",
+  "dnaVersion": "experimental-private-locations-1",
+  "integrityZomes": {
+    "rentals_integrity": { "sha256": "91da7783d6c473aa02dd1fcf48cc1efef124683b7d5c3b55a366234ccac06dfa", "bytes": 3366751 },
+    "agent_linking_integrity": { "sha256": "084e4508996e628af1b154ed5b6d1ff1e22589c91a54035f8cc539689d888bc1", "bytes": 2280336 }
+  },
+  "toolchain": {
+    "rustc": "1.99.0 (b940084d7 2026-09-28)",
+    "rustcCommit": "b940084d7eb6a299eb4bfeb8e34901bc051e7ac4",
+    "target": "wasm32-unknown-unknown",
+    "hc": "0.7.1"
+  },
+  "buildConfig": "hh-canonical-1-b0b52d7c6854",
+  "supportedConductor": { "holochain": "0.7.1" },
+  "basedOn": {
+    "dnaVersion": "alpha-1.1",
+    "dnaHash": "uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4",
+    "note": "agent_linking_integrity is byte-identical to Alpha 1.1; rentals_integrity changed (Listing public area, private entry types, arrival delivery and acknowledgement)."
+  }
+}

@@ -22,6 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveHolochainBin } from '../lib/conductor.ts';
 import { UNYT_DIR, UNYT_HAPP } from '../lib/library.ts';
+import { identityFile } from '../../scripts/dna-identity.mjs';
 
 const REPO_ROOT = path.resolve(UNYT_DIR, '..');
 const SUPPORTED_HOLOCHAIN = '0.7.1';
@@ -103,7 +104,8 @@ if (!participant) {
 }
 
 // ── Distributed HoloHomes artefacts ────────────────────────────────────────────────────────
-const canonical = readJson(path.join(REPO_ROOT, 'release', 'dna-identity.json')) as { dnaHash: string; dnaVersion: string };
+// release/dna-identity.json unless an experimental identity is declared (scripts/dna-identity.mjs).
+const canonical = readJson(identityFile()) as { dnaHash: string; dnaVersion: string };
 const happ = fromCaller(arg('--happ') ?? path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'));
 let happSha: string | null = null;
 if (!existsSync(happ)) {

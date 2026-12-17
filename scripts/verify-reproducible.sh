@@ -39,6 +39,6 @@ build b "$WORK/b/second checkout/hh-repro" "${HH_REPRO_CARGO_HOME_B:-}"
 
 node "$ROOT/scripts/release.mjs" compare "$WORK/dist-a" "$WORK/dist-b"
 if [ "${HH_SKIP_IDENTITY_CHECK:-0}" != 1 ]; then
-  node "$ROOT/scripts/release.mjs" verify-dna --dist "$WORK/dist-a" --identity "$ROOT/release/dna-identity.json"
+  node "$ROOT/scripts/release.mjs" verify-dna --dist "$WORK/dist-a" --identity "$(node "$ROOT/scripts/dna-identity.mjs")"
 fi
 echo "REPRODUCIBLE: $COMMIT builds byte-identically from two locations ($WORK)"

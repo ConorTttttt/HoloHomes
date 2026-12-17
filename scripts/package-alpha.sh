@@ -33,6 +33,10 @@ read -r VERSION COMMIT MODIFIED DNA HAPP_SHA DNA_SHA CONDUCTOR BUILD_CONFIG < <(
   const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   console.log([m.application.version, m.source.commit, m.source.modified, m.dna.hash, m.happ.sha256, m.dna.sha256, m.supportedConductor.holochain, m.buildConfig.id].join(" "));
 ' "$BUILD/holohomes-manifest.json")
+# Only the canonical Alpha 1 identity is ever packaged: never an experimental DNA (scripts/dna-identity.mjs).
+if [ -n "${HH_DNA_IDENTITY_FILE:-}" ] || [ -e "$ROOT/release/experimental/ACTIVE" ]; then
+  fail "an experimental DNA identity is declared (HH_DNA_IDENTITY_FILE or release/experimental/ACTIVE): experimental builds are never packaged"
+fi
 CANONICAL="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).dnaHash)' "$ROOT/release/dna-identity.json")"
 [ "$DNA" = "$CANONICAL" ] || fail "the build's DNA $DNA is not the canonical $CANONICAL (release/dna-identity.json)"
 [ "$(sha256sum < "$BUILD/holo_airbnb.happ" | cut -d' ' -f1)" = "$HAPP_SHA" ] || fail "holo_airbnb.happ is not the hApp the manifest describes"

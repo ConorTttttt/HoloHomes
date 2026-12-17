@@ -24,6 +24,7 @@ import { resolveHolochainBin } from '../lib/conductor.ts';
 import type { BookingViewWithLifecycle } from '../lib/escrow.ts';
 import { UNYT_DIR } from '../lib/library.ts';
 import { UnytClient } from '../lib/transactor.ts';
+import { identityFile } from '../../scripts/dna-identity.mjs';
 
 const REPO_ROOT = path.resolve(UNYT_DIR, '..');
 const ORIGIN = 'holohomes-diagnostics';
@@ -87,7 +88,7 @@ report.versions = {
 
 // ── Network membership (public facts the node recorded when it joined) ──────────────────────
 const marker = readJson(path.join(dataDir, isOperator ? 'network.json' : 'holohomes-node.json'));
-const identity = readJson(path.join(REPO_ROOT, 'release', 'dna-identity.json'));
+const identity = readJson(identityFile());
 report.network = marker
   ? {
       dataDirectory: 'present',

@@ -18,6 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { identityFile, identityLabel } from './dna-identity.mjs';
 
 /** The Holochain conductor version HoloHomes runs on (flake.nix pins the same release). */
 const SUPPORTED_HOLOCHAIN = '0.7.1';
@@ -28,7 +29,8 @@ const ZOMES = [...INTEGRITY, ...COORDINATOR];
 const WASM_DIR = path.join(ROOT, 'target', 'wasm32-unknown-unknown', 'release');
 const DNA_FILE = path.join(ROOT, 'dnas', 'rentals', 'workdir', 'rentals.dna');
 const HAPP_FILE = path.join(ROOT, 'workdir', 'holo_airbnb.happ');
-const IDENTITY_FILE = path.join(ROOT, 'release', 'dna-identity.json');
+// release/dna-identity.json, unless an experimental identity is declared (scripts/dna-identity.mjs).
+const IDENTITY_FILE = identityFile();
 export const MANIFEST_NAME = 'holohomes-manifest.json';
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
@@ -167,10 +169,10 @@ const commands = {
       : { hash: dnaHash(DNA_FILE), integrity: Object.fromEntries(INTEGRITY.map((z) => [z, fileInfo(path.join(WASM_DIR, `${z}.wasm`)).sha256])), toolchain: toolchain(), config: null };
     const changed = INTEGRITY.filter((z) => built.integrity[z] !== identity.integrityZomes[z]?.sha256);
     if (built.hash === identity.dnaHash && changed.length === 0) {
-      console.log(`DNA identity matches release/dna-identity.json: ${built.hash}`);
+      console.log(`DNA identity matches ${identityLabel(a.identity ?? IDENTITY_FILE)}: ${built.hash}`);
       return;
     }
-    const lines = [`UNEXPECTED DNA IDENTITY CHANGE`, `  expected ${identity.dnaHash} (release/dna-identity.json)`, `  built    ${built.hash}`];
+    const lines = [`UNEXPECTED DNA IDENTITY CHANGE`, `  expected ${identity.dnaHash} (${identityLabel(a.identity ?? IDENTITY_FILE)})`, `  built    ${built.hash}`];
     if (changed.length) lines.push(`  integrity wasm that differs: ${changed.join(', ')}`);
     else lines.push('  every integrity wasm matches: the difference is in the DNA manifest (name, network seed, properties or zome list)');
     const drift = [];
