@@ -247,8 +247,8 @@ export class UnytClient {
     return this.call('get_actionable_transactions', {});
   }
 
-  getHistory(): Promise<unknown> {
-    return this.call('get_history', { offset: 0, limit: 50 });
+  getHistory(perPage = 50, highBoundary: number | null = null): Promise<unknown> {
+    return this.call('get_history', { high_boundary: highBoundary, per_page: perPage });
   }
 }
 

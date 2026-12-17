@@ -51,9 +51,25 @@ export type EscrowSession = {
 
 let devnetAgent: { name: string; info: DevnetInfo } | null = null;
 let session: Promise<EscrowSession | null> | null = null;
+let activeClients: AppClient[] = [];
 
 /** The devnet agent this dev session runs as, if any. */
 export const currentDevnet = () => devnetAgent;
+
+/** Clears cached escrow WebSocket clients so the next read re-establishes fresh connections. */
+export function resetEscrowSession(): void {
+  session = null;
+  const toClose = activeClients;
+  activeClients = [];
+  for (const client of toClose) {
+    try {
+      const maybeClose = (client as unknown as { client?: { close?: () => Promise<void> | void } }).client?.close;
+      if (typeof maybeClose === 'function') void maybeClose.call((client as unknown as { client: unknown }).client);
+    } catch {
+      /* ignore close errors */
+    }
+  }
+}
 
 function authorise(app: DevnetApp) {
   for (const cell of app.cells) {
@@ -99,15 +115,24 @@ async function connect(port: number, token: number[]): Promise<AppClient> {
 }
 
 /** The escrow session, or null when no Unyt connection is configured. */
-export function getEscrowSession(): Promise<EscrowSession | null> {
+export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<EscrowSession | null> {
+  if (opts?.forceReconnect) {
+    resetEscrowSession();
+  }
   if (session) return session;
   session = (async () => {
+    if (opts?.forceReconnect && import.meta.env.DEV && devnetAgent) {
+      await bootstrapDevnet();
+    }
     const dn = devnetAgent;
     if (!dn) return null;
     const agent = dn.info.agents[dn.name];
     if (!agent.holohomes || !agent.unyt) return null;
-    const hh = new HoloHomesClient(await connect(dn.info.appPort, agent.holohomes.token));
-    const unyt = new UnytClient(await connect(dn.info.appPort, agent.unyt.token));
+    const hhClient = await connect(dn.info.appPort, agent.holohomes.token);
+    const unytClient = await connect(dn.info.appPort, agent.unyt.token);
+    activeClients = [hhClient, unytClient];
+    const hh = new HoloHomesClient(hhClient);
+    const unyt = new UnytClient(unytClient);
     const services = (await hh.getEscrowServices()).filter(
       s => s.service.code_template === dn.info.network.codeTemplate && b64(s.executor) === dn.info.network.executor,
     );
@@ -124,7 +149,7 @@ export function getEscrowSession(): Promise<EscrowSession | null> {
     };
   })().catch(err => {
     console.warn('HoloHomes escrow unavailable:', err);
-    session = null;
+    resetEscrowSession();
     return null;
   });
   return session;
