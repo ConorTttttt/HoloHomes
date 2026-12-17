@@ -1,0 +1,55 @@
+{
+  "title": "HoloHomes booking HH-0001 escrow (example; HoloHomes creates one per booking)",
+  "input_rules": [
+    { "name": "guest_spender_allocations", "instruction": { "ProvidedBy": "guest_spender" } },
+    { "name": "guest_instruction", "instruction": { "ProvidedBy": "guest_signal" } },
+    { "name": "host_instruction", "instruction": { "ProvidedBy": "host_signal" } },
+    { "name": "previous_execution", "instruction": { "Custom": "GetPreviousExecution" } },
+    {
+      "name": "terms",
+      "instruction": {
+        "Fixed": {
+          "booking_ref": "uhCkk_BOOKING_REQUEST_ACTION_HASH",
+          "terms_hash": "uhCkk_PAYMENT_TERMS_ACTION_HASH",
+          "host": "uhCAk_HOST_AGENT_KEY",
+          "guest": "uhCAk_GUEST_AGENT_KEY",
+          "fee_receiver": "uhCAk_HOLOHOMES_FEE_ACCOUNT",
+          "accommodation": "150",
+          "deposit": "50",
+          "service_fee": "5",
+          "total": "205",
+          "late_cancel_host_amount": "75",
+          "payment_deadline": "2027-01-08T00:00:00",
+          "cancel_deadline": "2027-01-08T00:00:00",
+          "host_settle_after": "2027-01-19T00:00:00",
+          "policy": "flexible_v1",
+          "unit": "0"
+        }
+      }
+    },
+    { "name": "resolution_host_amount", "instruction": { "ExecutorProvided": null } }
+  ],
+  "executor_rules": { "AuthorizedExecutor": "uhCAk_HOLOHOMES_TEST_EXECUTOR" },
+  "roles": [
+    {
+      "ct_role_id": "guest_spender",
+      "display_name": "Guest payment",
+      "description": "The booking guest commits the booking total (HHT) to the escrow.",
+      "qualification": { "Authorized": ["uhCAk_GUEST_AGENT_KEY"] }
+    },
+    {
+      "ct_role_id": "guest_signal",
+      "display_name": "Guest instructions",
+      "description": "The guest's signed checkout, cancel or dispute signal.",
+      "qualification": { "Authorized": ["uhCAk_GUEST_AGENT_KEY"] }
+    },
+    {
+      "ct_role_id": "host_signal",
+      "display_name": "Host instructions",
+      "description": "The host's signed checkout, cancel or dispute signal.",
+      "qualification": { "Authorized": ["uhCAk_HOST_AGENT_KEY"] }
+    }
+  ],
+  "tags": [{ "Public": "holohomes" }],
+  "permissions": { "Default": null }
+}

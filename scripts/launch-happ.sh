@@ -12,6 +12,15 @@
 #    desktop (or a Wayland one that doesn't hit this) is left untouched.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+case "${TMPDIR:-}" in
+  ""|/tmp|/tmp/*)
+    export TMPDIR="$HOME/.hc-tmp"
+    ;;
+esac
+mkdir -p "$TMPDIR"
+
 unset ELECTRON_RUN_AS_NODE
 
 if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
@@ -21,8 +30,15 @@ fi
 
 # Some Linux GPU/VA-API combinations cause Electron/Chromium to
 # blocklist WebGL2 or crash its GPU process. HoloHomes uses MapLibre,
-# so force Chromium onto the software ANGLE renderer for the dev launcher.
+# so force Chromium onto the software ANGLE renderer via ELECTRON_BINARY,
+# because hc-spin spawns Electron directly and does not forward ELECTRON_EXTRA_LAUNCH_ARGS.
+if [ -z "${ELECTRON_BINARY:-}" ]; then
+  export ELECTRON_BINARY="$SCRIPT_DIR/electron-wrapper.sh"
+fi
 
-export ELECTRON_EXTRA_LAUNCH_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader"
-
+# The DNA is built with hdk 0.7.1 / hdi 0.8.1 (to share a conductor with the Unyt hApp), which a
+# 0.7.0 conductor cannot run. Point HOLOCHAIN_BIN at a holochain >= 0.7.1 if the one on PATH is older.
+if [ -n "${HOLOCHAIN_BIN:-}" ]; then
+  exec hc-spin --holochain-path "$HOLOCHAIN_BIN" "$@"
+fi
 exec hc-spin "$@"

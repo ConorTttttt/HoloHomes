@@ -1,0 +1,34 @@
+{
+  "name": "holohomes-unyt",
+  "private": true,
+  "type": "module",
+  "description": "HoloHomes <-> Unyt Smart Agreement integration: devnet, executor service, shared client and integration tests",
+  "scripts": {
+    "fetch": "bash devnet/fetch-unyt.sh",
+    "devnet": "node devnet/devnet.ts",
+    "executor": "node devnet/executor.ts",
+    "executor:once": "node devnet/executor.ts --once",
+    "recovery:status": "node devnet/executor.ts --status",
+    "net:operator": "node devnet/network-node.ts operator",
+    "net:join": "node devnet/network-node.ts join",
+    "preflight": "node devnet/preflight.ts",
+    "diagnose": "node devnet/diagnose.ts",
+    "test:unit": "node --test test/unit/*.test.ts",
+    "test:live": "node --test --test-concurrency=1 --test-timeout=1200000 test/live/0*.test.ts test/live/1[0-2]-*.test.ts",
+    "test:recovery": "node --test --test-concurrency=1 --test-timeout=1800000 test/live/09-recovery.test.ts",
+    "test:network": "node --test --test-concurrency=1 --test-timeout=2400000 test/live/13-network-booking.test.ts test/live/14-network-interruptions.test.ts",
+    "smoke": "node devnet/phase-a-smoke.ts",
+    "probe": "node devnet/capability-probe.ts",
+    "price:check": "node devnet/price-check.ts",
+    "test": "npm run test:unit",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@holochain/client": "^0.21.2",
+    "@msgpack/msgpack": "^3.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "typescript": "^7.0.2"
+  }
+}

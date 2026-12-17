@@ -84,12 +84,33 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
                 description: "No longer available".into(),
                 max_guests: 4,
                 status: ListingStatus::Archived,
+                nightly_price: None,
+                currency: None,
+                cleaning_fee: None,
+                weekend_multiplier: None,
+                custom_day_prices: None,
+                accepts_holofuel: None,
+                nightly_price_hf: None,
+                discounts: None,
+                property_type: None,
+                bedrooms: None,
+                beds: None,
+                bathrooms: None,
+                amenities: None,
+                category: None,
+                cancellation_policy: None,
+                host_name: None,
+                neighborhood: None,
             },
         )
         .await;
     await_consistency(&cells).await.unwrap();
     let after_archive: SearchListingsOutput = guest
-        .call(&guest_zome, "search_listings", search(3.0, SearchMethod::Both))
+        .call(
+            &guest_zome,
+            "search_listings",
+            search(3.0, SearchMethod::Both),
+        )
         .await;
     assert_eq!(titles(&after_archive), ["Alfama flat"]);
 }

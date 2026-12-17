@@ -53,16 +53,16 @@
     "holochain": {
       "flake": false,
       "locked": {
-        "lastModified": 1785425000,
-        "narHash": "sha256-LJWSWZHNNxLGRjlQoBgqzIfFLMt0HBF+csLKuYoktC4=",
+        "lastModified": 1791992771,
+        "narHash": "sha256-Q67H09Lpj6SfhBEAUyTRESJiKhtYbLNk3Guk3fyKE2c=",
         "owner": "holochain",
         "repo": "holochain",
-        "rev": "84cdce7d4df17b95189324d5cecc3f1bfd5db30f",
+        "rev": "fdaa678786cd5618c36a7290aad69a5f1511d8a9",
         "type": "github"
       },
       "original": {
         "owner": "holochain",
-        "ref": "holochain-0.7.0",
+        "ref": "holochain-0.7.1",
         "repo": "holochain",
         "type": "github"
       }
@@ -168,7 +168,8 @@
         "nixpkgs": [
           "holonix",
           "nixpkgs"
-        ]
+        ],
+        "rust-overlay": "rust-overlay_2"
       }
     },
     "rust-overlay": {
@@ -184,6 +185,27 @@
         "owner": "oxalica",
         "repo": "rust-overlay",
         "rev": "b99d48435bc3e34309d2c7ae6f7d45e77a156c38",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "rust-overlay_2": {
+      "inputs": {
+        "nixpkgs": [
+          "holonix",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797495327,
+        "narHash": "sha256-iaVY4RPGul5aSYu0UtdPH+7OBt6kWplOWlSSPeeyqc0=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "d7247da512f137bc56f529511a0fea50ec0b37b3",
         "type": "github"
       },
       "original": {

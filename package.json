@@ -1,17 +1,26 @@
 {
   "name": "holo-airbnb-dev",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "workspaces": [
-    "ui"
+    "ui",
+    "unyt"
   ],
   "scripts": {
     "start": "AGENTS=${AGENTS:-2} npm run network",
-    "network": "hc sandbox clean && npm run build:happ && UI_PORT=$(get-port) concurrently -k \"npm run start --workspace ui\" \"npm run launch:happ\"",
-    "launch:happ": "bash scripts/launch-happ.sh -n $AGENTS --ui-port $UI_PORT workdir/holo_airbnb.happ",
-    "build:zomes": "RUSTFLAGS='--cfg getrandom_backend=\"custom\" -C link-arg=--allow-undefined' cargo build --release --target wasm32-unknown-unknown",
-    "build:happ": "npm run build:zomes && hc app pack workdir --recursive",
+    "network": "case \"${TMPDIR:-}\" in \"\"|/tmp|/tmp/*) TMPDIR=\"$HOME/.hc-tmp\";; esac; export TMPDIR && mkdir -p \"$TMPDIR\" && hc sandbox clean && npm run build:happ && UI_PORT=$(get-port) concurrently -k \"npm run start --workspace ui\" \"npm run launch:happ\"",
+    "launch:happ": "case \"${TMPDIR:-}\" in \"\"|/tmp|/tmp/*) TMPDIR=\"$HOME/.hc-tmp\";; esac; export TMPDIR && bash scripts/launch-happ.sh -n $AGENTS --ui-port $UI_PORT workdir/holo_airbnb.happ",
+    "build:zomes": "bash scripts/build-happ.sh --zomes-only",
+    "build:happ": "bash scripts/build-happ.sh",
+    "build:canonical": "bash scripts/build-canonical.sh",
+    "verify:dna": "node scripts/release.mjs verify-dna",
+    "verify:artefacts": "node scripts/release.mjs verify-artefacts",
+    "verify:reproducible": "bash scripts/verify-reproducible.sh",
     "test:geo": "cargo test -p geo_utils",
-    "test": "npm run build:happ && cargo test"
+    "test": "npm run build:happ && cargo test",
+    "test:e2e:mock": "npm --prefix e2e run test:mock",
+    "test:e2e:live": "npm --prefix e2e run test:live",
+    "demo": "node scripts/demo.mjs"
   },
   "devDependencies": {
     "@holochain/hc-spin": "^0.700.0",

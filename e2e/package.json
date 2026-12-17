@@ -1,0 +1,12 @@
+{
+  "name": "holohomes-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:mock": "playwright test --project=mock",
+    "test:live": "playwright test --project=live"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0"
+  }
+}

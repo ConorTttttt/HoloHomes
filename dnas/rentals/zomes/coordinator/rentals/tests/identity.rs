@@ -18,7 +18,11 @@ struct CreateExternalLinkInput {
 
 /// What Flowsta Vault's `POST /link-identity` does: sort the two raw 39-byte agent keys,
 /// concatenate them, and sign the 78 raw bytes with the Vault's Ed25519 key.
-fn vault_sign(vault_key: &SigningKey, vault_agent: &AgentPubKey, app_agent: &AgentPubKey) -> Vec<u8> {
+fn vault_sign(
+    vault_key: &SigningKey,
+    vault_agent: &AgentPubKey,
+    app_agent: &AgentPubKey,
+) -> Vec<u8> {
     let mut keys = [
         vault_agent.get_raw_39().to_vec(),
         app_agent.get_raw_39().to_vec(),
@@ -104,9 +108,16 @@ async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
     await_consistency(&cells).await.unwrap();
 
     let reviews: ListingReviews = host
-        .call(&cells[0].zome("rentals"), "get_reviews_for_listing", listing.clone())
+        .call(
+            &cells[0].zome("rentals"),
+            "get_reviews_for_listing",
+            listing.clone(),
+        )
         .await;
-    assert_eq!(reviews.reviews[0].flowsta_identity, Some(vault_agent.clone()));
+    assert_eq!(
+        reviews.reviews[0].flowsta_identity,
+        Some(vault_agent.clone())
+    );
     assert_eq!(reviews.summary.verified_review_count, 1);
 
     // Revoking the attestation removes the verified badge.
@@ -119,7 +130,11 @@ async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
         .await;
     assert!(linked.is_empty());
     let reviews: ListingReviews = host
-        .call(&cells[0].zome("rentals"), "get_reviews_for_listing", listing)
+        .call(
+            &cells[0].zome("rentals"),
+            "get_reviews_for_listing",
+            listing,
+        )
         .await;
     assert_eq!(reviews.reviews[0].flowsta_identity, None);
     assert_eq!(reviews.summary.verified_review_count, 0);

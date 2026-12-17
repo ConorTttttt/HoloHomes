@@ -13,8 +13,8 @@ members = [
 resolver = "2"
 
 [workspace.dependencies]
-hdi = "=0.8.0"
-hdk = "=0.7.0"
+hdi = "=0.8.1"
+hdk = "=0.7.1"
 holochain_serialized_bytes = "*"
 serde = "1.0"
 serde_bytes = "0.11"
@@ -27,7 +27,7 @@ geohash = "=0.13.2"
 
 [workspace.dependencies.holochain]
 default-features = false
-version = "0.7.0"
+version = "0.7.1"
 
 [workspace.dependencies.geo_utils]
 path = "crates/geo_utils"

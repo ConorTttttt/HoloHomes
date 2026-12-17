@@ -1,0 +1,137 @@
+# Reproducible build check (docs/REPRODUCIBLE_BUILDS.md): the same commit is built on separate
+# runners, from checkouts at different absolute paths, in the pinned Nix shell and with plain rustup,
+# and every artefact must be byte-identical and match the committed DNA identity. Nothing is
+# published; an unexpected DNA identity change fails the run and is never accepted automatically.
+name: Reproducible build
+
+on:
+  push:
+    branches: [main, 'integration/**']
+  pull_request:
+    paths:
+      - 'dnas/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'flake.*'
+      - 'rust-toolchain.toml'
+      - 'release/**'
+      - 'scripts/build-happ.sh'
+      - 'scripts/build-canonical.sh'
+      - 'scripts/canonical-env.sh'
+      - 'scripts/release.mjs'
+      - 'workdir/**'
+      - '.github/workflows/reproducible.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: reproducible-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  nix-build:
+    name: Nix build (${{ matrix.runner }}, ${{ matrix.checkout }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            checkout: holohomes
+          # Another runner image and a deeper checkout path. Not a path with spaces here: inside
+          # `nix develop` the C compiler wrapper splits NIX_LDFLAGS (which holds the checkout path)
+          # on whitespace, so host build scripts cannot link. The rustup build covers spaces.
+          - runner: ubuntu-22.04
+            checkout: deeper/another-checkout/hh
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ${{ matrix.checkout }}
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v15
+        with:
+          name: holochain-ci
+      # No cargo cache: each build starts from an empty target directory and a fresh CARGO_HOME.
+      - name: Canonical build
+        working-directory: ${{ matrix.checkout }}
+        env:
+          HH_SKIP_IDENTITY_CHECK: '1'
+          CARGO_HOME: ${{ runner.temp }}/cargo-home
+          TMPDIR: ${{ runner.temp }}
+        run: nix develop -c npm run build:canonical
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repro-nix-${{ matrix.runner }}
+          path: |
+            ${{ matrix.checkout }}/dist/holo_airbnb.happ
+            ${{ matrix.checkout }}/dist/rentals.dna
+            ${{ matrix.checkout }}/dist/wasm/*.wasm
+            ${{ matrix.checkout }}/dist/holohomes-manifest.json
+          retention-days: 7
+
+  # A build outside Nix: rustup's 1.99.0 on the runner image, another user directory layout.
+  rustup-build:
+    name: rustup build (wasm only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/rustup checkout with spaces
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          targets: wasm32-unknown-unknown
+      - name: Build the zomes (canonical configuration, strict)
+        working-directory: src/rustup checkout with spaces
+        env:
+          HH_CANONICAL_STRICT: '1'
+          CARGO_TARGET_DIR: ${{ runner.temp }}/rustup-target
+        run: npm run build:zomes
+      - run: mkdir -p wasm && cp "$RUNNER_TEMP"/rustup-target/wasm32-unknown-unknown/release/{rentals_integrity,agent_linking_integrity,rentals,agent_linking}.wasm wasm/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repro-rustup
+          path: wasm/*.wasm
+          retention-days: 7
+
+  compare:
+    name: Compare builds and check the DNA identity
+    needs: [nix-build, rustup-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v15
+        with:
+          name: holochain-ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: builds
+      - name: Byte-compare the two Nix builds
+        run: nix develop -c node scripts/release.mjs compare builds/repro-nix-ubuntu-24.04 builds/repro-nix-ubuntu-22.04 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+      - name: Byte-compare the rustup build's wasm with the Nix build's
+        run: |
+          set -o pipefail
+          (cd builds/repro-nix-ubuntu-24.04/wasm && sha256sum *.wasm) > nix.sums
+          (cd builds/repro-rustup && sha256sum *.wasm) > rustup.sums
+          diff nix.sums rustup.sums && echo "rustup wasm identical to the Nix build's" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: DNA identity (fails on any unexpected change)
+        run: nix develop -c npm run verify:dna -- --dist builds/repro-nix-ubuntu-24.04 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+      # An intended DNA change edits release/dna-identity.json by hand in the same pull request
+      # (docs/DNA_VERSIONING.md); make that visible to reviewers.
+      - name: Declared DNA identity change
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --quiet "origin/${{ github.base_ref }}"...HEAD -- release/dna-identity.json; then
+            echo "This pull request does not change the expected DNA identity." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning title=DNA identity change::This pull request changes release/dna-identity.json: a new DNA, so a new network. Review it against docs/DNA_VERSIONING.md."
+            { echo '### Declared DNA identity change'; echo '```diff'; git diff "origin/${{ github.base_ref }}"...HEAD -- release/dna-identity.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi

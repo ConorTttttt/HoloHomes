@@ -1,6 +1,10 @@
 pub mod booking;
+pub mod lifecycle;
 pub mod listing;
+pub mod message;
+pub mod payment;
 pub mod photo;
+pub mod pricing;
 pub mod review;
 pub mod search;
 
@@ -194,14 +198,16 @@ where
         payload,
     )? {
         ZomeCallResponse::Ok(result) => result.decode().map_err(|e| {
-            guest_error(format!("Could not decode {zome_name}/{fn_name} response: {e:?}"))
+            guest_error(format!(
+                "Could not decode {zome_name}/{fn_name} response: {e:?}"
+            ))
         }),
         ZomeCallResponse::Unauthorized(auth, _, zome, func) => Err(guest_error(format!(
             "Unauthorized: {zome}/{func} ({auth:?})"
         ))),
-        ZomeCallResponse::AuthenticationFailed(_, agent) => Err(guest_error(format!(
-            "Authentication failed for {agent:?}"
-        ))),
+        ZomeCallResponse::AuthenticationFailed(_, agent) => {
+            Err(guest_error(format!("Authentication failed for {agent:?}")))
+        }
         ZomeCallResponse::NetworkError(e) => Err(guest_error(format!("Network error: {e}"))),
         ZomeCallResponse::CountersigningSession(e) => Err(guest_error(format!(
             "Countersigning session failed to start: {e}"
