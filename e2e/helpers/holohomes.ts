@@ -66,9 +66,16 @@ async function dismissOnboardingIfOpen(page: Page): Promise<void> {
 export async function openDevnetSession(
   browser: Browser,
   agentName: 'guest' | 'host' | 'holohomes-ops',
+  opts: {
+    /** Context options, e.g. a phone viewport. */
+    context?: Parameters<Browser['newContext']>[0];
+    /** Runs before the page loads (e.g. to route its WebSockets). */
+    beforeLoad?: (page: Page) => Promise<void>;
+  } = {},
 ): Promise<AgentSession> {
-  const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  const context = await browser.newContext(opts.context ?? { viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
+  await opts.beforeLoad?.(page);
   await page.goto(`/?devnet=${agentName}`);
   await expect(page.getByRole('banner')).toBeVisible({ timeout: 30_000 });
   await dismissOnboardingIfOpen(page);
@@ -413,6 +420,8 @@ export async function createLiveListingDirect(opts: {
   currency: 'GBP' | 'EUR' | 'USD';
   lat?: number;
   lng?: number;
+  /** hh-pricing-v2 rules: weekend_multiplier, cleaning_fee, discounts, custom_day_prices. */
+  rules?: Record<string, unknown>;
 }): Promise<string> {
   const dn = loadDevnetJson();
   const admin = await connectAdmin(dn.adminPort);
@@ -435,6 +444,7 @@ export async function createLiveListingDirect(opts: {
       bathrooms: 1,
       amenities: ['Wifi', 'Kitchen'],
       host_name: 'Test host',
+      ...(opts.rules ?? {}),
     })) as { signed_action: { hashed: { hash: Uint8Array } } };
     return b64(rec.signed_action.hashed.hash);
   } finally {
@@ -477,4 +487,87 @@ export async function triggerTestEscrowSetup(opts: {
     await Promise.allSettled(clients.map(c => c.client.close()));
     await admin.client.close().catch(() => {});
   }
+}
+
+/** The host changes a listing's price (hh-pricing-v2 fields), as the host's own client would. */
+export async function updateListingPricingDirect(
+  listingHash: string,
+  changes: Record<string, unknown>,
+  title: string,
+): Promise<void> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const hostApp = await connectApp(admin, dn.appPort, 'holohomes-host');
+    clients.push(hostApp as never);
+    const hostHH = new HoloHomesClient(hostApp);
+    const latest = (await hostHH.call('get_listing', raw(listingHash))) as { signed_action: { hashed: { hash: Uint8Array } } };
+    await hostHH.call('update_listing', {
+      original_listing_hash: raw(listingHash),
+      previous_listing_hash: latest.signed_action.hashed.hash,
+      title,
+      description: 'E2E test listing (price changed).',
+      max_guests: 4,
+      status: 'Active',
+      ...changes,
+    });
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}
+
+/** The GBP escrow service's deposit nights and fee, as the coordinator prices with them. */
+export async function escrowServiceParams(currency = 'HHT-GBP'): Promise<{ depositNights: number; serviceFee: string }> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const app = await connectApp(admin, dn.appPort, 'holohomes-guest');
+    clients.push(app as never);
+    const services = await new HoloHomesClient(app).getEscrowServices();
+    const svc = services.find(s => s.service.currency === currency && s.service.code_template === dn.network.codeTemplate);
+    if (!svc) throw new Error(`no ${currency} escrow service on the devnet`);
+    return { depositNights: svc.service.deposit_nights, serviceFee: svc.service.service_fee };
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}
+
+/** "−1,234.5 HHT-GBP" → "-1234.5": the exact amount a wallet card shows, for exact comparison. */
+export function amountOf(text: string): string {
+  const m = /(-|−)?([\d,]+(?:\.\d+)?)/.exec(text.replace(/\s/g, ''));
+  if (!m) throw new Error(`no amount in ${JSON.stringify(text)}`);
+  return `${m[1] ? '-' : ''}${m[2].replace(/,/g, '')}`;
+}
+
+/**
+ * Routes a page's conductor WebSockets (the devnet app port) through Playwright, so a test can
+ * drop every live connection and refuse new ones, as a stopped or unreachable conductor would,
+ * and then let them through again. Install before the page loads.
+ */
+export async function controllableConductorLink(page: Page): Promise<{ drop: () => Promise<void>; restore: () => void }> {
+  const dn = loadDevnetJson();
+  let blocked = false;
+  const open = new Set<{ close: (o?: { code?: number; reason?: string }) => Promise<void> }>();
+  await page.routeWebSocket(new RegExp(`:${dn.appPort}(/|$)`), ws => {
+    if (blocked) {
+      void ws.close({ code: 1011, reason: 'conductor unreachable (test)' });
+      return;
+    }
+    ws.connectToServer();
+    open.add(ws);
+    ws.onClose(() => open.delete(ws));
+  });
+  return {
+    drop: async () => {
+      blocked = true;
+      await Promise.allSettled([...open].map(ws => ws.close({ code: 1011, reason: 'conductor unreachable (test)' })));
+    },
+    restore: () => {
+      blocked = false;
+    },
+  };
 }

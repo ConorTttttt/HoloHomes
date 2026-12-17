@@ -25,6 +25,8 @@ import {
 mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
+  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
+
   test('executes full guest/host/executor booking lifecycle with live Unyt settlement and conservation', async ({
     browser,
   }) => {

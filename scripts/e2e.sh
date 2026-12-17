@@ -3,6 +3,8 @@
 #
 #   bash scripts/e2e.sh mock [playwright args…]   # UI only: no conductor
 #   bash scripts/e2e.sh live [playwright args…]   # devnet (conductor, executor, oracle) + UI
+#   bash scripts/e2e.sh live-manual [args…]       # the same without the automatic executor: the
+#                                                 # specs run executor passes themselves (live-04)
 #
 # Everything a run creates goes under HOLOHOMES_E2E_DIR (default: a new directory under
 # ${TMPDIR:-/tmp}): the devnet's conductor data and devnet.json, screenshots and the logs. A
@@ -15,9 +17,15 @@
 # under a memory cap, one at a time (docs/TESTING.md).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PROJECT="${1:?usage: scripts/e2e.sh mock|live [playwright args…]}"
+MODE="${1:?usage: scripts/e2e.sh mock|live|live-manual [playwright args…]}"
 shift
-case "$PROJECT" in mock | live) ;; *) echo "unknown project: $PROJECT" >&2; exit 2 ;; esac
+DEMO_FLAGS=()
+case "$MODE" in
+  mock) PROJECT=mock ;;
+  live) PROJECT=live; export HOLOHOMES_E2E_EXECUTOR=auto ;;
+  live-manual) PROJECT=live; export HOLOHOMES_E2E_EXECUTOR=manual; DEMO_FLAGS=(--no-executor) ;;
+  *) echo "unknown mode: $MODE" >&2; exit 2 ;;
+esac
 
 RUN_DIR="${HOLOHOMES_E2E_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/holohomes-e2e.XXXXXX")}"
 mkdir -p "$RUN_DIR"
@@ -49,7 +57,8 @@ stop_stack() {
 trap stop_stack EXIT
 
 if [ "$PROJECT" = live ]; then
-  setsid node "$ROOT/scripts/demo.mjs" >"$RUN_DIR/stack.log" 2>&1 &
+  echo "[e2e] executor: $HOLOHOMES_E2E_EXECUTOR"
+  setsid node "$ROOT/scripts/demo.mjs" "${DEMO_FLAGS[@]}" >"$RUN_DIR/stack.log" 2>&1 &
   STACK_PID=$!
   ready="HoloHomes + Live Unyt Devnet Demo Ready"
 else
