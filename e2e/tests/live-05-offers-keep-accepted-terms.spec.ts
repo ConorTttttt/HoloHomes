@@ -71,7 +71,7 @@ test.describe('Live: host offers and accepted booking terms', () => {
       await card.getByRole('button', { name: /Manage pricing & offers/ }).click();
       const mgr = hPage.getByTestId('pricing-offers-manager');
       await expect(mgr).toBeVisible();
-      await expect(mgr.getByTestId('booking-terms-note')).toContainText('Accepted bookings keep the amounts in their signed terms');
+      await expect(mgr.getByTestId('booking-terms-note')).toContainText('1 accepted booking keeps the amounts in its signed terms');
       await mgr.getByLabel('Nightly rate (£)').fill('95');
       await mgr.getByLabel('Cleaning fee (£)').fill('40');
       await mgr.getByRole('button', { name: 'Add Weekly discount' }).click();
