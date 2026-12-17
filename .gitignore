@@ -11,7 +11,7 @@
 /.cargo/
 
 # package manager
-/**/node_modules/
+node_modules
 /.yarn
 
 # generated and compiled files
@@ -24,3 +24,12 @@
 .hc*
 .running
 .hc
+.tools/
+e2e/test-results/
+e2e/playwright-report/
+/unyt/vendor
+/unyt/.devnet
+.env
+.env.local
+.env.*.local
+sweep.timestamp
