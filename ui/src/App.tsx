@@ -58,6 +58,21 @@ import { TripsView } from './components/TripsView';
 import { HostDashboard } from './components/HostDashboard';
 import { IdentityDrawer } from './components/IdentityDrawer';
 import { Footer } from './components/Footer';
+import { WalletPage } from './features/wallet/WalletPage';
+import { notifyWalletMutation } from './features/wallet/walletEvents';
+import { useWallet } from './features/wallet/useWallet';
+import { AccountDashboard } from './features/account/AccountDashboard';
+import { OnboardingModal } from './features/onboarding/OnboardingModal';
+import {
+  defaultOnboardingPreferences,
+  loadOnboardingPreferences,
+  saveOnboardingPreferences,
+  shouldShowOnboarding,
+} from './features/onboarding/onboardingStorage';
+import type {
+  ExperiencePreference,
+  OnboardingPreferences,
+} from './features/onboarding/onboardingTypes';
 
 const DEFAULT_CENTER: GeoPoint = { lat: 38.7075, lng: -9.1364 };
 const DEFAULT_DESTINATION = 'Lisbon, Portugal';
@@ -80,7 +95,12 @@ export default function App() {
   );
   const [adapterError, setAdapterError] = useState<string | null>(null);
   const [adapterRetryCount, setAdapterRetryCount] = useState(0);
-  const [activeView, setActiveView] = useState<AppView>('explore');
+  const [activeView, setActiveView] = useState<AppView>(() => {
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('walletScenario')) {
+      return 'wallet';
+    }
+    return 'explore';
+  });
   const [selectedListingHash, setSelectedListingHash] = useState<ActionHash | null>(null);
   const [detailPrefillWindow, setDetailPrefillWindow] = useState<OpenWindowMatch | null>(null);
   const [viewMode, setViewMode] = useState<'split' | 'list'>('split');
@@ -126,6 +146,10 @@ export default function App() {
   const [allMatchesByHash, setAllMatchesByHash] = useState<Record<ActionHash, ListingMatch>>({});
   const [myIdentityLinks, setMyIdentityLinks] = useState<IdentityLink[]>([]);
   const [identityDrawerOpen, setIdentityDrawerOpen] = useState(false);
+  const [onboardingPrefs, setOnboardingPrefs] = useState<OnboardingPreferences>(() =>
+    defaultOnboardingPreferences(),
+  );
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
 
   // Interactive & dev states
   const [hoveredHash, setHoveredHash] = useState<ActionHash | null>(null);
@@ -169,7 +193,7 @@ export default function App() {
     [adapter],
   );
 
-  // Load persisted per-agent notification state when adapter connects
+  // Load persisted per-agent notification & onboarding state when adapter connects
   useEffect(() => {
     if (!adapter) return;
     const loaded = loadAgentNotificationState(adapter.myAgent);
@@ -177,6 +201,13 @@ export default function App() {
     notifStateRef.current = loaded;
     notifBaselineSeededRef.current = false;
     seenMessageIdsRef.current = new Set();
+
+    const loadedOnboarding = loadOnboardingPreferences(adapter.myAgent);
+    setOnboardingPrefs(loadedOnboarding);
+    const hasScenarioParam =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('walletScenario');
+    setOnboardingOpen(!hasScenarioParam && shouldShowOnboarding(loadedOnboarding));
   }, [adapter]);
 
   const handleMarkThreadRead = useCallback(
@@ -518,6 +549,7 @@ export default function App() {
 
   const refreshAll = useCallback(async () => {
     await Promise.all([runSearch(), refreshUserState()]);
+    notifyWalletMutation('bookings-updated');
   }, [runSearch, refreshUserState]);
 
   // Lightweight 5s background poll when tab is visible: refreshes trips, incoming requests,
@@ -913,6 +945,63 @@ export default function App() {
     });
   }, []);
 
+  const wallet = useWallet({
+    agentKey: adapter?.myAgent ?? '',
+    guestBookings: myBookings,
+    hostBookings: incomingRequests,
+    listingsByHash: allListingsLookup,
+    photosByHash,
+    active: activeView === 'wallet',
+    onRefreshBookings: refreshUserState,
+  });
+
+  const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', _bookingHash: string) => {
+    setSelectedListingHash(null);
+    setActiveView(role === 'host' ? 'host' : 'trips');
+  }, []);
+
+  const handleChangeExperience = useCallback(
+    (experience: ExperiencePreference) => {
+      if (!adapter) return;
+      const next = saveOnboardingPreferences(adapter.myAgent, {
+        ...onboardingPrefs,
+        experience,
+      });
+      setOnboardingPrefs(next);
+      showToast('Navigation preference updated.');
+    },
+    [adapter, onboardingPrefs, showToast],
+  );
+
+  const handleCompleteOnboarding = useCallback(
+    (experience: ExperiencePreference, nextAction: 'explore' | 'host' | 'wallet') => {
+      if (!adapter) return;
+      const next = saveOnboardingPreferences(adapter.myAgent, {
+        version: 1,
+        completed: true,
+        skipped: false,
+        experience,
+        completedAt: Date.now(),
+      });
+      setOnboardingPrefs(next);
+      setOnboardingOpen(false);
+      setSelectedListingHash(null);
+      setActiveView(nextAction);
+    },
+    [adapter],
+  );
+
+  const handleSkipOnboarding = useCallback(() => {
+    if (adapter) {
+      const next = saveOnboardingPreferences(adapter.myAgent, {
+        ...onboardingPrefs,
+        skipped: true,
+      });
+      setOnboardingPrefs(next);
+    }
+    setOnboardingOpen(false);
+  }, [adapter, onboardingPrefs]);
+
   const pendingHostCount = incomingRequests.filter((r) => lifecycleOf(r).status === 'Requested').length;
   const upcomingTripsCount = myBookings.filter((b) => {
     const group = tripGroup(lifecycleOf(b));
@@ -955,8 +1044,8 @@ export default function App() {
 
   return (
     <div
-      className={`flex min-h-screen flex-col bg-[#FAF9F6] text-[#231D1A] ${
-        showCompareBar ? 'pb-20 md:pb-16' : ''
+      className={`flex min-h-screen flex-col bg-[#FAF9F6] text-[#231D1A] pb-14 md:pb-0 ${
+        showCompareBar ? 'pb-24 md:pb-16' : ''
       }`}
     >
       <Header
@@ -1290,7 +1379,7 @@ export default function App() {
             messagesVersion={messagesVersion}
             onMarkThreadRead={handleMarkThreadRead}
             onOpenListing={(h) => openListingDetail(h)}
-            onOpenIdentity={() => setIdentityDrawerOpen(true)}
+            onOpenIdentity={() => setActiveView('account')}
             onReviewSubmitted={refreshAll}
             onToast={showToast}
           />
@@ -1318,6 +1407,104 @@ export default function App() {
             onRefresh={refreshAll}
             onOpenListing={(h) => openListingDetail(h)}
             onToast={showToast}
+          />
+        </main>
+      )}
+
+      {/* TRAVEL WALLET VIEW */}
+      {activeView === 'wallet' && (
+        <main className="flex-1">
+          <WalletPage
+            snapshot={wallet.snapshot}
+            isLoading={wallet.isLoading}
+            isRefreshing={wallet.isRefreshing}
+            isStale={wallet.isStale}
+            canUseMockScenarios={wallet.canUseMockScenarios}
+            mockScenarioId={wallet.mockScenarioId}
+            isCollectingPayouts={wallet.isCollectingPayouts}
+            collectionProgress={wallet.collectionProgress}
+            lastCollectionResult={wallet.lastCollectionResult}
+            onCollectPayouts={() => void wallet.collectPayouts()}
+            onSelectMockScenario={wallet.setMockScenarioId}
+            onRefresh={() =>
+              void wallet.refresh({
+                forceReconnect:
+                  wallet.snapshot?.status === 'error' ||
+                  wallet.snapshot?.status === 'disconnected',
+                syncBookings: true,
+              })
+            }
+            onOpenBooking={handleOpenBookingFromWallet}
+          />
+        </main>
+      )}
+
+      {/* ACCOUNT DASHBOARD */}
+      {activeView === 'account' && (
+        <main className="flex-1">
+          <AccountDashboard
+            myAgent={adapter.myAgent}
+            identityLinks={myIdentityLinks}
+            myListings={myListings}
+            upcomingTripsCount={upcomingTripsCount}
+            pendingHostCount={pendingHostCount}
+            savedCount={savedHashes.length}
+            currency={currency}
+            onboardingPreferences={onboardingPrefs}
+            walletSnapshot={wallet.snapshot}
+            walletLoading={wallet.isLoading}
+            isMockMode={!inLauncherEnv && wallet.canUseMockScenarios}
+            latencyMs={latencyMs}
+            drawIndexCells={drawIndexCells}
+            onChangeCurrency={handleChangeCurrency}
+            onChangeExperience={handleChangeExperience}
+            onReopenOnboarding={() => setOnboardingOpen(true)}
+            onOpenWallet={() => setActiveView('wallet')}
+            onOpenTrips={() => setActiveView('trips')}
+            onOpenHosting={() => setActiveView('host')}
+            onLinkIdentity={async () => {
+              await adapter.simulateFlowstaVaultLink();
+              await refreshAll();
+              showToast('Flowsta identity linked.');
+            }}
+            onRevokeLink={async (attestationHash) => {
+              await adapter.revokeLink(attestationHash);
+              await refreshAll();
+              showToast('Flowsta identity unlinked.');
+            }}
+            onToggleLatency={() => {
+              const next = latencyMs === 0 ? 500 : 0;
+              adapter.setSimulatedLatencyMs(next);
+              setLatencyMs(next);
+              showToast(`Simulated network latency set to ${next}ms.`);
+            }}
+            onToggleDrawIndexCells={() => {
+              setDrawIndexCells((prev) => !prev);
+              setSelectedListingHash(null);
+              setActiveView('explore');
+              setViewMode('split');
+            }}
+            onResetDemo={() => {
+              adapter.resetDemoState();
+              setSelectedCategory('All');
+              setFilters(DEFAULT_FILTERS);
+              setDrawIndexCells(false);
+              setCenter(DEFAULT_CENTER);
+              setDestinationLabel(DEFAULT_DESTINATION);
+              setRadiusKm(15);
+              setDateConfig(DEFAULT_DATE_SEARCH_CONFIG);
+              setMinGuests(1);
+              setSortBy('recommended');
+              setSelectedListingHash(null);
+              setDetailPrefillWindow(null);
+              setMobileMapOpen(false);
+              setCurrency('GBP');
+              setCompareHashes([]);
+              setCompareModalOpen(false);
+              void adapter.getSavedTripLists().then(setSavedTripLists);
+              refreshAll();
+              showToast('Reset demo stays to initial 14 European homes.');
+            }}
           />
         </main>
       )}
@@ -1431,6 +1618,21 @@ export default function App() {
           refreshAll();
           showToast('Reset demo stays to initial 14 European homes.');
         }}
+      />
+
+      <OnboardingModal
+        open={onboardingOpen}
+        preferences={onboardingPrefs}
+        identityLinks={myIdentityLinks}
+        walletSnapshot={wallet.snapshot}
+        isMockMode={!inLauncherEnv && wallet.canUseMockScenarios}
+        onLinkIdentity={async () => {
+          await adapter.simulateFlowstaVaultLink();
+          await refreshAll();
+          showToast('Flowsta identity linked.');
+        }}
+        onComplete={handleCompleteOnboarding}
+        onSkip={handleSkipOnboarding}
       />
 
       {/* Toast Stack */}

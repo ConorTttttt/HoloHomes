@@ -22,6 +22,8 @@ import {
 import { addAmounts, b64, raw, subAmounts, toMicros, unitAmount, type UnytTransaction } from '../../../unyt/lib/transactor.ts';
 import { getEscrowSession, type EscrowSession } from './session';
 import { statusExplanation, type BookingLifecycle } from '../lib/bookingLifecycle';
+import { EscrowPaymentBreakdown } from '../features/payment/EscrowPaymentBreakdown';
+import { notifyWalletMutation } from '../features/wallet/walletEvents';
 
 type Viewer = 'guest' | 'host';
 type Props = {
@@ -167,6 +169,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const [view, setView] = useState<BookingPaymentView | null>(null);
   const [history, setHistory] = useState<(EscrowExecution & { problems: string[] })[]>([]);
   const [balance, setBalance] = useState<string | null>(null);
+  const [creditLimit, setCreditLimit] = useState<string | null>(null);
   const [arriving, setArriving] = useState('0');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
@@ -195,6 +198,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         try {
           for (const tx of mine) await session.unyt.createReceiptFromRave(tx.id, 'HoloHomes booking payout');
           setArriving('0');
+          notifyWalletMutation('escrow-receipt');
         } catch {
           /* retried on the next refresh */
         } finally {
@@ -202,8 +206,23 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         }
       }
     }
-    // The balance in this booking's currency: each HHT unit is a separate ledger balance.
-    if (v) setBalance(unitAmount((await session.unyt.getLedger()).balance, v.terms.unit_index));
+    // The balance and credit limit in this booking's currency: each HHT unit is a separate ledger balance.
+    if (v) {
+      const unitKey = String(v.terms.unit_index);
+      const [ledger, creditMap] = await Promise.all([
+        session.unyt.getLedger(),
+        session.unyt.getMyCurrentAppliedCreditLimit().catch(() => null),
+      ]);
+      const creditVal = creditMap && unitKey in creditMap ? unitAmount(creditMap, unitKey) : null;
+      const balVal =
+        unitKey in (ledger.balance ?? {})
+          ? unitAmount(ledger.balance, unitKey)
+          : creditVal !== null
+            ? '0'
+            : null;
+      setCreditLimit(creditVal);
+      setBalance(balVal);
+    }
   }, [session, requestHash]);
 
   // An action's confirmation ("Payment sent…") is stale once the booking has moved on.
@@ -275,6 +294,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       setMessage({ text: done });
       await refresh();
       await onChanged?.();
+      notifyWalletMutation('escrow-action');
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true });
     } finally {
@@ -331,6 +351,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       aria-label={viewer === 'guest' ? 'Your payment' : 'Your earnings'}
       className="mt-4 rounded-2xl border border-[#E8E2D9] bg-[#FBF8F4] p-4 text-xs text-[#231D1A]"
       data-testid={`escrow-panel-${viewer}`}
+      data-request-hash={requestHash}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -361,6 +382,16 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             The escrow executor has not acted for a while and may be offline. Nothing has been released or refunded
             yet; it catches up when it comes back.
           </p>
+        )}
+        {viewer === 'guest' && canPay && (
+          <div className="mt-3">
+            <EscrowPaymentBreakdown
+              view={view}
+              availableBalance={balance}
+              creditLimit={creditLimit}
+              compact
+            />
+          </div>
         )}
         {(primary || (viewer === 'guest' && checkout)) && (
           <div className="mt-3 flex flex-wrap gap-2">
