@@ -177,6 +177,20 @@ a separate node with its own data directory, keystore and connection file, and t
 | `diagnose` on all three while running | Conductor running; 3–4 known peers on each cell; wallet connected. No keys, tokens, addresses or home paths in any report. |
 | Preflight on an existing data directory | The host's own: "will be reused". The host's directory given to the guest: `FAIL`, "each participant has its own identity and --data directory". |
 
+A second rehearsal used the release-candidate build (canonical DNA, manifest recording Holochain 0.7.1) and the
+automated script `unyt/devnet/rehearse-network.sh`:
+
+| Check | Result |
+|---|---|
+| Preflight on the operator, host and guest | `Ready.` on all three |
+| Network up (operator, host and guest joined) | 148 s |
+| Listing search, request, signed terms | Guest finds the listing; request and itemised terms (155 HHT-GBP) cross between conductors |
+| Executor locks the payment | Guest and host both read Confirmed / FundsLocked (9 s) |
+| `diagnose` while the booking is paid | Guest and host report the booking as Confirmed / FundsLocked; the operator's report lists it as executor work. No keys, tokens, addresses or home paths in any report. |
+| Guest restart | Same agent key |
+| Mismatched network file, DNA, directory or seed | Each refused with an explanation |
+| Peak memory, all three nodes | 4 GB |
+
 The booking, payment, settlement and restart steps across separate conductors are covered by the automated
 multi-conductor suites. Suite 13 is a booking journey across independent conductors; suite 14 covers offline,
 crash, restart and competing guests ([MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md)). The browser steps

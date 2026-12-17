@@ -837,6 +837,59 @@ Playwright now keeps a trace and screenshots for failed tests.
 3. **One trusted executor key**, with no failover on the pinned Unyt.
 4. **Review and merge of the draft PR** into `main`, and any release tag, need the owner.
 
+## Release candidate milestone (supervised alpha)
+
+No application features changed in this milestone. It added tools for testers and operators, documentation, and a
+distribution package for a supervised test across separate machines.
+
+### Tools
+
+- `npm run preflight -w unyt`: read-only checks before a node starts. It checks the runtime, package checksums,
+  the manifest, the canonical DNA, the Unyt release, storage, memory, ports, bootstrap reachability, the clock and
+  who owns the data directory.
+- `npm run diagnose -w unyt`: a report for the supervisor. It covers versions, the DNA, connection and sync state,
+  booking lifecycle states, wallet state and grouped conductor warnings. It contains no keys, tokens, message text,
+  titles or addresses.
+- `scripts/package-alpha.sh`: the distribution package, built from a canonical build and re-checked before packing.
+  It refuses private files and personal paths. The tarball is reproducible: packaging the same build twice gives
+  the same bytes.
+- The manifest's `supportedConductor` now states the runtime HoloHomes needs (Holochain 0.7.1). It used to record
+  the conductor on the build machine's PATH.
+
+### Unyt redistribution
+
+`unyt.happ` is built from unyt-app, which is licensed FSL-1.1-ALv2. unyt-sandbox is Apache-2.0 and the smart
+agreement library is MIT. The package does not bundle Unyt. It records the release tag, the file digests and the
+library commit. Each machine fetches Unyt with `npm run fetch -w unyt`, which refuses files with a different sha256.
+
+### Documentation
+
+- The README is now an overview for first-time readers. The technical sections moved to
+  [ARCHITECTURE.md](ARCHITECTURE.md).
+- New guides: [ALPHA_TESTER_GUIDE.md](ALPHA_TESTER_GUIDE.md), [ALPHA_OPERATOR_GUIDE.md](ALPHA_OPERATOR_GUIDE.md),
+  [PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md), [ALPHA_TEST_CHECKLIST.md](ALPHA_TEST_CHECKLIST.md),
+  [TROUBLESHOOTING.md](TROUBLESHOOTING.md) and draft release notes,
+  [releases/v0.1.0-alpha.1.md](releases/v0.1.0-alpha.1.md).
+- Personal and machine-specific paths were removed from the public documents.
+
+### Results
+
+- The release-candidate build reproduces the canonical DNA `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`
+  and hApp sha256 `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184`.
+- The three-node rehearsal on one machine passed: all preflights ready, payment locked, diagnostics correct and
+  free of private data ([PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md#rehearsal-on-one-machine)).
+- UI 94/94 and Unyt unit 89/89 tests pass; the type check is clean.
+- **The physical test across separate machines has not run yet.**
+
+### Remaining blockers for a public release
+
+1. The physical test on three machines (scenarios 1 and 2a).
+2. The repository has no licence file.
+3. Unyt is not bundled (see above); each machine fetches it.
+4. One trusted executor key, with no failover on the pinned Unyt.
+5. No standalone wallet provisioning; testers use `net:join`.
+6. Merging the draft PR and tagging a release are the owner's decisions.
+
 ## Outstanding work
 
 ### Wallet work
@@ -851,6 +904,6 @@ Playwright now keeps a trace and screenshots for failed tests.
   stray empty files `devnet` and `node` in `holohomes/`.
 - Automate coordinator-only updates on a running test network (accept several hApp checksums with one DNA identity).
 - Decide whether to tag the alpha-1.1 release commit (needs authorisation).
-- Run the multi-machine procedure ([NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md)) on separate machines; it has been
+- Run the physical test ([PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md)) on separate machines; it has been
   rehearsed on one machine only.
 - Concurrent acceptance from two devices with the same host key is not testable on one conductor and is not supported.
