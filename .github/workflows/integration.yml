@@ -52,6 +52,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      # TMPDIR points here for every step, the Nix installer included: create it first.
+      - run: mkdir -p "$HC_TMP"
       - uses: cachix/install-nix-action@v31
       - uses: cachix/cachix-action@v15
         with:
@@ -59,7 +61,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: rust-sweettest
-      - run: mkdir -p "$HC_TMP"
       - name: Toolchain versions
         run: nix develop -c bash -c 'holochain --version && hc --version && node --version && rustc --version'
       - name: Install
@@ -101,6 +102,8 @@ jobs:
         with:
           # Suite 11 builds the hApp from an older commit (scripts/build-legacy-happ.sh).
           fetch-depth: 0
+      # TMPDIR points here for every step, the Nix installer included: create it first.
+      - run: mkdir -p "$HC_TMP"
       - uses: cachix/install-nix-action@v31
       - uses: cachix/cachix-action@v15
         with:
@@ -113,7 +116,6 @@ jobs:
         with:
           path: unyt/vendor
           key: unyt-vendor-${{ hashFiles('unyt/devnet/fetch-unyt.sh') }}
-      - run: mkdir -p "$HC_TMP"
       - name: Install
         run: nix develop -c npm ci
       - name: Fetch the pinned Unyt release (sha256-verified)
@@ -157,6 +159,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      # TMPDIR points here for every step, the Nix installer included: create it first.
+      - run: mkdir -p "$HC_TMP" "$HC_TMP/reports"
       - uses: cachix/install-nix-action@v31
       - uses: cachix/cachix-action@v15
         with:
@@ -165,7 +169,6 @@ jobs:
         with:
           path: unyt/vendor
           key: unyt-vendor-${{ hashFiles('unyt/devnet/fetch-unyt.sh') }}
-      - run: mkdir -p "$HC_TMP" "$HC_TMP/reports"
       - name: Install
         run: nix develop -c npm ci
       - name: Fetch the pinned Unyt release (sha256-verified)

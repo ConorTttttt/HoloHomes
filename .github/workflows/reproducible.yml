@@ -39,8 +39,11 @@ jobs:
         include:
           - runner: ubuntu-24.04
             checkout: holohomes
+          # Another runner image and a deeper checkout path. Not a path with spaces here: inside
+          # `nix develop` the C compiler wrapper splits NIX_LDFLAGS (which holds the checkout path)
+          # on whitespace, so host build scripts cannot link. The rustup build covers spaces.
           - runner: ubuntu-22.04
-            checkout: deeper/another checkout/hh
+            checkout: deeper/another-checkout/hh
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -77,13 +80,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: src/rustup-checkout
+          path: src/rustup checkout with spaces
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.99.0
           targets: wasm32-unknown-unknown
       - name: Build the zomes (canonical configuration, strict)
-        working-directory: src/rustup-checkout
+        working-directory: src/rustup checkout with spaces
         env:
           HH_CANONICAL_STRICT: '1'
           CARGO_TARGET_DIR: ${{ runner.temp }}/rustup-target
