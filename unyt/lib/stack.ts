@@ -18,7 +18,11 @@ import { holohomesTemplate, UNYT_DIR, UNYT_HAPP } from './library.ts';
 import { HHT_UNITS, setupTestNetwork, type EscrowFiat, type NetworkSetup } from './network.ts';
 import { b64, UnytClient, type B64 } from './transactor.ts';
 
-export const HOLOHOMES_HAPP = path.resolve(UNYT_DIR, '..', 'workdir', 'holo_airbnb.happ');
+/**
+ * The HoloHomes hApp every test participant installs: workdir/holo_airbnb.happ (npm run build:happ),
+ * or HH_HAPP, e.g. dist/holo_airbnb.happ from npm run build:canonical (CI tests the canonical artefact).
+ */
+export const HOLOHOMES_HAPP = process.env.HH_HAPP ? path.resolve(process.env.HH_HAPP) : path.resolve(UNYT_DIR, '..', 'workdir', 'holo_airbnb.happ');
 export const SERVICE_FEE = '5';
 export const DEPOSIT_NIGHTS = 1;
 export const CREDIT_LIMIT = '1000';
