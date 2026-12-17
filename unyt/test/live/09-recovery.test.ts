@@ -326,6 +326,35 @@ test('TEST 6 — missing receipt: a recipient offline at settlement collects onc
   assert.equal(assessment.receipt_pending, '0');
 });
 
+test('TEST 6b — duplicate receipts: concurrent and repeated receipts for one payout credit it once (Unyt, not the client)', async () => {
+  const guest = await freshGuest();
+  const request = await booking(guest, { startInDays: 40 });
+  const { agreement, locked } = await payAndLock(guest, request);
+  const hostBefore = (await ledger([stack.host]))[stack.host.name];
+  await sendEscrowSignal(ctxOf(guest), locked, 'checkout');
+  await setOnline(stack.host, false);
+  try {
+    await executeUntil(request, v => v.state.payment_status === 'Settled', 'settled while the host is offline');
+  } finally {
+    await setOnline(stack.host, true);
+  }
+  const [rave] = await until('host sees its payout', async () => {
+    const p = await pendingReceipts(ctxOf(stack.host), agreement);
+    return p.length ? p : null;
+  });
+  // Straight to Unyt, past the app's one-collection-at-a-time guard: two devices racing.
+  const raced = await Promise.allSettled([0, 1, 2].map(() => stack.host.unyt.createReceiptFromRave(rave.id, 'race')));
+  const written = raced.filter(r => r.status === 'fulfilled').length;
+  // And later, a stale client trying again.
+  const again = await stack.host.unyt.createReceiptFromRave(rave.id, 'repeat').then(() => 'written', (e: Error) => e.message);
+  const credited = (await ledger([stack.host]))[stack.host.name] - hostBefore;
+  console.log(`[TEST 6b] concurrent receipts written: ${written}/3; repeat: ${again === 'written' ? 'written' : `refused (${again.slice(0, 120)})`}; credited ${credited}`);
+  assert.equal(credited, 150_000_000n, 'the 150 payout is credited exactly once');
+  assert.notEqual(again, 'written', 'Unyt refuses a receipt for a payout already collected');
+  assert.equal((await pendingReceipts(ctxOf(stack.host), agreement)).length, 0);
+  assert.deepEqual(await completeReceipts(ctxOf(stack.host), agreement), [], 'the app has nothing left to collect');
+});
+
 test('TEST 7 — duplicate recovery requests: repeated and parallel passes settle once', async () => {
   const guest = await freshGuest();
   const request = await booking(guest, { startInDays: 42 });
