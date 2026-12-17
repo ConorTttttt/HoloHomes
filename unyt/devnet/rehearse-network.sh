@@ -53,6 +53,10 @@ t0=$(date +%s)
 echo "rehearsal in $R with $HAPP"
 node "$REPO/scripts/release.mjs" verify-artefacts --happ "$HAPP" --manifest "$MANIFEST" --identity || fail "the distributed artefacts are not canonical"
 
+# Preflight before each node starts, as the supervised test does (docs/PHYSICAL_NETWORK_TEST.md).
+node devnet/preflight.ts --role operator --happ "$HAPP" --manifest "$MANIFEST" --data "$R/op" --listen 127.0.0.1:$PORT > "$R/preflight-operator.log" 2>&1 \
+  || { cat "$R/preflight-operator.log"; fail "operator preflight"; }
+echo "operator preflight: $(tail -1 "$R/preflight-operator.log")"
 node devnet/network-node.ts operator --listen 127.0.0.1:$PORT --public-url http://127.0.0.1:$PORT --data "$R/op" --happ "$HAPP" --manifest "$MANIFEST" > "$R/op.log" 2>&1 & OP=$!; pids+=($OP)
 waitline "$R/op.log" 'network ready' 400
 NET="$R/op/network.json"
@@ -63,13 +67,30 @@ NET="$R/op/network.json"
 [ "$(grep -c -iE 'secret|signingKey|privateKey|capSecret' "$NET")" = 0 ] || fail "network.json holds secret-looking fields"
 echo "network.json: schema 2, hApp $(json "$NET" holohomes.happSha256 | cut -c1-16)…, DNA identity $(json "$NET" holohomes.dnaIdentity), cell DNA on this network $(json "$NET" holohomesDnaHash), seed $(json "$NET" networkSeed); no secrets"
 
+node devnet/preflight.ts --role host --network "$NET" --happ "$HAPP" --data "$R/host" > "$R/preflight-host.log" 2>&1 \
+  || { cat "$R/preflight-host.log"; fail "host preflight"; }
+echo "host preflight: $(tail -1 "$R/preflight-host.log")"
 node devnet/network-node.ts join --network "$NET" --name host --data "$R/host" --connection-file "$R/host/devnet.json" --happ "$HAPP" --example-listing > "$R/host.log" 2>&1 & pids+=($!)
 waitline "$R/host.log" 'connection file for this machine' 600
+node devnet/preflight.ts --role guest --network "$NET" --happ "$HAPP" --data "$R/guest" > "$R/preflight-guest.log" 2>&1 \
+  || { cat "$R/preflight-guest.log"; fail "guest preflight"; }
+echo "guest preflight: $(tail -1 "$R/preflight-guest.log")"
 node devnet/network-node.ts join --network "$NET" --name guest --data "$R/guest" --connection-file "$R/guest/devnet.json" --happ "$HAPP" > "$R/guest.log" 2>&1 & GUEST=$!; pids+=($GUEST)
 waitline "$R/guest.log" 'connection file for this machine' 600
 echo "[$(date +%T)] network up in $(( $(date +%s) - t0 )) s"
 
 node devnet/rehearsal-check.ts "$NET" "$R/host/devnet.json" "$R/guest/devnet.json" || { tail -5 "$R/op.log"; fail "booking check"; }
+
+# Diagnostic reports from all three nodes while the paid booking exists: they must describe it, and
+# must not contain keys, tokens, capability secrets or network addresses.
+for who in host guest; do
+  node devnet/diagnose.ts --name $who --data "$R/$who" --connection-file "$R/$who/devnet.json" --out "$R/diagnostics-$who.json" > "$R/diagnose-$who.log" 2>&1 || fail "diagnose $who"
+done
+node devnet/diagnose.ts --name operator --data "$R/op" --out "$R/diagnostics-operator.json" > "$R/diagnose-operator.log" 2>&1 || fail "diagnose operator"
+if grep -lE 'privateKey|capSecret|signingKey|"token"|127\.0\.0\.1|'"$HOME" "$R"/diagnostics-*.json; then fail "a diagnostic report holds private data"; fi
+[ "$(json "$R/diagnostics-guest.json" live.holohomes.bookings.0.status)" != undefined ] || fail "the guest's report lists no booking"
+[ "$(json "$R/diagnostics-operator.json" live.holohomes.executorWork.0.status)" != undefined ] || fail "the operator's report lists no executor work"
+echo "diagnostics: guest $(grep -E '^    guest' "$R/diagnose-guest.log" | head -1 | xargs); host $(grep -E '^    host' "$R/diagnose-host.log" | head -1 | xargs); operator $(grep -E 'executor:' "$R/diagnose-operator.log" | xargs); no private data in the reports"
 
 # Restart the guest node: it must reuse its key and apps.
 key1=$(grep -oE 'joined in [0-9]+ s as [A-Za-z0-9_-]+' "$R/guest.log" | awk '{print $NF}')
