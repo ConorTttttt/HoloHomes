@@ -65,10 +65,13 @@ fn listing_input(cleaning_fee: f64) -> CreateListingInput {
     CreateListingInput {
         title: "Priced cottage".into(),
         description: "Weekend rates, a cleaning fee and a promotion".into(),
-        location: GeoPoint {
+        exact_location: GeoPoint {
             lat: 51.5072,
             lng: -0.1276,
         },
+        public_area_resolution: None,
+        private_details: None,
+        access_details: None,
         max_guests: 4,
         nightly_price: 100.0,
         currency: "GBP".into(),

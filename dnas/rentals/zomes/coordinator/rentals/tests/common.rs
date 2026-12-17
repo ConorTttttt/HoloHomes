@@ -54,7 +54,10 @@ pub async fn create_listing_with_guests(
             CreateListingInput {
                 title: title.into(),
                 description: format!("{title}, a test listing"),
-                location: GeoPoint { lat, lng },
+                exact_location: GeoPoint { lat, lng },
+                public_area_resolution: None,
+                private_details: None,
+                access_details: None,
                 max_guests,
                 nightly_price: 95.0,
                 currency: "GBP".into(),

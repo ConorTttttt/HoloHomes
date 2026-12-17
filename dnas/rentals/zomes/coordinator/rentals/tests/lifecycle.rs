@@ -131,10 +131,13 @@ async fn listing_in(w: &World, title: &str, currency: &str) -> ActionHash {
             CreateListingInput {
                 title: title.into(),
                 description: format!("{title}, a lifecycle test listing"),
-                location: GeoPoint {
+                exact_location: GeoPoint {
                     lat: 51.5072,
                     lng: -0.1276,
                 },
+                public_area_resolution: None,
+                private_details: None,
+                access_details: None,
                 max_guests: 4,
                 nightly_price: 50.0,
                 currency: currency.into(),
