@@ -6,7 +6,8 @@ import {
   type Listing,
   type ListingPhoto,
 } from '../../adapters';
-import { currentDevnet, resetEscrowSession } from '../../unyt/session';
+import { currentDevnet, currentStandaloneSession, resetEscrowSession } from '../../unyt/session';
+import { detectLauncherBridge } from './launcherBridge';
 import { notifyWalletMutation, subscribeWalletMutation } from './walletEvents';
 import { WALLET_FIXTURE_LIST } from './walletFixtures';
 import { collectIncomingPayouts, loadWalletSnapshot } from './walletService';
@@ -67,7 +68,11 @@ export function useWallet(options: UseWalletOptions): UseWalletResult {
     onRefreshBookings,
   } = options;
 
-  const canUseMockScenarios = !isHolochainLauncherEnv() && !currentDevnet();
+  const canUseMockScenarios =
+    !isHolochainLauncherEnv() &&
+    !currentDevnet() &&
+    !currentStandaloneSession() &&
+    !detectLauncherBridge();
   const [mockScenarioId, setMockScenarioIdState] = useState<WalletFixtureId | null>(() =>
     readInitialMockScenario(canUseMockScenarios),
   );

@@ -1,0 +1,220 @@
+import type { WalletConnectionStatusType } from './walletTypes';
+
+export type WalletConnectionState =
+  | 'NoWallet'
+  | 'DetectingWallet'
+  | 'WalletAvailable'
+  | 'NetworkRequired'
+  | 'Provisioning'
+  | 'Connecting'
+  | 'Connected'
+  | 'Synchronising'
+  | 'Disconnected'
+  | 'IncompatibleNetwork'
+  | 'SetupFailed';
+
+export type RuntimeEnvironmentKind =
+  | 'standalone_launcher'
+  | 'holochain_launcher'
+  | 'devnet'
+  | 'browser_preview';
+
+export type ProvisioningPhase =
+  | 'idle'
+  | 'validating_invite'
+  | 'starting_conductor'
+  | 'checking_existing_cells'
+  | 'installing_apps'
+  | 'verifying_dna'
+  | 'initializing_unyt'
+  | 'waiting_global_definition'
+  | 'activating_test_credits'
+  | 'waiting_escrow_services'
+  | 'ready';
+
+export interface ProvisioningProgress {
+  phase: ProvisioningPhase;
+  stepNumber: number;
+  totalSteps: number;
+  message: string;
+}
+
+export type CreditOnboardingStatus = 'active' | 'pending_approval' | 'not_requested' | 'unavailable';
+
+export interface NetworkCurrencyInfo {
+  symbol: string;
+  fiat: string;
+  index: string;
+  name?: string;
+  testOnly: boolean;
+}
+
+export interface NetworkInvitation {
+  schema?: number;
+  name: string;
+  warning: string;
+  bootstrapUrl: string;
+  networkSeed: string;
+  holohomesDnaHash: string;
+  holohomes?: {
+    happSha256: string;
+    dnaIdentity: string | null;
+    version: string | null;
+    buildConfig: string | null;
+    verified: boolean;
+  };
+  unyt: {
+    dnaHash: string;
+    progenitor: string;
+    globalDefinition: string;
+    codeTemplate: string;
+  };
+  escrowServices: Record<string, string>;
+  executor: string;
+  creditLimit: string;
+  currencies: NetworkCurrencyInfo[];
+}
+
+export interface InviteValidationReport {
+  valid: boolean;
+  code?: 'INVALID_FORMAT' | 'PRE_CANONICAL' | 'DNA_MISMATCH' | 'HAPP_MISMATCH' | 'INVALID_DESCRIPTOR';
+  message?: string;
+  descriptor?: NetworkInvitation;
+  canonicalVerified: boolean;
+  happMatchesLocal?: boolean;
+  bootstrapReachable?: boolean;
+  bootstrapDetail?: string;
+}
+
+export interface RuntimeCellPayload {
+  role: string;
+  cellId: [string, string];
+  capSecret: number[];
+  signingKey: number[];
+  keyPair: { publicKey: number[]; privateKey: number[] };
+}
+
+export interface RuntimeAppPayload {
+  appId: string;
+  token: number[];
+  cells: RuntimeCellPayload[];
+}
+
+export interface StandaloneRuntimeSession {
+  agentName: string;
+  displayName: string;
+  me: string;
+  appPort: number;
+  network: {
+    name: string;
+    currencies: Array<{ symbol: string; fiat: string; index: string; name: string; testOnly: boolean }>;
+    unytDnaHash: string;
+    globalDefinition: string;
+    codeTemplate: string;
+    escrowServices: Record<string, string>;
+    executor: string;
+  };
+  holohomes: RuntimeAppPayload;
+  unyt: RuntimeAppPayload;
+}
+
+export interface LauncherStatusSnapshot {
+  state: WalletConnectionState;
+  runtime: 'standalone_launcher' | 'holochain_launcher';
+  hasPersistedIdentity: boolean;
+  hasProvisionedWallet: boolean;
+  participant: {
+    handle: string | null;
+    displayName: string | null;
+    agentPubKey: string | null;
+  };
+  network: {
+    name: string;
+    bootstrapUrl: string;
+    networkSeed: string;
+    holohomesDnaHash: string;
+    unytDnaHash: string;
+    canonicalVerified: boolean;
+    creditLimit: string;
+    warning: string;
+    currencies: Array<{ symbol: string; fiat: string; index: string; name: string; testOnly: boolean }>;
+  } | null;
+  canonicalDnaHash: string;
+  localHappSha256: string;
+  creditStatus: CreditOnboardingStatus;
+  appliedCreditLimits: Record<string, string>;
+  provisioningProgress: ProvisioningProgress | null;
+  preloadedInvite?: {
+    rawJson: string;
+    validation: InviteValidationReport;
+  } | null;
+  errorMessage: string | null;
+  incompatibilityReason: string | null;
+}
+
+export interface CreditCheckOutcome {
+  creditStatus: CreditOnboardingStatus;
+  appliedCreditLimits: Record<string, string>;
+  ledgerBalances: Record<string, string>;
+  message: string;
+}
+
+/**
+ * Contract between the HoloHomes frontend and a privileged local Holochain launcher runtime
+ * (either `standalone/server.ts` over loopback nonce-authenticated HTTP or a future
+ * Holochain Launcher preload hook `window.__HH_LAUNCHER_BRIDGE__`).
+ */
+export interface StandaloneLauncherBridge {
+  getStatus(): Promise<LauncherStatusSnapshot>;
+  setIdentity(input: { handle: string; displayName?: string }): Promise<LauncherStatusSnapshot>;
+  validateInvite(rawInvite: string): Promise<InviteValidationReport>;
+  provision(input: {
+    rawInvite: string;
+    handle?: string;
+    displayName?: string;
+  }): Promise<LauncherStatusSnapshot>;
+  issueRuntimeSession(): Promise<StandaloneRuntimeSession>;
+  runCreditCheck(): Promise<CreditCheckOutcome>;
+  reconnect(): Promise<LauncherStatusSnapshot>;
+}
+
+export interface WalletConnectionStatusSnapshot {
+  state: WalletConnectionState;
+  runtime: RuntimeEnvironmentKind;
+  bridgeAvailable: boolean;
+  participantHandle: string | null;
+  displayName: string | null;
+  agentPubKey: string | null;
+  networkName: string | null;
+  canonicalVerified: boolean;
+  isTestNetwork: boolean;
+  currencies: Array<{ symbol: string; fiat: string; index: string; name: string; testOnly: boolean }>;
+  creditStatus: CreditOnboardingStatus;
+  appliedCreditLimits: Record<string, string>;
+  provisioningProgress: ProvisioningProgress | null;
+  preloadedInvite: { rawJson: string; validation: InviteValidationReport } | null;
+  errorMessage: string | null;
+  incompatibilityReason: string | null;
+}
+
+export interface ConnectionDiagnosticsSnapshot {
+  holohomesStatus: 'connected' | 'connecting' | 'disconnected' | 'preview';
+  holohomesLabel: string;
+  communityStatus: 'joined' | 'not_joined' | 'incompatible' | 'preview';
+  communityLabel: string;
+  walletState: WalletConnectionState;
+  walletLegacyStatus: WalletConnectionStatusType | null;
+  walletLabel: string;
+  syncStatus: 'synced' | 'synchronising' | 'stale' | 'unavailable';
+  syncLabel: string;
+  lastRefreshedAt: number | null;
+  runtimeEnvironmentLabel: string;
+  networkName: string | null;
+  canonicalDnaLabel: string;
+  agentSummary: string;
+  recoveryHint: string | null;
+  canReconnect: boolean;
+  canRetrySetup: boolean;
+  canResumeOnboarding: boolean;
+  canRefreshWallet: boolean;
+}

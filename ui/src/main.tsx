@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { AppErrorBoundary } from './components/ErrorBoundary.tsx';
 import { getHfPerGbp, subscribeHfRate } from './lib/currency.ts';
-import { bootstrapDevnet, loadDemoHfRate } from './unyt/session.ts';
+import { bootstrapDevnet, loadDemoHfRate, restorePersistedStandaloneSession } from './unyt/session.ts';
 import './index.css';
 
 // Development only: `?devnet=<agent>` runs the app as an agent of the local HoloHomes Test
@@ -29,6 +29,15 @@ async function start() {
     // DEMO pricing oracle rate for HF prices (HOT stand-in; TODO(release): actual HoloFuel
     // pricing). Waits briefly so the first render already uses it; otherwise it arrives later.
     if (devnet) await Promise.race([loadDemoHfRate(), new Promise(r => setTimeout(r, 4000))]);
+  }
+  if (!devnet) {
+    const standaloneRestored = await restorePersistedStandaloneSession().catch(err => {
+      console.warn('Standalone wallet restore skipped:', err);
+      return false;
+    });
+    if (standaloneRestored) {
+      await Promise.race([loadDemoHfRate(), new Promise(r => setTimeout(r, 3000))]);
+    }
   }
   createRoot(document.getElementById('root')!).render(
     <AppErrorBoundary>
