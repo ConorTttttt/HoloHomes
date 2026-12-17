@@ -596,6 +596,7 @@ suffixes. Types, imports, exports and the function list are identical to the Alp
 | B | `git archive` export at another path, `nix develop`, own target and temp directories | **byte-identical** to A (all 7 artefacts, and its manifest identical to C's) |
 | C | export at a path with a space in it, own target and temp, **fresh `CARGO_HOME`** (dependencies downloaded afresh) | **byte-identical** |
 | D | Docker `rust:1.99.0-slim-trixie`: Debian, rustup in `/usr/local/rustup`, user root, `HOME=/root`, own `CARGO_HOME`, no Nix | 4 wasm **byte-identical**; packed on the host: `.dna` and `.happ` **byte-identical** |
+| E, F | `npm run verify:reproducible` of `beec445`: two more exports at other paths, **4 build jobs** instead of 2 | **byte-identical**, and the DNA identity matches |
 | Legacy | `55fc01b` source with the canonical flags | same DNA hash (`uhC0k18eo63w…`): legacy compatibility holds |
 | Negative | rustc 1.95.0, same flags | DNA `uhC0kqKrjXD8…`; `verify:dna` says "BUILD DRIFT, compiler 1.95.0"; `verify:artefacts` refuses it, and a hApp with one changed byte |
 

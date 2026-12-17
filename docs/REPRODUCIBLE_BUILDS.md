@@ -56,7 +56,7 @@ separately, through a second rust-overlay input, so the conductor binaries are u
 | `Cargo.lock` | an out-of-date lock file would be rewritten silently | `--locked` |
 | Feature unification | building selected packages can unify dependency features differently from a whole-workspace build | the build always builds the whole workspace, as before |
 | Symbol hashes | crate hashes in symbol names derive from cargo's `-C metadata`; cargo 1.99 does not hash RUSTFLAGS into it | verified: crate hashes are equal between remapped and unremapped builds |
-| Parallel code generation | 16 codegen units, 2 or more jobs | deterministic in rustc; verified by builds with different job counts and machines |
+| Parallel code generation | 16 codegen units, any number of build jobs | deterministic in rustc; verified: builds with 2 and with 4 jobs are byte-identical |
 | Build timestamps | none in the wasm; `.dna`/`.happ` are gzip with mtime 0 | nothing to do; repacking gives the same bytes |
 | Packaging metadata | the DNA and hApp manifests inside the bundles hold bare file names (`rentals_integrity.wasm`, `rentals.dna`), not paths | nothing to do |
 | `producers` custom section | names the compiler ("rustc 1.99.0 (b940084d7 2026-09-28)") | constant under the pin |
@@ -136,7 +136,9 @@ All seven artefacts matched in every build:
 | `holo_airbnb.happ` | `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184` |
 | DNA hash | `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4` |
 
-Builds B and C also produced byte-identical manifests. Repacking the same wasm gives the same `.dna` and
+Builds B and C also produced byte-identical manifests. After the documentation commit, `npm run verify:reproducible`
+built `beec445` twice more, with 4 build jobs instead of 2 and from two further paths. It reproduced every artefact above
+and matched `release/dna-identity.json` (50 s for both builds). Repacking the same wasm gives the same `.dna` and
 `.happ`. Negative checks: a rustc 1.95.0 build is reported as build drift; an altered expected identity is
 reported as an integrity change; a hApp from another build, and a hApp with one changed byte, are refused by
 `verify:artefacts`.
