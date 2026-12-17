@@ -51,7 +51,7 @@ mix them.
   predates canonical builds or names another hApp, and `net:join` refuses one whose installed apps belong
   to another network. In both cases nothing is changed: use a new `--data` directory for the new network.
   As of 2026-12-17, the alpha-1 networks found were all on the development machine:
-  - the rehearsal and test networks under `/mnt/holochain/hh-tmp/`, kept;
+  - the rehearsal and test networks on its scratch disk, kept;
   - the single-conductor devnets in `unyt/.devnet/` of each checkout, also kept. `npm run devnet`
     deletes and recreates its conductor on every start, by design, so a devnet always runs the current
     build and never an old DNA by accident.

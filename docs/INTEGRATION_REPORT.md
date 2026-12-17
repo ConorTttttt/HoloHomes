@@ -9,13 +9,16 @@ Branch `integration/alpha-1`, built on 2026-12-14 from `a497ed2`. Not merged int
 
 ### Repositories and worktrees
 
+The folders on the development machine at the time (names relative to its workspace):
+
+
 | Location | What it is | Branch | State at integration |
 |---|---|---|---|
-| `/home/sf/HoloAirBNB` | The original prototype repo (`tannerconor55/HoloHomes`): vanilla TS UI with Leaflet. Not the HoloHomes hApp. | `main`, `feature/photos-price-maplibre-redesign` | Uncommitted UI edits, backups and images. Not touched. |
+| the parent folder | The original prototype (a separate repository): vanilla TS UI with Leaflet. Not the HoloHomes hApp. | `main`, a feature branch | Uncommitted UI edits, backups and images. Not touched. |
 | `holohomes/` | The HoloHomes repo (`conortttttt/holohomes`), main worktree | `feat/escrow-recovery` | Uncommitted escrow-recovery work (16 modified, 8 new files). A devnet, executor and Vite run from it. Not touched. |
 | `holohomes-wallet/` | Worktree of the HoloHomes repo, used by Antigravity | `feat/wallet-onboarding` | Uncommitted wallet, onboarding, e2e and toolchain work, actively edited. Not touched. |
 | `holohomes-integration/` | This worktree | `integration/alpha-1` | Created from `a497ed2`. |
-| `holohomes-aistudio-export/` | An exported AI Studio prototype, not a git repo | — | Not used. |
+| an exported prototype | Not a git repository | — | Not used. |
 
 ### Branches (HoloHomes repo)
 
@@ -569,9 +572,9 @@ and both are checked.
 
 1. **Compiler.** Holonix's rustc 1.95.0 and rustup's 1.99.0 generate different code. Even with identical flags, 1.95 differs in
    the type, function, global, export, element, code, data and name sections. No flag can reconcile them.
-2. **Cargo registry paths.** 46–57 `/home/sf/.cargo/registry/src/…` strings per zome, from panic and `#[track_caller]`
+2. **Cargo registry paths.** 46–57 `/home/<user>/.cargo/registry/src/…` strings per zome, from panic and `#[track_caller]`
    locations in dependencies.
-3. **Standard-library paths.** 10–15 `/home/sf/.rustup/toolchains/stable-…/rust/library/…` per zome. With rust-src
+3. **Standard-library paths.** 10–15 `/home/<user>/.rustup/toolchains/stable-…/rust/library/…` per zome. With rust-src
    installed, rustc points std locations at the local copy. Without it they stay `/rustc/<commit>/…`, so they
    differed between rustup (rust-src installed) and Nix (no rust-src).
 4. **Potential sources, not present today but now covered:**
@@ -616,7 +619,7 @@ check on other hardware. It has not run, because nothing has been pushed. Cross-
   networks' operator and participant directories, another network's description for an existing directory, and a
   restart with another seed.
 
-The earlier networks' data under `/mnt/holochain/hh-tmp/` was kept. File listings were compared before and after.
+The earlier networks' data (on the development machine's scratch disk) was kept. File listings were compared before and after.
 
 Two problems found by earlier runs of this rehearsal, both fixed in `e17164d`:
 

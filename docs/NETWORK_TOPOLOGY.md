@@ -72,7 +72,7 @@ The test process holds each participant's websocket client, as each participant'
 
 ### Requirements on every machine
 
-- The same checkout of `integration/alpha-1`, with `npm ci` and `npm run fetch -w unyt` done.
+- The same checkout, at the release commit, with `npm ci` and `npm run fetch -w unyt` done.
 - The **canonical hApp**: `holo_airbnb.happ`, `holohomes-manifest.json` and `SHA256SUMS` from
   `npm run build:canonical` (or the CI artefact), handed out as in [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
   A canonical rebuild of the same commit gives the same bytes ([REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md)),
@@ -149,11 +149,11 @@ ports, which is a quick way to check a setup before involving other machines:
 
 ```bash
 npm run net:operator -w unyt -- --listen 127.0.0.1:47300 --public-url http://127.0.0.1:47300 \
-  --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json
-npm run net:join -w unyt -- --network unyt/.devnet/node-operator/network.json --name host \
-  --happ dist/holo_airbnb.happ --data /tmp/hh-host --connection-file /tmp/hh-host/devnet.json --example-listing
-npm run net:join -w unyt -- --network unyt/.devnet/node-operator/network.json --name guest \
-  --happ dist/holo_airbnb.happ --data /tmp/hh-guest --connection-file unyt/.devnet/devnet.json
+  --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --data rehearsal/operator
+npm run net:join -w unyt -- --network rehearsal/operator/network.json --name host \
+  --happ dist/holo_airbnb.happ --data rehearsal/host --connection-file rehearsal/host/devnet.json --example-listing
+npm run net:join -w unyt -- --network rehearsal/operator/network.json --name guest \
+  --happ dist/holo_airbnb.happ --data rehearsal/guest --connection-file unyt/.devnet/devnet.json
 ```
 
 `bash unyt/devnet/rehearse-network.sh <new directory>` does all of this, then drives a booking and
@@ -219,7 +219,8 @@ Two earlier runs of this rehearsal on the same day each found a problem, both no
 2. `join` with a different `--name` installed a new app into a directory that held another network's apps. Directories
    are now bound to their network by `holohomes-node.json` and checked before the conductor starts.
 
-No run on separate machines has been made yet.
+No run on separate machines has been made yet. The supervised test for three physical machines, with preflight and
+diagnostics, is in [PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md).
 
 ### What each participant needs to know
 

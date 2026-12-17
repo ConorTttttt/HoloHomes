@@ -6,17 +6,29 @@ Quick-start guide for launching the compatible Holochain `0.7.1` conductor, live
 
 ## 1. Prerequisites
 
-1. **Node.js `>= 24.0.0`** (verified with `v24.21.0`):
-   ```bash
-   nvm use 24 # ensure Node >= 24 is on PATH
-   node -v
-   ```
-2. **Built hApp & fetched Unyt hApp** (`workdir/holo_airbnb.happ` and `unyt/vendor/unyt.happ`).
-3. **Compatible Holochain conductor (`0.7.1`)** without altering global `~/.cargo/bin/holochain`:
+The simplest route is the Nix shell, which provides Holochain 0.7.1 and Node 24:
+
+```bash
+nix develop
+npm ci
+npm run fetch -w unyt            # the pinned Unyt hApp (sha256-checked)
+npm run build:happ               # workdir/holo_airbnb.happ (or npm run build:canonical for dist/)
+```
+
+Without Nix you need:
+1. **Node.js `>= 24.0.0`**, for example `nvm use 24`.
+2. **A Holochain 0.7.1 conductor**:
    ```bash
    bash scripts/resolve-holochain.sh || bash scripts/install-holochain-0.7.1.sh
    ```
-   `scripts/install-holochain-0.7.1.sh` reuses `$HOME/unyt-tools/holochain-0.7.1/bin/holochain` (or installs `holochain 0.7.1` locally into `.tools/holochain-0.7.1/bin/holochain`).
+   `scripts/install-holochain-0.7.1.sh` reuses `$HOME/unyt-tools/holochain-0.7.1/bin/holochain` when present, or
+   installs `holochain 0.7.1` locally into `.tools/holochain-0.7.1/bin/holochain`. `HOLOCHAIN_BIN` overrides both.
+
+> **The devnet is disposable.** Every start deletes and recreates its conductor (`unyt/.devnet/conductor`, or
+> `$HOLOHOMES_DEVNET_DIR/conductor`), so nothing from an earlier demo survives. To keep an earlier devnet's data, start
+> the new one in another directory: `HOLOHOMES_DEVNET_DIR=<new directory> npm run demo`. To run the canonical
+> build, add `HH_HAPP=dist/holo_airbnb.happ`. For a network that keeps its data across restarts, use the network
+> tools ([ALPHA_OPERATOR_GUIDE.md](ALPHA_OPERATOR_GUIDE.md)).
 
 ---
 
@@ -28,7 +40,7 @@ npm run demo
 ```
 
 What `npm run demo` (`scripts/demo.mjs`) does:
-1. Resolves `.tools/holochain-0.7.1/bin/holochain` (verifying `holochain >= 0.7.1`).
+1. Resolves a Holochain 0.7.1 conductor (`HOLOCHAIN_BIN`, `.tools/`, or `PATH`) and checks its version.
 2. Picks free ports (defaulting to `47201` admin / `47202` app / `5173` UI, or respects `HOLOHOMES_DEVNET_ADMIN_PORT`, `HOLOHOMES_DEVNET_APP_PORT`, and `UI_PORT`).
 3. Starts the live Unyt + HoloHomes devnet, executor (`holohomes-ops`), and price oracle (`npm run devnet -w unyt`).
 4. Starts the Vite frontend (`npm run dev -w ui`) serving `/@holohomes-devnet/devnet.json` (dev builds only).

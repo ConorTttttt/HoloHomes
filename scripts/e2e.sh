@@ -14,7 +14,7 @@
 #
 # Needs Node >= 24, holochain >= 0.7.1 (HOLOCHAIN_BIN or scripts/resolve-holochain.sh), the Unyt
 # release (npm run fetch -w unyt) and the e2e dependencies (npm ci --prefix e2e). Heavy: run it
-# under a memory cap, one at a time (docs/TESTING.md).
+# under a memory cap, one at a time (README.md, Tests).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODE="${1:?usage: scripts/e2e.sh mock|live|live-manual [playwright args…]}"

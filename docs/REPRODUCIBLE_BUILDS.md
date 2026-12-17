@@ -119,9 +119,9 @@ So a matching DNA hash alone does not show the hApp is the same file. The manife
 
 | Build | Environment | Checkout | Result |
 |---|---|---|---|
-| A | this worktree, `nix develop` (rust-overlay 1.99.0), user `sf`, own target dir on `/mnt/holochain` | `/home/sf/HoloAirBNB/holohomes-integration` | reference for the comparison |
-| B | `git archive` export, `nix develop`, own target and temp dirs | `/mnt/holochain/hh-tmp/repro/bc/a/holohomes` | identical to A |
-| C | `git archive` export, `nix develop`, own target and temp dirs, **fresh `CARGO_HOME`** (every dependency downloaded again) | `/mnt/holochain/hh-tmp/repro/bc/b/second checkout/hh-repro` | identical to A |
+| A | the development worktree, `nix develop` (rust-overlay 1.99.0), the developer's user, own target dir on a scratch disk | a worktree in the developer's home directory | reference for the comparison |
+| B | `git archive` export, `nix develop`, own target and temp dirs | `<scratch>/repro/bc/a/holohomes` | identical to A |
+| C | `git archive` export, `nix develop`, own target and temp dirs, **fresh `CARGO_HOME`** (every dependency downloaded again) | `<scratch>/repro/bc/b/second checkout/hh-repro` (a path with a space) | identical to A |
 | D | Docker `rust:1.99.0-slim-trixie` (Debian, rustup in `/usr/local/rustup`), user **root**, `HOME=/root`, own `CARGO_HOME`, no Nix | `/build/elsewhere/src` | wasm identical to A; packed on the host: `.dna` and `.happ` identical |
 
 All seven artefacts matched in every build:

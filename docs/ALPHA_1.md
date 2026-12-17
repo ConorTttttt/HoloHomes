@@ -8,6 +8,11 @@ Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **
 > Escrow is run by a **trusted test executor**. Read [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) before showing this
 > to anyone as more than a demo.
 
+This page walks through Alpha 1 on one machine, with the development devnet. To take part in, or run, a supervised
+test network across machines, see [ALPHA_TESTER_GUIDE.md](ALPHA_TESTER_GUIDE.md) and
+[ALPHA_OPERATOR_GUIDE.md](ALPHA_OPERATOR_GUIDE.md). Draft release notes:
+[releases/v0.1.0-alpha.1.md](releases/v0.1.0-alpha.1.md).
+
 ## What is in Alpha 1
 
 | Area | Status | Where it is checked |
@@ -26,7 +31,7 @@ Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **
 | HHT-GBP, HHT-EUR, HHT-USD, one Unyt unit each | Implemented | live `07`, `09`, `10`; financial fixture tests |
 | Executor reconciliation after crash, stall or restart | Implemented | live `05`, `09`; recovery unit tests |
 | Guest, host and executor on independent conductors, including offline, crashed and restarted participants | Verified on one machine (separate processes, storage and keys) | live `13`, `14`; [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md) |
-| Participants on separate machines | Tooling and procedure, rehearsed on one machine; not yet run on separate machines | [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
+| Participants on separate machines | Tooling, preflight, diagnostics and a supervised three-machine test, rehearsed on one machine; **not yet run on separate machines** | [PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md), [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
 | Reproducible build and canonical DNA (`uhC0k18eo63w…`, DNA version alpha-1.1) | Implemented; byte-identical across four builds on one machine; cross-runner CI check written, not yet run | [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md), [DNA_VERSIONING.md](DNA_VERSIONING.md) |
 | Network tools accept only the canonical hApp and keep earlier networks' data untouched | Implemented; rehearsed on one machine | `unyt/devnet/rehearse-network.sh`; [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
 | Participant recovery without the executor | **Not possible** on the pinned Unyt | [UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md) |

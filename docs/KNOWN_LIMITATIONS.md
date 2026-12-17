@@ -110,6 +110,25 @@ holds**. Nothing is stored as "the" state. This has consequences:
   cannot be paid, because the payment deadline is at check-in at the latest. Refusing past check-in dates needs a
   coordinator check; it is not in Alpha 1.
 
+## Privacy and distribution
+
+- **Everything except keys is public to the network.** Listings, booking requests and responses, payment terms,
+  **messages** and reviews are ordinary public entries. Every peer of the network stores and can read them, nothing is
+  encrypted, and nothing can be deleted (messages and reviews are permanent). Testers must not put real personal
+  details into them. Private messaging (encrypted, or as private entries) needs an integrity change and so a new DNA.
+- **The test network is open to anyone holding `network.json`.** There is no membrane: anyone who can reach the
+  bootstrap server and has the network description can join. Keep the bootstrap port firewalled to the test machines.
+- **The UI for a test network is a development build** (`npm run dev -w ui`) from a checkout of the release commit.
+  There is no packaged desktop application yet.
+- **Unyt and Holochain are not bundled.** Each machine fetches the pinned Unyt release (`npm run fetch -w unyt`,
+  sha256-checked) and gets Holochain 0.7.1 from `nix develop`. `unyt.happ` is built from `unyt-app`, licensed
+  FSL-1.1-ALv2. That licence allows redistribution for non-competing purposes with the licence included. Bundling it
+  is the owner's decision.
+- **No licence file.** The repository has no licence yet; one is needed before any public release.
+- **Not yet tested on separate physical machines.** The supervised kit was rehearsed on one machine, and the
+  automated multi-conductor suites run independent conductors on one host. The first physical run is the test in
+  [PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md).
+
 ## Which component guarantees what
 
 | Guarantee | Enforced by | Notes |

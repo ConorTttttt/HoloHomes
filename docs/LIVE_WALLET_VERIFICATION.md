@@ -1,15 +1,22 @@
 # Live Unyt Wallet Integration & End-to-End Verification Report
 
-**Branch:** `feat/wallet-onboarding` (sections 1–6). Section 7 re-verifies the merged wallet on `integration/alpha-1`.  
-**Holochain conductor binary:** `.tools/holochain-0.7.1/bin/holochain` (`holochain 0.7.1`)  
-**Global conductor status:** Global `~/.cargo/bin/holochain` (`0.7.0`) and `flake.lock` remain unmodified.  
-**Node runtime:** `v24.21.0` (`package.json` requires `>=24.0.0`).
+> **History.** Sections 1–6 are the wallet branch's own verification, recorded on its author's machine before the
+> merge into `integration/alpha-1`. Some environment details there no longer apply:
+> - `flake.nix` now pins Holochain **0.7.1**, so `nix develop` is the simplest way to get the right conductor;
+> - the browser suites now run with `scripts/e2e.sh` against a throwaway devnet;
+> - the canonical hApp is used.
+>
+> Section 7 is the re-verification on the integrated branch. For running a test network today, see
+> [ALPHA_OPERATOR_GUIDE.md](ALPHA_OPERATOR_GUIDE.md).
+
+**Branch:** `feat/wallet-onboarding` (sections 1–6); `integration/alpha-1` (section 7).
+**Holochain:** 0.7.1. **Node:** 24.
 
 ---
 
 ## 1. Holochain 0.7.1 Environment Resolution
 
-- **Blocker resolved without replacing global binaries:** `flake.nix` / `flake.lock` pin Holochain `0.7.0`, whereas the Unyt devnet and transactor (`unyt/lib/conductor.ts`) require `holochain >= 0.7.1` (`checkHolochainVersion()`).
+- **Blocker resolved without replacing global binaries:** at the time `flake.nix` / `flake.lock` pinned Holochain `0.7.0` (now 0.7.1), whereas the Unyt devnet and transactor (`unyt/lib/conductor.ts`) require `holochain >= 0.7.1` (`checkHolochainVersion()`).
 - **Project-local resolver:**
   - `scripts/install-holochain-0.7.1.sh` inspects `$HOLOCHAIN_BIN`, `$HOME/unyt-tools/holochain-0.7.1/bin/holochain`, and `$HOME/holochain-0.7.1/bin/holochain` before falling back to `cargo install holochain --version =0.7.1 --locked --root .tools/holochain-0.7.1` (reusing `$HOME/unyt-tools/holochain-0.7.1/bin/holochain` when present).
   - `scripts/resolve-holochain.sh` and `unyt/lib/conductor.ts` (`resolveHolochainBin()`) automatically resolve `$HOLOCHAIN_BIN`, `<repo>/.tools/holochain-0.7.1/bin/holochain`, `$HOME/unyt-tools/holochain-0.7.1/bin/holochain`, `$HOME/holochain-0.7.1/bin/holochain`, and `PATH`, logging the resolved path and `--version` (`holochain 0.7.1`) on startup.
@@ -107,13 +114,13 @@ All scenarios below ran against the live Unyt / `holochain 0.7.1` conductor (no 
 
 ---
 
-## 6. Remaining Integration Issues & Backend Dependencies (Parallel Worktree Notes)
+## 6. Remaining Integration Issues & Backend Dependencies (notes from before the merge)
 
 - **No Rust zomes, Smart Agreement templates, or executor financial policies were modified** in this worktree.
 - **Confirmed frontend/client findings:**
   - Cross-agent Holochain P2P DHT gossip for newly settled Unyt RAVEs can take several seconds after HoloHomes marks a booking settled; `Wallet` uses bounded visibility-aware polling (5s while active with in-flight items, 30s idle) plus explicit Refresh/Collect synchronization so newly arrived RAVEs become collectible reliably.
   - Because `EscrowPanel.tsx` auto-collects RAVEs for agreements currently mounted in `Trips`/`Hosting`, keeping a recipient on `Wallet` demonstrates explicit `"Collect pending payments"` batching, while visiting `Trips`/`Hosting` collects that specific booking's RAVE automatically and emits `notifyWalletMutation('escrow-receipt')`.
-- **Observations relevant to the parallel `feat/escrow-recovery` worktree (`holohomes/`):**
+- **Observations for the escrow-recovery work (merged into `integration/alpha-1` since):**
   - During `live-02-scenarios` (`Scenario L`), when the executor UI (`DevEscrowPanel`) submits a dispute resolution concurrently with the background executor pass loop, source-chain head contention can occur; retrying once resolves cleanly (already noted for backend executor recovery).
   - Unyt's `get_history` zome function expects `{ high_boundary, per_page }` rather than `{ offset, limit }` (`unyt/lib/transactor.ts` updated here; coordinate if `transactor.ts` is synced across branches).
   - Test/demo pricing uses CoinGecko HOT price as a temporary stand-in for HoloFuel (`DEMO PRICING` banner preserved in UI and quote cards) until authoritative HoloFuel pricing is wired.
