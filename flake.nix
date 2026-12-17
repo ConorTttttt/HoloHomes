@@ -11,17 +11,33 @@
 
     nixpkgs.follows = "holonix/nixpkgs";
     flake-parts.follows = "holonix/flake-parts";
+
+    # The canonical zome compiler (docs/REPRODUCIBLE_BUILDS.md). Holonix pins rustc 1.95.0 for
+    # building holochain itself; HoloHomes' wasm is built with rustc 1.99.0, the compiler every live
+    # suite has run against. A separate input, so the conductor, hc and lair builds are unchanged.
+    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay.inputs.nixpkgs.follows = "holonix/nixpkgs";
   };
 
   outputs = inputs@{ flake-parts, ... }: flake-parts.lib.mkFlake { inherit inputs; } {
     systems = builtins.attrNames inputs.holonix.devShells;
-    perSystem = { inputs', pkgs, ... }: {
+    perSystem = { inputs', pkgs, system, ... }:
+      let
+        rustPkgs = import inputs.nixpkgs { inherit system; overlays = [ (import inputs.rust-overlay) ]; };
+        # Keep in step with rust-toolchain.toml and release/dna-identity.json.
+        canonicalRust = rustPkgs.rust-bin.stable."1.99.0".minimal.override {
+          extensions = [ "clippy" "rustfmt" ];
+          targets = [ "wasm32-unknown-unknown" ];
+        };
+      in
+      {
       formatter = pkgs.nixpkgs-fmt;
 
       devShells.default = pkgs.mkShell {
         inputsFrom = [ inputs'.holonix.devShells.default ];
 
-        packages = (with pkgs; [
+        # `packages` come before the holonix inputs on PATH, so this rustc/cargo shadow holonix's 1.95.0.
+        packages = [ canonicalRust ] ++ (with pkgs; [
           nodejs_24
           binaryen
           # One of the holochain crate's build dependencies needs perl on PATH (Sweettest).
