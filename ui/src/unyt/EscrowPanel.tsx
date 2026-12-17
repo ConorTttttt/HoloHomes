@@ -536,8 +536,9 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
       ) : null}
-      {view.agreed_quote && (view.pricing ?? 'Legacy') === 'Itemised' ? (
-        <details className="mt-2 rounded-lg border border-[#E8E2D9] bg-white px-3 py-2 tabular-nums" data-testid="agreed-breakdown" open={viewer === 'guest' && canPay}>
+      {/* At the guest's payment step the payment breakdown above itemises these same terms. */}
+      {view.agreed_quote && (view.pricing ?? 'Legacy') === 'Itemised' && !(viewer === 'guest' && canPay) ? (
+        <details className="mt-2 rounded-lg border border-[#E8E2D9] bg-white px-3 py-2 tabular-nums" data-testid="agreed-breakdown">
           <summary className="cursor-pointer font-semibold">Agreed price breakdown (fixed when the host accepted)</summary>
           <div className="mt-1.5">
             <PriceBreakdownLines b={view.agreed_quote.breakdown} currency={t.currency} viewer={viewer} />
@@ -568,7 +569,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
               </li>
             ))}
           </ul>
-          <p className="mt-1">You pay what the host's signed terms say, shown above. Check it before paying.</p>
+          <p className="mt-1">You pay what the host's signed terms say, itemised in the payment breakdown above. Check it before paying.</p>
           <label className="mt-1.5 flex items-start gap-2 font-semibold">
             <input
               type="checkbox"

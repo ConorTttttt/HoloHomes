@@ -9,6 +9,7 @@ import { escrowServiceFor, type PaymentQuote, type PriceBreakdown } from '../../
 import type { DiscountKind } from '../../../unyt/lib/pricing.ts';
 import { raw } from '../../../unyt/lib/transactor.ts';
 import { useEscrowSession } from './EscrowPanel';
+import { ListingEscrowQuote } from '../features/payment/ListingEscrowQuote';
 
 export type EscrowQuoteState =
   | { kind: 'none' }
@@ -60,9 +61,9 @@ const DISCOUNT_LABEL: Record<DiscountKind, string> = {
 
 /**
  * The itemised hh-pricing-v2 price, line by line, in the escrow currency. Every line is an exact
- * amount from the coordinator; nothing is recomputed here. Used by the listing page's escrow price
- * and the booking's payment panel. TODO(wallet): when the wallet branch's PaymentBreakdownCard
- * lands, have it take a `PriceBreakdown` and replace this.
+ * amount from the coordinator; nothing is recomputed here. Used for the signed terms' details in
+ * the booking's payment panel (guest and host views). The listing page and the guest's payment
+ * step use the wallet's PaymentBreakdownCard, which itemises the same `PriceBreakdown`.
  */
 export function PriceBreakdownLines({
   b,
@@ -130,39 +131,12 @@ export function EscrowQuoteSummary({ state }: { state: EscrowQuoteState }) {
     );
   }
   const q = state.quote;
-  const amount = (a: string) => `${a} ${q.currency}`;
   return (
-    <div data-testid="escrow-quote" className="space-y-1.5 rounded-xl border border-[#0f766e]/30 bg-[#F0FAF8] p-3.5 text-xs tabular-nums text-[#231D1A]">
-      <div className="font-semibold">Escrow price (what you would authorise)</div>
-      {q.breakdown ? (
-        <PriceBreakdownLines b={q.breakdown} currency={q.currency} />
-      ) : (
-        <>
-          <div className="flex justify-between">
-            <span>
-              {q.nights} {q.nights === 1 ? 'night' : 'nights'} × {amount(q.nightly)}
-            </span>
-            <span>{amount(q.accommodation)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Refundable deposit</span>
-            <span>{amount(q.deposit)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>HoloHomes escrow fee</span>
-            <span>{amount(q.service_fee)}</span>
-          </div>
-          <div className="flex justify-between border-t border-[#0f766e]/20 pt-1.5 font-bold">
-            <span>Total</span>
-            <span>{amount(q.total)}</span>
-          </div>
-        </>
-      )}
+    <div data-testid="escrow-quote" className="space-y-1.5 text-xs text-[#231D1A]">
+      <ListingEscrowQuote quote={q} />
       <p className="text-[11px] leading-snug text-[#4A423D]">
         If the host accepts with escrow, this is the amount you pay, fixed in the terms the host signs. A price change
-        before the host accepts is shown to you, and must be confirmed, before you pay. Cancelling before the stay begins
-        always refunds the cleaning fee and the deposit; see the cancellation policy for the nights.
-        {q.test_network && <> HHT test credits · no real monetary value.</>}
+        before the host accepts is shown to you, and must be confirmed, before you pay.
       </p>
     </div>
   );

@@ -3,23 +3,25 @@
  * Avoids floating-point rounding drift and never substitutes missing/unavailable amounts with 0.
  */
 
-export const MICRO_SCALE = 6;
-const SCALE_FACTOR = 1_000_000n;
+import { SCALE, fromMicros, toMicros } from '../../../../unyt/lib/amounts.ts';
+import type { PriceBreakdown } from '../../../../unyt/lib/pricing.ts';
+
+// One implementation of exact amounts for the whole app (unyt/lib/amounts.ts, checked against the
+// coordinator's i128 arithmetic); these wrappers only add the UI's "unavailable, not 0" handling.
+export const MICRO_SCALE = SCALE;
+const SCALE_FACTOR = 10n ** BigInt(SCALE);
 
 /**
  * Parses an exact decimal string (up to 6 decimal places) into signed integer micro-units.
  * Returns null if the input is null, undefined, empty, or malformed.
  */
 export function parseMicros(amount: string | null | undefined): bigint | null {
-  if (typeof amount !== 'string') return null;
-  const trimmed = amount.trim();
-  if (!trimmed) return null;
-  const match = /^(-)?(\d+)(?:\.(\d{1,6}))?$/.exec(trimmed);
-  if (!match) return null;
-  const [, sign, whole, frac = ''] = match;
-  const micros = BigInt(whole) * SCALE_FACTOR + BigInt(frac.padEnd(MICRO_SCALE, '0'));
-  if (micros === 0n) return 0n;
-  return sign ? -micros : micros;
+  if (typeof amount !== 'string' || !amount.trim()) return null;
+  try {
+    return toMicros(amount);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -27,16 +29,10 @@ export function parseMicros(amount: string | null | undefined): bigint | null {
  * (unless minFractionDigits is set).
  */
 export function microsToDecimalString(micros: bigint, minFractionDigits = 0): string {
-  const sign = micros < 0n ? '-' : '';
-  const abs = micros < 0n ? -micros : micros;
-  const whole = abs / SCALE_FACTOR;
-  const rawFrac = (abs % SCALE_FACTOR).toString().padStart(MICRO_SCALE, '0');
-  const trimmedFrac = rawFrac.replace(/0+$/, '');
-  const frac =
-    minFractionDigits > 0 && trimmedFrac.length < minFractionDigits
-      ? trimmedFrac.padEnd(minFractionDigits, '0')
-      : trimmedFrac;
-  return `${sign}${whole.toString()}${frac ? `.${frac}` : ''}`;
+  const plain = fromMicros(micros);
+  if (minFractionDigits <= 0) return plain;
+  const [whole, frac = ''] = plain.split('.');
+  return frac.length >= minFractionDigits ? plain : `${whole}.${frac.padEnd(minFractionDigits, '0')}`;
 }
 
 /**
@@ -148,4 +144,58 @@ export function evaluatePaymentBalance(params: {
     confirmedInsufficient: remainingPower < 0n,
     balanceUnavailable: false,
   };
+}
+
+export interface StayLine {
+  label: string;
+  amount: string;
+  testid?: string;
+  /** A deduction, shown as "−amount". */
+  discount?: boolean;
+}
+
+const DISCOUNT_LABEL: Record<string, string> = {
+  Weekly: 'Weekly discount',
+  Monthly: 'Monthly discount',
+  Promotion: 'Promotional discount',
+};
+
+const nightsLabel = (n: number) => `${n} ${n === 1 ? 'night' : 'nights'}`;
+
+/**
+ * The stay's lines for a payment breakdown. With the coordinator's hh-pricing-v2 breakdown, one
+ * line per kind of night (standard, Fri/Sat, the host's date prices), the subtotal and the
+ * discount, all copied from it. Without one (legacy terms), one accommodation line: a nightly rate
+ * is shown only when the caller has one, never derived by dividing a total. The cleaning fee,
+ * deposit, fee and total are the card's own lines.
+ */
+export function itemiseStay(
+  breakdown: PriceBreakdown | null,
+  legacy: { nightlyRate: string | null; nights: number; accommodationSubtotal: string; discounts?: { label: string; amount: string }[] },
+  rate: (amount: string) => string,
+): StayLine[] {
+  const lines: StayLine[] = [];
+  if (!breakdown) {
+    lines.push({
+      label: legacy.nightlyRate ? `${rate(legacy.nightlyRate)} × ${nightsLabel(legacy.nights)}` : `Accommodation, ${nightsLabel(legacy.nights)}`,
+      amount: legacy.accommodationSubtotal,
+    });
+    for (const d of legacy.discounts ?? []) lines.push({ label: d.label, amount: d.amount, discount: true });
+    return lines;
+  }
+  const b = breakdown;
+  if (b.standard_nights > 0) lines.push({ label: `${rate(b.base_rate)} × ${nightsLabel(b.standard_nights)}`, amount: b.standard_amount });
+  if (b.weekend_nights > 0) lines.push({ label: `${rate(b.weekend_rate)} × ${nightsLabel(b.weekend_nights)} (Fri/Sat)`, amount: b.weekend_amount });
+  if (b.custom_nights > 0) lines.push({ label: `${nightsLabel(b.custom_nights)} at the host's date prices`, amount: b.custom_amount });
+  const kinds = [b.standard_nights, b.weekend_nights, b.custom_nights].filter(n => n > 0).length;
+  if (b.discount || kinds > 1) lines.push({ label: 'Accommodation subtotal', amount: b.accommodation_subtotal, testid: 'breakdown-subtotal' });
+  if (b.discount) {
+    lines.push({
+      label: `${DISCOUNT_LABEL[b.discount.kind] ?? 'Discount'} (${b.discount.percent}%)`,
+      amount: b.discount.amount,
+      testid: 'breakdown-discount',
+      discount: true,
+    });
+  }
+  return lines;
 }

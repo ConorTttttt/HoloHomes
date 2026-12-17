@@ -1,99 +1,52 @@
 import { useEffect, useState } from 'react';
-import { escrowServiceFor, type PaymentQuote } from '../../../../unyt/lib/escrow.ts';
-import { raw } from '../../../../unyt/lib/transactor.ts';
+import type { PaymentQuote } from '../../../../unyt/lib/escrow.ts';
+import { unitAmount } from '../../../../unyt/lib/transactor.ts';
 import { getEscrowSession } from '../../unyt/session';
 import { PaymentBreakdownCard } from './PaymentBreakdownCard';
-import { parseMicros, microsToDecimalString } from './paymentMath';
 
 export interface ListingEscrowQuoteProps {
-  listingHash: string;
-  listingCurrency: string;
-  checkInUs: number | null;
-  checkOutUs: number | null;
+  /** The coordinator's quote, as fetched (and remembered for the price-changed notice) by useEscrowQuote. */
+  quote: PaymentQuote;
 }
 
 const formatDeadline = (micros: number): string =>
   new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function readUnitValue(
-  map: Record<string, string> | null | undefined,
-  unitIndex: string,
-  fallbackZeroWhenCreditPresent?: Record<string, string> | null,
-): string | null {
-  if (!map || typeof map !== 'object') return null;
-  if (unitIndex in map) {
-    const p = parseMicros(map[unitIndex]);
-    return p !== null ? microsToDecimalString(p) : null;
-  }
-  if (fallbackZeroWhenCreditPresent && unitIndex in fallbackZeroWhenCreditPresent) {
-    return '0';
-  }
-  return null;
-}
-
 /**
- * Shows an authoritative backend PaymentQuote + live Unyt spending capacity inside
- * ListingDetail when a live Unyt session is active and valid stay dates are selected.
- * Renders nothing outside live Unyt sessions so mock/launcher previews stay unchanged.
+ * The escrow quote for the selected stay with the guest's live spending capacity in its currency.
+ * Only the balance and credit limit are read here; the price is the coordinator's quote, itemised
+ * from its hh-pricing-v2 breakdown, never recomputed.
  */
-export function ListingEscrowQuote({
-  listingHash,
-  listingCurrency,
-  checkInUs,
-  checkOutUs,
-}: ListingEscrowQuoteProps) {
-  const [quote, setQuote] = useState<PaymentQuote | null>(null);
+export function ListingEscrowQuote({ quote }: ListingEscrowQuoteProps) {
   const [balance, setBalance] = useState<string | null>(null);
   const [creditLimit, setCreditLimit] = useState<string | null>(null);
+  const unit = String(quote.unit_index);
 
   useEffect(() => {
-    if (!checkInUs || !checkOutUs || checkOutUs <= checkInUs) {
-      setQuote(null);
-      return;
-    }
-
     let cancelled = false;
     (async () => {
       const session = await getEscrowSession();
       if (!session || cancelled) return;
-      const serviceView = escrowServiceFor(session.services, listingCurrency, session.devnet.network.executor);
-      if (!serviceView) {
-        if (!cancelled) setQuote(null);
-        return;
-      }
-
-      const [q, ledgerRes, creditRes] = await Promise.all([
-        session.hh.quote({
-          listing_hash: raw(listingHash),
-          check_in: checkInUs,
-          check_out: checkOutUs,
-          escrow_service_hash: serviceView.service_hash,
-        }),
+      const [ledger, credit] = await Promise.all([
         session.unyt.getLedger().catch(() => null),
         session.unyt.getMyCurrentAppliedCreditLimit().catch(() => null),
       ]);
-
       if (cancelled) return;
-      const idx = String(q.unit_index);
-      setQuote(q);
-      setCreditLimit(readUnitValue(creditRes, idx));
-      setBalance(readUnitValue(ledgerRes?.balance, idx, creditRes));
-    })().catch(() => {
-      if (!cancelled) setQuote(null);
-    });
-
+      // A ledger read that omits the unit means no activity yet: 0. A failed read is unknown.
+      setBalance(ledger ? unitAmount(ledger.balance, unit) : null);
+      setCreditLimit(credit && unit in credit ? unitAmount(credit, unit) : null);
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [listingHash, listingCurrency, checkInUs, checkOutUs]);
-
-  if (!quote) return null;
+  }, [unit, quote.total]);
 
   return (
     <div data-testid="listing-escrow-quote">
       <PaymentBreakdownCard
         compact
-        heading={`HHT escrow quote (${quote.currency})`}
+        heading={`Escrow price (${quote.currency}): what you would authorise`}
+        breakdown={quote.breakdown}
         nightlyRate={quote.nightly}
         nights={quote.nights}
         accommodationSubtotal={quote.accommodation}
@@ -106,7 +59,7 @@ export function ListingEscrowQuote({
         cancellationPolicySummary={{
           policy: quote.policy,
           headline: `Free cancellation until ${formatDeadline(quote.cancel_deadline)}`,
-          subline: `After that deadline, a guest cancellation leaves ${quote.late_cancel_host_amount} ${quote.currency} to the host.`,
+          subline: `After that deadline, a guest cancellation leaves ${quote.late_cancel_host_amount} ${quote.currency} to the host. Cancelling before the stay begins always refunds the cleaning fee and the deposit.`,
         }}
         isTestCurrency={quote.test_network}
       />

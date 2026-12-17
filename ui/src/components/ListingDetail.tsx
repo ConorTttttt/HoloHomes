@@ -43,7 +43,6 @@ import { PhotoImg } from './PhotoImg';
 import { EscrowQuoteSummary, useEscrowQuote } from '../unyt/EscrowQuote';
 import { rememberShownQuote } from '../lib/quoteMemory';
 import { shortKey } from './Header';
-import { ListingEscrowQuote } from '../features/payment/ListingEscrowQuote';
 import type {
   BookingView,
   BusyRange,
@@ -1081,16 +1080,6 @@ export function ListingDetail({
                     })}
                   </div>
                 </div>
-
-                {/* Authoritative Unyt Escrow Quote (active only in live Unyt sessions) */}
-                {hasSelectedDates && (
-                  <ListingEscrowQuote
-                    listingHash={match.listing_hash}
-                    listingCurrency={pricing.currency}
-                    checkInUs={checkInUs}
-                    checkOutUs={checkOutUs}
-                  />
-                )}
 
                 {error && (
                   <p role="alert" className="text-xs font-semibold text-[#C83E37]">

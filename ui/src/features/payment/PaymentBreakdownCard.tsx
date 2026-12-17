@@ -1,8 +1,9 @@
 import { AlertTriangle, Info, Lock, ShieldCheck } from 'lucide-react';
-import type { PriceReference } from '../../../../unyt/lib/escrow.ts';
+import type { PriceBreakdown, PriceReference } from '../../../../unyt/lib/escrow.ts';
 import {
   evaluatePaymentBalance,
   formatExactAmount,
+  itemiseStay,
   parseMicros,
 } from './paymentMath';
 
@@ -19,8 +20,17 @@ export interface CancellationSummaryInfo {
 }
 
 export interface PaymentBreakdownCardProps {
-  /** Nightly rate string in `currency`. */
-  nightlyRate: string;
+  /**
+   * The coordinator's itemised hh-pricing-v2 price (standard, weekend and custom-date nights,
+   * discount, cleaning fee). When given, the stay lines come from it, exactly as quoted or as
+   * signed; nothing is recomputed here.
+   */
+  breakdown?: PriceBreakdown | null;
+  /**
+   * The nightly rate, for terms without an itemised breakdown (legacy, pre-hh-pricing-v2). Never
+   * derived by dividing a total: when absent, the stay is shown as one accommodation line.
+   */
+  nightlyRate?: string | null;
   /** Number of nights for the stay. */
   nights: number;
   /** Accommodation subtotal after nightly calculations/discounts (or before if discounts are separate). */
@@ -54,7 +64,8 @@ export interface PaymentBreakdownCardProps {
 }
 
 export function PaymentBreakdownCard({
-  nightlyRate,
+  breakdown = null,
+  nightlyRate = null,
   nights,
   accommodationSubtotal,
   discounts = [],
@@ -79,7 +90,11 @@ export function PaymentBreakdownCard({
 
   const depositMicros = parseMicros(securityDeposit);
   const hasDeposit = depositMicros !== null && depositMicros > 0n;
-  const cleaningMicros = parseMicros(cleaningFee);
+  const stayLines = itemiseStay(breakdown, { nightlyRate, nights, accommodationSubtotal, discounts }, r =>
+    formatExactAmount(r, currency),
+  );
+  const effectiveCleaning = breakdown ? breakdown.cleaning_fee : cleaningFee;
+  const cleaningMicros = parseMicros(effectiveCleaning);
   const hasCleaning = cleaningMicros !== null && cleaningMicros > 0n;
   const serviceMicros = parseMicros(serviceFee);
   const hasServiceFee = serviceMicros !== null && serviceMicros > 0n;
@@ -104,32 +119,25 @@ export function PaymentBreakdownCard({
 
       {/* Stay & fee lines */}
       <div className="space-y-2.5 text-xs">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[#6B625C]">
-            {formatExactAmount(nightlyRate, currency)} × {nights} {nights === 1 ? 'night' : 'nights'}
-          </span>
-          <span className="font-medium text-[#231D1A] tabular-nums">
-            {formatExactAmount(accommodationSubtotal, currency)}
-          </span>
-        </div>
-
-        {discounts.map((d, idx) => (
+        {stayLines.map(line => (
           <div
-            key={`${d.label}-${idx}`}
-            className="flex items-baseline justify-between gap-3 text-[#1F6E4A]"
+            key={line.label}
+            data-testid={line.testid}
+            className={`flex items-baseline justify-between gap-3 ${line.discount ? 'text-[#1F6E4A]' : ''}`}
           >
-            <span>{d.label}</span>
-            <span className="font-medium tabular-nums">
-              −{formatExactAmount(d.amount, currency)}
+            <span className={line.discount ? '' : 'text-[#6B625C]'}>{line.label}</span>
+            <span className={`font-medium tabular-nums ${line.discount ? '' : 'text-[#231D1A]'}`}>
+              {line.discount ? '−' : ''}
+              {formatExactAmount(line.amount, currency)}
             </span>
           </div>
         ))}
 
         {hasCleaning && (
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[#6B625C]">Cleaning fee</span>
+            <span className="text-[#6B625C]" data-testid="breakdown-cleaning">Cleaning fee (once per stay)</span>
             <span className="font-medium text-[#231D1A] tabular-nums">
-              {formatExactAmount(cleaningFee, currency)}
+              {formatExactAmount(effectiveCleaning, currency)}
             </span>
           </div>
         )}
@@ -164,7 +172,7 @@ export function PaymentBreakdownCard({
 
         <div className="border-t border-[#E8E2D9] pt-2.5 flex items-baseline justify-between gap-3">
           <span className="text-sm font-semibold text-[#231D1A]">Total to authorise</span>
-          <span className="text-base font-bold text-[#231D1A] tabular-nums">
+          <span className="text-base font-bold text-[#231D1A] tabular-nums" data-testid="breakdown-total">
             {formatExactAmount(totalPayment, currency)}
           </span>
         </div>
