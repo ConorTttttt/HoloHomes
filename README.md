@@ -50,7 +50,7 @@ or participant timeout ([UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPAB
 |---|---|---|
 | Holochain conductor, `hc`, lair | **0.7.1** | Provided by `nix develop` (Holonix `main-0.7`, conductor pinned to 0.7.1 in `flake.nix`). A 0.7.0 conductor cannot install the hdk 0.7.1 DNAs. |
 | hdk / hdi | 0.7.1 / 0.8.1 | Pinned in `Cargo.toml`. |
-| Rust | stable, with `wasm32-unknown-unknown` | Provided by `nix develop` (rustc 1.95.0). The Alpha 1 hApp was built with rustc 1.99.0. Another compiler, or another machine, gives another DNA hash, so distribute the built hApp rather than rebuild it (see KNOWN_LIMITATIONS). |
+| Rust | **1.99.0**, with `wasm32-unknown-unknown` | The canonical zome compiler: provided by `nix develop` (pinned in `flake.nix`) and selected by `rust-toolchain.toml` for rustup. Another compiler gives another DNA hash; see [REPRODUCIBLE_BUILDS.md](docs/REPRODUCIBLE_BUILDS.md). |
 | Node.js | 24 (22.18+ works) | Tests run TypeScript directly with `node --test`. |
 | Unyt hApp | `unyt-sandbox v1.0.0-dev.1` | Downloaded and sha256-verified by `npm run fetch -w unyt`. |
 
@@ -59,13 +59,23 @@ Outside Nix, put a Holochain 0.7.1 conductor on `PATH` or set `HOLOCHAIN_BIN` to
 ## Getting started
 
 ```bash
-nix develop                      # holochain/hc/lair 0.7.1, rust, node 24
+nix develop                      # holochain/hc/lair 0.7.1, rustc 1.99.0, node 24
 npm ci                           # exact dependencies from package-lock.json
 npm run fetch -w unyt            # pinned Unyt hApp + smart agreement library (sha256-checked)
-npm run build:happ               # zomes -> wasm -> workdir/holo_airbnb.happ
+npm run build:happ               # zomes -> wasm -> workdir/holo_airbnb.happ (canonical flags)
 ```
 
-`npm run build:happ` works with any `CARGO_TARGET_DIR`. The first Sweettest build compiles the `holochain` crate and
+`npm run build:happ` works with any `CARGO_TARGET_DIR`, and with the canonical toolchain it reproduces the canonical
+DNA, `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4` (`release/dna-identity.json`). For hApps that other
+people will run, use the canonical build and its checks ([REPRODUCIBLE_BUILDS.md](docs/REPRODUCIBLE_BUILDS.md),
+[RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)):
+
+```bash
+npm run build:canonical          # strict toolchain check; dist/ with hApp, manifest and SHA256SUMS
+npm run verify:dna               # the build against release/dna-identity.json (build drift vs integrity change)
+npm run verify:reproducible      # two more builds of HEAD from other paths, byte-compared
+npm run verify:artefacts -- --happ <file> --manifest <file> --identity   # check supplied artefacts
+``` The first Sweettest build compiles the `holochain` crate and
 takes around 10 minutes; on a machine with little free RAM, cap the jobs with `CARGO_BUILD_JOBS=4`.
 
 ### Run it
@@ -96,8 +106,13 @@ npm run test:recovery -w unyt    # executor outage and restart suite only (09)
 npm run test:network -w unyt     # live suites 13-14: guest, host and executor on independent conductors (~20 min)
 ```
 
-CI runs the fast checks on every push ([ci.yml](.github/workflows/ci.yml)) and the hApp, Sweettests and live suites
-in the pinned Nix shell ([integration.yml](.github/workflows/integration.yml)).
+CI runs the fast checks on every push ([ci.yml](.github/workflows/ci.yml)); the canonical build, the DNA identity
+check, Sweettests and live suites in the pinned Nix shell ([integration.yml](.github/workflows/integration.yml)); and
+builds on separate runners, byte-compared ([reproducible.yml](.github/workflows/reproducible.yml)).
+
+Heavy jobs (Sweettests, live and network suites) need memory caps on a shared machine: run them one at a time in a
+named service, for example `systemd-run --user --unit=hh-<name> -p MemoryMax=6G -p MemorySwapMax=0 …`, with
+`CARGO_BUILD_JOBS=2`, and stop them by that name only.
 
 ## Layout
 
@@ -115,9 +130,13 @@ workdir/happ.yaml         the hApp (installed id and bundle name keep the histor
 ui/                       React + MapLibre client; adapters for Holochain, the devnet and a browser mock
 unyt/                     Unyt integration: escrow template (Rhai), shared client, devnet, executor,
                           unit, contract, conservation and live tests
+release/dna-identity.json the canonical DNA identity CI checks every build against
+scripts/                  build-happ.sh, canonical-env.sh (flags, path remapping), build-canonical.sh,
+                          release.mjs (manifest, verification), verify-reproducible.sh, build-legacy-happ.sh
 docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKING_LIFECYCLE, PRICING,
                           UNYT_INTEGRATION, ESCROW_RECOVERY, UNYT_RECOVERY_CAPABILITIES, EXECUTOR_RUNBOOK,
-                          MULTI_CONDUCTOR_TESTING, NETWORK_TOPOLOGY
+                          MULTI_CONDUCTOR_TESTING, NETWORK_TOPOLOGY, REPRODUCIBLE_BUILDS, RELEASE_PROCESS,
+                          DNA_VERSIONING
 ```
 
 ## Troubleshooting
@@ -130,7 +149,10 @@ docs/                     ALPHA_1, KNOWN_LIMITATIONS, INTEGRATION_REPORT, BOOKIN
 | **The escrow service is temporarily unavailable** | The executor is offline. Start it with `npm run executor -w unyt`; it reconciles before running anything. |
 | Disk fills during live tests | Each conductor uses ~0.5 GB. Set `HC_TMP` (and `TMPDIR`) to a roomy disk. |
 | Live suite killed by the OOM killer | Run it in a memory-capped scope; see [ESCROW_RECOVERY.md](docs/ESCROW_RECOVERY.md#testing). |
-| Peers cannot see each other's data | They are on different DNA hashes. Everyone must run the same packed `.happ` (see KNOWN_LIMITATIONS). |
+| Peers cannot see each other's data | They are on different DNA hashes. Everyone must run the same canonical `.happ` ([RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)); `npm run verify:artefacts` checks a copy. |
+| `build:canonical` refuses: rustc … is not the canonical 1.99.0 | Run it in `nix develop`, or let rustup read `rust-toolchain.toml`. Check `RUSTC`/`RUSTUP_TOOLCHAIN` are unset. |
+| CI: UNEXPECTED DNA IDENTITY CHANGE | "Build drift": fix the toolchain or flags. "Integrity change": either revert it, or follow [DNA_VERSIONING.md](docs/DNA_VERSIONING.md). |
+| `net:join` or `net:operator` refuses a data directory | It belongs to another network or build and is left untouched. Use a new `--data` directory. |
 
 ## Location search
 

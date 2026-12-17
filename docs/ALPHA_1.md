@@ -27,6 +27,8 @@ Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **
 | Executor reconciliation after crash, stall or restart | Implemented | live `05`, `09`; recovery unit tests |
 | Guest, host and executor on independent conductors, including offline, crashed and restarted participants | Verified on one machine (separate processes, storage and keys) | live `13`, `14`; [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md) |
 | Participants on separate machines | Tooling and procedure, rehearsed on one machine; not yet run on separate machines | [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
+| Reproducible build and canonical DNA (`uhC0k18eo63w…`, DNA version alpha-1.1) | Implemented; byte-identical across four builds on one machine; cross-runner CI check written, not yet run | [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md), [DNA_VERSIONING.md](DNA_VERSIONING.md) |
+| Network tools accept only the canonical hApp and keep earlier networks' data untouched | Implemented; rehearsed on one machine | `unyt/devnet/rehearse-network.sh`; [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
 | Participant recovery without the executor | **Not possible** on the pinned Unyt | [UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md) |
 | Demo pricing oracle (HOT stand-in) | Implemented, **demo only** | live `06` |
 | Travel Wallet, account dashboard, onboarding | **Not in Alpha 1** | [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md#outstanding-work) |
@@ -34,11 +36,14 @@ Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **
 ## Set up
 
 ```bash
-nix develop                  # holochain, hc and lair 0.7.1; rust; node 24
+nix develop                  # holochain, hc and lair 0.7.1; rustc 1.99.0; node 24
 npm ci
 npm run fetch -w unyt        # the pinned Unyt hApp, sha256-verified
-npm run build:happ
+npm run build:happ           # or npm run build:canonical for a hApp other people will run
 ```
+
+Alpha 1.1 changed the DNA hash once, to `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`, when the build became
+reproducible. The integrity code did not change. Networks started before then are separate and are not migrated ([DNA_VERSIONING.md](DNA_VERSIONING.md)).
 
 Without Nix, install a Holochain **0.7.1** conductor and set `HOLOCHAIN_BIN` to it. A 0.7.0 conductor fails with
 "missing field `access`".
@@ -139,7 +144,9 @@ and gives the script no clock but the executor's. If the executor key is lost, l
 The devnet above puts every agent on one conductor. To run the guest, host and executor as separate conductors,
 on one machine or several, use `npm run net:operator -w unyt` on the executor's machine and
 `npm run net:join -w unyt` for each participant; each joined participant gets its own UI connection file.
-[NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) has the procedure and its requirements.
+Both take the canonical hApp from `npm run build:canonical` (or the distributed files) and refuse any other build.
+[NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) has the procedure and its requirements; [RELEASE_PROCESS.md](RELEASE_PROCESS.md)
+covers handing out the hApp.
 
 ## Running the tests
 

@@ -1,8 +1,9 @@
 # Alpha 1 integration report
 
 Branch `integration/alpha-1`, built on 2026-12-14 from `a497ed2`. Not merged into `main`. Later passes: the
-[stabilisation milestone](#stabilisation-milestone), the [pricing milestone](#pricing-milestone-hh-pricing-v2) and the
-[multi-conductor milestone](#multi-conductor-milestone).
+[stabilisation milestone](#stabilisation-milestone), the [pricing milestone](#pricing-milestone-hh-pricing-v2), the
+[multi-conductor milestone](#multi-conductor-milestone) and the
+[reproducible build milestone](#reproducible-build-milestone-canonical-dna-alpha-11).
 
 ## Inventory
 
@@ -523,11 +524,154 @@ Conditions:
 5. **Run the GitHub workflows** (including the new `network-unyt` job) once the branch is pushed. Nothing has been
    pushed, so none of them has run on GitHub's runners.
 
+## Reproducible build milestone (canonical DNA, alpha-1.1)
+
+Fourth pass on `integration/alpha-1` (2026-12-17). Goal: make the build reproducible, so that any builder gets the
+same hApp, and fix the DNA identity once (the owner authorised the one-time hash change). No zome source changed.
+Details: [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md), [DNA_VERSIONING.md](DNA_VERSIONING.md),
+[RELEASE_PROCESS.md](RELEASE_PROCESS.md).
+
+### Commits
+
+| Commit | Change |
+|---|---|
+| `b4a28cb` | rustc 1.99.0 pinned: a separate rust-overlay input in `flake.nix`, put ahead of holonix's 1.95.0 on PATH; `rust-toolchain.toml` for rustup. Holonix's inputs (conductor, hc, lair) are unchanged. |
+| `b8f453e` | `scripts/canonical-env.sh` (flags through `CARGO_ENCODED_RUSTFLAGS`; `--remap-path-prefix` for the checkout, `CARGO_HOME`, sysroot/rust-src and target directory; environment and cargo-config checks; `--locked`); `build:canonical`, `verify:dna`, `verify:artefacts`, `verify:reproducible`; manifest, build info and SHA256SUMS in `dist/` |
+| `04d30fd` | Fixes found by the container build: the target check under `pipefail`, `CARGO_PROFILE_*` clearing without `compgen`, a clean refusal for an unreadable hApp |
+| `39abd94` | `release/dna-identity.json`: the canonical DNA and its history |
+| `d162dd8` | The legacy (`55fc01b`) coordinator hApp is built with the canonical flags, keyed by DNA hash |
+| `e17164d` | `net:operator`/`net:join` bound to the canonical hApp; data directories bound to their network; `rehearse-network.sh` |
+| `e25cf10` | `HH_HAPP` for the test harness; hApp sha256 in network reports |
+| `3046d55` | CI: canonical build, DNA identity check, artefact upload, cross-runner comparison; the new `Reproducible build` workflow |
+
+### Toolchain and DNA
+
+| | |
+|---|---|
+| Compiler | rustc 1.99.0 (`b940084d7` 2026-09-28), cargo 1.99.0, LLVM 23.1.1, `wasm32-unknown-unknown`, rust-lld |
+| Packing and conductor | hc and holochain 0.7.1 |
+| Build configuration | `hh-canonical-1-b0b52d7c6854` |
+| Previous DNA (Alpha 1 reference, rustc 1.99.0, unremapped) | `uhC0ki0TWdZc_MypS7Ob5O1_CwRfeUgmvq61rNI0fPedrXM1zgTjN` |
+| Previous Nix DNA (rustc 1.95.0, unremapped) | `uhC0khTWwmkzSsWrGJVmS_ufeVJCKtMOeI8l6sVQ-G_9asVNErvxt` |
+| **New canonical DNA** | **`uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`** |
+| `rentals_integrity.wasm` | `1b75bc189680e5641d9cd063de6af86b9066a5a789e0c40df0a6a21b6e764d28` (3,129,170 bytes) |
+| `agent_linking_integrity.wasm` | `084e4508996e628af1b154ed5b6d1ff1e22589c91a54035f8cc539689d888bc1` (2,280,336 bytes) |
+| `rentals.wasm` (coordinator) | `f55436171a23315d35f2b0c4919c0ff96678b83dea9396d7a6dc3ce5c7a5d200` (6,116,337 bytes) |
+| `agent_linking.wasm` (coordinator) | `e9d6905e81f610b222a460b649e23eb077d2a030ae2fa40771dda3efa1756c4a` (3,907,207 bytes) |
+| `rentals.dna` (packed DNA) | `4c5fe9eeddb08a7c490fe4584495063e6f09a5a169217b57cc43fa1e11dd6b1c` |
+| `holo_airbnb.happ` (packed hApp) | `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184` |
+| Source | zome source as at `ac8cd0f` (unchanged in this milestone); artefacts built from `b8f453e` and later |
+
+The DNA hash is the DNA's identity; the hApp sha256 covers the whole package, coordinators included. Both are recorded
+and both are checked.
+
+### Sources of nondeterminism found
+
+1. **Compiler.** Holonix's rustc 1.95.0 and rustup's 1.99.0 generate different code. Even with identical flags, 1.95 differs in
+   the type, function, global, export, element, code, data and name sections. No flag can reconcile them.
+2. **Cargo registry paths.** 46–57 `/home/sf/.cargo/registry/src/…` strings per zome, from panic and `#[track_caller]`
+   locations in dependencies.
+3. **Standard-library paths.** 10–15 `/home/sf/.rustup/toolchains/stable-…/rust/library/…` per zome. With rust-src
+   installed, rustc points std locations at the local copy. Without it they stay `/rustc/<commit>/…`, so they
+   differed between rustup (rust-src installed) and Nix (no rust-src).
+4. **Potential sources, not present today but now covered:**
+   - checkout path (workspace members are passed to rustc as relative paths);
+   - target directory (no generated source reaches the wasm);
+   - `RUSTFLAGS` and other environment overrides;
+   - cargo configuration files;
+   - a stale `Cargo.lock`.
+5. **Not sources:**
+   - packing: gzip mtime 0, bare file names in the manifests, and repacking is identical;
+   - parallel codegen;
+   - crate symbol hashes, which do not depend on the remap flags.
+
+Remapping changed only path strings, their addresses in the code, and some LLVM-internal `.llvm.<hash>` symbol
+suffixes. Types, imports, exports and the function list are identical to the Alpha 1 reference.
+
+### Independent builds
+
+| Build | Where | Result |
+|---|---|---|
+| A | this worktree, `nix develop`, own target directory | reference |
+| B | `git archive` export at another path, `nix develop`, own target and temp directories | **byte-identical** to A (all 7 artefacts, and its manifest identical to C's) |
+| C | export at a path with a space in it, own target and temp, **fresh `CARGO_HOME`** (dependencies downloaded afresh) | **byte-identical** |
+| D | Docker `rust:1.99.0-slim-trixie`: Debian, rustup in `/usr/local/rustup`, user root, `HOME=/root`, own `CARGO_HOME`, no Nix | 4 wasm **byte-identical**; packed on the host: `.dna` and `.happ` **byte-identical** |
+| Legacy | `55fc01b` source with the canonical flags | same DNA hash (`uhC0k18eo63w…`): legacy compatibility holds |
+| Negative | rustc 1.95.0, same flags | DNA `uhC0kqKrjXD8…`; `verify:dna` says "BUILD DRIFT, compiler 1.95.0"; `verify:artefacts` refuses it, and a hApp with one changed byte |
+
+So the **wasm**, the **packed DNA** and the **packed hApp** are each reproducible byte for byte across the builds above.
+All of them ran on **one physical machine**. Separate GitHub runners (`Reproducible build` workflow) will be the first
+check on other hardware. It has not run, because nothing has been pushed. Cross-machine reproducibility is therefore not yet claimed.
+
+### Network compatibility
+
+`rehearse-network.sh` ran on 2026-12-17 on a new network for the new DNA, using the canonical artefacts:
+
+- an operator, a host and a guest, each on its own conductor;
+- a paid escrow booking, ending Confirmed/FundsLocked on both sides;
+- a guest restart that kept its key;
+- nine refusals, each with a clear message (table in [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md#rehearsing-on-one-machine)):
+  another build's hApp, a hApp without a manifest, an old-format `network.json`, a mismatched cell DNA, earlier
+  networks' operator and participant directories, another network's description for an existing directory, and a
+  restart with another seed.
+
+The earlier networks' data under `/mnt/holochain/hh-tmp/` was kept. File listings were compared before and after.
+
+Two problems found by earlier runs of this rehearsal, both fixed in `e17164d`:
+
+| # | Finding | Fix |
+|---|---|---|
+| 23 | `join` with a different `--name` on another network's data directory installed a new app beside the old network's apps, instead of refusing | each participant directory records its network (`holohomes-node.json`) and is checked before its conductor starts; directories from before canonical builds are refused unopened; every app in the conductor is checked after install |
+| 24 | My test copied an old participant directory to test refusal "read-only". Lair's configuration in the copy still named the original's files, so the copy's keystore **rewrote three transient files in the original 2026-12-16 rehearsal data** (`ks/pid_file`, `ks/socket`, `ks/store_file-shm`). The key store (`store_file`, `store_file-wal`) and the conductor databases were not changed. | the rehearsal now points a copy's keystore at the copy; the tools refuse such directories before starting them; recorded in KNOWN_LIMITATIONS |
+
+### Regression
+
+All runs on 2026-12-17 on the canonical build: the live and network suites installed `dist/holo_airbnb.happ`
+(sha256 `66ca3d8c…`, recorded in each network report). Run in `nix develop` (rustc 1.99.0, holochain 0.7.1), one
+heavy job at a time, each in its own memory-capped service (6 GB, swap off, `CARGO_BUILD_JOBS=2`).
+
+| Check | Result |
+|---|---|
+| UI and Unyt type checks; UI production build | pass |
+| UI unit tests | **72 / 72** |
+| Unyt unit, fixture and contract tests | **83 / 83** |
+| Rust format (`cargo fmt -p rentals -p agent_linking --check`) | pass |
+| Rust unit tests | **42 / 42** (rentals 34, geo_utils 8) |
+| Sweettests (one file per process; `lifecycle` and `v2_features` one test per process) | **18 / 18** in 17 min (availability 3, bookings 2, geo_search 1, identity 1, pricing 1, lifecycle 4, v2_features 6) |
+| Live `01`–`08`, `10`–`12` (one conductor): escrow, cancellations, failures and duplicates, authorisation, disputes, oracle, currencies, lifecycle, alpha journeys, booking sync **including the legacy `55fc01b` coordinator**, pricing | **45 / 45** (8.8 min; 0 skipped, 0 todo) |
+| Live `09` recovery (executor outages, restarts, duplicate prevention) | **16 / 16** (4.7 min; peak 4.5 GB) |
+| Live `13` (independent conductors: booking journey, defect 11 across conductors) | **7 / 7**; conductors 3.6 GB together, service 4.8 GB |
+| Live `14` (interruptions: offline, crash, freeze, restart, competition, convergence) | **10 / 10**; conductors 3.7 GB together, service 5.95 GB. 310 GBP still locked at the end, conserved, as before. |
+| **Total** | **293 / 293**, of which **78 live** |
+
+No test was changed, skipped or weakened for the new build. The legacy-compatibility suite (`11`) still runs a
+technically valid configuration. The older coordinator is rebuilt with the canonical flags, so its integrity wasm is
+byte-identical and it shares the network: SYNC 6 passed. The difference from the Alpha 1 DNA is documented in
+DNA_VERSIONING.md.
+
+### Readiness
+
+Earlier condition 1 ("distribute one built hApp; testers must not build it themselves") is now met by
+reproducibility plus checksums: `npm run build:canonical` reproduces the hApp, `verify:artefacts` checks a copy,
+and the network tools refuse any other build. The remaining Alpha 1 release blockers:
+
+1. **Push the branch and run the workflows** (owner's authorisation): `CI`, `Integration` with the live and network
+   suites, and `Reproducible build`. That run is the cross-runner reproducibility evidence.
+2. **Run the multi-machine procedure on real machines once**, with the canonical artefacts.
+3. **Tell testers what is not there:**
+   - no Travel Wallet or onboarding UI (uncommitted, below);
+   - HHT test credits only;
+   - a single trusted executor key, with no failover on the pinned Unyt;
+   - a new network for alpha-1.1, with nothing migrated from alpha-1.
+4. Coordinator-only updates cannot yet be rolled onto a running test network with the tools. Plan a new network per
+   update, or accept that limitation for the supervised test.
+
 ## Outstanding work
 
 ### Uncommitted feature work (not integrated)
 
-`feat/wallet-onboarding` in `holohomes-wallet/` (Antigravity, in progress, not committed):
+`feat/wallet-onboarding` in `holohomes-wallet/` (Antigravity, in progress, not committed). Checked read-only on
+2026-12-17: still no commits beyond `a497ed2`, 22 uncommitted entries, files last changed on 2026-12-14.
 
 - `ui/src/features/{wallet,account,onboarding,payment}`: Travel Wallet, wallet activity, account dashboard,
   onboarding, payment breakdown components;
@@ -545,14 +689,21 @@ When it is committed, expect to merge these files by hand, because both sides ch
   (`holochain` on PATH) is already 0.7.1;
 - `EscrowPanel.tsx`: keep the recovery notices and the coordinator's cancellation estimate;
 - the wallet must read balances and activity through `accountEscrow`/`verifiedHistory` and the ledgers, and must not
-  show pending receipts as credits (the conservation tests here define the expected numbers).
+  show pending receipts as credits (the conservation tests here define the expected numbers);
+- `package.json`: the wallet adds `test:e2e:*` and `demo` scripts next to the old `build:zomes`/`build:happ` lines.
+  Keep this branch's canonical `build:*` and `verify:*` scripts and `version`, and add the wallet's three scripts.
+  The reproducibility commits touch no file the wallet changed apart from `package.json`;
+- after merging, `npm run verify:dna` must still pass. The wallet changes only UI and client code, so the DNA should
+  not change.
 
 ### Other follow-ups
 
 - Commit the recovery work onto `feat/escrow-recovery` (or retire that branch in favour of this one), and remove the two
   stray empty files `devnet` and `node` in `holohomes/`.
-- Run the GitHub workflows once the branch is pushed. The live job needs full git history for the legacy hApp, and
-  the `network-unyt` job (suites `13` and `14`) has not yet run on GitHub's runners.
+- Run the GitHub workflows once the branch is pushed. The live job needs full git history for the legacy hApp. The
+  `network-unyt` job (suites `13` and `14`) and the `Reproducible build` workflow have not yet run on GitHub's runners.
+- Automate coordinator-only updates on a running test network (accept several hApp checksums with one DNA identity).
+- Decide whether to tag the alpha-1.1 release commit (needs authorisation).
 - Run the multi-machine procedure ([NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md)) on separate machines; it has been
   rehearsed on one machine only.
 - Browser check of the price-changed notice (covered by unit tests).

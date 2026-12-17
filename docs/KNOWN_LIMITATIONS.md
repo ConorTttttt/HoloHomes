@@ -158,20 +158,23 @@ holds**. Nothing is stored as "the" state. This has consequences:
 - **`Listing.nightly_price` is an `f64`** in the integrity schema. The coordinator rounds it once to integer
   micro-units (`nightly_micros`) and does all money arithmetic in integers after that. Changing the field's type needs
   a new DNA hash.
-- **The DNA hash depends on the exact wasm bytes**, and so on the compiler version and on where the build ran. All peers
-  on one network must run the same packed `.happ`. Distribute the built hApp; do not rebuild it on each machine.
-  Measured in a fresh clone of `integration/alpha-1` (2026-12-16):
-  - built with rustc 1.99.0 (rustup stable, as on the development machine), it reproduces the Alpha 1 hash
-    `uhC0ki0TWdZc_MypS7Ob5O1_CwRfeUgmvq61rNI0fPedrXM1zgTjN` exactly;
-  - built in `nix develop`, which provides rustc 1.95.0, the same commit gives
-    `uhC0khTWwmkzSsWrGJVmS_ufeVJCKtMOeI8l6sVQ-G_9asVNErvxt`. CI builds this way, so CI's hApp has that hash. That
-    is harmless for CI, because its tests all use the hApp CI built.
-
-  The integrity wasm also embeds absolute paths of the build machine (58 in `rentals_integrity`, under
-  `~/.cargo/registry` and `~/.rustup/toolchains`). A build by another user, or with the toolchain installed
-  elsewhere, is therefore expected to have another hash even with rustc 1.99.0. This has not been tested on a second
-  machine. Making the hash reproducible anywhere means pinning the compiler in `flake.nix` and remapping those paths
-  (`--remap-path-prefix`). Both change the wasm, and so the DNA hash, once. That change is left for a release decision.
+- **The DNA hash depends on the exact wasm bytes**, and so on the compiler, the flags and the dependency versions.
+  Since Alpha 1.1 the build is reproducible ([REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md)): rustc 1.99.0 is pinned
+  in Nix and rustup, and machine paths are remapped, so every canonical build gives
+  `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4` and byte-identical artefacts. Limits that remain:
+  - **Cross-machine reproducibility is shown on one physical machine only.** It held across four builds there: two
+    checkout paths, a fresh `CARGO_HOME`, and a Debian container as another user. The GitHub `Reproducible build`
+    workflow, on separate runners, has not run yet (nothing pushed). macOS, aarch64 and Windows builds are untested.
+  - **A different compiler gives a different DNA.** rustc 1.95.0 (holonix's default) changes code generation, not
+    only paths. `build:canonical` refuses it; `build:happ` warns and builds anyway.
+  - **Peers must still run the same hApp file.** The network tools compare the hApp's sha256 and refuse any other.
+    That also means a coordinator-only update cannot be rolled onto a running test network with the tools yet
+    ([DNA_VERSIONING.md](DNA_VERSIONING.md#procedure-a-coordinator-only-update-same-dna)).
+  - **The Alpha 1.1 DNA is a new network.** Alpha 1 networks, their records and their escrow locks are not migrated
+    ([DNA_VERSIONING.md](DNA_VERSIONING.md#what-the-one-time-change-means-for-existing-data)).
+  - **A conductor data directory cannot be copied or moved as it is.** Lair's configuration names its store, socket and
+    pid file by absolute path, so a copy's keystore opens the original's files (found in the rehearsal on
+    2026-12-17). Rewrite `ks/lair-keystore-config.yaml` in the copy first.
 
   For the same reason, `rustfmt` must not be run on the integrity zomes, `geo_utils` or `identity_attestation`:
   moving source lines moves panic locations in the wasm (CI checks formatting on the coordinator crates only).
