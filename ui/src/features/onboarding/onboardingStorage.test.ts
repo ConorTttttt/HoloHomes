@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearOnboardingProgress,
   defaultOnboardingPreferences,
+  defaultOnboardingProgress,
   loadOnboardingPreferences,
+  loadOnboardingProgress,
   resetOnboardingPreferences,
   saveOnboardingPreferences,
+  saveOnboardingProgress,
   shouldShowOnboarding,
 } from './onboardingStorage';
 
@@ -78,4 +82,34 @@ test('loadOnboardingPreferences recovers cleanly from corrupted storage', () => 
   storage.setItem('holohomes:onboarding:v1:uhCAkCorrupt', '{not-valid-json');
   const prefs = loadOnboardingPreferences('uhCAkCorrupt', storage);
   assert.deepEqual(prefs, defaultOnboardingPreferences());
+});
+
+test('onboarding progress persists current step per agent for interrupted setup resume', () => {
+  const storage = createMemoryStorage();
+  const agentA = 'uhCAkAgentOne';
+  const agentB = 'uhCAkAgentTwo';
+
+  assert.deepEqual(loadOnboardingProgress(agentA, storage), defaultOnboardingProgress());
+
+  saveOnboardingProgress(
+    agentA,
+    { version: 1, currentStep: 4, interrupted: true, updatedAt: 1700000000123 },
+    storage,
+  );
+
+  const loaded = loadOnboardingProgress(agentA, storage);
+  assert.equal(loaded.currentStep, 4);
+  assert.equal(loaded.interrupted, true);
+  assert.equal(loadOnboardingProgress(agentB, storage).currentStep, 1);
+
+  const rawSaved = storage.getItem(`holohomes:onboarding-progress:v1:${agentA}`)!;
+  assert.deepEqual(Object.keys(JSON.parse(rawSaved)).sort(), [
+    'currentStep',
+    'interrupted',
+    'updatedAt',
+    'version',
+  ]);
+
+  clearOnboardingProgress(agentA, storage);
+  assert.deepEqual(loadOnboardingProgress(agentA, storage), defaultOnboardingProgress());
 });

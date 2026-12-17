@@ -61,17 +61,24 @@ import { Footer } from './components/Footer';
 import { WalletPage } from './features/wallet/WalletPage';
 import { notifyWalletMutation } from './features/wallet/walletEvents';
 import { useWallet } from './features/wallet/useWallet';
+import { useWalletConnection } from './features/wallet/useWalletConnection';
 import { AccountDashboard } from './features/account/AccountDashboard';
 import { OnboardingModal } from './features/onboarding/OnboardingModal';
 import {
+  clearOnboardingProgress,
   defaultOnboardingPreferences,
+  defaultOnboardingProgress,
   loadOnboardingPreferences,
+  loadOnboardingProgress,
   saveOnboardingPreferences,
+  saveOnboardingProgress,
   shouldShowOnboarding,
 } from './features/onboarding/onboardingStorage';
 import type {
   ExperiencePreference,
   OnboardingPreferences,
+  OnboardingProgress,
+  OnboardingStepNumber,
 } from './features/onboarding/onboardingTypes';
 
 const DEFAULT_CENTER: GeoPoint = { lat: 38.7075, lng: -9.1364 };
@@ -149,7 +156,12 @@ export default function App() {
   const [onboardingPrefs, setOnboardingPrefs] = useState<OnboardingPreferences>(() =>
     defaultOnboardingPreferences(),
   );
+  const [onboardingProgress, setOnboardingProgress] = useState<OnboardingProgress>(() =>
+    defaultOnboardingProgress(),
+  );
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const onboardingOpenRef = useRef(false);
+  onboardingOpenRef.current = onboardingOpen;
 
   // Interactive & dev states
   const [hoveredHash, setHoveredHash] = useState<ActionHash | null>(null);
@@ -205,11 +217,15 @@ export default function App() {
     seenMessageIdsRef.current = new Set();
 
     const loadedOnboarding = loadOnboardingPreferences(adapter.myAgent);
+    const loadedProgress = loadOnboardingProgress(adapter.myAgent);
     setOnboardingPrefs(loadedOnboarding);
+    setOnboardingProgress((prev) => (onboardingOpenRef.current ? prev : loadedProgress));
     const hasScenarioParam =
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).has('walletScenario');
-    setOnboardingOpen(!hasScenarioParam && shouldShowOnboarding(loadedOnboarding));
+    setOnboardingOpen((currentlyOpen) =>
+      currentlyOpen || (!hasScenarioParam && shouldShowOnboarding(loadedOnboarding)),
+    );
   }, [adapter]);
 
   const handleMarkThreadRead = useCallback(
@@ -437,10 +453,11 @@ export default function App() {
     if (!adapter) return;
     const gen = ++bookingsGenRef.current;
     try {
-      const [trips, hosted, myLinks] = await Promise.all([
+      const [trips, hosted, myLinks, activeSavedHashes] = await Promise.all([
         adapter.getMyBookings(),
         adapter.getMyListings(),
         adapter.getIdentityLinks(adapter.myAgent),
+        adapter.getSavedListingHashes(),
       ]);
 
       if (gen === bookingsGenRef.current) setMyBookings(trips);
@@ -458,7 +475,7 @@ export default function App() {
       const relevantHashes = new Set<ActionHash>([
         ...hosted.map((h) => h.listing_hash),
         ...trips.map((t) => t.request.listing_hash),
-        ...savedHashes,
+        ...activeSavedHashes,
         ...compareHashes,
       ]);
 
@@ -539,7 +556,7 @@ export default function App() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load account data', true);
     }
-  }, [adapter, savedHashes, compareHashes, showToast]);
+  }, [adapter, compareHashes, showToast]);
 
   useEffect(() => {
     runSearch();
@@ -975,6 +992,27 @@ export default function App() {
     onRefreshBookings: refreshUserState,
   });
 
+  const walletConnection = useWalletConnection({
+    walletSnapshot: wallet.snapshot,
+    adapterError,
+    isStale: wallet.isStale,
+    onboardingInterrupted: onboardingProgress.interrupted,
+    onSessionActivated: async () => {
+      setSavedTripLists([]);
+      setCompareHashes([]);
+      setAllListingsLookup({});
+      setAllMatchesByHash({});
+      setMyBookings([]);
+      setMyListings([]);
+      setIncomingRequests([]);
+      setPhotosByHash({});
+      setReviewsByHash({});
+      setToasts([]);
+      setAdapterRetryCount((c) => c + 1);
+      await wallet.refresh({ forceReconnect: true, syncBookings: true });
+    },
+  });
+
   const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', _bookingHash: string) => {
     setSelectedListingHash(null);
     setActiveView(role === 'host' ? 'host' : 'trips');
@@ -993,17 +1031,45 @@ export default function App() {
     [adapter, onboardingPrefs, showToast],
   );
 
+  const handleOnboardingStepChange = useCallback(
+    (step: OnboardingStepNumber) => {
+      const next = saveOnboardingProgress(adapter?.myAgent ?? '', {
+        version: 1,
+        currentStep: step,
+        interrupted: step > 1 && step < 6,
+        updatedAt: Date.now(),
+      });
+      setOnboardingProgress(next);
+    },
+    [adapter],
+  );
+
+  const handleReopenOnboarding = useCallback((startStep?: OnboardingStepNumber) => {
+    if (startStep) {
+      const next = saveOnboardingProgress(adapter?.myAgent ?? '', {
+        version: 1,
+        currentStep: startStep,
+        interrupted: startStep > 1 && startStep < 6,
+        updatedAt: Date.now(),
+      });
+      setOnboardingProgress(next);
+    }
+    setOnboardingOpen(true);
+  }, [adapter]);
+
   const handleCompleteOnboarding = useCallback(
     (experience: ExperiencePreference, nextAction: 'explore' | 'host' | 'wallet') => {
-      if (!adapter) return;
-      const next = saveOnboardingPreferences(adapter.myAgent, {
-        version: 1,
-        completed: true,
-        skipped: false,
-        experience,
-        completedAt: Date.now(),
-      });
-      setOnboardingPrefs(next);
+      if (adapter) {
+        const next = saveOnboardingPreferences(adapter.myAgent, {
+          version: 1,
+          completed: true,
+          skipped: false,
+          experience,
+          completedAt: Date.now(),
+        });
+        setOnboardingPrefs(next);
+        setOnboardingProgress(clearOnboardingProgress(adapter.myAgent));
+      }
       setOnboardingOpen(false);
       setSelectedListingHash(null);
       setActiveView(nextAction);
@@ -1011,16 +1077,29 @@ export default function App() {
     [adapter],
   );
 
-  const handleSkipOnboarding = useCallback(() => {
-    if (adapter) {
-      const next = saveOnboardingPreferences(adapter.myAgent, {
-        ...onboardingPrefs,
-        skipped: true,
-      });
-      setOnboardingPrefs(next);
-    }
-    setOnboardingOpen(false);
-  }, [adapter, onboardingPrefs]);
+  const handleSkipOnboarding = useCallback(
+    (currentStep: OnboardingStepNumber) => {
+      if (adapter) {
+        const next = saveOnboardingPreferences(adapter.myAgent, {
+          ...onboardingPrefs,
+          skipped: true,
+        });
+        setOnboardingPrefs(next);
+        if (currentStep > 1 && currentStep < 6) {
+          setOnboardingProgress(
+            saveOnboardingProgress(adapter.myAgent, {
+              version: 1,
+              currentStep,
+              interrupted: true,
+              updatedAt: Date.now(),
+            }),
+          );
+        }
+      }
+      setOnboardingOpen(false);
+    },
+    [adapter, onboardingPrefs],
+  );
 
   const pendingHostCount = incomingRequests.filter((r) => lifecycleOf(r).status === 'Requested').length;
   const upcomingTripsCount = myBookings.filter((b) => {
@@ -1445,6 +1524,23 @@ export default function App() {
             isCollectingPayouts={wallet.isCollectingPayouts}
             collectionProgress={wallet.collectionProgress}
             lastCollectionResult={wallet.lastCollectionResult}
+            connectionStatus={walletConnection.connection}
+            diagnostics={walletConnection.diagnostics}
+            connectionBusy={walletConnection.busy}
+            onReconnect={() => {
+              void walletConnection.reconnect().then((next) => {
+                if (next.state === 'Connected' || next.state === 'Synchronising') {
+                  void wallet.refresh({ forceReconnect: true, syncBookings: true });
+                }
+              });
+            }}
+            onRetrySetup={() => handleReopenOnboarding(4)}
+            onResumeOnboarding={() =>
+              handleReopenOnboarding(
+                onboardingProgress.interrupted ? onboardingProgress.currentStep : 3,
+              )
+            }
+            onRequestTestCredits={() => walletConnection.requestTestCredits()}
             onCollectPayouts={() => void wallet.collectPayouts()}
             onSelectMockScenario={wallet.setMockScenarioId}
             onRefresh={() =>
@@ -1474,12 +1570,17 @@ export default function App() {
             onboardingPreferences={onboardingPrefs}
             walletSnapshot={wallet.snapshot}
             walletLoading={wallet.isLoading}
+            diagnostics={walletConnection.diagnostics}
             isMockMode={!inLauncherEnv && wallet.canUseMockScenarios}
             latencyMs={latencyMs}
             drawIndexCells={drawIndexCells}
             onChangeCurrency={handleChangeCurrency}
             onChangeExperience={handleChangeExperience}
-            onReopenOnboarding={() => setOnboardingOpen(true)}
+            onReopenOnboarding={() =>
+              handleReopenOnboarding(
+                onboardingProgress.interrupted ? onboardingProgress.currentStep : 1,
+              )
+            }
             onOpenWallet={() => setActiveView('wallet')}
             onOpenTrips={() => setActiveView('trips')}
             onOpenHosting={() => setActiveView('host')}
@@ -1643,15 +1744,25 @@ export default function App() {
 
       <OnboardingModal
         open={onboardingOpen}
+        initialStep={onboardingProgress.interrupted ? onboardingProgress.currentStep : 1}
         preferences={onboardingPrefs}
         identityLinks={myIdentityLinks}
         walletSnapshot={wallet.snapshot}
+        connection={walletConnection.connection}
         isMockMode={!inLauncherEnv && wallet.canUseMockScenarios}
         onLinkIdentity={async () => {
           await adapter.simulateFlowstaVaultLink();
           await refreshAll();
           showToast('Flowsta identity linked.');
         }}
+        onSetIdentity={(handle, displayName) => walletConnection.setIdentity(handle, displayName)}
+        onValidateInvite={(rawInvite) => walletConnection.validateInvite(rawInvite)}
+        onProvisionWallet={(input) => walletConnection.provisionAndConnect(input)}
+        onRequestTestCredits={() => walletConnection.requestTestCredits()}
+        onRefreshWallet={() =>
+          wallet.refresh({ forceReconnect: true, syncBookings: true })
+        }
+        onStepChange={handleOnboardingStepChange}
         onComplete={handleCompleteOnboarding}
         onSkip={handleSkipOnboarding}
       />
