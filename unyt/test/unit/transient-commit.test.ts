@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AppClient } from '@holochain/client';
-import { HoloHomesClient, isTransientCommitError, PaymentNotRecordedError, retryTransientCommit } from '../../lib/escrow.ts';
+import { HoloHomesClient, isHeadMovedError, isRetryableUnytWrite, isTransientCommitError, PaymentNotRecordedError, retryTransientCommit } from '../../lib/escrow.ts';
 
 // The message Holochain 0.7.1 returned in suite 14 when the guest recorded its payment seconds
 // after the host's conductor came back online.
@@ -131,4 +131,37 @@ test('a host accepting with escrow before the request has validated on its condu
   } as unknown as AppClient;
   await assert.rejects(new HoloHomesClient(strict).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) }), /overlap/);
   assert.equal(refused.length, 1);
+});
+
+const HEAD_MOVED =
+  'Source chain error: Attempted to commit a bundle to the source chain, but the source chain head has moved since the bundle began. Bundle head: Some(ActionHash(uhCkk…))';
+
+test('a moved chain head is retried only where the caller opts in', async () => {
+  assert.equal(isHeadMovedError(new Error(HEAD_MOVED)), true);
+  assert.equal(isTransientCommitError(new Error(HEAD_MOVED)), false, 'the default predicate is unchanged');
+  assert.equal(isRetryableUnytWrite(new Error(HEAD_MOVED)), true);
+  assert.equal(isRetryableUnytWrite(new Error(DEP_MISSING)), true);
+  assert.equal(isRetryableUnytWrite(new Error('Source chain error: InvalidCommit: Only the guest can authorise the payment')), false);
+
+  const c = clock();
+  let calls = 0;
+  const r = await retryTransientCommit(
+    async () => {
+      calls++;
+      if (calls < 3) throw new Error(HEAD_MOVED);
+      return 'parked';
+    },
+    { sleep: c.sleep, now: c.now, isTransient: isRetryableUnytWrite },
+  );
+  assert.deepEqual(r, { value: 'parked', attempts: 3 });
+
+  let plain = 0;
+  await assert.rejects(
+    retryTransientCommit(async () => {
+      plain++;
+      throw new Error(HEAD_MOVED);
+    }, { sleep: c.sleep, now: c.now }),
+    /head has moved/,
+  );
+  assert.equal(plain, 1, 'without the opt-in a moved head is thrown at once');
 });

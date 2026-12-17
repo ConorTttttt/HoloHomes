@@ -746,20 +746,33 @@ export function isTransientCommitError(e: unknown): boolean {
 }
 
 /**
+ * True for a commit refused because another write landed on the same source chain first ("the
+ * source chain head has moved"). Nothing was written. On a Unyt cell this happens when a receipt
+ * is being collected for one booking while the guest checks out of another.
+ */
+export function isHeadMovedError(e: unknown): boolean {
+  return /source chain head has moved|HeadMoved/i.test(e instanceof Error ? e.message : String(e));
+}
+
+/** Retries a Unyt write refused only by a transient missing dependency or a moved chain head. */
+export const isRetryableUnytWrite = (e: unknown) => isTransientCommitError(e) || isHeadMovedError(e);
+
+/**
  * Runs a commit, retrying it while it fails with a transient missing dependency, for up to
- * `timeoutMs` (backing off from 0.5 s to 5 s). Any other error is thrown at once.
+ * `timeoutMs` (backing off from 0.5 s to 5 s). Any other error is thrown at once. `isTransient`
+ * widens what is retried; it must only accept errors for which nothing was committed.
  */
 export async function retryTransientCommit<T>(
   commit: () => Promise<T>,
-  opts: { timeoutMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
+  opts: { timeoutMs?: number; sleep?: (ms: number) => Promise<void>; now?: () => number; isTransient?: (e: unknown) => boolean } = {},
 ): Promise<{ value: T; attempts: number }> {
-  const { timeoutMs = 60_000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), now = Date.now } = opts;
+  const { timeoutMs = 60_000, sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms)), now = Date.now, isTransient = isTransientCommitError } = opts;
   const t0 = now();
   for (let attempts = 1, delay = 500; ; attempts++, delay = Math.min(delay * 2, 5_000)) {
     try {
       return { value: await commit(), attempts };
     } catch (e) {
-      if (!isTransientCommitError(e) || now() - t0 + delay > timeoutMs) throw e;
+      if (!isTransient(e) || now() - t0 + delay > timeoutMs) throw e;
       await sleep(delay);
     }
   }
@@ -840,13 +853,18 @@ export async function authorisePayment(
       return { agreement, spend: orphan.spend, resumed: true, recordAttempts: attempts };
     }
   }
-  const spend = await ctx.unyt.createParkedSpend({
-    ea_id: agreement,
-    ct_role_id: 'guest_spender',
-    amount: { [String(view.terms.unit_index)]: view.terms.total },
-    executor: view.terms.executor,
-    spender_payload: { booking_ref: b64(view.request_hash) },
-  });
+  // A refused commit wrote nothing, so retrying it cannot park the payment twice.
+  const { value: spend } = await retryTransientCommit(
+    () =>
+      ctx.unyt.createParkedSpend({
+        ea_id: agreement,
+        ct_role_id: 'guest_spender',
+        amount: { [String(view.terms.unit_index)]: view.terms.total },
+        executor: view.terms.executor,
+        spender_payload: { booking_ref: b64(view.request_hash) },
+      }),
+    { timeoutMs: 30_000, isTransient: isRetryableUnytWrite },
+  );
   // The money is parked from here on: a failure to record it must say so, never invite a second payment.
   try {
     const { attempts } = await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { PaymentAuthorised: { unyt_agreement: agreement, unyt_spend: b64(spend) } }));
@@ -868,13 +886,17 @@ export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentV
   if (!role) throw new Error('Only the guest or the host can instruct this escrow');
   const agreement = view.state.unyt_agreement;
   if (!agreement) throw new Error('This booking has no escrow agreement yet');
-  await ctx.unyt.createParkedData({
-    ea_id: agreement,
-    ct_role_id: `${role}_signal`,
-    executor: view.terms.executor,
-    // Unyt reads a ProvidedBy data input from the payload key named like the input.
-    data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(reason ? { reason } : {}) } },
-  });
+  await retryTransientCommit(
+    () =>
+      ctx.unyt.createParkedData({
+        ea_id: agreement,
+        ct_role_id: `${role}_signal`,
+        executor: view.terms.executor,
+        // Unyt reads a ProvidedBy data input from the payload key named like the input.
+        data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(reason ? { reason } : {}) } },
+      }),
+    { timeoutMs: 30_000, isTransient: isRetryableUnytWrite },
+  );
   // The parked signal is the instruction the escrow acts on. The HoloHomes record only mirrors it
   // for the booking timeline (a cancellation shows as pending until the executor's outcome), and
   // is refused while this agent's view still lags the escrow. A failed mirror can be re-sent:
