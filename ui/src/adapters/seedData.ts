@@ -1,5 +1,6 @@
-import { encodeGeohash, encodeH3Cell } from '../lib/geo';
+import { publicLocationEncoding } from '../lib/publicArea';
 import { isoDateToUnixUs, relativeIsoDate } from '../lib/dates';
+import { EMPTY_PRIVATE_DETAILS, type PrivateDetailsInput } from './privateLocation';
 import type { CurrencyCode } from '../lib/currency';
 import type {
   ActionHash,
@@ -63,9 +64,28 @@ export type PersistedMockState = {
   savedListingHashes?: ActionHash[];
   savedTripLists?: SavedTripList[];
   preferredCurrency?: CurrencyCode;
+  /**
+   * Hosts' private property details, kept apart from `listings` as the zome keeps them on the
+   * host's own chain. Only the mock adapter's private-location methods read them, for the host
+   * or a confirmed guest.
+   */
+  privateProperties?: Record<ActionHash, MockPrivateProperty>;
+  /** Corrected-address acknowledgements: request hash → acknowledged private-details version. */
+  arrivalAcknowledgements?: Record<ActionHash, number>;
 };
 
-export const SEED_STORAGE_VERSION = 3;
+export type MockPrivateProperty = {
+  host: AgentPubKey;
+  public_cell: string;
+  exact_location: { lat: number; lng: number };
+  details: PrivateDetailsInput;
+  /** Bumped on every change; a correction after delivery needs the guest's acknowledgement. */
+  version: number;
+  updated_at: number;
+  access: { access_instructions: string; release_hours_before_check_in: number; updated_at: number } | null;
+};
+
+export const SEED_STORAGE_VERSION = 4;
 
 function makeRecord<T>(hash: ActionHash, author: AgentPubKey, timestampUs: number, entry: T): HcRecord<T> {
   return {
@@ -665,8 +685,9 @@ const SEED_PROPERTIES: SeedPropertyDef[] = [
 ];
 
 export function buildInitialSeedState(now: Date = new Date()): PersistedMockState {
-  const nowUs = now.getTime() * 1000;
   const listings: ListingView[] = [];
+  const privateProperties: Record<ActionHash, MockPrivateProperty> = {};
+  const nowUs = now.getTime() * 1000;
   const photos: Record<ActionHash, ListingPhoto[]> = {};
   const bookings: BookingView[] = [];
   const reviews: Record<ActionHash, ReviewView[]> = {};
@@ -701,12 +722,24 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
       [relativeIsoDate(24, now)]: Math.round(def.extras.nightly_price * 1.25),
       [relativeIsoDate(25, now)]: Math.round(def.extras.nightly_price * 1.25),
     };
+    // Only the public area is published; the seeded home's point stays with its host.
+    const area = publicLocationEncoding({ lat: def.lat, lng: def.lng });
+    privateProperties[def.hash] = {
+      host: def.author,
+      public_cell: area.h3_cell,
+      exact_location: { lat: def.lat, lng: def.lng },
+      details: { ...EMPTY_PRIVATE_DETAILS },
+      version: 1,
+      updated_at: nowUs,
+      access: null,
+    };
     const listing: Listing = {
       title: def.title,
       description: def.description,
-      location: { lat: def.lat, lng: def.lng },
-      geohash: encodeGeohash(def.lat, def.lng, 7),
-      h3_cell: encodeH3Cell(def.lat, def.lng, 7),
+      location: area.public_centre,
+      geohash: area.geohash,
+      h3_cell: area.h3_cell,
+      public_area_resolution: area.public_area_resolution,
       max_guests: def.max_guests,
       status: 'Active',
       extras: {
@@ -1102,5 +1135,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     savedListingHashes: unionSaved,
     savedTripLists: starterTripLists,
     preferredCurrency: 'GBP',
+    privateProperties,
+    arrivalAcknowledgements: {},
   };
 }

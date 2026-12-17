@@ -2,6 +2,7 @@ import { MockHolochainAdapter } from './MockHolochainAdapter';
 import type { HoloHomesAdapter } from './HoloHomesAdapter';
 
 export * from './HoloHomesAdapter';
+export * from './privateLocation';
 export { MockHolochainAdapter } from './MockHolochainAdapter';
 
 /**

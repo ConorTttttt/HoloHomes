@@ -1,6 +1,4 @@
 import {
-  encodeGeohash,
-  encodeH3Cell,
   euclideanKm,
   geohashCellsForRadius,
   h3CellsForRadius,
@@ -46,8 +44,26 @@ import {
   buildInitialSeedState,
   MY_AGENT_PUBKEY,
   SEED_STORAGE_VERSION,
+  type MockPrivateProperty,
   type PersistedMockState,
 } from './seedData';
+import { mockGuestInfo, mockHostStatus, parseMockDeliveryHash } from './mockArrival';
+import { isWithinPublicArea, publicLocationEncoding } from '../lib/publicArea';
+import {
+  EMPTY_PRIVATE_DETAILS,
+  type AccessDetailsInput,
+  type AskHostResult,
+  type GuestArrivalInfo,
+  type HostAccessDetails,
+  type HostPrivateDetails,
+  type HostSharingStatus,
+  type PrivateDetailsInput,
+  type PrivateLocationAdapter,
+  type PublicAreaResolution,
+  type PublicLocationEncoding,
+  type SetAccessDetailsInput,
+  type SetPrivateDetailsInput,
+} from './privateLocation';
 
 const STORAGE_KEY = 'holohomes:dht-mock:v3';
 
@@ -81,7 +97,7 @@ function makeRecord<T>(hash: ActionHash, author: AgentPubKey, entry: T): HcRecor
   };
 }
 
-export class MockHolochainAdapter implements HoloHomesAdapter {
+export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter {
   public readonly myAgent: AgentPubKey = MY_AGENT_PUBKEY;
   private state: PersistedMockState;
   private latencyMs = 0;
@@ -171,11 +187,8 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     };
   }
 
-  async encodeLocation(location: GeoPoint): Promise<{ geohash: string; h3_cell: string }> {
-    return {
-      geohash: encodeGeohash(location.lat, location.lng, 7),
-      h3_cell: encodeH3Cell(location.lat, location.lng, 7),
-    };
+  async encodeLocation(location: GeoPoint, resolution?: PublicAreaResolution): Promise<PublicLocationEncoding> {
+    return publicLocationEncoding(location, resolution);
   }
 
   async createListing(input: {
@@ -183,17 +196,37 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
     description: string;
     location: GeoPoint;
     max_guests: number;
+    public_area_resolution?: PublicAreaResolution;
+    private_details?: Partial<PrivateDetailsInput>;
+    access_details?: AccessDetailsInput;
     extras?: ListingExtras;
   }): Promise<HcRecord<Listing>> {
     await this.maybeDelay();
-    const { geohash, h3_cell } = await this.encodeLocation(input.location);
+    // As the zome: publish the public area only; the exact point goes to the host's private store.
+    const area = publicLocationEncoding(input.location, input.public_area_resolution);
     const hash = randomHash('uhCkk');
+    this.privateProperties()[hash] = {
+      host: this.myAgent,
+      public_cell: area.h3_cell,
+      exact_location: { lat: input.location.lat, lng: input.location.lng },
+      details: { ...EMPTY_PRIVATE_DETAILS, ...input.private_details },
+      version: 1,
+      updated_at: Date.now() * 1000,
+      access: input.access_details
+        ? {
+            access_instructions: input.access_details.access_instructions,
+            release_hours_before_check_in: input.access_details.release_hours_before_check_in ?? 48,
+            updated_at: Date.now() * 1000,
+          }
+        : null,
+    };
     const listing: Listing = {
       title: input.title.trim(),
       description: input.description.trim(),
-      location: { lat: input.location.lat, lng: input.location.lng },
-      geohash,
-      h3_cell,
+      location: area.public_centre,
+      geohash: area.geohash,
+      h3_cell: area.h3_cell,
+      public_area_resolution: area.public_area_resolution,
       max_guests: Math.max(1, Math.round(input.max_guests)),
       status: 'Active',
       extras: input.extras,
@@ -480,6 +513,129 @@ export class MockHolochainAdapter implements HoloHomesAdapter {
   }
 
   /** A copy of the stored booking with the lifecycle the coordinator would derive for me now. */
+  // ---------------------------------------------------------------------------
+  // Private property details and arrival information (mirrors arrival.rs)
+  // ---------------------------------------------------------------------------
+
+  private privateProperties(): Record<ActionHash, MockPrivateProperty> {
+    return (this.state.privateProperties ??= {});
+  }
+
+  private myProperty(listingHash: ActionHash): MockPrivateProperty | null {
+    const listing = this.state.listings.find((l) => l.listing_hash === listingHash);
+    if (!listing || listing.record.signed_action.hashed.content.author !== this.myAgent) {
+      throw new Error("Only the listing's host can do this.");
+    }
+    return this.privateProperties()[listingHash] ?? null;
+  }
+
+  private hostPrivate(listingHash: ActionHash, p: MockPrivateProperty): HostPrivateDetails {
+    return {
+      ...p.details,
+      listing_hash: listingHash,
+      details_action: `mock-private:${p.version}:${listingHash}`,
+      updated_at: p.updated_at,
+      exact_location: p.exact_location,
+      public_cell: p.public_cell,
+    };
+  }
+
+  async getMyPrivatePropertyDetails(listingHash: ActionHash): Promise<HostPrivateDetails | null> {
+    const p = this.myProperty(listingHash);
+    return p ? this.hostPrivate(listingHash, p) : null;
+  }
+
+  async setPrivatePropertyDetails(input: SetPrivateDetailsInput): Promise<HostPrivateDetails> {
+    const p = this.myProperty(input.listing_hash);
+    const listing = this.state.listings.find((l) => l.listing_hash === input.listing_hash)!;
+    const exact = input.exact_location ?? p?.exact_location;
+    if (!exact) throw new Error('Give the exact location of the property.');
+    if (!isWithinPublicArea(exact, listing.listing.h3_cell)) {
+      throw new Error(
+        "That location is outside this listing's public area. A move to another area needs a new listing.",
+      );
+    }
+    const next: MockPrivateProperty = {
+      host: this.myAgent,
+      public_cell: listing.listing.h3_cell,
+      exact_location: exact,
+      details: { ...input.details },
+      version: (p?.version ?? 0) + 1,
+      updated_at: Date.now() * 1000,
+      access: p?.access ?? null,
+    };
+    this.privateProperties()[input.listing_hash] = next;
+    this.saveState();
+    return this.hostPrivate(input.listing_hash, next);
+  }
+
+  async getMyAccessDetails(listingHash: ActionHash): Promise<HostAccessDetails | null> {
+    const p = this.myProperty(listingHash);
+    return p?.access ? { listing_hash: listingHash, details_action: `mock-access:${listingHash}`, ...p.access } : null;
+  }
+
+  async setAccessDetails(input: SetAccessDetailsInput): Promise<HostAccessDetails> {
+    const p = this.myProperty(input.listing_hash);
+    if (!p) throw new Error('Add the property’s private address first.');
+    p.access = {
+      access_instructions: input.details.access_instructions,
+      release_hours_before_check_in: input.details.release_hours_before_check_in ?? 48,
+      updated_at: Date.now() * 1000,
+    };
+    this.saveState();
+    return { listing_hash: input.listing_hash, details_action: `mock-access:${input.listing_hash}`, ...p.access };
+  }
+
+  private bookingFor(requestHash: ActionHash): BookingView {
+    const booking = this.state.bookings.find((b) => b.request_hash === requestHash);
+    if (!booking) throw new Error('Booking not found.');
+    return this.withLifecycle(booking);
+  }
+
+  async getArrivalSharingStatus(requestHash: ActionHash): Promise<HostSharingStatus> {
+    const view = this.bookingFor(requestHash);
+    const p = this.myProperty(view.request.listing_hash);
+    if (!p) throw new Error('This listing has no private details yet.');
+    const ack = this.state.arrivalAcknowledgements?.[requestHash] ?? 1;
+    return mockHostStatus(view, p, view.request_record.signed_action.hashed.content.author, ack, Date.now() * 1000);
+  }
+
+  deliverArrivalInfo(requestHash: ActionHash): Promise<HostSharingStatus> {
+    // The mock computes deliveries on read; there is nothing to publish.
+    return this.getArrivalSharingStatus(requestHash);
+  }
+
+  async deliverDueArrivalInfo(): Promise<HostSharingStatus[]> {
+    // Like the zome, report only bookings where this pass delivered or withdrew something. The
+    // mock computes deliveries on read, so a pass never changes anything.
+    return [];
+  }
+
+  async enableArrivalScheduler(): Promise<void> {}
+
+  async getArrivalInfo(requestHash: ActionHash): Promise<GuestArrivalInfo> {
+    const view = this.bookingFor(requestHash);
+    if (view.request_record.signed_action.hashed.content.author !== this.myAgent) {
+      throw new Error("Only the booking's guest can read its arrival information.");
+    }
+    const ack = this.state.arrivalAcknowledgements?.[requestHash] ?? 1;
+    return mockGuestInfo(view, this.privateProperties()[view.request.listing_hash], ack, Date.now() * 1000);
+  }
+
+  async askHostForArrivalInfo(requestHash: ActionHash): Promise<AskHostResult> {
+    const info = await this.getArrivalInfo(requestHash);
+    return { result: 'Answered', outcome: { eligibility: info.eligibility, delivered_now: [] } };
+  }
+
+  async acknowledgeArrivalInfo(deliveryHash: ActionHash): Promise<ActionHash> {
+    const parsed = parseMockDeliveryHash(deliveryHash);
+    if (!parsed) throw new Error('Unknown delivery.');
+    await this.getArrivalInfo(parsed.requestHash); // guest only
+    (this.state.arrivalAcknowledgements ??= {})[parsed.requestHash] = parsed.version;
+    this.saveState();
+    return `mock-ack:${deliveryHash}`;
+  }
+
   private withLifecycle(booking: BookingView): BookingView {
     const listing = this.state.listings.find((l) => l.listing_hash === booking.request.listing_hash);
     const host = listing?.record.signed_action.hashed.content.author ?? null;

@@ -693,7 +693,12 @@ export function HostDashboard({
         const record = await adapter.createListing({
           title: wTitle.trim(),
           description: wDescription.trim(),
+          // The exact pin: the zome keeps it in a private entry and publishes only its area.
           location: wLoc.point!,
+          private_details: {
+            locality: wLoc.address?.city ?? '',
+            country: wLoc.address?.country ?? '',
+          },
           max_guests: wMaxGuests,
           extras: nextExtras,
         });

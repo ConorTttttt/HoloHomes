@@ -259,6 +259,17 @@ export default function App() {
     };
   }, [showToast, adapterRetryCount]);
 
+  // Hosts: this conductor delivers private arrival details to confirmed guests. Catch up now,
+  // then let the conductor's scheduler keep delivering every 15 minutes while the app runs
+  // (docs/PRIVATE_ARRIVAL_INFORMATION.md). Guests and hosts without listings do nothing.
+  useEffect(() => {
+    if (!adapter?.deliverDueArrivalInfo) return;
+    adapter
+      .enableArrivalScheduler?.()
+      .then(() => adapter.deliverDueArrivalInfo!())
+      .catch((err) => console.warn('Arrival information delivery did not run:', err));
+  }, [adapter]);
+
   // Hydrate persisted currency & named trip lists from adapter
   useEffect(() => {
     if (!adapter) return;

@@ -17,9 +17,25 @@ import {
   type ListingV2Fields,
   type ListingView as RawListingView,
   type MessageView as RawMessageView,
+  type PrivateLocationFn,
   type Review as RawReview,
   type ReviewView as RawReviewView,
 } from '../api';
+import {
+  EMPTY_PRIVATE_DETAILS,
+  type AccessDetailsInput,
+  type AskHostResult,
+  type GuestArrivalInfo,
+  type HostAccessDetails,
+  type HostPrivateDetails,
+  type HostSharingStatus,
+  type PrivateDetailsInput,
+  type PrivateLocationAdapter,
+  type PublicAreaResolution,
+  type PublicLocationEncoding,
+  type SetAccessDetailsInput,
+  type SetPrivateDetailsInput,
+} from './privateLocation';
 import {
   signInWithSimulatedVault as flowstaSignInWithSimulatedVault,
   signInWithVault as flowstaSignInWithVault,
@@ -152,6 +168,18 @@ export function saveLocalState(agent: AgentPubKey, meta: LocalClientState, stora
   } catch {
     // Ignore storage quota / private-mode errors
   }
+}
+
+/** Holochain hashes (39 bytes) anywhere in a zome answer, as base64 strings. */
+function hashesToBase64<T>(value: unknown): T {
+  if (value instanceof Uint8Array) {
+    return (value.length === 39 ? encodeHashToBase64(value) : value) as T;
+  }
+  if (Array.isArray(value)) return value.map((v) => hashesToBase64(v)) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, hashesToBase64(v)])) as T;
+  }
+  return value as T;
 }
 
 function mergeBusyRanges(ranges: BusyRange[]): BusyRange[] {
@@ -369,7 +397,7 @@ function convertReviewView(raw: RawReviewView): ReviewView {
  * Production Holochain adapter backed by `Api.connect()` (`@holochain/client` +
  * `@msgpack/msgpack`), the v2 `rentals` zomes, and `@flowsta/holochain` identity linking.
  */
-export class HolochainAdapter implements HoloHomesAdapter {
+export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter {
   private meta: LocalClientState;
   private simulatedLatencyMs = 0;
 
@@ -397,6 +425,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
       location: raw.location,
       geohash: raw.geohash,
       h3_cell: raw.h3_cell,
+      public_area_resolution: raw.public_area_resolution,
       max_guests: raw.max_guests,
       status: raw.status,
       extras: extrasFromDhtListing(raw, author),
@@ -419,6 +448,7 @@ export class HolochainAdapter implements HoloHomesAdapter {
     return {
       ...view,
       haversine_km: raw.haversine_km,
+      public_area_radius_km: raw.public_area_radius_km,
       euclidean_km: raw.euclidean_km,
       rating: raw.rating,
       busy_ranges: mergeBusyRanges(raw.busy_ranges),
@@ -434,6 +464,9 @@ export class HolochainAdapter implements HoloHomesAdapter {
     description: string;
     location: GeoPoint;
     max_guests: number;
+    public_area_resolution?: PublicAreaResolution;
+    private_details?: Partial<PrivateDetailsInput>;
+    access_details?: AccessDetailsInput;
     extras?: ListingExtras;
   }): Promise<HcRecord<Listing>> {
     const rawRecord = await this.api.createListing({
@@ -441,6 +474,9 @@ export class HolochainAdapter implements HoloHomesAdapter {
       description: input.description,
       location: input.location,
       max_guests: input.max_guests,
+      public_area_resolution: input.public_area_resolution ?? null,
+      private_details: input.private_details ? { ...EMPTY_PRIVATE_DETAILS, ...input.private_details } : null,
+      access_details: input.access_details ?? null,
       ...extrasToZomePayload(input.extras, input.max_guests),
     });
     const decoded = decodeEntry<RawListing>(rawRecord);
@@ -532,8 +568,67 @@ export class HolochainAdapter implements HoloHomesAdapter {
     };
   }
 
-  async encodeLocation(location: GeoPoint): Promise<{ geohash: string; h3_cell: string }> {
-    return this.api.encodeLocation(location);
+  async encodeLocation(location: GeoPoint, resolution?: PublicAreaResolution): Promise<PublicLocationEncoding> {
+    return (await this.api.encodeLocation(location, resolution ?? null)) as PublicLocationEncoding;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private property details and arrival information
+  // ---------------------------------------------------------------------------
+
+  private async privateCall<T>(fn: PrivateLocationFn, payload: unknown = null): Promise<T> {
+    return hashesToBase64<T>(await this.api.privateCall(fn, payload));
+  }
+
+  getMyPrivatePropertyDetails(listingHash: ActionHash): Promise<HostPrivateDetails | null> {
+    return this.privateCall('get_my_private_property_details', decodeHashFromBase64(listingHash));
+  }
+
+  setPrivatePropertyDetails(input: SetPrivateDetailsInput): Promise<HostPrivateDetails> {
+    return this.privateCall('set_private_property_details', {
+      listing_hash: decodeHashFromBase64(input.listing_hash),
+      exact_location: input.exact_location ?? null,
+      details: input.details,
+    });
+  }
+
+  getMyAccessDetails(listingHash: ActionHash): Promise<HostAccessDetails | null> {
+    return this.privateCall('get_my_access_details', decodeHashFromBase64(listingHash));
+  }
+
+  setAccessDetails(input: SetAccessDetailsInput): Promise<HostAccessDetails> {
+    return this.privateCall('set_access_details', {
+      listing_hash: decodeHashFromBase64(input.listing_hash),
+      details: input.details,
+    });
+  }
+
+  getArrivalSharingStatus(requestHash: ActionHash): Promise<HostSharingStatus> {
+    return this.privateCall('get_arrival_sharing_status', decodeHashFromBase64(requestHash));
+  }
+
+  deliverArrivalInfo(requestHash: ActionHash): Promise<HostSharingStatus> {
+    return this.privateCall('deliver_arrival_info', decodeHashFromBase64(requestHash));
+  }
+
+  deliverDueArrivalInfo(): Promise<HostSharingStatus[]> {
+    return this.privateCall('deliver_due_arrival_info');
+  }
+
+  async enableArrivalScheduler(): Promise<void> {
+    await this.privateCall('enable_arrival_scheduler');
+  }
+
+  getArrivalInfo(requestHash: ActionHash): Promise<GuestArrivalInfo> {
+    return this.privateCall('get_arrival_info', decodeHashFromBase64(requestHash));
+  }
+
+  askHostForArrivalInfo(requestHash: ActionHash): Promise<AskHostResult> {
+    return this.privateCall('ask_host_for_arrival_info', decodeHashFromBase64(requestHash));
+  }
+
+  acknowledgeArrivalInfo(deliveryHash: ActionHash): Promise<ActionHash> {
+    return this.privateCall('acknowledge_arrival_info', decodeHashFromBase64(deliveryHash));
   }
 
   async getBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]> {

@@ -1,6 +1,13 @@
 import type { CurrencyCode, PriceCurrency } from '../lib/currency';
 import type { BookingLifecycle } from '../lib/bookingLifecycle';
 import type { BookingPaymentView } from '../../../unyt/lib/escrow.ts';
+import type {
+  AccessDetailsInput,
+  PrivateDetailsInput,
+  PrivateLocationAdapter,
+  PublicAreaResolution,
+  PublicLocationEncoding,
+} from './privateLocation';
 
 /**
  * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
@@ -98,9 +105,13 @@ export type ListingExtras = {
 export type Listing = {
   title: string;
   description: string;
+  /** The centre of the listing's public area, never the home itself. */
   location: GeoPoint;
   geohash: string;
+  /** The public area: an H3 cell of resolution 7, 6 or 5 that contains the home. */
   h3_cell: string;
+  /** The resolution of `h3_cell`; absent on listings made before private locations. */
+  public_area_resolution?: number;
   max_guests: number;
   status: ListingStatus;
   // TODO: add to Rust Listing struct with #[serde(default)]
@@ -134,7 +145,9 @@ export type BusyRange = {
 };
 
 export type ListingMatch = ListingView & {
+  /** Distance to the listing's public area centre (the home may be up to `public_area_radius_km` off). */
   haversine_km: number;
+  public_area_radius_km?: number;
   euclidean_km: number;
   rating: RatingOverview;
   busy_ranges: BusyRange[];
@@ -249,15 +262,19 @@ export type StoredPhotoResult = {
   contentHash: string;
 };
 
-export interface HoloHomesAdapter {
+export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter> {
   readonly myAgent: AgentPubKey;
 
   // Listings and search (mirrors Holochain v1 rentals zome)
   createListing(input: {
     title: string;
     description: string;
+    /** The exact point: kept private on the host's conductor; only its public area is published. */
     location: GeoPoint;
     max_guests: number;
+    public_area_resolution?: PublicAreaResolution;
+    private_details?: Partial<PrivateDetailsInput>;
+    access_details?: AccessDetailsInput;
     // TODO: add to Rust CreateListingInput struct with #[serde(default)]
     extras?: ListingExtras;
   }): Promise<HcRecord<Listing>>;
@@ -291,7 +308,7 @@ export interface HoloHomesAdapter {
     input: { center: GeoPoint; radius_km: number; method: SearchMethod } & SearchFilters,
   ): Promise<SearchOutput>;
 
-  encodeLocation(location: GeoPoint): Promise<{ geohash: string; h3_cell: string }>;
+  encodeLocation(location: GeoPoint, resolution?: PublicAreaResolution): Promise<PublicLocationEncoding>;
   getBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]>;
 
   // Bookings (mirrors Holochain v1 rentals zome)

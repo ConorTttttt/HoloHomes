@@ -25,6 +25,19 @@ declare global {
 // Mirrors of the Rust types in dnas/rentals/zomes. Keep them in step with the zome code.
 
 export type GeoPoint = { lat: number; lng: number };
+
+export type PrivateLocationFn =
+  | 'get_my_private_property_details'
+  | 'set_private_property_details'
+  | 'get_my_access_details'
+  | 'set_access_details'
+  | 'get_arrival_sharing_status'
+  | 'deliver_arrival_info'
+  | 'deliver_due_arrival_info'
+  | 'enable_arrival_scheduler'
+  | 'get_arrival_info'
+  | 'ask_host_for_arrival_info'
+  | 'acknowledge_arrival_info';
 export type ListingStatus = 'Active' | 'Archived';
 export type SearchMethod = 'Geohash' | 'H3' | 'Both';
 export type BookingDecision = 'Accepted' | 'Declined' | 'Withdrawn' | 'Cancelled';
@@ -69,6 +82,7 @@ export type Listing = {
   location: GeoPoint;
   geohash: string;
   h3_cell: string;
+  public_area_resolution?: number;
   max_guests: number;
   status: ListingStatus;
 } & ListingV2Fields;
@@ -90,7 +104,10 @@ export type RatingOverview = { review_count: number; average_rating: number | nu
 export type BusyRange = { check_in: number; check_out: number };
 
 export type ListingMatch = ListingView & {
+  /** Distance to the listing's public area centre. */
   haversine_km: number;
+  /** Radius of the listing's public area: the home is somewhere within it. */
+  public_area_radius_km?: number;
   euclidean_km: number;
   rating: RatingOverview;
   busy_ranges: BusyRange[];
@@ -222,8 +239,20 @@ export class Api {
   }
 
   // Listings and search
+  /**
+   * `location` is the exact point: the zome keeps it in a private entry on the host's chain and
+   * publishes only its public area. `private_details` / `access_details` go to private entries.
+   */
   createListing(
-    input: { title: string; description: string; location: GeoPoint; max_guests: number } & ListingV2Fields,
+    input: {
+      title: string;
+      description: string;
+      location: GeoPoint;
+      max_guests: number;
+      public_area_resolution?: number | null;
+      private_details?: unknown;
+      access_details?: unknown;
+    } & ListingV2Fields,
   ) {
     return this.call<HcRecord>('rentals', 'create_listing', input);
   }
@@ -269,8 +298,21 @@ export class Api {
       ...input,
     });
   }
-  encodeLocation(location: GeoPoint) {
-    return this.call<{ geohash: string; h3_cell: string }>('rentals', 'encode_location', location);
+  /** The public area a point falls in (no exact data comes back). */
+  encodeLocation(location: GeoPoint, publicAreaResolution: number | null = null) {
+    return this.call<{
+      geohash: string;
+      h3_cell: string;
+      public_area_resolution: number;
+      public_centre: GeoPoint;
+      radius_km: number;
+    }>('rentals', 'encode_location', { location, public_area_resolution: publicAreaResolution });
+  }
+
+  // Private property details and arrival information (docs/PRIVATE_ARRIVAL_INFORMATION.md).
+  // Payloads and answers carry raw hashes; HolochainAdapter converts them.
+  privateCall<T>(fn: PrivateLocationFn, payload: unknown = null) {
+    return this.call<T>('rentals', fn, payload);
   }
   getBusyRangesForListing(listingHash: ActionHash) {
     return this.call<BusyRange[]>('rentals', 'get_busy_ranges_for_listing', listingHash);

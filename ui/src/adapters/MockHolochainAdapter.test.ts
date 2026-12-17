@@ -314,3 +314,63 @@ test('cancelBooking cancels upcoming accepted stays and releases busy ranges', a
 });
 
 
+
+test('private locations: listings publish only the public area; private details stay with the host', async () => {
+  const adapter = new MockHolochainAdapter({ persist: false, initialState: buildInitialSeedState() });
+  const home = { lat: 51.550731, lng: -0.140457 };
+  const record = await adapter.createListing({
+    title: 'Private flat',
+    description: 'Test',
+    location: home,
+    max_guests: 2,
+    private_details: { street_address: 'Leighton Road', property_number: '12', postcode: 'NW5 2QE' },
+    access_details: { access_instructions: 'Key safe 4711' },
+  });
+  const listingHash = record.signed_action.hashed.hash;
+  const published = JSON.stringify(await adapter.getListing(listingHash));
+  for (const secret of [String(home.lat), String(home.lng), 'Leighton', 'NW5', '4711']) {
+    assert.ok(!published.includes(secret), `public listing leaks ${secret}`);
+  }
+  const mine = await adapter.getMyPrivatePropertyDetails(listingHash);
+  assert.deepEqual(mine?.exact_location, home);
+  assert.equal(mine?.street_address, 'Leighton Road');
+  assert.equal((await adapter.getMyAccessDetails(listingHash))?.access_instructions, 'Key safe 4711');
+
+  // A correction must stay in the public area.
+  await assert.rejects(
+    adapter.setPrivatePropertyDetails({
+      listing_hash: listingHash,
+      exact_location: { lat: 51.4613, lng: -0.1156 },
+      details: { ...mine!, street_address: 'Elsewhere' },
+    }),
+    /outside this listing's public area/,
+  );
+});
+
+test('private locations: only the booking guest sees arrival details, and only once confirmed', async () => {
+  // Seeded eight days ahead, the seed's accepted trip (days -10 to -6) is under way today.
+  const state = buildInitialSeedState(new Date(Date.now() + 8 * 86_400_000));
+  const adapter = new MockHolochainAdapter({ persist: false, initialState: state });
+  const mineAsGuest = state.bookings.filter((b) => b.request_record.signed_action.hashed.content.author === adapter.myAgent);
+  const accepted = mineAsGuest.find((b) => b.response?.decision === 'Accepted' && b.request.check_out > Date.now() * 1000);
+  const pending = mineAsGuest.find((b) => b.response === null);
+  const declined = mineAsGuest.find((b) => b.response?.decision === 'Declined');
+  assert.ok(accepted && pending && declined, 'seed has accepted, pending and declined bookings for this agent');
+
+  const confirmed = await adapter.getArrivalInfo(accepted!.request_hash);
+  assert.equal(confirmed.eligibility.eligibility, 'Eligible');
+  assert.equal(confirmed.address.state, 'Delivered');
+  const waiting = await adapter.getArrivalInfo(pending!.request_hash);
+  assert.equal(waiting.eligibility.eligibility, 'PendingRequest');
+  assert.equal(waiting.address.state, 'NotEligible');
+  const refused = await adapter.getArrivalInfo(declined!.request_hash);
+  assert.equal(refused.address.state, 'NoLongerAvailable');
+
+  // Not the host of the guest's listing: no access to its private details.
+  await assert.rejects(adapter.getMyPrivatePropertyDetails(accepted!.request.listing_hash), /Only the listing's host/);
+  // Not the guest of someone else's booking.
+  const someoneElses = state.bookings.find((b) => b.request_record.signed_action.hashed.content.author !== adapter.myAgent);
+  if (someoneElses) {
+    await assert.rejects(adapter.getArrivalInfo(someoneElses.request_hash), /Only the booking's guest/);
+  }
+});

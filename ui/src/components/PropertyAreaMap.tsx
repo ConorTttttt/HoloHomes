@@ -11,6 +11,8 @@ type PropertyAreaMapProps = {
    * exact: the host's own pin, for the host confirming their location.
    */
   mode: 'approximate' | 'exact';
+  /** The listing's public area cell (`listing.h3_cell`), for the approximate view. */
+  publicCell?: string;
   /** Zoom, pan and fullscreen controls. */
   interactive?: boolean;
   className?: string;
@@ -23,12 +25,13 @@ const SOURCE_ID = 'holo-approx-area';
 export function PropertyAreaMap({
   location,
   mode,
+  publicCell,
   interactive = true,
   className = 'h-72 w-full',
   testId,
 }: PropertyAreaMapProps) {
   const elRef = useRef<HTMLDivElement>(null);
-  const area = useMemo(() => (mode === 'approximate' ? approximateArea(location) : null), [mode, location.lat, location.lng]);
+  const area = useMemo(() => (mode === 'approximate' ? approximateArea(location, publicCell) : null), [mode, location.lat, location.lng, publicCell]);
   const center = area ? area.center : location;
 
   useEffect(() => {

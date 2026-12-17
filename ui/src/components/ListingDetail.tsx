@@ -575,7 +575,7 @@ export function ListingDetail({
             </section>
           )}
 
-          <WhereYoullBe location={match.listing.location} label={extras?.neighborhood} />
+          <WhereYoullBe location={match.listing.location} publicCell={match.listing.h3_cell} label={extras?.neighborhood} />
 
           {/* Reviews Section */}
           <section aria-label="Guest reviews">
@@ -1292,9 +1292,17 @@ export function ListingDetail({
  * "Where you'll be": the property's approximate public area (never its pin), with the
  * neighbourhood, town and country from the listing's area label.
  */
-function WhereYoullBe({ location, label }: { location: { lat: number; lng: number }; label: string | undefined }) {
+function WhereYoullBe({
+  location,
+  publicCell,
+  label,
+}: {
+  location: { lat: number; lng: number };
+  publicCell: string;
+  label: string | undefined;
+}) {
   const parts = parseAreaLabel(label);
-  const area = approximateArea(location);
+  const area = approximateArea(location, publicCell);
   const across = (area.radiusKm * 2).toFixed(1);
   const rows: [string, string | undefined, string][] = [
     ['Neighbourhood', parts.neighbourhood, 'where-neighbourhood'],
@@ -1310,6 +1318,7 @@ function WhereYoullBe({ location, label }: { location: { lat: number; lng: numbe
       <div className="mt-4 overflow-hidden rounded-2xl border border-[#E8E2D9] bg-[#EFECE5]">
         <PropertyAreaMap
           location={location}
+          publicCell={publicCell}
           mode="approximate"
           className="h-64 w-full sm:h-80"
           testId="where-youll-be-map"
