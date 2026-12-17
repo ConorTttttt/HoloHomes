@@ -22,7 +22,10 @@ import { HHT_UNITS } from '../lib/network.ts';
 import { startStack, type Participant } from '../lib/stack.ts';
 import { b64 } from '../lib/transactor.ts';
 
-const DEVNET_DIR = path.join(UNYT_DIR, '.devnet');
+// HOLOHOMES_DEVNET_DIR moves the whole devnet (conductor data and devnet.json) elsewhere, e.g. so a
+// test run never touches a developer's own devnet. Whatever directory it is, its conductor/ is
+// replaced: a fresh network every time.
+const DEVNET_DIR = process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet');
 const DATA_DIR = path.join(DEVNET_DIR, 'conductor');
 const adminPort = Number(process.env.HOLOHOMES_DEVNET_ADMIN_PORT ?? 47201);
 const appPort = Number(process.env.HOLOHOMES_DEVNET_APP_PORT ?? 47202);

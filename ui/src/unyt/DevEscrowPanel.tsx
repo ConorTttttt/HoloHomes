@@ -135,7 +135,7 @@ export function DevEscrowPanel() {
                 {work.map(v => {
                   const ref = b64(v.request_hash);
                   return (
-                    <li key={ref} className="rounded-lg border border-[#E8E2D9] p-2">
+                    <li key={ref} className="rounded-lg border border-[#E8E2D9] p-2" data-testid="dev-booking-row">
                       <span className="font-mono">{ref.slice(0, 12)}…</span> · {v.state.booking_status} · {v.state.payment_status}
                       {v.state.payment_status === 'Disputed' && (
                         <div className="mt-1 flex items-center gap-2">

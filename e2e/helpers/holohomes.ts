@@ -1,15 +1,21 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { connectAdmin, connectApp } from '../../unyt/lib/conductor.ts';
 import { HoloHomesClient, runExecutorPass } from '../../unyt/lib/escrow.ts';
 import { UnytClient, b64, raw, unitAmount } from '../../unyt/lib/transactor.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '..', '..');
-export const DEVNET_JSON_PATH = path.join(REPO_ROOT, 'unyt', '.devnet', 'devnet.json');
-export const SCREENSHOTS_DIR = path.join(REPO_ROOT, 'docs', 'screenshots');
+export const DEVNET_JSON_PATH = path.join(
+  process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(REPO_ROOT, 'unyt', '.devnet'),
+  'devnet.json',
+);
+// The documentation's screenshots by default; scripts/e2e.sh writes a run's own elsewhere.
+export const SCREENSHOTS_DIR = process.env.HOLOHOMES_SCREENSHOTS_DIR
+  ? path.resolve(process.env.HOLOHOMES_SCREENSHOTS_DIR)
+  : path.join(REPO_ROOT, 'docs', 'screenshots');
 
 export interface AgentSession {
   context: BrowserContext;
@@ -232,6 +238,17 @@ export async function reviewBreakdownAndAuthorisePayment(
   const payBtn = escrowPanel.getByRole('button', { name: /^Pay / });
   await expect(payBtn).toBeEnabled();
   await payBtn.click();
+  await confirmEscrowAction(escrowPanel, 'Pay');
+}
+
+/**
+ * Financial actions in the escrow panel (pay, check out, open a dispute, resume a payment) ask
+ * for an explicit confirmation first; this gives it.
+ */
+export async function confirmEscrowAction(panel: Locator, label: string): Promise<void> {
+  const dialog = panel.getByRole('alertdialog', { name: 'Confirm' });
+  await expect(dialog).toBeVisible({ timeout: 10_000 });
+  await dialog.getByRole('button', { name: `Confirm: ${label}` }).click();
 }
 
 export async function waitForEscrowPanelText(

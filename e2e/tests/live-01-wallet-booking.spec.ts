@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
+  confirmEscrowAction,
   SCREENSHOTS_DIR,
   acceptBookingWithEscrow,
   collectPendingPaymentsInWallet,
@@ -141,6 +142,7 @@ test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
       await expect(gEscrow).toContainText('Check-in noted', { timeout: 20_000 });
 
       await gEscrow.getByRole('button', { name: 'Check out' }).click();
+      await confirmEscrowAction(gEscrow, 'checkout');
       await waitForBookingInTripsTab(gPage, 'Past', reqHash, /Stay complete/i, 45_000);
 
       // 16-17. Host collects pending payout via Wallet "Collect pending payments" button!

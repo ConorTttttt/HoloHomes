@@ -16,8 +16,12 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
-const DEVNET_JSON = path.join(REPO_ROOT, 'unyt', '.devnet', 'devnet.json');
-const HOLOHOMES_HAPP = path.join(REPO_ROOT, 'workdir', 'holo_airbnb.happ');
+const DEVNET_JSON = path.join(
+  process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(REPO_ROOT, 'unyt', '.devnet'),
+  'devnet.json',
+);
+// The devnet runs HH_HAPP when set (e.g. dist/holo_airbnb.happ from npm run build:canonical).
+const HOLOHOMES_HAPP = process.env.HH_HAPP ? path.resolve(process.env.HH_HAPP) : path.join(REPO_ROOT, 'workdir', 'holo_airbnb.happ');
 const UNYT_HAPP = path.join(REPO_ROOT, 'unyt', 'vendor', 'unyt.happ');
 
 function checkNodeVersion() {

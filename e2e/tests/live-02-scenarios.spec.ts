@@ -2,6 +2,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import {
   SCREENSHOTS_DIR,
+  confirmEscrowAction,
   acceptBookingWithEscrow,
   createLiveListingDirect,
   discoverListing,
@@ -84,6 +85,7 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
         await selectTripsTab(gPage, 'Upcoming');
         const panel = escrowPanelLocator(gPage, 'guest', reqHash);
         await panel.getByRole('button', { name: 'Check out' }).click();
+        await confirmEscrowAction(panel, 'checkout');
         await waitForBookingInTripsTab(gPage, 'Past', reqHash, /Stay complete/i, 45_000);
       }
 
@@ -280,12 +282,13 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
       await gPanel.getByRole('button', { name: /Report a problem \(dispute\)/i }).click();
       await gPanel.getByPlaceholder(/What went wrong/i).fill('Heating issue during stay');
       await gPanel.getByRole('button', { name: 'Open dispute' }).click();
+      await confirmEscrowAction(gPanel, 'Open dispute');
       await waitForEscrowPanelText(gPage, 'guest', /Dispute open: funds held/i, 45_000, reqHash);
 
       // Executor resolves dispute via DevEscrowPanel (awarding 60 HHT-GBP to host; 90 back to guest; 5 fee)
       const devBtn = oPage.getByTestId('dev-escrow-panel').getByRole('button').first();
       await devBtn.click();
-      const row = oPage.getByTestId('dev-escrow-panel').locator('li', {
+      const row = oPage.getByTestId('dev-escrow-panel').getByTestId('dev-booking-row').filter({
         hasText: reqHash.slice(0, 12),
       });
       await expect(row).toContainText('Disputed', { timeout: 25_000 });

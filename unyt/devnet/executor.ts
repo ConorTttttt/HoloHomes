@@ -30,7 +30,7 @@ const arg = (name: string) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
-const devnetFile = arg('--devnet') ?? process.env.HOLOHOMES_DEVNET_FILE ?? path.join(UNYT_DIR, '.devnet', 'devnet.json');
+const devnetFile = arg('--devnet') ?? process.env.HOLOHOMES_DEVNET_FILE ?? path.join(process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet'), 'devnet.json');
 const devnet = JSON.parse(readFileSync(devnetFile, 'utf8'));
 const agent = arg('--agent') ?? 'holohomes-ops';
 const log = (m: string) => console.log(`[${agent === 'holohomes-ops' ? 'executor' : agent}] ${m}`);

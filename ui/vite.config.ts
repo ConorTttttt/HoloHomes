@@ -28,7 +28,10 @@ export default defineConfig({
             res.end('the devnet connection file is served to this machine only');
             return;
           }
-          const file = path.resolve(ROOT_DIR, '../unyt/.devnet/devnet.json');
+          const dir = process.env.HOLOHOMES_DEVNET_DIR
+            ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR)
+            : path.resolve(ROOT_DIR, '../unyt/.devnet');
+          const file = path.join(dir, 'devnet.json');
           if (!fs.existsSync(file)) {
             res.statusCode = 404;
             res.end('no devnet running');
