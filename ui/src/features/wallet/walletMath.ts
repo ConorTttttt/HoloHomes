@@ -110,10 +110,20 @@ export function extractBalanceForUnit(
  * Produces plain-language escrow explanation and expected next action from authoritative
  * booking payment and lifecycle state. Does not independently derive settlement outcomes.
  */
+/**
+ * What the verified Unyt record says about a booking's escrow (from `accountEscrow` over
+ * `verifiedHistory`, unyt/lib/recovery.ts): whether any RAVE ran, and what is still locked.
+ */
+export interface EscrowRecord {
+  executed: boolean;
+  stillLocked: string;
+}
+
 export function describeEscrowState(
   payment: BookingPaymentView,
   booking: BookingView,
   role: 'guest' | 'host',
+  record: EscrowRecord | null = null,
 ): {
   plainExplanation: string;
   expectedNextAction: string;
@@ -124,6 +134,23 @@ export function describeEscrowState(
   const lc = lifecycleOf(booking);
   const ps = payment.state.payment_status;
   const currency = payment.terms.currency;
+  const closedOnHoloHomes = ps === 'Settled' || ps === 'Refunded' || ps === 'PartiallyRefunded';
+
+  // Unyt has run the escrow to completion but HoloHomes has not recorded it yet (recovery's
+  // "Synchronising"). The money has left the lock: it is in the receivers' incoming payouts or
+  // already in their ledgers, so counting it here as held or pending would count it twice.
+  if (record?.executed && !closedOnHoloHomes && parseMicros(record.stillLocked) === 0n && ps !== 'Unpaid' && ps !== 'PaymentFailed') {
+    return {
+      plainExplanation:
+        'The escrow service has already paid this booking out on Unyt; HoloHomes is catching up. Anything paid to you is listed under payouts to collect or in your balance.',
+      expectedNextAction: 'Nothing to do: HoloHomes records the settlement shortly',
+      bucket: 'settled_or_closed',
+      isOutstanding: false,
+      lockedAmount: '0',
+    };
+  }
+  // What is actually in the lock, from Unyt, once a lock exists; the terms' total before that.
+  const locked = record?.executed ? record.stillLocked : payment.terms.total;
 
   if (lc.status === 'CancellationPending') {
     const isRefundAll =
@@ -141,7 +168,7 @@ export function describeEscrowState(
         : 'Awaiting settlement confirmation',
       bucket: role === 'guest' ? 'pending_refund' : 'settled_or_closed',
       isOutstanding: true,
-      lockedAmount: payment.terms.total,
+      lockedAmount: locked,
     };
   }
 
@@ -170,7 +197,7 @@ export function describeEscrowState(
         expectedNextAction: 'Waiting for escrow lock confirmation',
         bucket: role === 'guest' ? 'held_in_escrow' : 'pending_payout',
         isOutstanding: true,
-        lockedAmount: payment.terms.total,
+        lockedAmount: locked,
       };
 
     case 'PaymentFailed':
@@ -202,7 +229,7 @@ export function describeEscrowState(
               : 'Your security deposit is awaiting settlement',
         bucket: role === 'guest' ? 'held_in_escrow' : 'pending_payout',
         isOutstanding: true,
-        lockedAmount: payment.terms.total,
+        lockedAmount: locked,
       };
 
     case 'SettlementPending':
@@ -214,7 +241,7 @@ export function describeEscrowState(
         expectedNextAction: 'Waiting for escrow settlement execution',
         bucket: role === 'guest' ? 'held_in_escrow' : 'pending_payout',
         isOutstanding: true,
-        lockedAmount: payment.terms.total,
+        lockedAmount: locked,
       };
 
     case 'Disputed':
@@ -224,7 +251,7 @@ export function describeEscrowState(
         expectedNextAction: 'Awaiting dispute resolution from the escrow executor',
         bucket: 'held_in_escrow',
         isOutstanding: true,
-        lockedAmount: payment.terms.total,
+        lockedAmount: locked,
       };
 
     case 'Settled':
@@ -272,15 +299,16 @@ export function classifyEscrowItem(params: {
   listingTitle: string;
   listingPhotoUrl?: string | null;
   roleHint?: 'guest' | 'host';
+  record?: EscrowRecord | null;
 }): EscrowSummaryItem | null {
-  const { booking, agentKey, listingTitle, listingPhotoUrl, roleHint } = params;
+  const { booking, agentKey, listingTitle, listingPhotoUrl, roleHint, record = null } = params;
   const payment = booking.payment;
   if (!payment) return null;
 
   const role: 'guest' | 'host' =
     roleHint ?? (b64(payment.host) === agentKey ? 'host' : 'guest');
   const lc = lifecycleOf(booking);
-  const info = describeEscrowState(payment, booking, role);
+  const info = describeEscrowState(payment, booking, role, record);
 
   return {
     bookingHash: booking.request_hash,

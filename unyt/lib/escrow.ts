@@ -891,18 +891,90 @@ export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentV
   return { mirrored };
 }
 
-/** Collects every escrow payout addressed to this agent into its Unyt ledger. */
-export async function collectPayouts(unyt: UnytClient): Promise<B64[]> {
-  const collected: B64[] = [];
-  for (const tx of await unyt.getIncomingRaves()) {
+/** What one receipt-collection pass did, RAVE by RAVE. */
+export interface CollectionResult {
+  /** RAVEs this pass wrote the receipt for. */
+  collected: UnytTransaction[];
+  /** RAVEs asked for that were already collected (by another pass, tab or device) when this pass ran. */
+  already: B64[];
+  /** RAVEs whose receipt failed and are still waiting to be collected. */
+  failed: { tx: UnytTransaction; error: string }[];
+}
+
+// One collection per RAVE at a time for each Unyt client: a second pass in the same app (the
+// booking's escrow panel and the wallet's collect button, say) waits for the first instead of
+// writing a second receipt. Across clients, Unyt's own check applies (docs/WALLET_UI.md).
+const collecting = new WeakMap<object, Map<B64, Promise<'collected' | 'already'>>>();
+
+/**
+ * Collects (writes the receipt for) incoming escrow payouts addressed to this agent: every one,
+ * or those `select` picks. The only code path that writes HoloHomes receipts. Idempotent: a RAVE
+ * is offered for collection only while Unyt still lists it as incoming, and a failed receipt is
+ * counted as already collected only if a fresh read shows it is no longer incoming; nothing is
+ * inferred from error wording.
+ */
+export async function collectIncoming(
+  unyt: UnytClient,
+  opts: {
+    select?: (tx: UnytTransaction) => boolean;
+    ids?: Iterable<B64>;
+    note?: string;
+    onProgress?: (done: number, total: number, id: B64) => void;
+  } = {},
+): Promise<CollectionResult> {
+  const note = opts.note ?? 'HoloHomes booking payout';
+  const wanted = opts.ids ? new Set(opts.ids) : null;
+  const incoming = await unyt.getIncomingRaves();
+  const byId = new Map<B64, UnytTransaction>();
+  for (const tx of incoming) {
+    const id = asB64(tx.id);
+    if ((!opts.select || opts.select(tx)) && (!wanted || wanted.has(id))) byId.set(id, tx);
+  }
+  const result: CollectionResult = { collected: [], already: wanted ? [...wanted].filter(id => !byId.has(id)) : [], failed: [] };
+  let inFlight = collecting.get(unyt);
+  if (!inFlight) collecting.set(unyt, (inFlight = new Map()));
+  let n = 0;
+  for (const [id, tx] of byId) {
+    opts.onProgress?.(++n, byId.size, id);
+    let run = inFlight.get(id);
+    if (run) {
+      // Another pass in this app is collecting it: its outcome is this RAVE's outcome.
+      try {
+        await run;
+        result.already.push(id);
+      } catch (e) {
+        result.failed.push({ tx, error: errorText(e) });
+      }
+      continue;
+    }
+    run = (async () => {
+      try {
+        await unyt.createReceiptFromRave(tx.id, note);
+        return 'collected' as const;
+      } catch (e) {
+        const still = (await unyt.getIncomingRaves().catch(() => null))?.some(t => asB64(t.id) === id);
+        if (still === false) return 'already' as const;
+        throw e;
+      }
+    })();
+    inFlight.set(id, run);
     try {
-      await unyt.createReceiptFromRave(tx.id);
-      collected.push(asB64(tx.id));
+      if ((await run) === 'collected') result.collected.push(tx);
+      else result.already.push(id);
     } catch (e) {
-      if (!/already|receipt/i.test(errorText(e))) throw e;
+      result.failed.push({ tx, error: errorText(e) });
+    } finally {
+      inFlight.delete(id);
     }
   }
-  return collected;
+  return result;
+}
+
+/** Collects every escrow payout addressed to this agent into its Unyt ledger; throws if one fails. */
+export async function collectPayouts(unyt: UnytClient): Promise<B64[]> {
+  const r = await collectIncoming(unyt);
+  if (r.failed.length) throw new Error(r.failed[0].error);
+  return r.collected.map(tx => asB64(tx.id));
 }
 
 /**

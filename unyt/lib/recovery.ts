@@ -24,6 +24,7 @@
 import type { AgentPubKey } from '@holochain/client';
 import {
   CLOSED_OUTCOMES,
+  collectIncoming,
   findOrphanPayment,
   spendStanding,
   guestShareOfLock,
@@ -234,16 +235,9 @@ export async function pendingReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreemen
  * so nothing is credited twice.
  */
 export async function completeReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreement: B64, note = 'HoloHomes booking payout'): Promise<B64[]> {
-  const done: B64[] = [];
-  for (const tx of await pendingReceipts(ctx, agreement)) {
-    try {
-      await ctx.unyt.createReceiptFromRave(tx.id, note);
-      done.push(b64(tx.id));
-    } catch (e) {
-      if (!/already|receipt/i.test(String((e as Error)?.message ?? e))) throw e;
-    }
-  }
-  return done;
+  const r = await collectIncoming(ctx.unyt, { select: tx => raveAgreement(tx) === agreement, note });
+  if (r.failed.length) throw new Error(r.failed[0].error);
+  return r.collected.map(tx => b64(tx.id));
 }
 
 // ── The derived recovery status ─────────────────────────────────────────────────────────────

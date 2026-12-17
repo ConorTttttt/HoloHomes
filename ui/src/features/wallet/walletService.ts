@@ -10,8 +10,9 @@ import {
   resetEscrowSession,
   type EscrowSession,
 } from '../../unyt/session';
+import { verifiedHistory } from '../../../../unyt/lib/recovery.ts';
 import {
-  escrowHistory,
+  collectIncoming,
   type BookingPaymentView,
   type EscrowExecution,
 } from '../../../../unyt/lib/escrow.ts';
@@ -123,7 +124,7 @@ export async function loadWalletSnapshot(
   }
 
   const getSession = deps?.getSession ?? getEscrowSession;
-  const fetchEscrowHistory = deps?.getEscrowHistory ?? escrowHistory;
+  const fetchEscrowHistory = deps?.getEscrowHistory ?? ((unyt: UnytClient, view: BookingPaymentView) => verifiedHistory({ unyt }, view));
 
   let session: EscrowSession | null = null;
   try {
@@ -313,12 +314,25 @@ export async function loadWalletSnapshot(
         });
       }
 
+      // The verified Unyt record first: what actually ran and what is still locked decides
+      // how this booking counts in the balances (see describeEscrowState).
+      let executions: (EscrowExecution & { problems: string[] })[] = [];
+      if (payment.state.unyt_agreement) {
+        try {
+          executions = await fetchEscrowHistory(session.unyt, payment);
+        } catch {
+          // Agreement RAVE history unavailable for this booking; HoloHomes events remain intact
+        }
+      }
+      const latest = executions.length ? [...executions].sort((a, b) => a.timestamp - b.timestamp)[executions.length - 1] : null;
+
       const summary = classifyEscrowItem({
         booking,
         agentKey: session.me || agentKey,
         listingTitle: title,
         listingPhotoUrl: photoUrl,
         roleHint: role,
+        record: latest ? { executed: true, stillLocked: latest.locked || '0' } : null,
       });
       if (summary) escrowItems.push(summary);
 
@@ -333,23 +347,16 @@ export async function loadWalletSnapshot(
         if (mapped) rawTransactions.push(mapped);
       }
 
-      if (payment.state.unyt_agreement) {
-        try {
-          const executions = await fetchEscrowHistory(session.unyt, payment);
-          for (const ex of executions) {
-            rawTransactions.push(
-              mapEscrowExecutionToTransaction({
-                execution: ex,
-                booking,
-                listingTitle: title,
-                agentKey: session.me || agentKey,
-                roleHint: role,
-              }),
-            );
-          }
-        } catch {
-          // Agreement RAVE history unavailable for this booking; HoloHomes events remain intact
-        }
+      for (const ex of executions) {
+        rawTransactions.push(
+          mapEscrowExecutionToTransaction({
+            execution: ex,
+            booking,
+            listingTitle: title,
+            agentKey: session.me || agentKey,
+            roleHint: role,
+          }),
+        );
       }
     }),
   );
@@ -372,7 +379,18 @@ export async function loadWalletSnapshot(
     ledgerFailed,
   });
 
-  const transactions = deduplicateTransactions(rawTransactions);
+  // A payout still listed as incoming has not been collected: whatever else says it was paid
+  // out (the agreement's RAVE), for this agent it is pending until the receipt is written.
+  const uncollected = new Set(incomingPayouts.map(p => p.raveHash));
+  const transactions = deduplicateTransactions(rawTransactions).map(tx =>
+    tx.referenceId && uncollected.has(tx.referenceId) && tx.direction === 'in'
+      ? {
+          ...tx,
+          status: 'pending' as const,
+          description: `${tx.description} Not in your balance yet: collect it to complete the receipt.`,
+        }
+      : tx,
+  );
 
   const historyScopeLabel = historyParsed.supported
     ? 'Showing Unyt ledger history and booking escrow activity.'
@@ -429,57 +447,44 @@ export async function collectIncomingPayouts(params: {
     currencies,
     agentKey: activeKey,
   });
-
-  const targetHashes = targets?.length ? new Set(targets.map(t => t.raveHash)) : null;
-  const targetMetaByRave = new Map((targets ?? []).map(t => [t.raveHash, t]));
   const eligibleHashes = new Set(eligible.map(e => e.raveHash));
-  const alreadyCollectedTargets = targets
-    ? Array.from(new Set(targets.filter(t => !eligibleHashes.has(t.raveHash)).map(t => t.raveHash)))
-    : [];
-  const toCollect = targetHashes
-    ? eligible.filter(item => targetHashes.has(item.raveHash))
-    : eligible;
+  const targetMetaByRave = new Map((targets ?? []).map(t => [t.raveHash, t]));
+  const itemsByRave = new Map<string, IncomingPayoutItem[]>();
+  for (const item of eligible) itemsByRave.set(item.raveHash, [...(itemsByRave.get(item.raveHash) ?? []), item]);
 
-  // Deduplicate by raveHash so multi-unit RAVEs only write one receipt
-  const seenRaves = new Set<string>();
-  const uniqueItems = toCollect.filter(item => {
-    if (seenRaves.has(item.raveHash)) return false;
-    seenRaves.add(item.raveHash);
-    return true;
+  // The one receipt-writing path (unyt/lib/escrow.ts): shared with the booking's escrow panel
+  // and recovery, so a payout collected there is never collected again here, and vice versa.
+  const ids = targets?.length ? Array.from(new Set(targets.map(t => t.raveHash))) : Array.from(eligibleHashes);
+  const outcome = await collectIncoming(session.unyt, {
+    ids,
+    select: tx => eligibleHashes.has(b64(tx.id)),
+    note: 'HoloHomes booking payout',
+    onProgress: (current, total, raveHash) => onProgress?.({ current, total, raveHash }),
   });
 
   const result: PayoutCollectionResult = {
-    attempted: uniqueItems.length + alreadyCollectedTargets.length,
+    attempted: ids.length,
     collected: [],
-    skippedAlreadyCollected: alreadyCollectedTargets,
+    skippedAlreadyCollected: outcome.already,
     failed: [],
   };
-
-  for (let i = 0; i < uniqueItems.length; i++) {
-    const item = uniqueItems[i];
-    const meta = targetMetaByRave.get(item.raveHash);
-    onProgress?.({ current: i + 1, total: uniqueItems.length, raveHash: item.raveHash });
-    try {
-      await session.unyt.createReceiptFromRave(item.raveHash, 'HoloHomes booking payout');
+  for (const tx of outcome.collected) {
+    const raveHash = b64(tx.id);
+    const meta = targetMetaByRave.get(raveHash);
+    for (const item of itemsByRave.get(raveHash) ?? []) {
       result.collected.push({
-        raveHash: item.raveHash,
+        raveHash,
         amount: item.amount,
         currency: item.currency,
         bookingHash: meta?.bookingHash ?? item.bookingHash,
         listingTitle: meta?.listingTitle ?? item.listingTitle,
       });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err ?? '');
-      if (/already|receipt/i.test(msg)) {
-        result.skippedAlreadyCollected.push(item.raveHash);
-      } else {
-        result.failed.push({
-          raveHash: item.raveHash,
-          amount: item.amount,
-          currency: item.currency,
-          reason: sanitizeWalletError(err),
-        });
-      }
+    }
+  }
+  for (const { tx, error } of outcome.failed) {
+    const raveHash = b64(tx.id);
+    for (const item of itemsByRave.get(raveHash) ?? []) {
+      result.failed.push({ raveHash, amount: item.amount, currency: item.currency, reason: sanitizeWalletError(new Error(error)) });
     }
   }
 

@@ -211,3 +211,50 @@ test('collectIncomingPayouts collects eligible payouts idempotently and handles 
   assert.equal(res.failed.length, 1);
   assert.equal(res.failed[0].raveHash, 'uhCkkRave2');
 });
+
+test('a settlement payout still waiting to be collected is listed as pending, never as completed', async () => {
+  const me = 'uhCAkAgentA';
+  const settlement = {
+    rave: 'uhCkkRaveSettle',
+    outcome: 'settled',
+    paid_host: '150',
+    paid_guest: '50',
+    paid_fee: '5',
+    locked: '0',
+    timestamp: 1_780_300_000_000_000,
+    problems: [],
+  };
+  const booking = {
+    request_hash: 'uhCkkReq01',
+    request: { listing_hash: 'uhCkkListing01', check_in: 1_780_000_000_000_000, check_out: 1_780_259_200_000_000, guests: 1, message: '' },
+    payment: {
+      host: me,
+      guest: 'uhCAkGuest',
+      terms: { currency: 'HHT-GBP', unit_index: 0, accommodation: '150', deposit: '50', service_fee: '5', total: '205' },
+      events: [],
+      state: { booking_status: 'Completed', payment_status: 'Settled', last_outcome: 'settled', unyt_agreement: 'uhCkkAg1' },
+    },
+  } as never;
+  const session = makeMockSession({
+    me,
+    incomingRaves: async () => [
+      {
+        id: 'uhCkkRaveSettle',
+        details: { RAVE: { smart_agreement: 'uhCkkAg1', output: { unyt_allocation: [{ receiver: me, amounts: { '0': '150' } }] } } },
+      },
+    ],
+  });
+  const snap = await loadWalletSnapshot({
+    agentKey: me,
+    guestBookings: [],
+    hostBookings: [booking],
+    listingsByHash: {},
+    photosByHash: {},
+    deps: { getSession: async () => session, getEscrowHistory: async () => [settlement as never] },
+  });
+  const tx = snap.transactions.filter(t => t.referenceId === 'uhCkkRaveSettle');
+  assert.equal(tx.length, 1, 'one entry for the RAVE');
+  assert.equal(tx[0].status, 'pending');
+  assert.equal(snap.incomingPayouts.length, 1);
+  assert.equal(snap.balancesByCurrency['HHT-GBP'].ledgerBalance, '310', 'the ledger is not credited by an uncollected payout');
+});

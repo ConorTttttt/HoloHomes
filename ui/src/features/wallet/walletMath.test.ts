@@ -437,3 +437,57 @@ test('sanitizeWalletError removes sensitive tokens and internal details', () => 
   assert.equal(sanitized.includes('secret123'), false);
   assert.equal(sanitized.includes('capSecret'), false);
 });
+
+test('an escrow Unyt has paid out but HoloHomes has not recorded yet is not held or pending (no double count)', () => {
+  const currencies = mapNetworkCurrencies([{ symbol: 'HHT-EUR', fiat: 'EUR', index: '7', name: 'EUR', testOnly: true }]);
+  // HoloHomes still says SettlementPending; the verified Unyt record shows the settlement ran.
+  const booking = makeBooking();
+  booking.payment!.state.payment_status = 'SettlementPending';
+  const synchronising = { executed: true, stillLocked: '0' };
+  const guestItem = classifyEscrowItem({ booking, agentKey: guestKey, listingTitle: 'Villa', roleHint: 'guest', record: synchronising })!;
+  const hostItem = classifyEscrowItem({ booking, agentKey: hostKey, listingTitle: 'Villa', roleHint: 'host', record: synchronising })!;
+  assert.equal(guestItem.bucket, 'settled_or_closed');
+  assert.equal(hostItem.bucket, 'settled_or_closed');
+  assert.equal(guestItem.lockedAmount, '0');
+
+  // The host's 180 payout is still an uncollected RAVE: it counts once, as unclaimed incoming.
+  const settlementRave = {
+    id: 'uhCkkRaveSettle',
+    details: { RAVE: { smart_agreement: 'uhCkkAgreement01', output: { unyt_allocation: [{ receiver: hostKey, amounts: { '7': '180' } }] } } },
+  } as never;
+  const host = buildCurrencyBalances({
+    currencies,
+    ledgerBalanceMap: { '7': '0' },
+    creditLimitMap: { '7': '1000' },
+    escrowItems: [hostItem],
+    incomingRaves: [settlementRave],
+    agentKey: hostKey,
+  })['HHT-EUR'];
+  assert.equal(host.pendingHostPayouts, '0', 'not also a pending payout');
+  assert.equal(host.unclaimedIncoming, '180');
+  assert.equal(host.ledgerBalance, '0', 'not in the ledger until collected');
+  assert.equal(host.availableSpendingPower, '1000', 'spending capacity is ledger + credit, never incoming or escrow');
+
+  const guest = buildCurrencyBalances({
+    currencies,
+    ledgerBalanceMap: { '7': '-185' },
+    creditLimitMap: { '7': '1000' },
+    escrowItems: [guestItem],
+    incomingRaves: [],
+    agentKey: guestKey,
+  })['HHT-EUR'];
+  assert.equal(guest.heldInEscrow, '0', 'the deposit is no longer held once Unyt released it');
+});
+
+test('held in escrow is what Unyt still has locked, not the terms total, once a lock exists', () => {
+  const booking = makeBooking();
+  booking.payment!.state.payment_status = 'Disputed';
+  // A partial run left 60 locked (e.g. a dispute holding only the deposit).
+  const item = classifyEscrowItem({ booking, agentKey: guestKey, listingTitle: 'Villa', roleHint: 'guest', record: { executed: true, stillLocked: '60' } })!;
+  assert.equal(item.bucket, 'held_in_escrow');
+  assert.equal(item.lockedAmount, '60');
+  // Before any RAVE (payment parked, lock pending) the terms total is what was paid in.
+  const parked = makeBooking();
+  parked.payment!.state.payment_status = 'AuthorisationPending';
+  assert.equal(classifyEscrowItem({ booking: parked, agentKey: guestKey, listingTitle: 'Villa', roleHint: 'guest' })!.lockedAmount, '245');
+});
