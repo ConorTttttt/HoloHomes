@@ -30,6 +30,7 @@ pub mod listing;
 pub mod message;
 pub mod payment;
 pub mod photo;
+pub mod private_property;
 pub mod review;
 
 pub use booking::*;
@@ -40,6 +41,7 @@ pub use listing::*;
 pub use message::*;
 pub use payment::*;
 pub use photo::*;
+pub use private_property::*;
 pub use review::*;
 
 #[derive(Serialize, Deserialize)]
@@ -57,6 +59,16 @@ pub enum EntryTypes {
     EscrowService(EscrowService),
     PaymentTerms(PaymentTerms),
     BookingEvent(BookingEvent),
+    /// The host's exact address and arrival instructions. Private: only the host's chain holds it.
+    #[entry_type(visibility = "private")]
+    PropertyPrivateDetails(PropertyPrivateDetails),
+    /// The host's access codes. Private, and released separately from the address.
+    #[entry_type(visibility = "private")]
+    PropertyAccessDetails(PropertyAccessDetails),
+    /// Arrival information sealed to one booked guest. Public ciphertext.
+    ArrivalInfoDelivery(ArrivalInfoDelivery),
+    /// The guest's acknowledgement of a delivered version.
+    ArrivalInfoAcknowledgement(ArrivalInfoAcknowledgement),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -100,6 +112,10 @@ pub enum LinkTypes {
     BookingRequestToEvents,
     /// Escrow executor agent → `PaymentTerms` naming it, so it can find its work.
     ExecutorToPaymentTerms,
+    /// Booking request → a sealed `ArrivalInfoDelivery` for its guest.
+    BookingRequestToArrivalInfo,
+    /// Booking request → the guest's `ArrivalInfoAcknowledgement`s.
+    BookingRequestToArrivalAcks,
 }
 
 pub const ESCROW_SERVICES_PATH: &str = "escrow_services";
@@ -216,6 +232,14 @@ fn validate_entry_content(
         EntryTypes::EscrowService(service) => validate_escrow_service(service),
         EntryTypes::PaymentTerms(terms) => validate_payment_terms(action, terms),
         EntryTypes::BookingEvent(event) => validate_booking_event(action, event),
+        EntryTypes::PropertyPrivateDetails(details) => {
+            validate_property_private_details(action, details)
+        }
+        EntryTypes::PropertyAccessDetails(details) => validate_property_access_details(action, details),
+        EntryTypes::ArrivalInfoDelivery(delivery) => validate_arrival_info_delivery(action, delivery),
+        EntryTypes::ArrivalInfoAcknowledgement(ack) => {
+            validate_arrival_info_acknowledgement(action, ack)
+        }
     }
 }
 
@@ -250,6 +274,28 @@ fn validate_update(
         EntryTypes::EscrowService(_) => Ok(ValidateCallbackResult::Valid),
         EntryTypes::PaymentTerms(_) => invalid("Payment terms are immutable once agreed"),
         EntryTypes::BookingEvent(_) => invalid("Booking events cannot be edited"),
+        // A correction within the same listing (and, by the content rules, the same public area).
+        // Only the author ever sees these updates' content.
+        EntryTypes::PropertyPrivateDetails(details) => {
+            match previous_record.entry().to_app_option::<PropertyPrivateDetails>() {
+                Ok(Some(previous)) if previous.listing_hash == details.listing_hash => {
+                    Ok(ValidateCallbackResult::Valid)
+                }
+                _ => invalid("Private details can only be corrected for the same listing"),
+            }
+        }
+        EntryTypes::PropertyAccessDetails(details) => {
+            match previous_record.entry().to_app_option::<PropertyAccessDetails>() {
+                Ok(Some(previous)) if previous.listing_hash == details.listing_hash => {
+                    Ok(ValidateCallbackResult::Valid)
+                }
+                _ => invalid("Access details can only be changed for the same listing"),
+            }
+        }
+        EntryTypes::ArrivalInfoDelivery(_) => {
+            invalid("Deliveries cannot be edited; deliver a new version that supersedes it")
+        }
+        EntryTypes::ArrivalInfoAcknowledgement(_) => invalid("Acknowledgements cannot be edited"),
     }
 }
 
@@ -274,6 +320,10 @@ fn validate_delete(action: TypedAction<DeleteData>) -> ExternResult<ValidateCall
         EntryTypes::EscrowService(_) => Ok(ValidateCallbackResult::Valid),
         EntryTypes::PaymentTerms(_) => invalid("Payment terms are permanent"),
         EntryTypes::BookingEvent(_) => invalid("Booking events are permanent"),
+        EntryTypes::PropertyPrivateDetails(_)
+        | EntryTypes::PropertyAccessDetails(_)
+        | EntryTypes::ArrivalInfoDelivery(_) => Ok(ValidateCallbackResult::Valid),
+        EntryTypes::ArrivalInfoAcknowledgement(_) => invalid("Acknowledgements are permanent"),
     }
 }
 
@@ -503,6 +553,24 @@ fn validate_create_link(
             reject_if!(record.action().author() != &author, "Only an event's author can link it");
             Ok(ValidateCallbackResult::Valid)
         }
+        LinkTypes::BookingRequestToArrivalInfo => {
+            let (record, delivery) = check!(must_get_arrival_info_delivery(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(delivery.request_hash),
+                "Arrival information is linked from its booking request"
+            );
+            reject_if!(record.action().author() != &author, "Only the host can link their delivery");
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::BookingRequestToArrivalAcks => {
+            let (record, ack) = check!(must_get_arrival_info_acknowledgement(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(ack.request_hash),
+                "Acknowledgements are linked from their booking request"
+            );
+            reject_if!(record.action().author() != &author, "Only the guest can link their acknowledgement");
+            Ok(ValidateCallbackResult::Valid)
+        }
     }
 }
 
@@ -561,3 +629,9 @@ typed_getter!(must_get_review, Review, "review");
 typed_getter!(must_get_escrow_service, EscrowService, "escrow service");
 typed_getter!(must_get_payment_terms, PaymentTerms, "payment terms");
 typed_getter!(must_get_booking_event, BookingEvent, "booking event");
+typed_getter!(must_get_arrival_info_delivery, ArrivalInfoDelivery, "arrival information delivery");
+typed_getter!(
+    must_get_arrival_info_acknowledgement,
+    ArrivalInfoAcknowledgement,
+    "arrival information acknowledgement"
+);

@@ -15,7 +15,8 @@ pub fn h3_bucket_path(cell: CellIndex) -> Path {
 }
 
 /// Carried on every geo index link, so a search can rank candidates by distance
-/// without fetching each listing.
+/// without fetching each listing. `location` is the listing's public area centre, never the
+/// home: validation below requires it to equal the listing's (validated) public centre.
 #[derive(Serialize, Deserialize, SerializedBytes, Debug, Clone, PartialEq)]
 pub struct GeoIndexTag {
     pub location: GeoPoint,
@@ -33,8 +34,8 @@ impl GeoIndexTag {
 }
 
 /// A geo index link is valid only if the host authored it, it targets the listing's create
-/// action, its tag carries the listing's real location, and its base is one of the index cells
-/// for that location. Without this anyone could make a listing appear somewhere else.
+/// action, its tag carries the listing's public centre, and its base is one of the index cells
+/// for that centre (so the index holds nothing finer than the public area). Without this anyone could make a listing appear somewhere else.
 pub(crate) fn validate_geo_index_link(
     link_type: &LinkTypes,
     action: &TypedAction<CreateLinkData>,
