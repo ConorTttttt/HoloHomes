@@ -90,9 +90,14 @@ function unpackDnaWasm(dnaFile) {
 
 function unpackHappDna(happFile) {
   const dir = mkdtempSync(path.join(process.env.TMPDIR ?? tmpdir(), 'hh-happ-'));
-  run('hc', ['app', 'unpack', '-f', '-o', path.join(dir, 'app'), happFile]);
+  try {
+    run('hc', ['app', 'unpack', '-f', '-o', path.join(dir, 'app'), happFile]);
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    return { error: `cannot unpack ${path.basename(happFile)}: ${String(e.stderr ?? e.message).trim().split('\n').pop()}` };
+  }
   const dnas = readdirSync(path.join(dir, 'app')).filter((f) => f.endsWith('.dna'));
-  if (dnas.length !== 1) { rmSync(dir, { recursive: true, force: true }); fail(`expected one DNA in ${path.basename(happFile)}, found ${dnas.length}`); }
+  if (dnas.length !== 1) { rmSync(dir, { recursive: true, force: true }); return { error: `expected one DNA in ${path.basename(happFile)}, found ${dnas.length}` }; }
   return { dir, dnaFile: path.join(dir, 'app', dnas[0]) };
 }
 
@@ -179,7 +184,8 @@ const commands = {
     const problems = [];
     const happ = fileInfo(a.happ);
     if (happ.sha256 !== manifest.happ.sha256) problems.push(`hApp sha256 ${happ.sha256} is not the manifest's ${manifest.happ.sha256}`);
-    const { dir, dnaFile } = unpackHappDna(a.happ);
+    const { dir, dnaFile, error } = unpackHappDna(a.happ);
+    if (error) fail(`ARTEFACTS DO NOT MATCH THE MANIFEST\n  ${[...problems, error].join('\n  ')}`);
     try {
       const hash = dnaHash(dnaFile);
       if (hash !== manifest.dna.hash) problems.push(`DNA hash ${hash} is not the manifest's ${manifest.dna.hash}`);

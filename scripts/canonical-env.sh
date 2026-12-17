@@ -28,7 +28,8 @@ hh_clear_build_env() {
     CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_LINKER \
     CARGO_BUILD_TARGET CARGO_INCREMENTAL CARGO_BUILD_INCREMENTAL
   local v
-  for v in $(compgen -e | grep -E '^CARGO_PROFILE_' || true); do unset "$v"; done
+  # (env, not compgen: the Nix shell's non-interactive bash has no compgen.)
+  for v in $(env | sed -n 's/^\(CARGO_PROFILE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
   if [ "${HH_CANONICAL_STRICT:-0}" = 1 ]; then
     unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER
     # A RUSTC pointing at another compiler would bypass the toolchain check below.
@@ -47,7 +48,8 @@ hh_check_toolchain() {
     if [ "${HH_CANONICAL_STRICT:-0}" = 1 ]; then hh_fail "$msg"; fi
     echo "WARNING: $msg" >&2
   fi
-  rustc --print target-list | grep -qx "$HH_WASM_TARGET" || hh_fail "rustc has no $HH_WASM_TARGET target"
+  # The target's standard library must be installed (not only supported by rustc).
+  [ -d "$(rustc --print sysroot)/lib/rustlib/$HH_WASM_TARGET/lib" ] || hh_fail "the $HH_WASM_TARGET standard library is not installed for this rustc"
 }
 
 # Cargo configuration files that apply to this checkout (cargo reads every .cargo/config[.toml] from the
