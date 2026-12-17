@@ -6,9 +6,11 @@
  * point at the local bootstrap server, which also runs the iroh relay.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   AdminWebsocket,
   AppWebsocket,
@@ -112,9 +114,39 @@ export interface StartOptions {
 /**
  * The released Unyt DNA is built with hdk 0.7.1, whose `init` capability grant a 0.7.0
  * conductor cannot deserialize ("missing field `access`"), so the conductor must be >= 0.7.1.
- * Set HOLOCHAIN_BIN to choose the binary (default: `holochain` on PATH).
+ * Set HOLOCHAIN_BIN to choose the binary; otherwise resolves project-local `.tools/holochain-0.7.1`,
+ * host `~/unyt-tools/holochain-0.7.1` / `~/holochain-0.7.1`, or `holochain` on PATH.
  */
-export const HOLOCHAIN_BIN = process.env.HOLOCHAIN_BIN || 'holochain';
+function isCompatibleHolochainBin(bin: string): boolean {
+  try {
+    const out = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
+    const match = /holochain (\d+)\.(\d+)\.(\d+)/.exec(out);
+    if (!match) return false;
+    const [maj, min, patch] = match.slice(1).map(Number);
+    return maj === 0 && min === 7 && patch >= 1;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveHolochainBin(): string {
+  if (process.env.HOLOCHAIN_BIN) return process.env.HOLOCHAIN_BIN;
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const home = os.homedir();
+  const candidates = [
+    path.join(repoRoot, '.tools', 'holochain-0.7.1', 'bin', 'holochain'),
+    path.join(home, 'unyt-tools', 'holochain-0.7.1', 'bin', 'holochain'),
+    path.join(home, 'holochain-0.7.1', 'bin', 'holochain'),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate) && isCompatibleHolochainBin(candidate)) {
+      return candidate;
+    }
+  }
+  return 'holochain';
+}
+
+export const HOLOCHAIN_BIN = resolveHolochainBin();
 
 export function checkHolochainVersion(bin = HOLOCHAIN_BIN): string {
   const out = execFileSync(bin, ['--version'], { encoding: 'utf8' }).trim();
@@ -124,7 +156,7 @@ export function checkHolochainVersion(bin = HOLOCHAIN_BIN): string {
   if (maj !== 0 || min !== 7 || patch < 1) {
     throw new Error(
       `${bin} is ${out}; the Unyt hApp needs a Holochain 0.7.x conductor at 0.7.1 or later. ` +
-        'Install one with `cargo install holochain --version =0.7.1 --locked --root <dir>` and set HOLOCHAIN_BIN.',
+        'Run `bash scripts/install-holochain-0.7.1.sh` or set HOLOCHAIN_BIN to a 0.7.1+ binary.',
     );
   }
   return out;
@@ -178,7 +210,9 @@ export async function startBootstrap(listen = '127.0.0.1:0'): Promise<BootstrapS
 }
 
 export async function startLocalConductor(opts: StartOptions): Promise<LocalConductor> {
-  checkHolochainVersion();
+  const bin = resolveHolochainBin();
+  const version = checkHolochainVersion(bin);
+  console.log(`[conductor] using ${bin} (${version})`);
   mkdirSync(opts.dataDir, { recursive: true });
   const children: ChildProcess[] = [];
 
@@ -228,7 +262,7 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
     ].join('\n'),
   );
 
-  const conductor = spawn(HOLOCHAIN_BIN, ['--piped', '-c', configPath], {
+  const conductor = spawn(bin, ['--piped', '-c', configPath], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
       ...process.env,

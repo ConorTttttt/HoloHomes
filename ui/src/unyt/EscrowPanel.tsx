@@ -34,6 +34,8 @@ import { getEscrowSession, type EscrowSession } from './session';
 import { breakdownChanges, quoteChanges, shownQuote } from '../lib/quoteMemory';
 import { PriceBreakdownLines } from './EscrowQuote';
 import { statusExplanation, type BookingLifecycle } from '../lib/bookingLifecycle';
+import { EscrowPaymentBreakdown } from '../features/payment/EscrowPaymentBreakdown';
+import { notifyWalletMutation } from '../features/wallet/walletEvents';
 
 type Viewer = 'guest' | 'host';
 type Props = {
@@ -189,6 +191,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const [acknowledged, setAcknowledged] = useState<string | null>(null);
   const inFlight = useRef(false);
   const [balance, setBalance] = useState<string | null>(null);
+  const [creditLimit, setCreditLimit] = useState<string | null>(null);
   const [arriving, setArriving] = useState('0');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
@@ -224,6 +227,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
           await completeReceipts(session, agreement);
           setArriving('0');
           setPending([]);
+          notifyWalletMutation('escrow-receipt');
         } catch {
           /* retried on the next refresh; shown as a pending receipt meanwhile */
         } finally {
@@ -232,8 +236,18 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       }
     }
     setLastChecked(Date.now());
-    // The balance in this booking's currency: each HHT unit is a separate ledger balance.
-    if (v) setBalance(unitAmount((await session.unyt.getLedger()).balance, v.terms.unit_index));
+    // The balance and credit limit in this booking's currency: each HHT unit is a separate ledger balance.
+    if (v) {
+      const unitKey = String(v.terms.unit_index);
+      const [ledger, creditMap] = await Promise.all([
+        session.unyt.getLedger(),
+        session.unyt.getMyCurrentAppliedCreditLimit().catch(() => null),
+      ]);
+      // The ledger omits a unit with no activity yet: once it has been read, a missing unit is 0.
+      // The credit limit is a separate figure (spending capacity), never added to the balance here.
+      setCreditLimit(creditMap && unitKey in creditMap ? unitAmount(creditMap, unitKey) : null);
+      setBalance(unitAmount(ledger.balance, unitKey));
+    }
   }, [session, requestHash, viewer]);
 
   // An action's confirmation ("Payment sent…") is stale once the booking has moved on.
@@ -323,6 +337,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       setMessage({ text: done });
       await refresh();
       await onChanged?.();
+      notifyWalletMutation('escrow-action');
     } catch (e) {
       setMessage({ text: e instanceof Error ? e.message : String(e), error: true });
     } finally {
@@ -419,6 +434,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       aria-label={viewer === 'guest' ? 'Your payment' : 'Your earnings'}
       className="mt-4 rounded-2xl border border-[#E8E2D9] bg-[#FBF8F4] p-4 text-xs text-[#231D1A]"
       data-testid={`escrow-panel-${viewer}`}
+      data-request-hash={requestHash}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -473,6 +489,16 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
               {button(`Confirm: ${confirming.label}`, confirming.run, 'primary')}
               {button('Back', () => setConfirming(null))}
             </div>
+          </div>
+        )}
+        {viewer === 'guest' && canPay && (
+          <div className="mt-3">
+            <EscrowPaymentBreakdown
+              view={view}
+              availableBalance={balance}
+              creditLimit={creditLimit}
+              compact
+            />
           </div>
         )}
         {(primary || (viewer === 'guest' && checkout)) && (

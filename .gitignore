@@ -11,7 +11,7 @@
 /.cargo/
 
 # package manager
-/**/node_modules/
+node_modules
 /.yarn
 
 # generated and compiled files
@@ -31,3 +31,13 @@ sweep.timestamp
 # Unyt devnet state and downloaded Unyt release (fetched by `npm run fetch -w unyt`)
 /unyt/.devnet/
 /unyt/vendor/
+
+# local Holochain install (scripts/install-holochain-0.7.1.sh) and Playwright output
+.tools/
+e2e/test-results/
+e2e/playwright-report/
+
+# local environment files
+.env
+.env.local
+.env.*.local

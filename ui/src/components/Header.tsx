@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Compass, Heart, Home, Luggage, ShieldCheck, User } from 'lucide-react';
+import { Check, ChevronDown, Compass, Heart, Home, Luggage, ShieldCheck, User, Wallet } from 'lucide-react';
 import { CURRENCY_OPTIONS, getCurrencyOption, type CurrencyCode } from '../lib/currency';
 import type { IdentityLink } from '../adapters/HoloHomesAdapter';
 
-export type AppView = 'explore' | 'saved' | 'trips' | 'host';
+export type AppView = 'explore' | 'saved' | 'trips' | 'host' | 'wallet' | 'account';
 
 type HeaderProps = {
   activeView: AppView;
@@ -76,7 +76,7 @@ export function Header({
           </button>
 
           {/* Zone 2: Clean single-line navigation links */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-3.5 lg:gap-6 xl:gap-7">
             <button
               type="button"
               onClick={() => onSelectView('explore')}
@@ -130,7 +130,10 @@ export function Header({
                   : 'text-[#6B625C] hover:text-[#231D1A]'
               }`}
             >
-              <span>Switch to Hosting{pendingHostCount > 0 ? ` (${pendingHostCount})` : ''}</span>
+              <span>
+                <span className="hidden lg:inline">Switch to </span>Hosting
+                {pendingHostCount > 0 ? ` (${pendingHostCount})` : ''}
+              </span>
               {hostUnreadCount > 0 && (
                 <span
                   aria-label={`${hostUnreadCount} unread host notifications`}
@@ -139,6 +142,19 @@ export function Header({
                   {hostUnreadCount}
                 </span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectView('wallet')}
+              className={`relative inline-flex items-center gap-1.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'wallet'
+                  ? 'text-[#2B2320] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#B86B21]'
+                  : 'text-[#6B625C] hover:text-[#231D1A]'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Wallet</span>
             </button>
           </nav>
 
@@ -211,12 +227,27 @@ export function Header({
 
             <button
               type="button"
-              onClick={onOpenIdentity}
-              aria-label="Open Account and Identity settings"
+              onClick={() => onSelectView('wallet')}
+              aria-label="Open Wallet"
+              className={`md:hidden inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                activeView === 'wallet'
+                  ? 'border-[#B86B21] bg-[#FFF8EF] text-[#9A5718]'
+                  : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A]'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectView('account')}
+              aria-label="Open Account dashboard"
               className={`inline-flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isVerified
-                  ? 'border-[#C5E5D4] bg-[#E7F4ED] text-[#1F6E4A] hover:bg-[#DCF0E5]'
-                  : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A] hover:border-[#D4CBC0]'
+                activeView === 'account'
+                  ? 'border-[#B86B21] bg-[#FFF8EF] text-[#231D1A]'
+                  : isVerified
+                    ? 'border-[#C5E5D4] bg-[#E7F4ED] text-[#1F6E4A] hover:bg-[#DCF0E5]'
+                    : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A] hover:border-[#D4CBC0]'
               }`}
             >
               <span
@@ -319,9 +350,19 @@ export function Header({
 
         <button
           type="button"
-          onClick={onOpenIdentity}
-          className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-            isVerified ? 'text-[#1F6E4A]' : 'text-[#6B625C]'
+          onClick={() => {
+            if (activeView === 'account') {
+              onOpenIdentity();
+            } else {
+              onSelectView('account');
+            }
+          }}
+          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
+            activeView === 'account'
+              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
+              : isVerified
+                ? 'font-medium text-[#1F6E4A]'
+                : 'font-medium text-[#6B625C]'
           }`}
         >
           {isVerified ? (
