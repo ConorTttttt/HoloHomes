@@ -31,7 +31,9 @@ Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **
 | Network tools accept only the canonical hApp and keep earlier networks' data untouched | Implemented; rehearsed on one machine | `unyt/devnet/rehearse-network.sh`; [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) |
 | Participant recovery without the executor | **Not possible** on the pinned Unyt | [UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md) |
 | Demo pricing oracle (HOT stand-in) | Implemented, **demo only** | live `06` |
-| Travel Wallet, account dashboard, onboarding | **Not in Alpha 1** | [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md#outstanding-work) |
+| Travel Wallet, wallet activity, payout collection, account dashboard, onboarding, payment breakdowns | Implemented as a **development wallet** (devnet or network-tool agents, development build) | UI unit tests; browser `live-01`…`live-04`, `mock-wallet`; [WALLET_UI.md](WALLET_UI.md), [LIVE_WALLET_VERIFICATION.md](LIVE_WALLET_VERIFICATION.md) |
+| Revised price between request and acceptance: notice, explicit acceptance, exact revised payment | Implemented | live `12`; browser `live-03` |
+| Standalone wallet provisioning (an ordinary installation gets a Unyt wallet) | **Not in Alpha 1** | [WALLET_UI.md §5](WALLET_UI.md#5-development-wallet-versus-a-standalone-application-wallet) |
 
 ## Set up
 
@@ -155,6 +157,8 @@ npm run test -w ui && npm run test -w unyt && npm run typecheck -w unyt
 cargo test --workspace                          # after npm run build:happ
 HC_TMP=/roomy/disk npm run test:live -w unyt    # live suites 01-12: the real Unyt hApp, one conductor
 HC_TMP=/roomy/disk npm run test:network -w unyt # live suites 13-14: three independent conductors
+npm ci --prefix e2e && bash scripts/e2e.sh mock # browser suites (Playwright): no conductor
+bash scripts/e2e.sh live && bash scripts/e2e.sh live-manual   # browser suites against a throwaway devnet
 ```
 
 Each conductor peaks at about 1.1–1.5 GB with `MALLOC_ARENA_MAX=2` (set by the harness). Run one live suite at a

@@ -1,6 +1,6 @@
 # Live Unyt Wallet Integration & End-to-End Verification Report
 
-**Branch:** `feat/wallet-onboarding`  
+**Branch:** `feat/wallet-onboarding` (sections 1–6). Section 7 re-verifies the merged wallet on `integration/alpha-1`.  
 **Holochain conductor binary:** `.tools/holochain-0.7.1/bin/holochain` (`holochain 0.7.1`)  
 **Global conductor status:** Global `~/.cargo/bin/holochain` (`0.7.0`) and `flake.lock` remain unmodified.  
 **Node runtime:** `v24.21.0` (`package.json` requires `>=24.0.0`).
@@ -117,3 +117,61 @@ All scenarios below ran against the live Unyt / `holochain 0.7.1` conductor (no 
   - During `live-02-scenarios` (`Scenario L`), when the executor UI (`DevEscrowPanel`) submits a dispute resolution concurrently with the background executor pass loop, source-chain head contention can occur; retrying once resolves cleanly (already noted for backend executor recovery).
   - Unyt's `get_history` zome function expects `{ high_boundary, per_page }` rather than `{ offset, limit }` (`unyt/lib/transactor.ts` updated here; coordinate if `transactor.ts` is synced across branches).
   - Test/demo pricing uses CoinGecko HOT price as a temporary stand-in for HoloFuel (`DEMO PRICING` banner preserved in UI and quote cards) until authoritative HoloFuel pricing is wired.
+
+---
+
+## 7. Re-verification on `integration/alpha-1` (after the merge)
+
+Sections 1–6 describe the wallet branch on its own. After the merge (`a41db86`) and the follow-up commits up to
+`955c629`, the browser suites were run again against the integrated branch. Each run used a throwaway devnet created by
+`scripts/e2e.sh`. The canonical hApp from `npm run build:canonical` was used, and a pinned Chromium.
+
+### Changes since sections 1–6
+
+- **Payment confirmation.** The integrated escrow panel asks for an explicit confirmation before Pay, checkout,
+  Open dispute and Resume payment. The specs confirm through the `Confirm: <label>` button.
+- **Itemised breakdown.** The payment breakdown lists the signed `hh-pricing-v2` breakdown. It no longer works out a
+  nightly rate by dividing the total.
+- **Wallet balances.** These come from the verified Unyt record. An escrow that has executed and holds nothing counts
+  as settled, even while the booking still shows "Synchronising".
+- **Uncollected payouts.** These are listed as `pending`, not completed.
+- **Receipts.** The wallet, the escrow panel and recovery all write receipts through one routine (`collectIncoming`).
+  Unyt also refuses a duplicate receipt.
+
+### New scenarios
+
+| Scenario | Test | Result |
+| --- | --- | --- |
+| **N. Host changes price before accepting** | `live-03-price-change-and-wallet.spec.ts` | 1. The request is 3 nights × 60 plus 10 cleaning, total 255. 2. The host changes the price to 70/night and 30 cleaning. 3. The guest sees the price-changed notice. 4. The guest acknowledges it. 5. Exactly **315** is authorised. 6. Wallet held = escrow locked = 315. |
+| **O. Repeated payout collection** | `live-03` (two host tabs press Collect together) | One tab collects the host's payout; the other reports "1 payment was already collected". The host is credited once. |
+| **P. Session reconnection** | `live-03` (proxied conductor socket) | Dropping the connection shows the disconnected state. The wallet recovers when the connection returns. |
+| **Q. Identity isolation** | `live-03` | Guest and host show their own account keys and balances. |
+| **R. Mobile layout** | `live-03` (390 × 844) | The wallet opens from the header button. There is no horizontal overflow. |
+| **S. Pending refund, executor stopped** | `live-04-pending-refund.spec.ts` | Refund pending = total, held 0, credited 0. It is collected once after the executor runs. |
+| **T. Racing receipts (Unyt level)** | Unyt live `09-recovery` TEST 6b | Of 3 concurrent receipts, 1 was written. A repeat was refused. The payout was credited once. |
+
+### Results
+
+| Suite | Command | Passed |
+| --- | --- | ---: |
+| Mock (no devnet) | `bash scripts/e2e.sh mock` | 2 / 2 |
+| Live `01`–`03`, one devnet | `bash scripts/e2e.sh live` | 7 / 7 |
+| Live `04`, manual executor | `bash scripts/e2e.sh live-manual` | 1 / 1 |
+
+Each mode needs a new `HOLOHOMES_E2E_DIR`. The script refuses to reuse a directory, and it never touches
+`unyt/.devnet`.
+
+The repeated-collection check presses Collect in two host tabs at once. One writes the receipt and the other reports
+"1 payment was already collected". The first full run also found a checkout refused with "source chain head has
+moved" while a refund was being collected on the same Unyt cell. Parked signals and payments now retry on that error
+([INTEGRATION_REPORT.md](INTEGRATION_REPORT.md#regression-on-the-integrated-branch)).
+
+The production UI build contains no devnet credentials and no executor or credential controls. The `?walletScenario=`
+preview works only without a launcher or devnet session, and it is labelled as a preview.
+
+### Development wallet only
+
+All of this uses agents whose conductor already runs Unyt: the devnet launcher, or `net:join`. A standard install of
+HoloHomes has no Unyt cell, and the wallet then shows "no wallet". Standalone wallet provisioning is not part of
+Alpha 1 ([WALLET_UI.md §5](WALLET_UI.md)).
+

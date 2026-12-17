@@ -36,9 +36,12 @@ See [docs/ALPHA_1.md](docs/ALPHA_1.md) for the guest and host walkthrough,
   [EXECUTOR_RUNBOOK.md](docs/EXECUTOR_RUNBOOK.md)).
 - **Flowsta Vault identity.** A signed-in guest's reviews carry a verifiable identity attestation.
 
-**Not in Alpha 1** (in development separately): Travel Wallet, wallet activity, account dashboard, first-time
-onboarding, and the browser (Playwright) test suite. See
-[INTEGRATION_REPORT.md](docs/INTEGRATION_REPORT.md#outstanding-work).
+- **Travel Wallet (development wallet).** Per-currency Unyt balances and spending capacity, escrow holdings,
+  pending refunds and payouts, payout collection, wallet activity, an account dashboard, first-time onboarding and
+  itemised payment breakdowns ([WALLET_UI.md](docs/WALLET_UI.md)). It connects to Unyt agents set up by the devnet or
+  the network tools, in a development build; an ordinary installation cannot yet provision a Unyt wallet itself
+  ([WALLET_UI.md §5](docs/WALLET_UI.md#5-development-wallet-versus-a-standalone-application-wallet)). Browser
+  journeys are tested with Playwright ([LIVE_WALLET_VERIFICATION.md](docs/LIVE_WALLET_VERIFICATION.md)).
 
 **Trusted components.** The escrow executor is a **trusted test executor**: it decides when agreements run and
 arbitrates disputes, and locked funds depend on its single key. The pinned Unyt release offers no secondary executor
@@ -289,8 +292,8 @@ login for those cases.
 
 ## Planned (not in Alpha 1)
 
-- Travel Wallet, wallet activity, account dashboard and first-time onboarding (in development; see
-  [INTEGRATION_REPORT.md](docs/INTEGRATION_REPORT.md#outstanding-work)).
+- Standalone wallet provisioning: a Unyt cell, network membership and credit limit for an ordinary installation, so
+  the Travel Wallet works outside development builds ([WALLET_UI.md](docs/WALLET_UI.md)).
 - Escrow outside the devnet: a production executor with managed keys, and actual HoloFuel pricing.
 - Independent escrow recovery, which needs an upstream Unyt capability
   ([UNYT_RECOVERY_CAPABILITIES.md](docs/UNYT_RECOVERY_CAPABILITIES.md)).

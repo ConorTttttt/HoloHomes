@@ -60,10 +60,10 @@ ui/src/features/
 | Supported currencies & unit indices | `session.devnet.network.currencies` & `session.services` (`EscrowService`) | Discovered dynamically at runtime |
 | Available ledger balance | `session.unyt.getLedger().balance[unit_index]` | Exact decimal string; `null` on missing key or error |
 | Mutual-credit spending limit | `session.unyt.getMyCurrentAppliedCreditLimit()[unit_index]` | Optional; displayed alongside ledger balance |
-| Uncollected RAVE payouts | `session.unyt.getIncomingRaves()` | Shown as "Ready to collect" until receipted |
+| Uncollected RAVE payouts | `session.unyt.getIncomingRaves()` | Shown as "Ready to collect" and as *pending* in the activity feed until receipted; collected only through `collectIncoming` (`unyt/lib/escrow.ts`) |
 | Unyt ledger history | `session.unyt.getHistory()` | Defensively parsed; scoped honestly if partial |
 | Booking escrow terms & state | `booking.payment` or `session.hh.getBookingPayment(request_hash)` | Read-only from rentals coordinator |
-| Agreement settlement RAVEs | `escrowHistory(session.unyt, view)` (`get_raves_for_smart_agreement`) | Verified against terms via `verifyExecution()` |
+| Agreement settlement RAVEs | `verifiedHistory({ unyt }, view)` (`unyt/lib/recovery.ts`, `get_raves_for_smart_agreement`) | Checked against the terms, the executor and the consumed payments; the latest RAVE's `locked` decides what is still held |
 | User profile & verification | `adapter.getIdentityLinks()`, `adapter.getMyListings()`, `vaultStatusText()` | Reuses Flowsta Vault SDK & Holochain zomes |
 
 ---
@@ -93,7 +93,8 @@ ui/src/features/
 - Developer preview tools accordion (gossip latency, DHT cell inspector, reset demo data) shown only in mock preview mode.
 
 ### Reusable Payment Breakdown (`PaymentBreakdownCard`)
-- Accepts nightly rate, nights, accommodation subtotal, discounts, cleaning fee, refundable security deposit (visually separated), service fee, total payment, currency, available balance, credit limit, cancellation summary, and optional `PriceReference`.
+- Accepts the coordinator's hh-pricing-v2 `PriceBreakdown` and itemises it with `itemiseStay()` (standard, Fri/Sat and host-date-price nights, subtotal, discount, cleaning fee), plus the refundable deposit (visually separated), service fee, total, currency, available balance, credit limit, cancellation summary and optional `PriceReference`. Without a breakdown (legacy terms) it shows one accommodation line; it never derives a nightly rate by dividing a total.
+- Used for the listing page's escrow quote (the one quote `useEscrowQuote` fetches and remembers for the price-changed notice) and for the guest's payment step, where it itemises the host's signed terms (`agreed_quote`).
 - Uses `evaluatePaymentBalance()` so insufficient-balance warnings appear **only** when authoritative balance data confirms `spendingPower < totalPayment`.
 - Retains the mandatory demo HoloFuel disclaimer whenever `PriceReference` is shown.
 
@@ -107,11 +108,30 @@ ui/src/features/
 4. **Demo HoloFuel pricing**: `PriceReference` uses the HOT token price from CoinGecko via a Unyt oracle as a stand-in for HoloFuel (`DEMO PRICING` disclaimer preserved in UI and quote cards) and must be replaced before production release.
 5. **Unyt `get_history` payload & RAVE DHT gossip delay**: `unyt/lib/transactor.ts` (`getHistory`) sends `{ high_boundary, per_page }` rather than `{ offset, limit }`, and `walletMath.ts` parses `{ items, low_boundary, end_of_chain }` defensively while deriving booking escrow movements from `BookingPaymentView` events and `get_raves_for_smart_agreement` RAVEs (deduplicated by canonical RAVE/spend ID). Because cross-agent Holochain P2P DHT gossip for newly settled RAVEs can lag by several seconds, `Wallet` uses bounded visibility-aware polling (5s active / 30s idle) plus explicit Refresh/Collect synchronization.
 6. **Future-dated stay review eligibility**: HoloHomes' coordinator rule rejects reviews before `check_out` (`You can only leave a review after your stay has checked out.`), so live UI bookings scheduled for future dates cannot be reviewed immediately in-app without past check-out dates.
-7. **Integration note for `integration/alpha-1`**: When merging `feat/wallet-onboarding` into `integration/alpha-1`, reconcile overlapping edits in `.gitignore`, `package.json`, `ui/src/App.tsx`, `ui/src/components/ListingDetail.tsx`, `ui/src/unyt/EscrowPanel.tsx`, `unyt/lib/conductor.ts`, and `unyt/lib/transactor.ts`.
+7. **Integration into `integration/alpha-1`**: done on 2026-12-17 (merge `a41db86`); see section 7.
 
 ---
 
-## 5. Proposed Future Backend Interfaces
+## 5. Development wallet versus a standalone application wallet
+
+What exists today is a **development wallet**: the Travel Wallet reads and collects real Unyt balances,
+escrows and payouts, but only for agents whose Unyt cells were installed and given credit by the local
+devnet (`npm run devnet -w unyt`, `scripts/demo.mjs` or `scripts/e2e.sh`), reached through `?devnet=<agent>`
+in a Vite dev build. The devnet writes each agent's signing credentials to `devnet.json`, which only the
+dev server serves, and only to this machine; none of it is in a production build.
+
+What does **not** exist is **standalone wallet provisioning**: an ordinary HoloHomes installation (the
+launcher, `hc-spin`, a packaged hApp) does not install a Unyt cell, join the HoloHomes Unyt network, receive
+a credit limit or connect the wallet. There, the wallet shows the honest `no_wallet` state, and onboarding
+says a wallet cannot be set up yet. Providing it needs the `ensureUnytCell` capability below (or the
+launcher installing the Unyt hApp alongside HoloHomes) and a policy for credit limits. Until then, a tester
+joins a network with the command-line tools (`npm run net:join`, NETWORK_TOPOLOGY.md), which install the
+Unyt app next to HoloHomes on the tester's own conductor and write a connection file; the wallet then reads
+it from a dev build of the UI on that machine (`?devnet=<name>`).
+
+---
+
+## 6. Proposed Future Backend Interfaces
 
 To support full production wallet capabilities outside the devnet, another backend/zome iteration would provide:
 
@@ -152,7 +172,7 @@ export interface ProductionWalletCapabilities {
 
 ---
 
-## 6. Testing Instructions
+## 7. Testing Instructions
 
 ### Automated Unit Tests & Build
 From the repository root:
@@ -189,4 +209,42 @@ HOLOCHAIN_BIN=/path/to/holochain-0.7.1 npm run devnet -w unyt
 npm run dev -w ui
 ```
 
+`npm run devnet` replaces `<devnet dir>/conductor` on every start (a fresh network). Set
+`HOLOHOMES_DEVNET_DIR` (read by the devnet, the executor, the Vite dev server, the demo launcher and the
+e2e helpers) to keep a run away from an existing devnet.
+
+### Browser suites (Playwright)
+
+```bash
+npm ci --prefix e2e
+bash scripts/e2e.sh mock                 # no conductor
+bash scripts/e2e.sh live                 # live-01 … live-03, devnet with its executor
+bash scripts/e2e.sh live-manual          # live-04, the executor driven by the test
+```
+
+Each run gets its own directory (`HOLOHOMES_E2E_DIR`), devnet and ports (47401/47402/5175), and uses the
+canonical hApp in `dist/` when built. Use a Chromium build Playwright knows, or set
+`PLAYWRIGHT_CHROMIUM_BIN`. Heavy: run one at a time under a memory cap.
+
 Then open `http://localhost:5173/?devnet=guest` and `http://localhost:5173/?devnet=host` to inspect real Unyt ledger balances and agreement settlements in the Travel Wallet.
+
+---
+
+## 8. Integration into alpha-1 (2026-12-17)
+
+The wallet branch was written against the booking and pricing code of `a497ed2`. Merging it into
+`integration/alpha-1` (hh-pricing-v2, escrow recovery, the canonical build) changed these points:
+
+| Area | Before | Now |
+|---|---|---|
+| Payout collection | Three copies: the wallet's `collectIncomingPayouts`, the escrow panel's `completeReceipts`, the executor's `collectPayouts`; "already collected" inferred from error text mentioning "receipt" | One `collectIncoming` in `unyt/lib/escrow.ts`; one collection per RAVE at a time per client; "already collected" only when Unyt no longer lists the RAVE. Unyt itself refuses a second receipt (live recovery TEST 6b) |
+| Balances during "Synchronising" (Unyt executed, HoloHomes not yet recorded) | Counted as held / pending and again as the incoming RAVE or ledger | The verified Unyt record decides: once nothing is locked, the booking is not held or pending |
+| Held in escrow | The terms' total | What Unyt still has locked, once a lock exists |
+| Activity feed | An uncollected payout's RAVE shown as "completed" | "pending" until the receipt is written |
+| Listing quote | Two quotes from two fetches | One (`useEscrowQuote`), rendered by `ListingEscrowQuote` |
+| Breakdown lines | accommodation ÷ nights as the nightly rate | The coordinator's `PriceBreakdown`, line by line |
+| Exact amounts | Own parser in `paymentMath` | `unyt/lib/amounts.ts`, the one implementation |
+| Payment step | Pay in one click | Integration's explicit confirmation, and the price-changed acknowledgement, still apply |
+
+Tests: UI 94 (wallet 17 + 5 new), Unyt unit 89 (6 new), browser 10 (mock 2, live 8: the original 5 + 3 new).
+See LIVE_WALLET_VERIFICATION.md.

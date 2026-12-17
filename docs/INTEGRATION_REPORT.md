@@ -38,7 +38,7 @@ No stashes. The remote has `main`, `feat/react-ui` and `feat/v2-zomes` only.
 |---|---|---|
 | `feat/react-ui`, `feat/v2-zomes`, `feat/unified-booking-lifecycle` | Already contained in `a497ed2` (the base). No merge needed. | — |
 | `feat/escrow-recovery` (uncommitted in `holohomes/`) | Copied as a diff and new files, unchanged, after review | `032a702` |
-| `feat/wallet-onboarding` (uncommitted, active) | **Not integrated**: uncommitted work in another agent's active worktree | — |
+| `feat/wallet-onboarding` (uncommitted, active) | **Not integrated** at the time: uncommitted work in another agent's active worktree. Merged later at `28cfc69`; see the wallet integration milestone | `a41db86` |
 
 The `feat/escrow-recovery` branch ref still points at `a497ed2`, because its work was never committed there and that
 worktree was left untouched.
@@ -285,7 +285,7 @@ HoloFuel price disclaimer is unchanged.
 
 `feat/wallet-onboarding` is still at `a497ed2`, with its work uncommitted in `holohomes-wallet/` (22 entries). There
 were no new commits to integrate, so nothing was merged and that worktree was not touched. The wallet work remains a
-dependency; see [Uncommitted feature work](#uncommitted-feature-work-not-integrated).
+dependency; see [Uncommitted feature work](#wallet-work).
 
 ### Browser check
 
@@ -360,7 +360,7 @@ another compiler gives another hash (see [Clean installation](#clean-installatio
 | `holohomes-wallet/` | `feat/wallet-onboarding` at `a497ed2` | Antigravity's worktree: 22 uncommitted entries, unchanged since 2026-12-14 16:12, **no commits**. Not touched. |
 
 No branch had new commits to integrate. The wallet work is still uncommitted in another agent's worktree, so it is
-**not integrated**; [Uncommitted feature work](#uncommitted-feature-work-not-integrated) still applies.
+**not integrated**; [Uncommitted feature work](#wallet-work) still applies.
 
 ### What was built
 
@@ -660,52 +660,194 @@ and the network tools refuse any other build. The remaining Alpha 1 release bloc
    suites, and `Reproducible build`. That run is the cross-runner reproducibility evidence.
 2. **Run the multi-machine procedure on real machines once**, with the canonical artefacts.
 3. **Tell testers what is not there:**
-   - no Travel Wallet or onboarding UI (uncommitted, below);
+   - the Travel Wallet works with devnet or `net:join` agents only; there is no standalone wallet provisioning;
    - HHT test credits only;
    - a single trusted executor key, with no failover on the pinned Unyt;
    - a new network for alpha-1.1, with nothing migrated from alpha-1.
 4. Coordinator-only updates cannot yet be rolled onto a running test network with the tools. Plan a new network per
    update, or accept that limitation for the supervised test.
 
+## Wallet integration milestone
+
+Antigravity pushed `feat/wallet-onboarding` at `28cfc69`, five commits on `a497ed2`. The baseline `2186c9f` was pushed
+first, and the wallet branch was then merged with a merge commit so its history stays intact. The DNA did not change.
+
+### Commits
+
+| Commit | Change |
+| --- | --- |
+| `a41db86` | Merge `28cfc69`, with the overlapping files resolved by hand (below) |
+| `c1a356d` | One receipt path for the wallet, the escrow panel and recovery; wallet balances come from the Unyt record |
+| `cdf96b6` | Payment breakdowns follow `hh-pricing-v2`; the listing page has one escrow quote |
+| `e143037` | The browser suites run on this branch, against a throwaway devnet (`scripts/e2e.sh`) |
+| `a6b3816` | New live browser tests: revised price, repeated collection, reconnection, mobile, pending refund |
+| `f1eb1cb` | Live recovery TEST 6b: racing and repeated receipts for one payout credit it once |
+| `955c629` | CI: create TMPDIR before the Nix installer; no spaces in the Nix checkout path |
+
+### Conflicts and how they were resolved
+
+Neither side's whole file was taken anywhere.
+
+- **`.gitignore`**: kept this branch's anchored `/unyt/.devnet/`, `/unyt/vendor/` and sweep entries. Added the
+  wallet's `.tools/`, Playwright output and `.env*` entries.
+- **`package.json`**: kept the canonical `build:*`/`verify:*` scripts and the version. Added the wallet's
+  `test:e2e:*` and `demo` scripts. `demo` now runs the canonical hApp through `HH_HAPP`.
+- **`unyt/lib/conductor.ts`**: kept the restart, crash, pause and bootstrap support that the recovery suites need.
+  Added the wallet's `resolveHolochainBin`. `HOLOCHAIN_BIN` still wins, and inside `nix develop` the default is 0.7.1.
+- **`unyt/lib/transactor.ts`**: took the wallet's `get_history` fix (`{ high_boundary, per_page }`).
+- **`ui/src/App.tsx`**: the wallet, account and onboarding pages were added next to the existing ones. The devnet-only
+  executor panel is still loaded only in dev builds with a devnet session (`main.tsx`).
+- **`ui/src/unyt/EscrowPanel.tsx`**: kept the recovery notices, the coordinator's cancellation estimate, the explicit
+  confirmation dialog and the price-changed acknowledgement. Added the wallet's mutation notifications and
+  last-checked time. The wallet's version could leave the balance as `null`, which shows "…" forever; a missing unit
+  now reads as 0, as before.
+- **`ui/src/pages/ListingDetail.tsx`**: the listing page fetched the quote twice, once per branch. It now has one
+  `useEscrowQuote`, which feeds both the breakdown and the price-changed memory.
+
+### Financial reconciliation
+
+Each row below was a defect or a duplicate on the wallet branch:
+
+| Problem | Fix |
+| --- | --- |
+| The wallet counted a settled escrow as still held while the booking showed "Synchronising", so the money was counted twice | Wallet balances use the verified Unyt record (the latest RAVE's `locked`). An executed escrow with nothing locked counts as settled. |
+| An uncollected payout showed as completed in wallet activity | Transactions whose payout is still waiting for a receipt are marked `pending` |
+| The payment breakdown divided the total by the number of nights, which is wrong with weekend rates, cleaning fees and discounts | `itemiseStay` lists the signed `PriceBreakdown` (nights, cleaning, subtotal, discount, fee, deposit). Nothing is divided. |
+| Three receipt routines (wallet, escrow panel, recovery) decided "already collected" from error text | One primitive, `collectIncoming` in `unyt/lib/escrow.ts`. It allows one collection in flight per payout per client and re-reads `getIncomingRaves` instead of parsing errors. |
+| Two amount parsers (`paymentMath` and `amounts.ts`) | `paymentMath` wraps `amounts.ts`, so all arithmetic is integer micro-units |
+| The ledger balance and spending capacity were mixed together | The ledger balance and the credit limit are fetched separately. Spending capacity is the balance plus the credit limit. Held amounts are shown separately and are not subtracted again, because the payment has already left the ledger balance. |
+
+The signed terms remain authoritative. The guest pays the agreed quote recorded at acceptance. If the host changed
+pricing after the request, the guest sees the price-changed notice and must acknowledge it before paying.
+
+Unyt itself refuses a second receipt for a payout. Live TEST 6b checks this with three racing receipt calls and one
+repeated call: one receipt was written, the repeat was refused, and the payout was credited once. The browser
+version is in `live-03`: two host tabs press Collect together, one collects and the other reports "1 payment was already collected".
+
+### Development wallet and standalone wallet provisioning
+
+The wallet UI is complete for a **development wallet**. It works with agents whose conductor already runs the Unyt
+cell: the devnet launcher's agents, or a tester's own conductor after `net:join`, which installs Unyt and writes the
+connection file a Vite dev build reads. A standard install of the HoloHomes hApp has no Unyt cell and no way to
+create one. In that case the wallet reports that no wallet is connected; it does not show preview figures.
+**Standalone wallet provisioning** (installing and keying Unyt for an ordinary user) is not in Alpha 1. See
+[WALLET_UI.md §5](WALLET_UI.md).
+
+### Browser results
+
+Each run used its own throwaway devnet (`scripts/e2e.sh`, ports 47401/47402/5175). The developer's devnet in
+`unyt/.devnet` was left untouched.
+
+| Suite | Tests | Result |
+| --- | ---: | --- |
+| mock (no wallet, labelled preview) | 2 | pass |
+| live-01: 19-step wallet booking | 1 | pass |
+| live-02: scenarios B–M | 4 | pass |
+| live-03: revised price; collection, reconnection, identity, mobile | 2 | pass |
+| live-04: pending refund with the executor stopped | 1 | pass |
+
+`live-03` runs the whole price-change journey:
+1. The guest requests 3 nights at 60/night with a 10 cleaning fee (255).
+2. The host changes the price to 70/night with a 30 cleaning fee before accepting.
+3. The guest's trip shows the price-changed notice with the new total (315).
+4. The guest acknowledges the notice.
+5. The guest authorises exactly 315.
+6. The wallet's held amount and the escrow both show 315.
+
+After settlement, the same test checks:
+- two host tabs press Collect together: one collects, the other finds it already collected, and the host is credited once;
+- dropping the conductor connection shows "disconnected", and the wallet recovers when it returns;
+- the guest and host sessions show different balances;
+- at 390 px there is no horizontal overflow.
+
+`live-04` stops the executor after the guest cancels. The refund appears as pending, with nothing held and nothing
+credited. It is collected once when the executor runs.
+
+### Production build
+
+`npm run build -w ui` output contains no devnet passphrase, connection file, `DevEscrowPanel`, executor pass or
+signing-credential setter. `capSecret` appears only inside `@holochain/client`. The `?walletScenario=` preview is
+in the bundle but works only without a launcher or devnet session, and it is labelled as a preview.
+
+### Canonical build
+
+`npm run build:canonical` at `f1eb1cb` (rustc 1.99.0) reproduced DNA `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`.
+The hApp (`66ca3d8c…`), `rentals.dna` and all four wasm files are byte-identical to the `2186c9f` build. Only
+`holohomes-manifest.json` differs, because it records the source commit. No DNA input changed since `2186c9f`.
+
+### GitHub Actions
+
+On `955c629`:
+- **CI**: passed.
+- **Reproducible build**: passed on two Nix runners (ubuntu-24.04 and ubuntu-22.04, the latter at a different
+  checkout path) and on a rustup runner whose checkout path contains spaces. The compare job found identical
+  artefacts and the expected DNA identity.
+- **Integration**: passed. The push run covers hApp packing and the Sweettests. The live Unyt and multi-conductor
+  jobs run only nightly or on demand, so they were dispatched by hand (run `50070764831`): all three jobs passed.
+
+Both earlier failures on `2186c9f` were workflow bugs, not product bugs. `mktemp` ran before the TMPDIR it uses was
+created. The Nix devShell's `$out` path broke `rust-lld` when the checkout path contained spaces.
+
+### Regression on the integrated branch
+
+All runs on 2026-12-17 on the canonical hApp (`dist/holo_airbnb.happ`), one heavy job at a time in a 6 GB service
+with swap off. Counts are unique tests on the integrated branch, not the sum of the two branches.
+
+| Check | Result |
+|---|---|
+| UI and Unyt type checks; UI production build | pass |
+| UI unit tests | **94 / 94** (72 before, plus 17 wallet tests from the branch and 5 new) |
+| Unyt unit, fixture and contract tests | **89 / 89** (83 before, plus 6 new) |
+| Rust format (`cargo fmt -p rentals -p agent_linking --check`) | pass |
+| Rust unit tests | **42 / 42** |
+| Sweettests | **18 / 18** |
+| Live `01`–`08`, `10`–`12` | **45 / 45** |
+| Live `09` recovery | **17 / 17** (16 before, plus TEST 6b) |
+| Live `13` (independent conductors) | **7 / 7** |
+| Live `14` (interruptions) | **10 / 10** |
+| Browser: mock | **2 / 2** |
+| Browser: live `01`–`03` on one devnet | **7 / 7** |
+| Browser: live `04` (manual executor) | **1 / 1** |
+| **Total** | **332 / 332**, of which 79 live Unyt and 10 browser |
+
+The first full pass did not come out clean. It turned up one product defect and three test races, all fixed and rerun:
+
+- **Defect: a checkout could fail with "source chain head has moved".** A guest whose first booking had just
+  settled checked out of a second one. The escrow panel was collecting the first booking's refund on the same Unyt
+  cell, and the checkout's parked signal was refused. Holochain wrote nothing, but the guest saw the raw error and
+  the checkout was lost (browser J&K). Parked signals and parked payments now retry on a moved chain head
+  (`isRetryableUnytWrite`). The default transient check is unchanged.
+- **NET 5**: the host's acceptance can be refused with a retryable `DepMissingFromDht` just after the request
+  arrives. It now uses `retryTransientCommit`, as the escrow acceptance already did.
+- **INT 9**: the fourth conductor joins moments before it requests, and could not yet see the listing. The test now
+  waits until both guests can read the listing before it starts the expiry clock.
+- **live-03, repeated collection**: a second tab refreshes itself when bookings change, so collecting from it after
+  the first tab is not deterministic. Both tabs now press Collect together. Exactly one writes the receipt, the
+  other reports the payout as already collected, and the host is credited once.
+
+Playwright now keeps a trace and screenshots for failed tests.
+
+### Remaining blockers
+
+1. **Standalone wallet provisioning** is not in Alpha 1. Testers need the devnet or `net:join`.
+2. **The multi-machine procedure** has still been rehearsed on one machine only.
+3. **One trusted executor key**, with no failover on the pinned Unyt.
+4. **Review and merge of the draft PR** into `main`, and any release tag, need the owner.
+
 ## Outstanding work
 
-### Uncommitted feature work (not integrated)
+### Wallet work
 
-`feat/wallet-onboarding` in `holohomes-wallet/` (Antigravity, in progress, not committed). Checked read-only on
-2026-12-17: still no commits beyond `a497ed2`, 22 uncommitted entries, files last changed on 2026-12-14.
-
-- `ui/src/features/{wallet,account,onboarding,payment}`: Travel Wallet, wallet activity, account dashboard,
-  onboarding, payment breakdown components;
-- `e2e/` Playwright suite (mock and live), `scripts/demo.mjs`;
-- `scripts/install-holochain-0.7.1.sh`, `scripts/resolve-holochain.sh` and a `HOLOCHAIN_BIN` resolver in
-  `unyt/lib/conductor.ts` (non-Nix conductor discovery);
-- `UnytClient.getHistory` paging change in `unyt/lib/transactor.ts`;
-- docs `DEMO_GUIDE.md`, `LIVE_WALLET_VERIFICATION.md`, `WALLET_UI.md`.
-
-When it is committed, expect to merge these files by hand, because both sides changed them: `.gitignore`,
-`package.json`, `ui/src/App.tsx`, `ui/src/unyt/EscrowPanel.tsx` and `unyt/lib/conductor.ts`. That worktree is based on
-`a497ed2` and does not yet have the recovery changes. Points to keep when merging:
-
-- `conductor.ts`: keep the recovery suite's restart support and add the resolver; inside `nix develop` the default
-  (`holochain` on PATH) is already 0.7.1;
-- `EscrowPanel.tsx`: keep the recovery notices and the coordinator's cancellation estimate;
-- the wallet must read balances and activity through `accountEscrow`/`verifiedHistory` and the ledgers, and must not
-  show pending receipts as credits (the conservation tests here define the expected numbers);
-- `package.json`: the wallet adds `test:e2e:*` and `demo` scripts next to the old `build:zomes`/`build:happ` lines.
-  Keep this branch's canonical `build:*` and `verify:*` scripts and `version`, and add the wallet's three scripts.
-  The reproducibility commits touch no file the wallet changed apart from `package.json`;
-- after merging, `npm run verify:dna` must still pass. The wallet changes only UI and client code, so the DNA should
-  not change.
+`feat/wallet-onboarding` (`28cfc69`) is merged into this branch; see the
+[wallet integration milestone](#wallet-integration-milestone). The
+`holohomes-wallet/` worktree was read but not changed.
 
 ### Other follow-ups
 
 - Commit the recovery work onto `feat/escrow-recovery` (or retire that branch in favour of this one), and remove the two
   stray empty files `devnet` and `node` in `holohomes/`.
-- Run the GitHub workflows once the branch is pushed. The live job needs full git history for the legacy hApp. The
-  `network-unyt` job (suites `13` and `14`) and the `Reproducible build` workflow have not yet run on GitHub's runners.
 - Automate coordinator-only updates on a running test network (accept several hApp checksums with one DNA identity).
 - Decide whether to tag the alpha-1.1 release commit (needs authorisation).
 - Run the multi-machine procedure ([NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md)) on separate machines; it has been
   rehearsed on one machine only.
-- Browser check of the price-changed notice (covered by unit tests).
 - Concurrent acceptance from two devices with the same host key is not testable on one conductor and is not supported.

@@ -211,12 +211,20 @@ holds**. Nothing is stored as "the" state. This has consequences:
 - Three conductors need about 4 GB together (about 1.1–1.5 GB each with `MALLOC_ARENA_MAX=2`). The harness installs
   participants one after another, because three conductors compiling WebAssembly at once exceeded a 5 GB cap.
 
-## Not in Alpha 1
+## Wallet
 
-These features are in development on separate branches and are **not** on `integration/alpha-1`. See
-[INTEGRATION_REPORT.md](INTEGRATION_REPORT.md#outstanding-work).
-
-- Travel Wallet, wallet activity and the account dashboard;
-- first-time onboarding;
-- the payment breakdown components and currency-aware wallet presentation built for them;
-- the Playwright browser suite and the live wallet verification.
+- **A development wallet.** The Travel Wallet works with Unyt agents the devnet or the network tools installed and
+  gave credit, in a development build of the UI that reads their connection file. An ordinary installation (launcher,
+  `hc-spin`, packaged hApp) has no Unyt cell: the wallet shows "no wallet" and onboarding says one cannot be set up
+  yet. Standalone provisioning is not in Alpha 1 ([WALLET_UI.md §5](WALLET_UI.md#5-development-wallet-versus-a-standalone-application-wallet)).
+- **Mock wallet scenarios** (`?walletScenario=…`) are available in a plain browser build with no conductor (the demo
+  mode), labelled "Preview mode"; never in the launcher or a devnet session. They show invented balances.
+- **Payouts wait for their receiver.** On Unyt only the receiver's own client can collect a payout. The booking's
+  escrow panel collects automatically while open; the wallet's "Collect pending payments" does it on request. Until
+  then the payout is "ready to collect", not in the ledger. A second collection is refused by Unyt and credits nothing.
+- **Polling.** The wallet refreshes every 5 s while open (30 s otherwise) and on Refresh; RAVEs gossiped from another
+  conductor can take a few seconds to appear.
+- **Ledger history** comes from Unyt's `get_history`, parsed defensively; HoloHomes booking events and the verified
+  agreement RAVEs fill in what it does not say.
+- **Browser suites** run on one machine, one devnet conductor, Chromium only. `scripts/e2e.sh` needs Node 24, a
+  Playwright-compatible Chromium (`PLAYWRIGHT_CHROMIUM_BIN`) and holochain 0.7.1; they are not yet run in CI.
