@@ -19,6 +19,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** The Holochain conductor version HoloHomes runs on (flake.nix pins the same release). */
+const SUPPORTED_HOLOCHAIN = '0.7.1';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INTEGRITY = ['rentals_integrity', 'agent_linking_integrity'];
 const COORDINATOR = ['rentals', 'agent_linking'];
@@ -117,7 +119,9 @@ function buildManifest(configText) {
     zomes,
     happ: { file: 'holo_airbnb.happ', ...fileInfo(HAPP_FILE) },
     toolchain: tc,
-    supportedConductor: { holochain: tc.holochain ?? '0.7.1' },
+    // The conductor this hApp runs on, not the one on the build machine's PATH (recorded under
+    // toolchain): the zomes are built with hdk 0.7.1, which a 0.7.0 conductor cannot install.
+    supportedConductor: { holochain: SUPPORTED_HOLOCHAIN },
     buildConfig: { id: `${configText.match(/^scheme=(.*)$/m)?.[1] ?? 'unknown'}-${sha256(configText).slice(0, 12)}`, description: configText.trim().split('\n') },
   };
 }
