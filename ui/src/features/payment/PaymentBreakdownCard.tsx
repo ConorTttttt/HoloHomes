@@ -117,6 +117,19 @@ export function PaymentBreakdownCard({
         </span>
       </div>
 
+      {isTestCurrency && (
+        <p
+          data-testid="breakdown-settlement-unit"
+          className="flex items-start gap-1.5 rounded-xl border border-[#B86B21]/30 bg-[#FFF8EF] px-3 py-2 text-[11px] leading-relaxed text-[#4A3A2C]"
+        >
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
+          <span>
+            Paid in <strong className="font-semibold text-[#231D1A]">{currency} test credits</strong>, which have no monetary
+            value. No card, bank or HoloFuel payment is taken.
+          </span>
+        </p>
+      )}
+
       {/* Stay & fee lines */}
       <div className="space-y-2.5 text-xs">
         {stayLines.map(line => (
@@ -260,7 +273,7 @@ export function PaymentBreakdownCard({
       {holoFuelReference && (
         <div className="rounded-xl border border-dashed border-[#B86B21]/50 bg-[#FFF8EF]/60 p-3 text-xs tabular-nums">
           <p className="text-[#231D1A]">
-            Reference total ≈{' '}
+            Demo estimate only, not a payment option: reference total ≈{' '}
             <span className="font-semibold">
               {Number(holoFuelReference.total_equivalent).toLocaleString(undefined, {
                 maximumFractionDigits: 0,
@@ -276,16 +289,6 @@ export function PaymentBreakdownCard({
         </div>
       )}
 
-      {/* Discreet test credit notice */}
-      {isTestCurrency && (
-        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-[#6B625C]">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
-          <span>
-            {currency} test credits run on the private HoloHomes Test network and have no real
-            monetary value.
-          </span>
-        </p>
-      )}
     </section>
   );
 }

@@ -61,8 +61,8 @@ export function CompareModal({
               Compare Stays Side by Side
             </h2>
             <p className="mt-0.5 text-xs text-[#6B625C] tabular-nums">
-              {nights} {nights === 1 ? 'night' : 'nights'} · Displayed in {currency} including
-              HoloHomes’ 2% peer-to-peer fee
+              {nights} {nights === 1 ? 'night' : 'nights'} · stay price (nights and cleaning) in {currency}; escrow
+              adds its fee and a refundable deposit when you pay
             </p>
           </div>
           <button
@@ -129,10 +129,10 @@ export function CompareModal({
               </thead>
 
               <tbody className="divide-y divide-[#F0EAE1]">
-                {/* Total price with 2% P2P fee */}
+                {/* Stay price: nights after discount, plus cleaning */}
                 <tr>
                   <td className="py-3.5 pr-3 font-semibold text-[#231D1A]">
-                    Total ({nights} {nights === 1 ? 'night' : 'nights'})
+                    Stay price ({nights} {nights === 1 ? 'night' : 'nights'})
                   </td>
                   {items.map((item) => {
                     const pricing = calculateDetailedStayPricing(item.listing.extras, null, null, nights);
@@ -157,8 +157,7 @@ export function CompareModal({
                         <div className="text-[11px] text-[#6B625C]">
                           {isHf && pricing.nightlyAvgHf !== null
                             ? `${formatHfAmount(pricing.nightlyAvgHf, { compact: true })}/nt`
-                            : `${formatMoney(pricing.nightlyAvg, pricing.currency, effCurr)}/nt`}{' '}
-                          · 2% fee
+                            : `${formatMoney(pricing.nightlyAvg, pricing.currency, effCurr)}/nt`}
                         </div>
                         {pricing.discountLabel && (
                           <div className="mt-0.5 text-[11px] font-semibold text-[#B86B21]">
@@ -175,13 +174,14 @@ export function CompareModal({
                   <td className="py-3.5 pr-3 font-semibold text-[#231D1A]">Payment</td>
                   {items.map((item) => (
                     <td key={item.listing_hash} className="px-2.5 py-3.5">
-                      {item.listing.extras?.accepts_holofuel ? (
-                        <span className="inline-flex items-center gap-1 rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#4338CA]">
+                      <span className="text-[11px] text-[#231D1A]">
+                        HHT-{item.listing.extras?.price_currency ?? 'GBP'} test credits
+                      </span>
+                      {item.listing.extras?.accepts_holofuel && (
+                        <span className="mt-1 flex items-center gap-1 text-[10px] font-medium text-[#4338CA]">
                           <Coins className="h-3 w-3" aria-hidden="true" />
-                          HoloFuel & Fiat
+                          HoloFuel demo estimate shown
                         </span>
-                      ) : (
-                        <span className="text-[11px] text-[#6B625C]">Fiat only</span>
                       )}
                     </td>
                   ))}

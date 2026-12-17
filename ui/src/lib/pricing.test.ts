@@ -79,9 +79,11 @@ test('calculateDetailedStayPricing sums exact per-day rates and chooses best dis
   assert.equal(shortStay.discountLabel, 'Winter Deal · 15% off');
   assert.equal(shortStay.discountAmount, 54); // 15 + 21 + 18
   assert.equal(shortStay.discountedSubtotal, 306);
-  // 2% of 326 is 6.52, to the cent. (It was rounded to whole units, 7, before exact pricing.)
-  assert.equal(shortStay.p2pFee, 6.52);
-  assert.equal(shortStay.exact.total, '332.52');
+  // The stay price, with no fee added: 306 for the nights + 20 cleaning. Escrow's fee and
+  // deposit come only from the escrow quote.
+  assert.equal(shortStay.cleaningFee, 20);
+  assert.equal(shortStay.exact.total, '326');
+  assert.equal('p2pFee' in shortStay, false);
   assert.equal(shortStay.acceptsHolofuel, true);
   assert.equal(shortStay.isHfEstimate, false);
   assert.ok(shortStay.totalHf !== null && shortStay.totalHf > 0);

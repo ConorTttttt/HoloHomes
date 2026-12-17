@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  calculateStayPricing,
   classifyTripTab,
   countNights,
   hasBusyConflict,
@@ -29,14 +28,6 @@ test('countNights and half-open overlap checks handle adjacent bookings properly
   // Overlapping stay MUST conflict
   const overlapStart = isoDateToUnixUs('2026-12-13');
   assert.equal(hasBusyConflict(overlapStart, d3, [{ check_in: d1, check_out: d2 }]), true);
-});
-
-test('calculateStayPricing computes 2% P2P fee and savings vs 17% typical platform fee', () => {
-  const pricing = calculateStayPricing(120, 30, 3);
-  assert.equal(pricing.accommodationSubtotal, 360);
-  assert.equal(pricing.p2pFee, Math.round(390 * 0.02));
-  assert.equal(pricing.total, 390 + pricing.p2pFee);
-  assert.ok(pricing.estimatedSavings > 50);
 });
 
 test('mergeBusyRanges and subtractBusyRange cleanly merge and split host-blocked intervals', () => {

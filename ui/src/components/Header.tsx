@@ -214,7 +214,7 @@ export function Header({
                             )}
                           </div>
                           <div className="truncate text-[11px] font-normal text-[#6B625C]">
-                            {opt.code === 'HF' ? 'HoloFuel · Direct Unyt' : opt.label.split(' (')[0]}
+                            {opt.code === 'HF' ? 'HoloFuel · demo estimate' : opt.label.split(' (')[0]}
                           </div>
                         </div>
                         {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />}

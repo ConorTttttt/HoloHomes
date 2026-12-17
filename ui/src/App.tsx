@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { List, Map as MapIcon } from 'lucide-react';
 import {
   createHoloHomesAdapter,
@@ -55,7 +55,8 @@ import { SaveToListModal } from './components/SaveToListModal';
 import { CompareBar } from './components/CompareBar';
 import { CompareModal } from './components/CompareModal';
 import { TripsView } from './components/TripsView';
-import { HostDashboard } from './components/HostDashboard';
+// Hosting is a separate mode: its dashboard (wizard, pricing manager) loads on first use.
+const HostDashboard = lazy(() => import('./components/HostDashboard').then((m) => ({ default: m.HostDashboard })));
 import { IdentityDrawer } from './components/IdentityDrawer';
 import { Footer } from './components/Footer';
 import { WalletPage } from './features/wallet/WalletPage';
@@ -1135,7 +1136,7 @@ export default function App() {
                     <p className="mt-0.5 text-xs text-[#6B625C] tabular-nums">
                       {filteredMatches.length}{' '}
                       {filteredMatches.length === 1 ? 'property' : 'properties'} within {radiusKm} km
-                      · Upfront total pricing includes HoloHomes’ 2% peer-to-peer fee
+                      · Prices are stay prices (nights and cleaning); test-network stays are paid in HHT test credits
                     </p>
                   </div>
                   {radiusKm < 500 && filteredMatches.length < 3 && (
@@ -1410,25 +1411,33 @@ export default function App() {
       {/* HOST DASHBOARD */}
       {activeView === 'host' && (
         <main className="flex-1">
-          <HostDashboard
-            adapter={adapter}
-            myListings={myListings}
-            incomingRequests={incomingRequests}
-            photosByHash={photosByHash}
-            busyRangesByHash={busyRangesByHash}
-            bookingBusyByHash={bookingBusyByHash}
-            hostBlockedByHash={hostBlockedByHash}
-            currency={currency}
-            showDevDetails={drawIndexCells}
-            unreadMessagesByThread={unreadMessagesByThread}
-            unseenCancelledHashes={unseenCancelledSet}
-            messagesVersion={messagesVersion}
-            onMarkThreadRead={handleMarkThreadRead}
-            onDismissCancellation={handleDismissCancellation}
-            onRefresh={refreshAll}
-            onOpenListing={(h) => openListingDetail(h)}
-            onToast={showToast}
-          />
+          <Suspense
+            fallback={
+              <div role="status" className="mx-auto max-w-6xl px-6 py-16 text-sm text-[#6B625C]">
+                Loading your hosting dashboard…
+              </div>
+            }
+          >
+            <HostDashboard
+              adapter={adapter}
+              myListings={myListings}
+              incomingRequests={incomingRequests}
+              photosByHash={photosByHash}
+              busyRangesByHash={busyRangesByHash}
+              bookingBusyByHash={bookingBusyByHash}
+              hostBlockedByHash={hostBlockedByHash}
+              currency={currency}
+              showDevDetails={drawIndexCells}
+              unreadMessagesByThread={unreadMessagesByThread}
+              unseenCancelledHashes={unseenCancelledSet}
+              messagesVersion={messagesVersion}
+              onMarkThreadRead={handleMarkThreadRead}
+              onDismissCancellation={handleDismissCancellation}
+              onRefresh={refreshAll}
+              onOpenListing={(h) => openListingDetail(h)}
+              onToast={showToast}
+            />
+          </Suspense>
         </main>
       )}
 

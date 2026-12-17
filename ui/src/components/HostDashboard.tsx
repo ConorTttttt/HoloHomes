@@ -13,6 +13,7 @@ import {
   Inbox,
   Loader2,
   Lock,
+  MapPin,
   MessageSquare,
   Pencil,
   Plus,
@@ -37,6 +38,12 @@ import { formatCalendarCellPrice, getNightlyDayQuote } from '../lib/pricing';
 import { checkPricingConfig, toCents } from '../lib/pricingValidation';
 import { CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { HostLocationPicker } from './HostLocationPicker';
+import { PricingOffersManager } from './PricingOffersManager';
+import { PropertyAreaMap } from './PropertyAreaMap';
+import { EMPTY_LOCATION, fixedLocation, locationProblem, type LocationDraft } from '../lib/locationDraft';
+import { parseAreaLabel, reverseGeocodePlace } from '../lib/geocode';
+import { draftFromExtras, offerStatus, loadPausedOffers } from '../lib/offers';
+import { settlementUnit } from '../features/payment/SettlementNotice';
 import { PhotoImg } from './PhotoImg';
 import { shortKey } from './Header';
 import { AVAILABLE_AMENITIES } from './FiltersModal';
@@ -46,7 +53,6 @@ import type {
   BookingView,
   BusyRange,
   CancellationPolicy,
-  GeoPoint,
   HoloHomesAdapter,
   ListingCategory,
   ListingDiscounts,
@@ -154,9 +160,14 @@ export function HostDashboard({
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [editingListing, setEditingListing] = useState<ListingView | null>(null);
 
-  // Wizard state
-  const [wLocation, setWLocation] = useState<GeoPoint>({ lat: 38.7125, lng: -9.1392 });
-  const [wNeighborhood, setWNeighborhood] = useState('Lisbon, Portugal');
+  // Wizard state. A new listing starts with no location: the host sets it (no default city).
+  const [wLoc, setWLoc] = useState<LocationDraft>(EMPTY_LOCATION);
+  /** The host confirmed, on the last step, that the pin is on their property. */
+  const [wLocationAck, setWLocationAck] = useState(false);
+  /** Set when this wizard publishes a replacement for a listing at another location. */
+  const [replacing, setReplacing] = useState<ListingView | null>(null);
+  const [archiveReplaced, setArchiveReplaced] = useState(true);
+  const [locationStepError, setLocationStepError] = useState<string | null>(null);
   const [wTitle, setWTitle] = useState('');
   const [wDescription, setWDescription] = useState('');
   const [wMaxGuests, setWMaxGuests] = useState(4);
@@ -197,6 +208,12 @@ export function HostDashboard({
   const [draftMessage, setDraftMessage] = useState('');
   const [sendingMessage, setSendingMessage] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
+  const [offersFor, setOffersFor] = useState<ListingView | null>(null);
+
+  // Any change to the location (pin or name) needs the host to confirm it again.
+  useEffect(() => {
+    setWLocationAck(false);
+  }, [wLoc.point?.lat, wLoc.point?.lng, wLoc.label]);
 
   useEffect(() => {
     if (!messageBooking) return;
@@ -246,17 +263,6 @@ export function HostDashboard({
   });
   const [icalImportUrl, setIcalImportUrl] = useState('');
 
-  // Pricing & Offers Editor state for active calendar listing
-  const [pAcceptsHf, setPAcceptsHf] = useState(false);
-  const [pNightlyHf, setPNightlyHf] = useState('');
-  const [pWeekendPct, setPWeekendPct] = useState(0);
-  const [pWeeklyPct, setPWeeklyPct] = useState(0);
-  const [pMonthlyPct, setPMonthlyPct] = useState(0);
-  const [pOfferLabel, setPOfferLabel] = useState('');
-  const [pOfferPercent, setPOfferPercent] = useState(0);
-  const [pOfferFrom, setPOfferFrom] = useState('');
-  const [pOfferTo, setPOfferTo] = useState('');
-  const [savingPricing, setSavingPricing] = useState(false);
 
   // Click-and-drag availability blocking state
   const [dragState, setDragState] = useState<{
@@ -302,27 +308,19 @@ export function HostDashboard({
   /** The calendar's listing currency: custom day prices are set in it. */
   const calCurrency: PriceCurrency = activeCalListingView?.listing.extras?.price_currency ?? 'GBP';
 
-  // Sync Pricing & Offers editor fields when switching active hosted listing
+  // Leave any day-price edit when switching the calendar's listing.
   useEffect(() => {
-    const ex = activeCalListingView?.listing.extras;
-    if (!ex) return;
-    setPAcceptsHf(Boolean(ex.accepts_holofuel));
-    setPNightlyHf(ex.nightly_price_hf ? String(ex.nightly_price_hf) : '');
-    setPWeekendPct(ex.weekend_multiplier ? Math.round((ex.weekend_multiplier - 1) * 100) : 0);
-    setPWeeklyPct(ex.discounts?.weekly_percent ?? 0);
-    setPMonthlyPct(ex.discounts?.monthly_percent ?? 0);
-    setPOfferLabel(ex.discounts?.special_offer?.label ?? '');
-    setPOfferPercent(ex.discounts?.special_offer?.percent ?? 0);
-    setPOfferFrom(ex.discounts?.special_offer?.valid_from ?? '');
-    setPOfferTo(ex.discounts?.special_offer?.valid_to ?? '');
     setEditingPriceIso(null);
   }, [activeCalHash, activeCalListingView?.record.signed_action.hashed.hash]);
 
   const resetWizard = () => {
     setEditingListing(null);
+    setReplacing(null);
+    setArchiveReplaced(true);
+    setLocationStepError(null);
     setWizardStep(1);
-    setWLocation({ lat: 38.7125, lng: -9.1392 });
-    setWNeighborhood('Lisbon, Portugal');
+    setWLoc(EMPTY_LOCATION);
+    setWLocationAck(false);
     setWTitle('');
     setWDescription('');
     setWMaxGuests(4);
@@ -346,13 +344,12 @@ export function HostDashboard({
     setStep2Errors({});
   };
 
-  const openEditWizard = (item: ListingView) => {
+  /** Fills the wizard from a listing (to edit it, or to start its replacement). */
+  const prefillFrom = (item: ListingView, asExistingPhotos: boolean) => {
     const ex = item.listing.extras;
     const existingPhotos = photosByHash[item.listing_hash] ?? [];
-    setEditingListing(item);
     setWizardStep(1);
-    setWLocation(item.listing.location);
-    setWNeighborhood(ex?.neighborhood ?? 'Lisbon, Portugal');
+    setLocationStepError(null);
     setWTitle(item.listing.title);
     setWDescription(item.listing.description);
     setWMaxGuests(item.listing.max_guests);
@@ -379,12 +376,55 @@ export function HostDashboard({
         contentHash: p.content_hash,
         caption: p.caption,
         isCover: p.is_cover,
-        isExisting: true,
+        isExisting: asExistingPhotos,
       })),
     );
     setStep2Errors({});
+  };
+
+  const openEditWizard = (item: ListingView) => {
+    prefillFrom(item, true);
+    setEditingListing(item);
+    setReplacing(null);
+    // A published listing's location is fixed (the integrity zome refuses a change).
+    setWLoc(fixedLocation(item.listing.location, item.listing.extras?.neighborhood));
     setWizardOpen(true);
   };
+
+  /**
+   * Starts a replacement listing at a new location, with this listing's details, prices and
+   * photos. The old listing (and its bookings and reviews) is archived after publishing, if the
+   * host keeps that option.
+   */
+  const startReplacement = (item: ListingView) => {
+    prefillFrom(item, false);
+    setEditingListing(null);
+    setReplacing(item);
+    setArchiveReplaced(true);
+    setWLoc(EMPTY_LOCATION);
+    setWLocationAck(false);
+    setWizardOpen(true);
+  };
+
+  /** Looks up the place name for a published listing's fixed pin again (the name only). */
+  const refreshFixedLabel = async () => {
+    const point = wLoc.point;
+    if (!point || wLoc.status !== 'fixed') return;
+    try {
+      const place = await reverseGeocodePlace(point.lat, point.lng);
+      if (!place?.areaLabel) {
+        onToast('No place name was found for this pin.', true);
+        return;
+      }
+      setWLoc((d) => (d.status === 'fixed' ? { ...d, label: place.areaLabel!, query: place.areaLabel!, address: place.address ?? null } : d));
+      onToast(`Place name for the pin: ${place.areaLabel}. Save changes to publish it.`);
+    } catch {
+      onToast('The place name could not be looked up. Check your connection and try again.', true);
+    }
+  };
+
+  /** The location step's checks for a new listing; null when it may continue. */
+  const newListingLocationProblem = (): string | null => (editingListing ? null : locationProblem(wLoc));
 
   const validateStep2 = (): boolean => {
     const errors: Step2Errors = {};
@@ -500,65 +540,6 @@ export function HostDashboard({
     ]);
   };
 
-  const handleSavePricingSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeCalListingView || !activeCalListingView.listing.extras) return;
-    setSavingPricing(true);
-    try {
-      const existing = activeCalListingView.listing.extras;
-      const parsedHf = Number(pNightlyHf);
-      const discounts: ListingDiscounts = {
-        weekly_percent: pWeeklyPct > 0 ? pWeeklyPct : undefined,
-        monthly_percent: pMonthlyPct > 0 ? pMonthlyPct : undefined,
-        special_offer:
-          pOfferPercent > 0 && pOfferLabel.trim()
-            ? {
-                label: pOfferLabel.trim(),
-                percent: Math.min(60, Math.max(1, pOfferPercent)),
-                valid_from: pOfferFrom || undefined,
-                valid_to: pOfferTo || undefined,
-              }
-            : undefined,
-      };
-
-      const weekendMultiplier = pWeekendPct > 0 ? Number((1 + pWeekendPct / 100).toFixed(2)) : 1;
-      const check = checkPricingConfig({
-        currency: existing.price_currency ?? 'GBP',
-        nightly_price: existing.nightly_price ?? 0,
-        cleaning_fee: existing.cleaning_fee,
-        weekend_multiplier: weekendMultiplier,
-        custom_day_prices: existing.custom_day_prices,
-        discounts,
-      });
-      if (check.errors.length) {
-        onToast(check.errors.join(' '), true);
-        return;
-      }
-      await adapter.updateListing({
-        original_listing_hash: activeCalListingView.listing_hash,
-        previous_listing_hash: activeCalListingView.record.signed_action.hashed.hash,
-        title: activeCalListingView.listing.title,
-        description: activeCalListingView.listing.description,
-        max_guests: activeCalListingView.listing.max_guests,
-        status: activeCalListingView.listing.status,
-        extras: {
-          ...existing,
-          accepts_holofuel: pAcceptsHf,
-          nightly_price_hf:
-            pAcceptsHf && Number.isFinite(parsedHf) && parsedHf > 0 ? Math.round(parsedHf) : undefined,
-          weekend_multiplier: pWeekendPct > 0 ? Number((1 + pWeekendPct / 100).toFixed(2)) : 1,
-          discounts,
-        },
-      });
-      await onRefresh();
-      onToast(['Updated pricing, HoloFuel settings, and discounts.', ...check.warnings].join(' '));
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to save pricing settings', true);
-    } finally {
-      setSavingPricing(false);
-    }
-  };
-
   const handleSaveCustomDayPrice = async (iso: string, nextValue: number | null) => {
     if (!activeCalListingView || !activeCalListingView.listing.extras) return;
     const existing = activeCalListingView.listing.extras;
@@ -606,6 +587,18 @@ export function HostDashboard({
   };
 
   const handlePublishListing = async () => {
+    const locProblem = newListingLocationProblem();
+    if (locProblem) {
+      setLocationStepError(locProblem);
+      setWizardStep(1);
+      onToast(locProblem, true);
+      return;
+    }
+    if (!editingListing && !wLocationAck) {
+      onToast('Confirm the location of your home before publishing.', true);
+      setWizardStep(3);
+      return;
+    }
     if (!validateStep2()) {
       setWizardStep(2);
       return;
@@ -657,7 +650,8 @@ export function HostDashboard({
         amenities: wAmenities,
         cancellation_policy: wPolicy,
         host_name: editingListing?.listing.extras?.host_name ?? 'You',
-        neighborhood: wNeighborhood,
+        // The area label resolved for the pin (never a name typed or kept apart from it).
+        neighborhood: wLoc.label,
         accepts_holofuel: wAcceptsHf,
         nightly_price_hf:
           wAcceptsHf && Number.isFinite(parsedHf) && parsedHf > 0 ? Math.round(parsedHf) : undefined,
@@ -699,7 +693,7 @@ export function HostDashboard({
         const record = await adapter.createListing({
           title: wTitle.trim(),
           description: wDescription.trim(),
-          location: wLocation,
+          location: wLoc.point!,
           max_guests: wMaxGuests,
           extras: nextExtras,
         });
@@ -730,11 +724,39 @@ export function HostDashboard({
           });
         }
 
+        let archivedOld = false;
+        if (replacing && archiveReplaced) {
+          try {
+            const latest = myListings.find((l) => l.listing_hash === replacing.listing_hash) ?? replacing;
+            await adapter.updateListing({
+              original_listing_hash: latest.listing_hash,
+              previous_listing_hash: latest.record.signed_action.hashed.hash,
+              title: latest.listing.title,
+              description: latest.listing.description,
+              max_guests: latest.listing.max_guests,
+              status: 'Archived',
+              extras: latest.listing.extras,
+            });
+            archivedOld = true;
+          } catch (err) {
+            onToast(
+              `The new listing is published, but the old one could not be archived: ${err instanceof Error ? err.message : String(err)}`,
+              true,
+            );
+          }
+        }
+
         await onRefresh();
         setWizardOpen(false);
         resetWizard();
         setActiveTab('listings');
-        onToast('Listing published.');
+        onToast(
+          replacing
+            ? archivedOld
+              ? 'Replacement listing published at the new location; the old listing is archived.'
+              : 'Replacement listing published at the new location.'
+            : 'Listing published.',
+        );
       }
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to save listing', true);
@@ -963,6 +985,38 @@ export function HostDashboard({
                     {item.listing.max_guests} guests · {busyCount} confirmed{' '}
                     {busyCount === 1 ? 'stay' : 'stays'}
                   </p>
+
+                  <button
+                    type="button"
+                    data-testid={`manage-pricing-${item.listing_hash}`}
+                    onClick={() => setOffersFor(item)}
+                    className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-[#B86B21]/40 bg-[#F4EDE4]/70 px-4 py-3 text-left transition-colors hover:bg-[#F4EDE4] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Tag className="h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
+                      <span>
+                        <span className="block text-sm font-semibold text-[#231D1A]">Manage pricing &amp; offers</span>
+                        <span className="block text-[11px] text-[#6B625C]">
+                          {(() => {
+                            const d = draftFromExtras(item.listing.extras);
+                            const paused = loadPausedOffers(adapter.myAgent ?? 'me', item.listing_hash);
+                            const kinds = (['weekly', 'monthly', 'special'] as const).map((k) => offerStatus(d, paused, k, todayIso));
+                            const active = kinds.filter((k) => k === 'active' || k === 'scheduled').length;
+                            const pausedCount = kinds.filter((k) => k === 'paused').length;
+                            const custom = Object.keys(d.custom_day_prices).length;
+                            return [
+                              `${active} ${active === 1 ? 'offer' : 'offers'} live`,
+                              pausedCount ? `${pausedCount} paused` : null,
+                              custom ? `${custom} custom ${custom === 1 ? 'date' : 'dates'}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ');
+                          })()}
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
+                  </button>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EAE1] pt-4">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1598,153 +1652,21 @@ export function HostDashboard({
           {/* Right column: Pricing, HoloFuel & Discounts + Two-way iCal Sync */}
           <div className="space-y-6">
             {activeCalListingView && (
-              <form
-                onSubmit={handleSavePricingSettings}
-                className="rounded-2xl border border-[#E8E2D9] bg-white p-5 space-y-4"
-              >
+              <div className="rounded-2xl border border-[#E8E2D9] bg-white p-5 space-y-3" data-testid="calendar-pricing-summary">
                 <div>
-                  <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
-                    Pricing, HoloFuel & Discounts
-                  </h2>
+                  <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">Pricing &amp; offers</h2>
                   <p className="mt-0.5 text-xs text-[#6B625C]">
-                    Configure weekend rates, HoloFuel settlement, and automatic stay offers.
+                    Prices in {calCurrency}; guests pay in {settlementUnit(calCurrency)} test credits. Choose “Custom Day Price” above the calendar to price single dates by clicking them.
                   </p>
                 </div>
-
-                {/* Accepts HoloFuel opt-in */}
-                <div className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 space-y-3">
-                  <label className="flex items-center justify-between gap-3 cursor-pointer">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#231D1A]">
-                      <Coins className="h-4 w-4 text-[#4338CA]" aria-hidden="true" />
-                      <span>Accepts HoloFuel (HF)</span>
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={pAcceptsHf}
-                      onChange={(e) => setPAcceptsHf(e.target.checked)}
-                      className="h-4 w-4 rounded accent-[#4338CA] cursor-pointer"
-                    />
-                  </label>
-                  {pAcceptsHf && (
-                    <label className="block text-[11px] font-medium text-[#6B625C]">
-                      Custom nightly HF rate (optional — leave blank for indicative est.)
-                      <input
-                        type="number"
-                        min={1}
-                        value={pNightlyHf}
-                        onChange={(e) => setPNightlyHf(e.target.value)}
-                        placeholder="e.g. 1120"
-                        className="mt-1 w-full rounded-lg border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] tabular-nums focus:border-[#B86B21] focus:outline-none"
-                      />
-                    </label>
-                  )}
-                </div>
-
-                {/* Weekend & Length-of-stay discounts */}
-                <div className="grid grid-cols-3 gap-2.5">
-                  <label className="block text-[11px] font-semibold text-[#231D1A]">
-                    Weekend (+%)
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={pWeekendPct}
-                      onChange={(e) => setPWeekendPct(Math.max(0, Number(e.target.value)))}
-                      className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-2 text-xs tabular-nums focus:border-[#B86B21] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block text-[11px] font-semibold text-[#231D1A]">
-                    Weekly (-%)
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      value={pWeeklyPct}
-                      onChange={(e) => setPWeeklyPct(Math.max(0, Number(e.target.value)))}
-                      className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-2 text-xs tabular-nums focus:border-[#B86B21] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block text-[11px] font-semibold text-[#231D1A]">
-                    Monthly (-%)
-                    <input
-                      type="number"
-                      min={0}
-                      max={70}
-                      value={pMonthlyPct}
-                      onChange={(e) => setPMonthlyPct(Math.max(0, Number(e.target.value)))}
-                      className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-2 text-xs tabular-nums focus:border-[#B86B21] focus:outline-none"
-                    />
-                  </label>
-                </div>
-
-                {/* Special offer */}
-                <div className="space-y-2.5 border-t border-[#F0EAE1] pt-3">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#231D1A]">
-                    <Tag className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
-                    <span>Special offer</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_116px]">
-                    <label className="block text-[11px] font-semibold text-[#231D1A]">
-                      Special offer label
-                      <input
-                        type="text"
-                        value={pOfferLabel}
-                        onChange={(e) => setPOfferLabel(e.target.value)}
-                        placeholder="e.g. Winter Deal"
-                        className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs font-normal text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-[11px] font-semibold text-[#231D1A]">
-                      Discount (%)
-                      <div className="relative mt-1">
-                        <input
-                          type="number"
-                          min={0}
-                          max={60}
-                          value={pOfferPercent}
-                          onChange={(e) => setPOfferPercent(Math.max(0, Number(e.target.value)))}
-                          aria-label="Discount (%)"
-                          className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] py-2 pl-2.5 pr-7 text-xs font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#6B625C]"
-                        >
-                          %
-                        </span>
-                      </div>
-                    </label>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="block text-[11px] text-[#6B625C]">
-                      Valid from
-                      <input
-                        type="date"
-                        value={pOfferFrom}
-                        onChange={(e) => setPOfferFrom(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                      />
-                    </label>
-                    <label className="block text-[11px] text-[#6B625C]">
-                      Valid to
-                      <input
-                        type="date"
-                        value={pOfferTo}
-                        onChange={(e) => setPOfferTo(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                      />
-                    </label>
-                  </div>
-                </div>
-
                 <button
-                  type="submit"
-                  disabled={savingPricing}
-                  className="w-full rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
+                  type="button"
+                  onClick={() => setOffersFor(activeCalListingView)}
+                  className="w-full rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
                 >
-                  {savingPricing ? 'Saving pricing…' : 'Save Pricing & Offers'}
+                  Manage pricing &amp; offers
                 </button>
-              </form>
+              </div>
             )}
 
             {/* Two-way iCal Sync Panel */}
@@ -1836,7 +1758,7 @@ export function HostDashboard({
                     id="create-listing-wizard-title"
                     className="font-editorial text-xl font-semibold text-[#231D1A]"
                   >
-                    {editingListing ? 'Edit your listing' : 'List your home'}
+                    {editingListing ? 'Edit your listing' : replacing ? 'Move your listing' : 'List your home'}
                   </h2>
                   <p className="mt-0.5 text-xs text-[#6B625C]">
                     Step {wizardStep} of 3 ·{' '}
@@ -1868,6 +1790,13 @@ export function HostDashboard({
                     key={step}
                     type="button"
                     onClick={() => {
+                      if (step > 1 && wizardStep === 1) {
+                        const problem = newListingLocationProblem();
+                        if (problem) {
+                          setLocationStepError(problem);
+                          return;
+                        }
+                      }
                       if (step === 3 && wizardStep === 2 && !validateStep2()) return;
                       if (step === 3 && wizardStep === 1) {
                         if (!wTitle.trim() || !wDescription.trim() || Number(wNightlyRateInput) < 10) {
@@ -1897,24 +1826,54 @@ export function HostDashboard({
               <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
                 {wizardStep === 1 && (
                   <div className="space-y-3">
+                    {replacing && (
+                      <div
+                        data-testid="replacement-notice"
+                        className="space-y-2 rounded-xl border border-[#B86B21]/35 bg-[#F4EDE4]/70 px-3.5 py-3 text-xs text-[#4A3A2C]"
+                      >
+                        <p>
+                          <strong className="font-semibold text-[#231D1A]">Replacing “{replacing.listing.title}”.</strong> Set the
+                          correct location below. The new listing starts with this listing’s details, prices and photos; existing
+                          bookings, messages and reviews stay with the old listing.
+                        </p>
+                        <label className="flex items-center gap-2 font-medium text-[#231D1A] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={archiveReplaced}
+                            onChange={(e) => setArchiveReplaced(e.target.checked)}
+                            className="h-4 w-4 rounded accent-[#B86B21] cursor-pointer"
+                          />
+                          Archive the old listing after publishing (guests can no longer find or book it)
+                        </label>
+                      </div>
+                    )}
                     <p className="text-xs text-[#6B625C]">
                       {editingListing
-                        ? 'Your property pin stays fixed after publishing. Review your location or continue to update details, pricing, cancellation policy, and photos.'
-                        : 'Search your address or click the map to place a pin for your home.'}
+                        ? 'Review your listing’s location, or continue to update details, pricing, cancellation policy and photos.'
+                        : 'Search for your address, use your current location, or tap the map, then drag the pin onto your home. Guests see only the general area.'}
                     </p>
                     <HostLocationPicker
-                      location={wLocation}
-                      neighborhood={wNeighborhood}
-                      showDevDetails={showDevDetails}
-                      onChange={(pt, label) => {
-                        if (editingListing) {
-                          setWNeighborhood(label);
-                          return;
-                        }
-                        setWLocation(pt);
-                        setWNeighborhood(label);
+                      draft={wLoc}
+                      onDraftChange={(update) => {
+                        setLocationStepError(null);
+                        setWLoc(update);
                       }}
+                      showDevDetails={showDevDetails}
+                      onRefreshFixedLabel={editingListing ? refreshFixedLabel : undefined}
+                      onRelocate={
+                        editingListing
+                          ? () => {
+                              const item = editingListing;
+                              startReplacement(item);
+                            }
+                          : undefined
+                      }
                     />
+                    {locationStepError && (
+                      <p role="alert" data-testid="location-step-error" className="text-xs font-semibold text-[#C83E37]">
+                        {locationStepError}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2043,8 +2002,9 @@ export function HostDashboard({
                           <option value="USD">US Dollar (USD $)</option>
                         </select>
                         <span className="mt-1 block text-[11px] font-normal text-[#6B625C]">
-                          All your prices are in this currency, and guests pay you in it. Guests who browse in another
-                          currency see a converted estimate.
+                          All your prices are set and quoted in this currency. On the test network guests pay the same
+                          amounts in HHT-{wPriceCurrency} test credits, which have no monetary value. Guests who browse in
+                          another currency see a converted estimate.
                         </span>
                       </label>
 
@@ -2138,7 +2098,7 @@ export function HostDashboard({
                             <span>Discounts &amp; Special Offers</span>
                           </h3>
                           <p className="mt-0.5 text-[11px] text-[#6B625C]">
-                            Reward longer stays or highlight a limited-time promotion across all payment methods.
+                            Reward longer stays or highlight a limited-time promotion. Each stay gets the single largest discount.
                           </p>
                         </div>
                       </div>
@@ -2227,14 +2187,15 @@ export function HostDashboard({
                         <div>
                           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#231D1A]">
                             <Coins className="h-3.5 w-3.5 text-[#4338CA]" aria-hidden="true" />
-                            <span>HoloFuel Payments</span>
+                            <span>HoloFuel estimate (demo)</span>
                           </span>
                           <p className="mt-0.5 text-[11px] text-[#6B625C]">
-                            Allow guests to pay directly in HoloFuel (HF) via Unyt alongside GBP, EUR, and USD.
+                            Show guests an indicative HoloFuel figure next to your prices. It is a demo estimate only:
+                            HoloFuel payment is not available, and stays are paid in HHT test credits.
                           </p>
                         </div>
                         <span className="mt-0.5 inline-flex shrink-0 items-center gap-2 text-xs font-semibold text-[#231D1A]">
-                          <span>Accepts HoloFuel (HF)</span>
+                          <span>Show HF estimate</span>
                           <input
                             type="checkbox"
                             checked={wAcceptsHf}
@@ -2246,13 +2207,13 @@ export function HostDashboard({
 
                       {wAcceptsHf && (
                         <label className="block text-xs font-semibold text-[#231D1A]">
-                          Custom HF/night (optional)
+                          HF/night for the estimate (optional)
                           <input
                             type="number"
                             min={1}
                             value={wNightlyHf}
                             onChange={(e) => setWNightlyHf(e.target.value)}
-                            placeholder="Leave blank for automatic indicative HF estimate"
+                            placeholder="Leave blank to convert at the demo rate"
                             className="mt-1 w-full rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-sm font-normal tabular-nums focus:border-[#B86B21] focus:outline-none"
                           />
                         </label>
@@ -2379,6 +2340,75 @@ export function HostDashboard({
 
                 {wizardStep === 3 && (
                   <div className="space-y-4">
+                    {!editingListing && wLoc.point && (
+                      <section
+                        data-testid="location-confirmation"
+                        className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#231D1A]">
+                              <MapPin className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+                              Confirm your home’s location
+                            </h3>
+                            <p className="mt-0.5 text-[11px] text-[#6B625C]">
+                              The location cannot be changed after publishing.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setWizardStep(1)}
+                            className="shrink-0 text-[11px] font-semibold text-[#B86B21] underline underline-offset-2 cursor-pointer"
+                          >
+                            Change
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+                          <PropertyAreaMap
+                            location={wLoc.point}
+                            mode="exact"
+                            interactive={false}
+                            className="h-40 w-full overflow-hidden rounded-xl border border-[#E8E2D9]"
+                            testId="location-confirmation-map"
+                          />
+                          <dl className="space-y-1.5 text-xs">
+                            {(() => {
+                              const parts = wLoc.address ?? parseAreaLabel(wLoc.label);
+                              return (
+                                <>
+                                  <div>
+                                    <dt className="text-[11px] text-[#6B625C]">Shown to guests as</dt>
+                                    <dd className="font-semibold text-[#231D1A]" data-testid="confirm-location-label">{wLoc.label}</dd>
+                                  </div>
+                                  {parts.city && (
+                                    <div>
+                                      <dt className="text-[11px] text-[#6B625C]">Town or city</dt>
+                                      <dd className="text-[#231D1A]">{parts.city}</dd>
+                                    </div>
+                                  )}
+                                  {parts.country && (
+                                    <div>
+                                      <dt className="text-[11px] text-[#6B625C]">Country</dt>
+                                      <dd className="text-[#231D1A]" data-testid="confirm-location-country">{parts.country}</dd>
+                                    </div>
+                                  )}
+                                </>
+                              );
+                            })()}
+                          </dl>
+                        </div>
+                        <label className="flex items-start gap-2 text-xs font-medium text-[#231D1A] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            data-testid="location-ack"
+                            checked={wLocationAck}
+                            onChange={(e) => setWLocationAck(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 rounded accent-[#B86B21] cursor-pointer"
+                          />
+                          <span>The pin is on my home, and {wLoc.label} is where it is.</span>
+                        </label>
+                      </section>
+                    )}
                     {/* Drag-and-drop Photo Uploader */}
                     <div
                       onDragOver={(e) => {
@@ -2538,6 +2568,13 @@ export function HostDashboard({
                       type="button"
                       data-testid="wizard-continue-btn"
                       onClick={() => {
+                        if (wizardStep === 1) {
+                          const problem = newListingLocationProblem();
+                          if (problem) {
+                            setLocationStepError(problem);
+                            return;
+                          }
+                        }
                         if (wizardStep === 2 && !validateStep2()) return;
                         setWizardStep((s) => (s + 1) as 1 | 2 | 3);
                       }}
@@ -2555,7 +2592,8 @@ export function HostDashboard({
                     <button
                       type="button"
                       data-testid="wizard-save-btn"
-                      disabled={publishing}
+                      disabled={publishing || (!editingListing && (!wLocationAck || locationProblem(wLoc) !== null))}
+                      title={!editingListing && !wLocationAck ? 'Confirm your home’s location first' : undefined}
                       onClick={handlePublishListing}
                       className="inline-flex items-center gap-2 rounded-xl bg-[#2B2320] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
                     >
@@ -2687,6 +2725,20 @@ export function HostDashboard({
           />,
           document.body,
         )}
+
+      {offersFor && (
+        <PricingOffersManager
+          adapter={adapter}
+          listing={myListings.find((l) => l.listing_hash === offersFor.listing_hash) ?? offersFor}
+          requests={incomingRequests.filter((r) => r.request.listing_hash === offersFor.listing_hash)}
+          onClose={() => setOffersFor(null)}
+          onSaved={async (message) => {
+            await onRefresh();
+            onToast(message);
+          }}
+          onError={(message) => onToast(message, true)}
+        />
+      )}
     </div>
   );
 }

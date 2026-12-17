@@ -102,11 +102,13 @@ export type DetailedStayPricing = {
   discountAmount: number;
   discountedSubtotal: number;
   cleaningFee: number;
-  p2pFee: number;
+  /**
+   * The stay price: discounted nights plus the cleaning fee, which is what the host is paid when
+   * the stay settles. Escrow adds its service fee and a refundable deposit to the payment; those
+   * come only from the escrow quote, never from this estimate.
+   */
   total: number;
   originalTotal: number;
-  typicalPlatformFee: number;
-  estimatedSavings: number;
   nightlyAvg: number;
   originalNightlyAvg: number;
   hasActiveSpecialOffer: boolean;
@@ -120,7 +122,6 @@ export type DetailedStayPricing = {
   nightlyAvgHf: number | null;
   originalNightlyAvgHf: number | null;
   cleaningFeeHf: number | null;
-  p2pFeeHf: number | null;
   discountAmountHf: number | null;
   subtotalHf: number | null;
   /** True when real dates (at least one night) were given; otherwise this is a sample estimate. */
@@ -132,14 +133,13 @@ export type DetailedStayPricing = {
   breakdown: PriceBreakdown | null;
   /**
    * The same amounts as exact decimal strings in `currency` (the number fields above are these,
-   * for display). total = discountedSubtotal + cleaningFee + p2pFee exactly.
+   * for display). total = discountedSubtotal + cleaningFee exactly.
    */
   exact: {
     originalSubtotal: string;
     discountAmount: string;
     discountedSubtotal: string;
     cleaningFee: string;
-    p2pFee: string;
     total: string;
   };
 };
@@ -247,8 +247,11 @@ function nightlyMicros(isoDate: string, extras: ListingExtras | undefined) {
  * Full stay pricing calculator combining:
  * - Per-day nightly rates (base, Fri/Sat weekend_multiplier, custom_day_prices overrides)
  * - Automatic best discount: Monthly (≥28 nts), Weekly (≥7 nts), or Special Offer
- * - Flat 2% HoloHomes P2P network fee
- * - Exact or indicative HoloFuel (HF) totals when the property accepts HoloFuel
+ * - The cleaning fee
+ * - Indicative HoloFuel (HF) conversions for display (demo estimates, never amounts to pay)
+ *
+ * No fee is added: escrow's service fee and refundable deposit are only ever shown from the
+ * coordinator's escrow quote, so no estimate can disagree with what the guest pays.
  */
 export function calculateDetailedStayPricing(
   extras: ListingExtras | undefined,
@@ -306,15 +309,9 @@ export function calculateDetailedStayPricing(
         : (firstOfferQuote?.discountLabel ?? `Special offer (${applied.percent}% off)`);
   const discountedSubtotal = originalSubtotal - discountAmount;
 
-  // The 2% HoloHomes network fee of the estimate (not the escrow service fee), to the cent.
-  const p2pFee = percentOf(discountedSubtotal + cleaning, 2);
-  const total = discountedSubtotal + cleaning + p2pFee;
-
-  const originalP2pFee = percentOf(originalSubtotal + cleaning, 2);
-  const originalTotal = originalSubtotal + cleaning + originalP2pFee;
-
-  const typicalPlatformFee = percentOf(discountedSubtotal + cleaning, 17);
-  const estimatedSavings = typicalPlatformFee > p2pFee ? typicalPlatformFee - p2pFee : 0n;
+  // The stay price: what the host is paid. Escrow charges are added only by the escrow quote.
+  const total = discountedSubtotal + cleaning;
+  const originalTotal = originalSubtotal + cleaning;
 
   const perNight = (amount: bigint) => roundHalfUp(amount, CENT_MICROS * BigInt(nights)) / BigInt(nights);
   const nightlyAvg = toDisplayNumber(perNight(discountedSubtotal));
@@ -340,11 +337,8 @@ export function calculateDetailedStayPricing(
     discountAmount: n(discountAmount),
     discountedSubtotal: n(discountedSubtotal),
     cleaningFee: n(cleaning),
-    p2pFee: n(p2pFee),
     total: n(total),
     originalTotal: n(originalTotal),
-    typicalPlatformFee: n(typicalPlatformFee),
-    estimatedSavings: n(estimatedSavings),
     nightlyAvg,
     originalNightlyAvg,
     hasActiveSpecialOffer: Boolean(offerToday),
@@ -358,7 +352,6 @@ export function calculateDetailedStayPricing(
     nightlyAvgHf: acceptsHolofuel ? toHf(nightlyAvg) : null,
     originalNightlyAvgHf: acceptsHolofuel ? toHf(originalNightlyAvg) : null,
     cleaningFeeHf: acceptsHolofuel ? toHf(n(cleaning)) : null,
-    p2pFeeHf: acceptsHolofuel ? toHf(n(p2pFee)) : null,
     discountAmountHf: acceptsHolofuel ? toHf(n(discountAmount)) : null,
     subtotalHf: acceptsHolofuel ? toHf(n(originalSubtotal)) : null,
     datesValid,
@@ -368,7 +361,6 @@ export function calculateDetailedStayPricing(
       discountAmount: fromMicros(discountAmount),
       discountedSubtotal: fromMicros(discountedSubtotal),
       cleaningFee: fromMicros(cleaning),
-      p2pFee: fromMicros(p2pFee),
       total: fromMicros(total),
     },
   };

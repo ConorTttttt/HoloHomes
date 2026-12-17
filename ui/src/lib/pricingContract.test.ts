@@ -17,7 +17,7 @@ type Estimate = {
   extras: Partial<ListingExtras>;
   check_in_us: number;
   check_out_us: number;
-  expect: Record<'originalSubtotal' | 'discountAmount' | 'discountedSubtotal' | 'cleaningFee' | 'p2pFee' | 'total', string> & { nights: number };
+  expect: Record<'originalSubtotal' | 'discountAmount' | 'discountedSubtotal' | 'cleaningFee' | 'total', string> & { nights: number };
 };
 const fixture = JSON.parse(readFileSync(new URL('../../../unyt/test/fixtures/pricing-scenarios.json', import.meta.url), 'utf8')) as {
   listing_estimates: Estimate[];
@@ -41,13 +41,14 @@ test('a displayed total is exactly the sum of its displayed parts', () => {
     const p = calculateDetailedStayPricing(extrasOf(s.extras), s.check_in_us, s.check_out_us);
     const e = p.exact;
     assert.equal(subAmounts(e.originalSubtotal, e.discountAmount), e.discountedSubtotal, s.name);
-    assert.equal(addAmounts(e.discountedSubtotal, e.cleaningFee, e.p2pFee), e.total, s.name);
+    // No fee is added to the estimate: its total is the stay price, nights plus cleaning.
+    assert.equal(addAmounts(e.discountedSubtotal, e.cleaningFee), e.total, s.name);
     const nights = p.nightlyQuotes.reduce((acc, q) => addAmounts(acc, q.exact.basePrice), '0');
     assert.equal(nights, e.originalSubtotal, `${s.name}: the nights add up to the subtotal`);
     // What the guest reads (own currency) shows every amount exactly, so the lines add up on screen.
     const shown = (amount: number) => formatMoney(amount, p.currency, p.currency).replace(/[^0-9.]/g, '').replace(/\.(\d*?)0+$/, '.$1').replace(/\.$/, '');
     assert.equal(shown(p.total), e.total, `${s.name}: total shown exactly`);
-    assert.equal(shown(p.p2pFee), e.p2pFee, `${s.name}: fee shown exactly`);
+    assert.equal(shown(p.cleaningFee), e.cleaningFee, `${s.name}: cleaning fee shown exactly`);
   }
 });
 
@@ -108,6 +109,8 @@ test('the listing estimate prices the stay exactly as the escrow quote does, for
     assert.equal(p.exact.originalSubtotal, q.expect.accommodation_subtotal, q.name);
     assert.equal(p.exact.discountedSubtotal, q.expect.discounted_accommodation, q.name);
     assert.equal(addAmounts(p.exact.discountedSubtotal, p.exact.cleaningFee), q.expect.host_accommodation, q.name);
+    // The estimate's total is exactly the quote's stay price (the host's entitlement): nothing more.
+    assert.equal(p.exact.total, q.expect.host_accommodation, `${q.name}: estimate total`);
     // The per-night calendar quotes add up to the same subtotal.
     assert.equal(addAmounts(...p.nightlyQuotes.map(n => n.exact.basePrice)), q.expect.accommodation_subtotal, `${q.name}: nightly quotes`);
     checked++;

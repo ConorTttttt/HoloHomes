@@ -19,7 +19,7 @@ export const CURRENCY_OPTIONS: CurrencyOption[] = [
   {
     code: 'HF',
     symbol: 'HF',
-    label: 'HoloFuel (HF · Direct Unyt)',
+    label: 'HoloFuel (HF · demo estimate)',
     shortLabel: 'HF',
     rateFromGbp: INDICATIVE_HF_PER_GBP,
   },

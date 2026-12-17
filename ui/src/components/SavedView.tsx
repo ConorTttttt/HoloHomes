@@ -182,7 +182,7 @@ export function SavedView({
                     </span>
                   )}
                   <span>
-                    Select up to 3 stays to compare total fees, HoloFuel options, and amenities side by side.
+                    Select up to 3 stays to compare stay prices, ratings, and amenities side by side.
                   </span>
                 </div>
               </div>

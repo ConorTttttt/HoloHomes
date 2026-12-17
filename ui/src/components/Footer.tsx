@@ -8,7 +8,7 @@ export function Footer() {
             <span className="text-[#B86B21]">Homes</span>
           </span>
           <span aria-hidden="true">·</span>
-          <span>Direct stays with a 2% network fee</span>
+          <span>Direct stays · test network: HHT test credits only, no monetary value</span>
         </div>
       </div>
     </footer>

@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { maplibregl } from '../lib/maplibre';
+import { MAP_STYLES, buildRadiusCircleGeoJson } from '../lib/mapOverlays';
+import { APPROX_AREA_MAX_ZOOM, approximateArea } from '../lib/approxArea';
+import type { GeoPoint } from '../adapters';
+
+type PropertyAreaMapProps = {
+  location: GeoPoint;
+  /**
+   * approximate: the public view, a circle round the listing's coarse area (never the point);
+   * exact: the host's own pin, for the host confirming their location.
+   */
+  mode: 'approximate' | 'exact';
+  /** Zoom, pan and fullscreen controls. */
+  interactive?: boolean;
+  className?: string;
+  testId?: string;
+};
+
+const SOURCE_ID = 'holo-approx-area';
+
+/** A MapLibre map of one property's area, reusing the app's map styles and worker. */
+export function PropertyAreaMap({
+  location,
+  mode,
+  interactive = true,
+  className = 'h-72 w-full',
+  testId,
+}: PropertyAreaMapProps) {
+  const elRef = useRef<HTMLDivElement>(null);
+  const area = useMemo(() => (mode === 'approximate' ? approximateArea(location) : null), [mode, location.lat, location.lng]);
+  const center = area ? area.center : location;
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    const map = new maplibregl.Map({
+      container: el,
+      style: MAP_STYLES.clean.url,
+      center: [center.lng, center.lat],
+      zoom: mode === 'approximate' ? 13.5 : 15,
+      maxZoom: mode === 'approximate' ? APPROX_AREA_MAX_ZOOM : 18,
+      interactive,
+      attributionControl: false,
+      pitchWithRotate: false,
+      dragRotate: false,
+      // On touch screens, one finger scrolls the page; two move the map.
+      cooperativeGestures: interactive,
+    });
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap contributors' }),
+      'bottom-right',
+    );
+    if (interactive) {
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      map.addControl(new maplibregl.FullscreenControl(), 'top-right');
+    }
+
+    let marker: maplibregl.Marker | null = null;
+    if (area) {
+      const circle = buildRadiusCircleGeoJson(area.center, area.radiusKm);
+      const addArea = () => {
+        if (map.getSource(SOURCE_ID)) return;
+        map.addSource(SOURCE_ID, { type: 'geojson', data: circle as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0] });
+        map.addLayer({ id: `${SOURCE_ID}-fill`, type: 'fill', source: SOURCE_ID, paint: { 'fill-color': '#B86B21', 'fill-opacity': 0.16 } });
+        map.addLayer({
+          id: `${SOURCE_ID}-line`,
+          type: 'line',
+          source: SOURCE_ID,
+          paint: { 'line-color': '#B86B21', 'line-width': 2, 'line-opacity': 0.75 },
+        });
+      };
+      map.on('load', addArea);
+      // Frame the whole area.
+      const ring = circle.features[0]?.geometry.coordinates[0] ?? [];
+      if (ring.length) {
+        const lngs = ring.map((c) => c[0]);
+        const lats = ring.map((c) => c[1]);
+        map.fitBounds(
+          [
+            [Math.min(...lngs), Math.min(...lats)],
+            [Math.max(...lngs), Math.max(...lats)],
+          ],
+          { padding: 36, duration: 0, maxZoom: 14.5 },
+        );
+      }
+    } else {
+      const pinEl = document.createElement('div');
+      pinEl.className = 'holo-host-pin';
+      marker = new maplibregl.Marker({ element: pinEl, anchor: 'center' }).setLngLat([location.lng, location.lat]).addTo(map);
+    }
+
+    const ro = new ResizeObserver(() => map.resize());
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      marker?.remove();
+      map.remove();
+    };
+    // Recreated only when what it shows changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, interactive, center.lat, center.lng, location.lat, location.lng]);
+
+  return (
+    <div
+      ref={elRef}
+      data-testid={testId}
+      data-map-mode={mode}
+      {...(area ? { 'data-area-radius-km': area.radiusKm.toFixed(2) } : {})}
+      className={className}
+    />
+  );
+}

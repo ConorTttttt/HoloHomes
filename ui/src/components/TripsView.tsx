@@ -255,6 +255,8 @@ export function TripsView({
               booking.request.check_out,
             );
             const formattedTotal = formatListingPrice(pricing.total, currency, listing?.extras);
+            // Once the host has signed terms, their total is the price: never today's listing prices.
+            const signedTerms = booking.payment?.terms ?? null;
             const alreadyReviewed =
               lc.review.already_reviewed || reviewedBookingHashes.has(booking.request_hash);
             // Why a review is not open yet, for stays that will (or may) become reviewable.
@@ -306,9 +308,21 @@ export function TripsView({
                       {formatUnixUsDate(booking.request.check_in)} →{' '}
                       {formatUnixUsDate(booking.request.check_out)} · {nights}{' '}
                       {nights === 1 ? 'night' : 'nights'} · {booking.request.guests}{' '}
-                      {booking.request.guests === 1 ? 'guest' : 'guests'} · Total{' '}
-                      {formattedTotal.text}
-                      {formattedTotal.isFiatOnlyFallback ? ' (Fiat only)' : ''} (incl. 2% fee)
+                      {booking.request.guests === 1 ? 'guest' : 'guests'} ·{' '}
+                      {signedTerms ? (
+                        <span data-testid="trip-signed-total">
+                          Total {signedTerms.total} {signedTerms.currency} (signed terms)
+                        </span>
+                      ) : isAccepted ? (
+                        <span data-testid="trip-estimated-price">
+                          Stay price {formattedTotal.text} at the listing's current prices · accepted without escrow, no
+                          payment taken
+                        </span>
+                      ) : (
+                        <span data-testid="trip-estimated-price">
+                          Estimated stay price {formattedTotal.text} (final when the host accepts)
+                        </span>
+                      )}
                     </p>
 
                     <p className="mt-2 text-xs text-[#4A423D]" data-testid="lifecycle-explanation">

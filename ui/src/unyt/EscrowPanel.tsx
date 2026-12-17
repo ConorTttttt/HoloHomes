@@ -394,7 +394,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       `Pay ${HHT(t.total)}`,
       confirmFirst(
         'Pay',
-        `${priceChanged && shown ? `The price changed since you requested: ${HHT(shown!.total)} then, ${HHT(t.total)} in the host's terms. ` : ''}Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms.`,
+        `${priceChanged && shown ? `The price changed since you requested: ${HHT(shown!.total)} then, ${HHT(t.total)} in the host's terms. ` : ''}Pay ${HHT(t.total)} into this booking's escrow agreement? It is locked by the escrow service and released only under the booking's terms. ${t.currency} are test credits with no monetary value.`,
         () =>
           act(
             'Pay',
@@ -532,7 +532,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         <p className="mt-3 tabular-nums text-[#4A423D]">
           You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
           {view.agreed_quote && view.agreed_quote.breakdown.cleaning_fee !== '0' ? ` (cleaning ${HHT(view.agreed_quote.breakdown.cleaning_fee)} included)` : ''} +{' '}
-          {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes fee.
+          {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes escrow fee, all in {t.currency} test credits (no monetary value).
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
       ) : null}
@@ -814,7 +814,7 @@ function HoloFuelReference({ terms }: { terms: BookingPaymentView['terms'] }) {
   return (
     <div className="mt-2 rounded-lg border border-dashed border-[#B86B21]/50 bg-white p-2 tabular-nums">
       <p>
-        Total ≈ <span className="font-semibold">{hf} HoloFuel</span> at {p.unit_price} {p.display_currency} each, priced{' '}
+        Demo estimate only, not a payment option: total ≈ <span className="font-semibold">{hf} HoloFuel</span> at {p.unit_price} {p.display_currency} each, priced{' '}
         {when(Number(p.priced_at))} and fixed when the booking was accepted.
       </p>
       <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-[#B86B21]">

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Calendar,
   CalendarCheck2,
+  Compass,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -40,6 +41,10 @@ import {
 import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { resolveReviewerDisplayName } from '../lib/reviewers';
 import { PhotoImg } from './PhotoImg';
+import { PropertyAreaMap } from './PropertyAreaMap';
+import { parseAreaLabel } from '../lib/geocode';
+import { approximateArea } from '../lib/approxArea';
+import { SettlementNotice, settlementUnit } from '../features/payment/SettlementNotice';
 import { EscrowQuoteSummary, useEscrowQuote } from '../unyt/EscrowQuote';
 import { rememberShownQuote } from '../lib/quoteMemory';
 import { shortKey } from './Header';
@@ -323,8 +328,7 @@ export function ListingDetail({
           <span aria-hidden="true">·</span>
           <span className="inline-flex items-center gap-1">
             <MapPin className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
-            {extras?.neighborhood ??
-              `${match.listing.location.lat.toFixed(4)}, ${match.listing.location.lng.toFixed(4)}`}
+            {extras?.neighborhood || 'Area not named by the host'}
           </span>
           <span aria-hidden="true">·</span>
           <button
@@ -335,16 +339,12 @@ export function ListingDetail({
             {cancellationPolicy} cancellation
           </button>
 
-          {pricing.acceptsHolofuel ? (
+          {isHfMode && pricing.acceptsHolofuel && (
             <span className="inline-flex items-center gap-1 rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-xs font-semibold text-[#4338CA]">
               <Coins className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>HoloFuel accepted</span>
+              <span>HoloFuel demo estimate</span>
             </span>
-          ) : isFiatOnlyInHfMode ? (
-            <span className="inline-flex items-center rounded-md border border-[#E8E2D9] bg-[#FAF9F6] px-2 py-0.5 text-xs font-medium text-[#6B625C]">
-              Fiat only
-            </span>
-          ) : null}
+          )}
 
           {pricing.hasActiveSpecialOffer && pricing.activeSpecialOfferLabel && (
             <span className="inline-flex items-center gap-1 rounded-md bg-[#B86B21] px-2 py-0.5 text-xs font-semibold text-white">
@@ -480,8 +480,7 @@ export function ListingDetail({
                         {reviews.summary.verified_review_count} of {reviews.summary.review_count}
                       </strong>{' '}
                       guest {reviews.summary.review_count === 1 ? 'review' : 'reviews'} verified
-                      via Flowsta. Bookings are confirmed directly between guest and host with a
-                      flat 2% network fee.
+                      via Flowsta. Bookings are confirmed directly between guest and host.
                     </>
                   ) : (
                     'Be the first guest to leave a verified review after staying here.'
@@ -576,6 +575,8 @@ export function ListingDetail({
             </section>
           )}
 
+          <WhereYoullBe location={match.listing.location} label={extras?.neighborhood} />
+
           {/* Reviews Section */}
           <section aria-label="Guest reviews">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -652,12 +653,21 @@ export function ListingDetail({
                 </span>
                 <span className="text-sm text-[#6B625C]">/ night avg</span>
               </div>
-              <span className="text-xs font-semibold text-[#1F6E4A]">2% P2P fee</span>
+              <span className="text-xs font-semibold text-[#6B625C]" data-testid="listing-price-currency">
+                Prices in {pricing.currency}
+              </span>
             </div>
 
-            {isFiatOnlyInHfMode && (
-              <div className="mt-3 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-xs text-[#6B625C]">
-                <strong className="font-semibold text-[#231D1A]">Fiat only:</strong> This host settles in GBP rather than HoloFuel.
+            {isHfMode && (
+              <div data-testid="hf-estimate-note" className="mt-3 rounded-xl border border-[#C7D2FE] bg-[#EEF2FF]/60 px-3 py-2 text-xs text-[#3730A3]">
+                {showHfPrices ? (
+                  <>
+                    <strong className="font-semibold">HoloFuel amounts are demo estimates</strong> for comparison only. HoloFuel
+                    payment is not available: this stay is paid in {settlementUnit(pricing.currency)} test credits.
+                  </>
+                ) : (
+                  <>This host shows no HoloFuel estimate, so prices are shown in {pricing.currency}.</>
+                )}
               </div>
             )}
 
@@ -937,7 +947,7 @@ export function ListingDetail({
                           Estimated {pricing.nights}-night stay
                         </div>
                         <div className="text-[11px] text-[#6B625C]">
-                          Select dates for a dated estimate · incl. 2% fee
+                          Nights and cleaning · select dates for a dated estimate
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
@@ -1001,13 +1011,11 @@ export function ListingDetail({
                       <span>{fmtAmount(pricing.cleaningFee, pricing.cleaningFeeHf)}</span>
                     </div>
 
-                    <div className="flex justify-between font-medium text-[#1F6E4A]">
-                      <span>HoloHomes 2% P2P network fee</span>
-                      <span>{fmtAmount(pricing.p2pFee, pricing.p2pFeeHf)}</span>
-                    </div>
-
-                    <div className="flex items-baseline justify-between border-t border-[#E8E2D9] pt-2 text-sm font-bold text-[#231D1A]">
-                      <span>Total stay ({showHfPrices ? 'HF' : effectiveFiatCurrency})</span>
+                    <div
+                      data-testid="estimate-stay-price"
+                      className="flex items-baseline justify-between border-t border-[#E8E2D9] pt-2 text-sm font-bold text-[#231D1A]"
+                    >
+                      <span>Stay price ({showHfPrices ? 'HF estimate' : effectiveFiatCurrency})</span>
                       <div className="flex items-baseline gap-1.5">
                         {pricing.discountAmount > 0 && (
                           <span className="text-xs font-medium text-[#6B625C] line-through">
@@ -1028,19 +1036,15 @@ export function ListingDetail({
                       </p>
                     )}
 
-                    {showHfPrices ? (
-                      <p className="flex items-center gap-1.5 pt-1 text-[11px] font-semibold text-[#4338CA]">
-                        <Coins className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>Direct settlement via Unyt · 2% network fee.</span>
-                      </p>
-                    ) : (
-                      <p className="pt-1 text-[11px] leading-snug text-[#1F6E4A]">
-                        You save ~{formatMoney(pricing.estimatedSavings, pricing.currency, effectiveFiatCurrency)} vs
-                        typical 15–20% booking platform fees.
-                      </p>
-                    )}
+                    <p className="pt-1 text-[11px] leading-snug text-[#6B625C]">
+                      {escrowQuote.me !== null
+                        ? 'Escrow adds its service fee and a refundable deposit: see the escrow price below for the exact amount you pay.'
+                        : 'This is the price of the stay. On the test network, escrow adds its service fee and a refundable deposit when you pay.'}
+                    </p>
                   </div>
                 )}
+
+                <SettlementNotice currency={pricing.currency} escrowAvailable={escrowQuote.me !== null} compact />
 
                 <EscrowQuoteSummary state={escrowQuote.state} />
 
@@ -1094,9 +1098,7 @@ export function ListingDetail({
                 >
                   {submitting
                     ? 'Sending booking request…'
-                    : showHfPrices
-                      ? 'Request Booking with HoloFuel'
-                      : 'Request Booking'}
+                    : 'Request Booking'}
                 </button>
 
                 <p className="text-center text-[11px] leading-relaxed text-[#6B625C]">
@@ -1283,5 +1285,53 @@ export function ListingDetail({
           document.body,
         )}
     </div>
+  );
+}
+
+/**
+ * "Where you'll be": the property's approximate public area (never its pin), with the
+ * neighbourhood, town and country from the listing's area label.
+ */
+function WhereYoullBe({ location, label }: { location: { lat: number; lng: number }; label: string | undefined }) {
+  const parts = parseAreaLabel(label);
+  const area = approximateArea(location);
+  const across = (area.radiusKm * 2).toFixed(1);
+  const rows: [string, string | undefined, string][] = [
+    ['Neighbourhood', parts.neighbourhood, 'where-neighbourhood'],
+    ['Town or city', parts.city, 'where-city'],
+    ['Country', parts.country, 'where-country'],
+  ];
+  return (
+    <section aria-labelledby="where-youll-be-heading" data-testid="where-youll-be" className="border-b border-[#E8E2D9] pb-8">
+      <h2 id="where-youll-be-heading" className="font-editorial text-lg font-semibold text-[#231D1A]">
+        Where you’ll be
+      </h2>
+      {label && <p className="mt-1 text-sm text-[#231D1A]/85">{label}</p>}
+      <div className="mt-4 overflow-hidden rounded-2xl border border-[#E8E2D9] bg-[#EFECE5]">
+        <PropertyAreaMap
+          location={location}
+          mode="approximate"
+          className="h-64 w-full sm:h-80"
+          testId="where-youll-be-map"
+        />
+      </div>
+      <dl className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+        {rows.map(([name, value, testid]) => (
+          <div key={name} className="rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2.5">
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#6B625C]">{name}</dt>
+            <dd data-testid={testid} className="mt-0.5 font-medium text-[#231D1A]">
+              {value ?? '—'}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p data-testid="approximate-location-note" className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-[#6B625C]">
+        <Compass className="mt-0.5 h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
+        <span>
+          Approximate location: the shaded circle (about {across} km across) shows the general area of the home, not its
+          address. Ask your host for the exact address and directions once your stay is confirmed.
+        </span>
+      </p>
+    </section>
   );
 }

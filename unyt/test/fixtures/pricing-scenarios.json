@@ -294,8 +294,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "150",
     "cleaningFee": "0",
-    "p2pFee": "3",
-    "total": "153"
+    "total": "150"
    }
   },
   {
@@ -317,8 +316,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "359.96",
     "cleaningFee": "0",
-    "p2pFee": "7.2",
-    "total": "367.16"
+    "total": "359.96"
    }
   },
   {
@@ -340,8 +338,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "246.913578",
     "cleaningFee": "0",
-    "p2pFee": "4.94",
-    "total": "251.853578"
+    "total": "246.913578"
    }
   },
   {
@@ -363,8 +360,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "99.99",
     "cleaningFee": "12.5",
-    "p2pFee": "2.25",
-    "total": "114.74"
+    "total": "112.49"
    }
   },
   {
@@ -386,8 +382,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "386.96",
     "cleaningFee": "0",
-    "p2pFee": "7.74",
-    "total": "394.7"
+    "total": "386.96"
    }
   },
   {
@@ -412,8 +407,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "255.55",
     "cleaningFee": "0",
-    "p2pFee": "5.11",
-    "total": "260.66"
+    "total": "255.55"
    }
   },
   {
@@ -437,8 +431,7 @@
     "discountAmount": "68.05",
     "discountedSubtotal": "476.34",
     "cleaningFee": "20",
-    "p2pFee": "9.93",
-    "total": "506.27"
+    "total": "496.34"
    }
   },
   {
@@ -463,8 +456,7 @@
     "discountAmount": "363.94",
     "discountedSubtotal": "1455.78",
     "cleaningFee": "30",
-    "p2pFee": "29.72",
-    "total": "1515.5"
+    "total": "1485.78"
    }
   },
   {
@@ -493,8 +485,7 @@
     "discountAmount": "15",
     "discountedSubtotal": "285",
     "cleaningFee": "20",
-    "p2pFee": "6.1",
-    "total": "311.1"
+    "total": "305"
    }
   },
   {
@@ -516,8 +507,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "120.4",
     "cleaningFee": "15",
-    "p2pFee": "2.71",
-    "total": "138.11"
+    "total": "135.4"
    }
   },
   {
@@ -539,8 +529,7 @@
     "discountAmount": "0",
     "discountedSubtotal": "160",
     "cleaningFee": "0",
-    "p2pFee": "3.2",
-    "total": "163.2"
+    "total": "160"
    }
   }
  ],

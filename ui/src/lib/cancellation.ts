@@ -15,7 +15,7 @@ export const CANCELLATION_POLICY_TIERS: Record<CancellationPolicy, CancellationT
     summary:
       'Full refund up to 24 hours before check-in; 50% refund on remaining nights after that.',
     details: [
-      'Cancel up to 24 hours before check-in for a full refund, including cleaning and network fees.',
+      'Cancel up to 24 hours before check-in for a full refund, including the cleaning fee and the escrow fee.',
       'Cancel within 24 hours of check-in and receive a 50% refund on remaining nights after the first night.',
     ],
   },

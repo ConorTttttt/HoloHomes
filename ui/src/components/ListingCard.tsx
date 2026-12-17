@@ -302,17 +302,17 @@ export function ListingCard({
           )}
         </div>
 
-        {/* Crisp HoloFuel accepted badge (soft indigo) OR subtle Fiat only notice in HF mode */}
-        {(pricing.acceptsHolofuel || isFiatOnlyInHfMode) && (
+        {/* In HoloFuel view: whether this price is a demo HoloFuel estimate or the listing's own currency */}
+        {isHfMode && (
           <div className="mt-2 flex items-center gap-1.5">
             {pricing.acceptsHolofuel ? (
               <span className="inline-flex items-center gap-1 rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#4338CA]">
                 <Coins className="h-3 w-3" aria-hidden="true" />
-                <span>HoloFuel accepted</span>
+                <span>HoloFuel demo estimate</span>
               </span>
             ) : (
               <span className="inline-flex items-center rounded-md border border-[#E8E2D9] bg-[#FAF9F6] px-2 py-0.5 text-[11px] font-medium text-[#6B625C]">
-                Fiat only
+                No HF estimate · in {pricing.currency}
               </span>
             )}
           </div>
@@ -333,7 +333,7 @@ export function ListingCard({
               </span>
             </div>
             <div className="text-[11px] font-medium text-[#1F6E4A]">
-              2% P2P fee · {displayNightly}/nt
+              {displayNightly}/nt · stay price
             </div>
           </div>
 

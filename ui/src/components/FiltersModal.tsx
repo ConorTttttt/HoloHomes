@@ -109,7 +109,7 @@ export function FiltersModal({
               {formatCurrency(draft.maxPriceGbp, currency)})
             </h3>
             <p className="mt-0.5 text-xs text-[#6B625C]">
-              Direct peer-to-peer rates with a flat 2% network fee instead of 15–20%.
+              Hosts' own nightly rates. On the test network stays are paid in HHT test credits, which have no monetary value.
             </p>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-[#6B625C]">
@@ -178,10 +178,11 @@ export function FiltersModal({
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-semibold text-[#231D1A]">
                   <Coins className="h-4 w-4 text-[#4338CA]" aria-hidden="true" />
-                  <span>Accepts HoloFuel</span>
+                  <span>Shows a HoloFuel estimate</span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#6B625C]">
-                  Show only stays that accept direct HoloFuel (HF) settlement with a 2% network fee.
+                  Show only stays whose host shows an indicative HoloFuel price. It is a demo estimate: HoloFuel payment
+                  is not available.
                 </p>
               </div>
               <input

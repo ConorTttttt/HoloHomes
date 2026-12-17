@@ -6,6 +6,7 @@ import { formatHfAmount, formatMoney, type CurrencyCode } from '../lib/currency'
 import {
   calculateDetailedStayPricing,
   formatListingPrice,
+  listingCurrency,
   type OpenWindowMatch,
 } from '../lib/pricing';
 import {
@@ -493,7 +494,7 @@ export function ExploreMap({
       pill.textContent = labelText;
       pill.setAttribute(
         'aria-label',
-        `${match.listing.title} — ${labelText} per night${formatted.isFiatOnlyFallback ? ' (Fiat only)' : ''}`,
+        `${match.listing.title} — ${labelText} per night${formatted.isFiatOnlyFallback ? ` (in ${listingCurrency(match.listing.extras)}, no HoloFuel estimate)` : ''}`,
       );
 
       pill.addEventListener('mouseenter', () => onHoverRef.current(match.listing_hash));
@@ -766,16 +767,16 @@ export function ExploreMap({
                 </div>
               </div>
 
-              {(previewMeta.pricing.acceptsHolofuel || isFiatOnly) && (
+              {currency === 'HF' && (
                 <div className="mt-1.5 flex items-center gap-1.5">
                   {previewMeta.pricing.acceptsHolofuel ? (
                     <span className="inline-flex items-center gap-1 rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#4338CA]">
                       <Coins className="h-2.5 w-2.5" aria-hidden="true" />
-                      HoloFuel accepted
+                      HoloFuel demo estimate
                     </span>
                   ) : (
                     <span className="inline-flex items-center rounded-md border border-[#E8E2D9] bg-[#FAF9F6] px-1.5 py-0.5 text-[10px] font-medium text-[#6B625C]">
-                      Fiat only
+                      No HF estimate · in {previewMeta.pricing.currency}
                     </span>
                   )}
                 </div>
@@ -790,7 +791,7 @@ export function ExploreMap({
                     </span>
                   </div>
                   <div className="hidden text-[10px] text-[#6B625C] sm:block">
-                    {nightlyLabel}/nt · 2% P2P fee
+                    {nightlyLabel}/nt · stay price
                   </div>
                 </div>
                 <button
