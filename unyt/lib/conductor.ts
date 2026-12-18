@@ -45,8 +45,26 @@ export interface LocalConductor {
  * "Restarts"). 30 s on HoloHomes test networks; `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=300000` restores
  * the Holochain 0.7.1 default.
  */
+/**
+ * HoloHomes test-network defaults for Holochain network settings, chosen from the reconnection
+ * measurements in docs/NETWORK_RELIABILITY.md. An unset variable takes the HoloHomes value;
+ * the value `default` takes Holochain's own default (the setting is left out of the config).
+ */
+export const NETWORK_DEFAULTS = {
+  HOLOHOMES_REQUEST_TIMEOUT_S: '15',
+  HOLOHOMES_MIN_PUBLISH_INTERVAL_MS: '20000',
+  HOLOHOMES_AGENT_INFO_REFRESH_MS: '15000',
+  HOLOHOMES_BOOTSTRAP_POLL_MAX_MS: '10000',
+} as const;
+function networkSetting(name: keyof typeof NETWORK_DEFAULTS): string | null {
+  const raw = process.env[name];
+  const v = raw === undefined || raw === '' ? NETWORK_DEFAULTS[name] : raw;
+  return v === 'default' ? null : v;
+}
+
 export function bootstrapPollMaxMs(): number {
-  const raw = process.env.HOLOHOMES_BOOTSTRAP_POLL_MAX_MS ?? '30000';
+  // Holochain's own default backoff ceiling is 5 minutes.
+  const raw = networkSetting('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS') ?? '300000';
   const ms = Number(raw);
   // kitsune2's minimum backoff is 5 s; the maximum cannot be lower.
   if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
@@ -79,17 +97,45 @@ export function gossipConfig(): { initiateIntervalMs: number; initiateJitterMs: 
  * re-signed only when it is within 5 minutes of expiry, so a peer that went quiet once could stay
  * excluded for up to about 15 minutes after it came back. With a refresh interval R, a node
  * re-signs about every R ms (checked every R/4), so the mark clears within about R plus one
- * bootstrap poll. Unset: the Holochain default. The cost is one agent-info publish to the
+ * bootstrap poll. Default 15000 (NETWORK_DEFAULTS). The cost is one agent-info publish to the
  * bootstrap server per agent per R.
  */
 export function agentInfoRefresh(): { reSignFreqMs: number; reSignExpireTimeMs: number } | null {
-  const raw = process.env.HOLOHOMES_AGENT_INFO_REFRESH_MS;
-  if (raw === undefined || raw === '') return null;
+  const raw = networkSetting('HOLOHOMES_AGENT_INFO_REFRESH_MS');
+  if (raw === null) return null;
   const ms = Number(raw);
   // Agent info lifetime in kitsune2 0.5.1 (core_space.rs): 20 minutes.
   const lifetime = 20 * 60_000;
   if (!Number.isInteger(ms) || ms < 10_000 || ms > 15 * 60_000) throw new Error(`HOLOHOMES_AGENT_INFO_REFRESH_MS must be a whole number of ms from 10000 to 900000 (got ${raw})`);
   return { reSignFreqMs: Math.max(2_500, Math.round(ms / 4)), reSignExpireTimeMs: lifetime - ms };
+}
+
+/**
+ * Holochain's `tuning_params.min_publish_interval` (docs/NETWORK_RELIABILITY.md): an author does
+ * not re-send an op that still lacks validation receipts within this long of its previous publish.
+ * The default, 5 minutes, holds back what a returning peer missed until gossip delivers it. Default 20000
+ * (NETWORK_DEFAULTS).
+ */
+export function minPublishIntervalMs(): number | null {
+  const raw = networkSetting('HOLOHOMES_MIN_PUBLISH_INTERVAL_MS');
+  if (raw === null) return null;
+  const ms = Number(raw);
+  if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOLOHOMES_MIN_PUBLISH_INTERVAL_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
+  return ms;
+}
+
+/**
+ * Holochain's `network.request_timeout_s` (docs/NETWORK_RELIABILITY.md): how long a network request
+ * (a get, a must_get in validation) waits for its answer. Default 60 s. Right after a restart,
+ * before the node knows its relay address, requests can be lost; each then holds up its zome call
+ * or the validation of incoming records for the full timeout. Default 15 (NETWORK_DEFAULTS).
+ */
+export function requestTimeoutS(): number | null {
+  const raw = networkSetting('HOLOHOMES_REQUEST_TIMEOUT_S');
+  if (raw === null) return null;
+  const s = Number(raw);
+  if (!Number.isInteger(s) || s < 5 || s > 600) throw new Error(`HOLOHOMES_REQUEST_TIMEOUT_S must be a whole number of seconds from 5 to 600 (got ${raw})`);
+  return s;
 }
 
 /** A local `kitsune2-bootstrap-srv`, which is also the network's iroh relay. */
@@ -277,6 +323,8 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
   const adminPort = opts.adminPort ?? (await freePort());
   const gossip = gossipConfig();
   const refresh = agentInfoRefresh();
+  const minPublish = minPublishIntervalMs();
+  const requestTimeout = requestTimeoutS();
   const configPath = path.join(opts.dataDir, 'conductor-config.yaml');
   writeFileSync(
     configPath,
@@ -290,10 +338,13 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
       '    type: websocket',
       `    port: ${adminPort}`,
       "    allowed_origins: '*'",
+      // ConductorTuningParams denies unknown fields and requires disable_self_validation.
+      ...(minPublish ? ['tuning_params:', `  min_publish_interval: { secs: ${Math.floor(minPublish / 1000)}, nanos: ${(minPublish % 1000) * 1_000_000} }`, '  disable_self_validation: false'] : []),
       'network:',
       `  bootstrap_url: ${bootstrapUrl}`,
       `  relay_url: ${bootstrapUrl}`,
       `  target_arc_factor: ${opts.targetArcFactor ?? 1}`,
+      ...(requestTimeout ? [`  request_timeout_s: ${requestTimeout}`] : []),
       // The local relay is plain http on 127.0.0.1; kitsune2 refuses that unless told otherwise.
       '  advanced:',
       '    irohTransport:',

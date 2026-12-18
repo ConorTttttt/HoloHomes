@@ -33,6 +33,7 @@ import assert from 'node:assert/strict';
 import { after, before, test, type TestContext } from 'node:test';
 import type { ActionHash } from '@holochain/client';
 import type { Participant } from '../../lib/stack.ts';
+import { NETWORK_DEFAULTS } from '../../lib/conductor.ts';
 import { observe, type Topology } from '../../lib/topology.ts';
 import { b64, retry, sleep } from './helpers.ts';
 import { hashOf, liveTopology, LONDON, measured, peerUrls, writeNetworkReport } from './network.ts';
@@ -41,12 +42,16 @@ let net: Topology;
 const trials: Record<string, unknown>[] = [];
 const hints: { who: string; at: number; message: string }[] = [];
 
+/** The value in effect: the variable, else the HoloHomes test-network default ('default' = Holochain's). */
+const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HoloHomes default)`;
 const config = {
-  bootstrap_poll_max_ms: process.env.HOLOHOMES_BOOTSTRAP_POLL_MAX_MS ?? '30000 (HoloHomes test networks)',
+  bootstrap_poll_max_ms: eff('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS'),
   gossip_initiate_ms: process.env.HOLOHOMES_GOSSIP_INITIATE_MS ?? 'default (120000)',
   gossip_jitter_ms: process.env.HOLOHOMES_GOSSIP_JITTER_MS
     ?? (process.env.HOLOHOMES_GOSSIP_INITIATE_MS ? `10% (${Math.round(Number(process.env.HOLOHOMES_GOSSIP_INITIATE_MS) / 10)})` : 'default (10000)'),
-  agent_info_refresh_ms: process.env.HOLOHOMES_AGENT_INFO_REFRESH_MS ?? 'default (re-signed ~every 15 min)',
+  min_publish_interval_ms: eff('HOLOHOMES_MIN_PUBLISH_INTERVAL_MS'),
+  request_timeout_s: eff('HOLOHOMES_REQUEST_TIMEOUT_S'),
+  agent_info_refresh_ms: eff('HOLOHOMES_AGENT_INFO_REFRESH_MS'),
   zero_arc_nodes: process.env.HOLOHOMES_ZERO_ARC_NODES ?? 'none',
   freeze_ms: Number(process.env.RECON_FREEZE_MS ?? 45_000),
   freezes: Number(process.env.RECON_TRIALS ?? 4),
@@ -183,6 +188,9 @@ async function interruption(t: TestContext, kind: 'freeze' | 'restart', label: s
     stopProbes = true;
     await prober;
   }
+  // A restart's stages are timed from when its cells answer; the conductor's own start-up (which
+  // has taken over a minute) is part of the participant's wait, so report the total as well.
+  if (kind === 'restart') trial.receipt_from_launch = (trial.restart_ms as number) + (trial.receipt as number);
   trials.push(trial);
   for (const k of ['transport', 'publish_after', 'convergence', 'retrieval', 'receipt', 'peer_rediscovery'] as const) {
     if (typeof trial[k] === 'number') measured(t, net, `recon ${kind} ${label}: ${k}`, trial[k] as number);
@@ -201,7 +209,7 @@ function summarise() {
   for (const kind of ['online', 'freeze', 'restart']) {
     const ts = trials.filter(tr => tr.kind === kind);
     const row: Record<string, unknown> = {};
-    for (const k of ['online_delivery', 'transport', 'publish_after', 'convergence', 'retrieval', 'receipt', 'peer_rediscovery', 'restart_ms']) {
+    for (const k of ['online_delivery', 'transport', 'publish_after', 'convergence', 'retrieval', 'receipt', 'peer_rediscovery', 'restart_ms', 'receipt_from_launch']) {
       const xs = ts.map(tr => tr[k]).filter((x): x is number => typeof x === 'number');
       if (xs.length) row[k] = stats(xs);
     }

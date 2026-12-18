@@ -16,7 +16,7 @@
     "test:unit": "node --test test/unit/*.test.ts",
     "test:live": "node --test --test-concurrency=1 --test-timeout=1200000 test/live/0*.test.ts test/live/1[0-2]-*.test.ts",
     "test:recovery": "node --test --test-concurrency=1 --test-timeout=1800000 test/live/09-recovery.test.ts",
-    "test:network": "node --test --test-concurrency=1 --test-timeout=2400000 test/live/13-network-booking.test.ts test/live/14-network-interruptions.test.ts test/live/15-private-arrival.test.ts test/live/16-private-messaging.test.ts",
+    "test:network": "node --test --test-concurrency=1 --test-timeout=2400000 test/live/13-network-booking.test.ts test/live/14-network-interruptions.test.ts test/live/15-private-arrival.test.ts test/live/16-private-messaging.test.ts test/live/17-financial-reconciliation.test.ts test/live/18-reconnection.test.ts",
     "smoke": "node devnet/phase-a-smoke.ts",
     "probe": "node devnet/capability-probe.ts",
     "price:check": "node devnet/price-check.ts",
