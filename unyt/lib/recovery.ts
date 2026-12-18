@@ -29,6 +29,7 @@ import {
   spendStanding,
   guestShareOfLock,
   lateHostOrNull,
+  paidTo,
   readEscrowExecution,
   retryTransientCommit,
   verifyExecution,
@@ -238,6 +239,119 @@ export async function completeReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreeme
   const r = await collectIncoming(ctx.unyt, { select: tx => raveAgreement(tx) === agreement, note });
   if (r.failed.length) throw new Error(r.failed[0].error);
   return r.collected.map(tx => b64(tx.id));
+}
+
+// ── Payout reconciliation ───────────────────────────────────────────────────────────────────
+//
+// An escrow run allocates money to receivers; each receiver's own client must then write a
+// receipt before the amount is in its ledger. Between the two, three different things can be
+// true for a receiver, and they must not be confused (docs/FINANCIAL_RECONCILIATION.md):
+//
+// - collected         a Receipt for the RAVE is on the receiver's own Unyt chain. Authoritative:
+//                     the receiver's own chain is read locally, never "not found yet".
+// - awaiting_receipt  the RAVE is listed as incoming: valid, visible, not yet collected.
+// - not_yet_visible   a verified RAVE pays the receiver, but its conductor does not list it as
+//                     incoming yet (DHT propagation of the RAVE's links to the receiver).
+//
+// A RAVE that is neither collected nor visible is never treated as "nothing owed": the verified
+// agreement history says what is owed, the receiver's chain says what was collected.
+
+export type PayoutState = 'collected' | 'awaiting_receipt' | 'not_yet_visible';
+
+export interface PayoutClaim {
+  rave: B64;
+  outcome: string;
+  /** What the RAVE allocates to this receiver, in the booking's unit. */
+  amount: string;
+  state: PayoutState;
+}
+
+export interface PayoutReconciliation {
+  claims: PayoutClaim[];
+  /** Sum of the claims that are not collected yet. */
+  outstanding: string;
+  /** True when every claim is collected (vacuously true when nothing is owed). */
+  reconciled: boolean;
+  /** False if the receipt scan stopped at its page bound before reaching the oldest RAVE. */
+  receipts_complete: boolean;
+}
+
+/** The RAVE a Unyt history item collects, if it is an escrow receipt. */
+export function receiptRave(item: unknown): B64 | null {
+  if (!item || typeof item !== 'object') return null;
+  const rec = item as { tx_type?: unknown; details?: { Receipt?: { source?: { ExecutionInstance?: unknown } } } };
+  if (rec.tx_type !== undefined && rec.tx_type !== 'Receipt') return null;
+  const src = rec.details?.Receipt?.source?.ExecutionInstance;
+  return src === undefined || src === null ? null : typeof src === 'string' ? src : b64(src as Uint8Array);
+}
+
+/**
+ * RAVEs this agent has written receipts for, read from its own Unyt history (newest first), back
+ * to `sinceMicros` or the start of its chain, at most `maxPages` pages.
+ */
+export async function collectedRaves(
+  ctx: Pick<EscrowContext, 'unyt'>,
+  opts: { sinceMicros?: number; maxPages?: number; perPage?: number } = {},
+): Promise<{ raves: Set<B64>; complete: boolean }> {
+  const raves = new Set<B64>();
+  let high: number | null = null;
+  const maxPages = opts.maxPages ?? 20;
+  for (let page = 0; page < maxPages; page++) {
+    const h = (await ctx.unyt.getHistory(opts.perPage ?? 50, high)) as { items?: unknown[]; low_boundary?: number; end_of_chain?: boolean };
+    const items = h?.items ?? [];
+    let older = false;
+    for (const item of items) {
+      const r = receiptRave(item);
+      if (r) raves.add(r);
+      const ts = Number((item as { timestamp?: unknown }).timestamp);
+      if (opts.sinceMicros !== undefined && Number.isFinite(ts) && ts < opts.sinceMicros) older = true;
+    }
+    if (h?.end_of_chain || older || !items.length || typeof h?.low_boundary !== 'number') return { raves, complete: true };
+    high = h.low_boundary;
+  }
+  return { raves, complete: false };
+}
+
+/** Pure part of [`reconcilePayouts`]. */
+export function classifyPayouts(
+  history: VerifiedExecution[],
+  me: AgentPubKey | B64,
+  unit: string | number,
+  incoming: ReadonlySet<B64>,
+  collected: ReadonlySet<B64>,
+  receiptsComplete = true,
+): PayoutReconciliation {
+  const claims: PayoutClaim[] = [];
+  let outstanding = 0n;
+  for (const h of history) {
+    if (h.problems.length) continue; // an unverified RAVE is not a claim (and is reported elsewhere)
+    const amount = paidTo(h.output, me, unit);
+    if (toMicros(amount) <= 0n) continue;
+    const state: PayoutState = collected.has(h.rave) ? 'collected' : incoming.has(h.rave) ? 'awaiting_receipt' : 'not_yet_visible';
+    if (state !== 'collected') outstanding += toMicros(amount);
+    claims.push({ rave: h.rave, outcome: h.outcome, amount, state });
+  }
+  return { claims, outstanding: fromMicros(outstanding), reconciled: outstanding === 0n, receipts_complete: receiptsComplete };
+}
+
+/**
+ * Every verified payout of a booking's agreement addressed to `me`, and whether `me` has collected
+ * it. Reads the agreement's RAVEs, `me`'s incoming list and `me`'s own receipts. Moves no money.
+ */
+export async function reconcilePayouts(
+  ctx: Pick<EscrowContext, 'unyt'>,
+  view: BookingPaymentView,
+  me: AgentPubKey | B64,
+  history?: VerifiedExecution[],
+): Promise<PayoutReconciliation> {
+  const runs = history ?? (await verifiedHistory(ctx, view));
+  if (!runs.some(h => toMicros(paidTo(h.output, me, view.terms.unit_index)) > 0n)) {
+    return classifyPayouts([], me, view.terms.unit_index, new Set(), new Set());
+  }
+  const sinceMicros = Math.min(...runs.map(h => h.timestamp));
+  const [incomingTxs, mine] = await Promise.all([ctx.unyt.getIncomingRaves(), collectedRaves(ctx, { sinceMicros })]);
+  const incoming = new Set(incomingTxs.map(tx => b64(tx.id as B64 | Uint8Array)));
+  return classifyPayouts(runs, me, view.terms.unit_index, incoming, mine.raves, mine.complete);
 }
 
 // ── The derived recovery status ─────────────────────────────────────────────────────────────
