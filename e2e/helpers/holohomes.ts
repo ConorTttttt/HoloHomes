@@ -290,6 +290,13 @@ export async function readWalletBalances(
 ): Promise<Record<string, WalletCardReading>> {
   await navigateView(page, 'Wallet');
   await expect(page.getByText('Wallet connected')).toBeVisible({ timeout: 25_000 });
+  // Read what the wallet shows after a refresh that started now, not a snapshot from its last
+  // poll (up to 5 s old, and older while a refresh is running): wait for any refresh in flight,
+  // start one, and read once it has finished.
+  const refresh = page.getByRole('button', { name: 'Refresh wallet balances and activity' });
+  await expect(refresh).toBeEnabled({ timeout: 30_000 });
+  await refresh.click();
+  await expect(refresh).toHaveText('Refresh', { timeout: 30_000 });
 
   const cards = page.locator('[data-testid^="currency-card-"]');
   const count = await cards.count();

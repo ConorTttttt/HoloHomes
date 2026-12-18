@@ -73,7 +73,9 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       expect(publicBody).not.toContain('NW5 2XX');
       expect(publicBody).not.toContain('LIVE-4711');
 
-      await selectAvailableDatesAndRequestBooking(gPage, 3, 2, 'Live private arrival verification');
+      // One night (105 HHT): this spec runs after 01-05 on the same devnet, which leave the guest about
+      // 175 HHT of its 1000 HHT test credit; the stay length does not matter to arrival information.
+      await selectAvailableDatesAndRequestBooking(gPage, 1, 2, 'Live private arrival verification');
       await submitBookingRequest(gPage);
 
       // 3. Host accepts with escrow -> status shows Waiting for payment
@@ -87,9 +89,16 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       // Guest checks Arrival Guide BEFORE paying: must say Waiting for payment & conceal details
       await navigateView(gPage, 'Trips');
       await selectTripsTab(gPage, 'Upcoming');
-      const guestCard = gPage.locator('article', { hasText: 'Example HoloHomes Cottage' }).first();
-      await expect(guestCard).toBeVisible({ timeout: 30_000 });
-      await guestCard.getByRole('button', { name: 'Arrival Guide' }).click();
+      // Earlier specs on the same devnet leave other Cottage trips (paid, with arrival information):
+      // this booking is the Cottage trip waiting for payment. Everything below uses its hash.
+      const newPanel = gPage
+        .locator('article', { hasText: 'Example HoloHomes Cottage' })
+        .locator('[data-testid="escrow-panel-guest"]')
+        .filter({ hasText: /to confirm your stay/ });
+      await expect(newPanel).toHaveCount(1, { timeout: 30_000 });
+      const requestHash = (await newPanel.getAttribute('data-request-hash'))!;
+      expect(requestHash).toBeTruthy();
+      await gPage.getByTestId(`open-arrival-guide-${requestHash}`).click();
       const gGuide = gPage.getByTestId('guest-arrival-guide');
       await expect(gGuide).toBeVisible();
       await expect(gGuide.getByTestId('mock-arrival-badge')).toHaveCount(0);
@@ -99,17 +108,11 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       await gGuide.getByRole('button', { name: 'Done' }).click();
 
       // 4. Guest pays into escrow and waits for lock
-      await reviewBreakdownAndAuthorisePayment(gPage);
-      await waitForEscrowPanelText(gPage, 'guest', /locked|Confirmed/i, 90_000);
-      const requestHash = await escrowPanelLocator(gPage, 'guest').getAttribute('data-request-hash');
-      expect(requestHash).toBeTruthy();
+      await reviewBreakdownAndAuthorisePayment(gPage, undefined, requestHash);
+      await waitForEscrowPanelText(gPage, 'guest', /Confirmed: your payment is locked/i, 90_000, requestHash);
 
       // 5. Guest opens Arrival Guide: address delivers, while 48h access code remains Scheduled
-      await gPage
-        .locator('article', { hasText: 'Example HoloHomes Cottage' })
-        .first()
-        .getByRole('button', { name: 'Arrival Guide' })
-        .click();
+      await gPage.getByTestId(`open-arrival-guide-${requestHash}`).click();
       await expect(gGuide).toBeVisible();
 
       await expect

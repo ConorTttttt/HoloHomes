@@ -197,7 +197,10 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       // Disconnected: the conductor link drops. The wallet says so and offers Retry; it never
       // presents the last balances as current.
       await link!.drop();
-      await gPage.getByRole('button', { name: /Refresh wallet/i }).click();
+      // Nudge a refresh if the wallet has not already noticed: once it has, Refresh is replaced by
+      // Retry (checked below), so the button may be gone.
+      const nudge = gPage.getByRole('button', { name: /Refresh wallet/i });
+      if ((await nudge.count()) > 0) await nudge.click({ timeout: 5_000 }).catch(() => {});
       await expect(gPage.getByText(/offline|could not|unavailable|not reachable|failed/i).first()).toBeVisible({ timeout: 45_000 });
       await expect(gPage.getByText('Wallet connected')).toHaveCount(0);
       const retry = gPage.getByRole('button', { name: /^Retry$|Check connection/ }).first();
