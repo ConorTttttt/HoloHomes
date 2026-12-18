@@ -491,3 +491,139 @@ test('private arrival: material vs instruction-only corrections, scheduled acces
     assert.equal(afterCancel.address.was_delivered, true);
   }
 });
+
+test('host visibility lifecycle: archived exclusion, booking rejection, preservation, error guard, and reload persistence', async () => {
+  const store = new Map<string, string>();
+  const mockLocalStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, String(v));
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+  };
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: mockLocalStorage },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    const adapter = new MockHolochainAdapter({ persist: true, initialState: buildInitialSeedState() });
+    const myListings = await adapter.getMyListings();
+    const target = myListings[0];
+    assert.ok(target, 'seeded host has a listing');
+
+    const nowMs = Date.now();
+    const blockRange = {
+      check_in: (nowMs + 20 * 86_400_000) * 1000,
+      check_out: (nowMs + 22 * 86_400_000) * 1000,
+    };
+    await adapter.blockHostDateRange(target.listing_hash, blockRange);
+
+    const hostBookingsBefore = await adapter.getBookingRequestsForListing(target.listing_hash);
+
+    // Failed status update throws before mutating state
+    adapter.setMockNextUpdateListingError('Simulated DHT write failure');
+    await assert.rejects(
+      adapter.updateListing({
+        original_listing_hash: target.listing_hash,
+        previous_listing_hash: target.record.signed_action.hashed.hash,
+        title: target.listing.title,
+        description: target.listing.description,
+        max_guests: target.listing.max_guests,
+        status: 'Archived',
+        extras: target.listing.extras,
+      }),
+      /Simulated DHT write failure/,
+    );
+    const afterFail = await adapter.getListing(target.listing_hash);
+    assert.equal(afterFail?.entry.Present?.status, 'Active');
+
+    // Confirm hide -> Archived
+    const archivedRec = await adapter.updateListing({
+      original_listing_hash: target.listing_hash,
+      previous_listing_hash: target.record.signed_action.hashed.hash,
+      title: target.listing.title,
+      description: target.listing.description,
+      max_guests: target.listing.max_guests,
+      status: 'Archived',
+      extras: target.listing.extras,
+    });
+    assert.equal(archivedRec.entry.Present?.status, 'Archived');
+
+    // Excluded from public search
+    const searchWhenHidden = await adapter.searchListings({
+      center: target.listing.location,
+      radius_km: 25,
+      method: 'H3',
+    });
+    assert.ok(!searchWhenHidden.matches.some((m) => m.listing_hash === target.listing_hash));
+
+    // Rejects new booking requests from guests
+    adapter.switchMockAgent('uhCAkGuestAttemptingHidden0000000000000000001');
+    await assert.rejects(
+      adapter.requestBooking({
+        listing_hash: target.listing_hash,
+        check_in: (nowMs + 30 * 86_400_000) * 1000,
+        check_out: (nowMs + 32 * 86_400_000) * 1000,
+        guests: 1,
+        message: 'Should fail on hidden listing',
+      }),
+      /not accepting bookings/,
+    );
+
+    // Editing a hidden listing keeps status Archived and preserves pricing, blocks, and existing bookings
+    adapter.switchMockAgent(target.record.signed_action.hashed.content.author);
+    const editedHidden = await adapter.updateListing({
+      original_listing_hash: target.listing_hash,
+      previous_listing_hash: archivedRec.signed_action.hashed.hash,
+      title: `${target.listing.title} (Refreshed)`,
+      description: target.listing.description,
+      max_guests: target.listing.max_guests,
+      status: 'Archived',
+      extras: target.listing.extras,
+    });
+    assert.equal(editedHidden.entry.Present?.status, 'Archived');
+    assert.equal(editedHidden.entry.Present?.extras?.nightly_price, target.listing.extras?.nightly_price);
+    const blocksWhileHidden = await adapter.getHostBlockedRanges(target.listing_hash);
+    assert.equal(blocksWhileHidden.length, 1);
+    const hostBookingsWhileHidden = await adapter.getBookingRequestsForListing(target.listing_hash);
+    assert.equal(hostBookingsWhileHidden.length, hostBookingsBefore.length);
+
+    // Persists across simulated reload
+    const reloaded = new MockHolochainAdapter({ persist: true });
+    const reloadedListing = await reloaded.getListing(target.listing_hash);
+    assert.equal(reloadedListing?.entry.Present?.status, 'Archived');
+    assert.equal(reloadedListing?.entry.Present?.title, `${target.listing.title} (Refreshed)`);
+
+    // Restore -> Active puts it back in public search
+    await reloaded.updateListing({
+      original_listing_hash: target.listing_hash,
+      previous_listing_hash: reloadedListing!.signed_action.hashed.hash,
+      title: reloadedListing!.entry.Present!.title,
+      description: reloadedListing!.entry.Present!.description,
+      max_guests: reloadedListing!.entry.Present!.max_guests,
+      status: 'Active',
+      extras: reloadedListing!.entry.Present!.extras,
+    });
+    const searchWhenRestored = await reloaded.searchListings({
+      center: target.listing.location,
+      radius_km: 25,
+      method: 'H3',
+    });
+    assert.ok(searchWhenRestored.matches.some((m) => m.listing_hash === target.listing_hash));
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      Object.defineProperty(globalThis, 'window', {
+        value: prevWindow,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
+});

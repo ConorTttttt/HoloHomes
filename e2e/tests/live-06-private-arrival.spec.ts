@@ -34,7 +34,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       await hPage
         .locator('article', { hasText: 'Example HoloHomes Cottage' })
         .first()
-        .getByRole('button', { name: /Private address & check-in/ })
+        .getByRole('button', { name: /Check-in & arrival/ })
         .click();
 
       const hostModal = hPage.getByTestId('private-property-details-modal');
@@ -128,7 +128,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       await hPage
         .locator('article', { hasText: 'Example HoloHomes Cottage' })
         .first()
-        .getByRole('button', { name: /Private address & check-in/ })
+        .getByRole('button', { name: /Check-in & arrival/ })
         .click();
       await expect(hostModal).toBeVisible();
       await hostModal.getByLabel('Property number').fill('14B');

@@ -11,6 +11,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
+  Eye,
+  EyeOff,
   Heart,
   Images,
   MapPin,
@@ -80,6 +82,7 @@ type ListingDetailProps = {
     message: string;
   }) => Promise<string | void>;
   onGoToTrips: () => void;
+  previewMode?: boolean;
 };
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -116,6 +119,7 @@ export function ListingDetail({
   onBack,
   onRequestBooking,
   onGoToTrips,
+  previewMode = false,
 }: ListingDetailProps) {
   const todayIso = useMemo(() => relativeIsoDate(0), []);
   const [checkInUs, setCheckInUs] = useState<number | null>(initialCheckInUs);
@@ -237,9 +241,20 @@ export function ListingDetail({
     setCheckOutUs(clickedUs);
   };
 
+  const isListingHidden = match.listing.status === 'Archived';
+  const bookingDisabledReason = previewMode
+    ? 'Booking requests are disabled while previewing as a guest.'
+    : isListingHidden
+      ? 'This property is currently hidden by the host and is not accepting new booking requests.'
+      : null;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (bookingDisabledReason) {
+      setError(bookingDisabledReason);
+      return;
+    }
     if (!checkInUs || !checkOutUs) {
       setError('Please pick check-in and check-out dates on the calendar.');
       return;
@@ -279,6 +294,58 @@ export function ListingDetail({
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 py-6 pb-24 sm:px-6 lg:px-8">
+      {/* Host Preview as Guest Banner */}
+      {previewMode && (
+        <div
+          role="status"
+          data-testid="guest-preview-banner"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B86B21]/45 bg-[#F4EDE4] px-4 py-3.5 text-xs text-[#231D1A]"
+        >
+          <div className="flex items-start gap-2.5">
+            <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#231D1A]">Preview as guest</span>
+                {isListingHidden && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F59E0B]/60 bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">
+                    <EyeOff className="h-3 w-3" aria-hidden="true" />
+                    Hidden from marketplace
+                  </span>
+                )}
+              </div>
+              <p className="text-[#6B625C] leading-snug">
+                {isListingHidden
+                  ? 'You are previewing a hidden property privately. Prospective guests cannot see it in search or on the map, and booking is disabled.'
+                  : 'This is how prospective guests see your public listing. Private addresses, directions, and access codes are never exposed here, and booking is disabled.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="exit-guest-preview-btn"
+            onClick={onBack}
+            className="shrink-0 rounded-xl bg-[#2B2320] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1A1513] cursor-pointer"
+          >
+            Back to Host Dashboard
+          </button>
+        </div>
+      )}
+
+      {/* Hidden-listing unavailability banner for non-preview visitors (e.g. from Saved lists) */}
+      {!previewMode && isListingHidden && (
+        <div
+          role="status"
+          data-testid="listing-unavailable-banner"
+          className="mb-5 flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/60 bg-[#FFFBEB] px-4 py-3 text-xs text-[#78350F]"
+        >
+          <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
+          <span>
+            This property is currently hidden by the host and is not accepting new booking
+            requests. Existing reservations remain unaffected.
+          </span>
+        </div>
+      )}
+
       {/* Top breadcrumb / back bar */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <button
@@ -287,7 +354,7 @@ export function ListingDetail({
           className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-sm font-medium text-[#231D1A] transition-colors hover:bg-[#F4EDE4] cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>Back to Explore</span>
+          <span>{previewMode ? 'Back to Host Dashboard' : 'Back to Explore'}</span>
         </button>
 
         <button
@@ -1093,16 +1160,29 @@ export function ListingDetail({
 
                 <button
                   type="submit"
-                  disabled={submitting || !checkInUs || !checkOutUs || selectionHasConflict}
+                  data-testid="request-booking-submit-btn"
+                  disabled={
+                    Boolean(bookingDisabledReason) ||
+                    submitting ||
+                    !checkInUs ||
+                    !checkOutUs ||
+                    selectionHasConflict
+                  }
                   className="w-full rounded-xl bg-[#2B2320] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting
-                    ? 'Sending booking request…'
-                    : 'Request Booking'}
+                  {previewMode
+                    ? 'Booking disabled in guest preview'
+                    : isListingHidden
+                      ? 'Currently unavailable'
+                      : submitting
+                        ? 'Sending booking request…'
+                        : 'Request Booking'}
                 </button>
 
                 <p className="text-center text-[11px] leading-relaxed text-[#6B625C]">
-                  No double-bookings: your host confirms directly against their live calendar.
+                  {bookingDisabledReason
+                    ? bookingDisabledReason
+                    : 'No double-bookings: your host confirms directly against their live calendar.'}
                 </p>
               </form>
             )}

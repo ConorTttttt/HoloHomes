@@ -154,7 +154,7 @@ test.describe('Private property locations & encrypted guest arrival UI (mock)', 
       // Public listing preview leaks no street, number, postcode or exact coords
       const card = page.locator('article', { hasText: title }).first();
       await expect(card).toContainText('Ullapool, United Kingdom');
-      await card.getByRole('button', { name: /^Preview$/ }).click();
+      await card.getByRole('button', { name: /^Preview as guest$/ }).click();
       await expect(page.getByTestId('where-youll-be')).toBeVisible();
       const publicBody = await page.locator('body').innerText();
       expect(publicBody).not.toContain('Fictional Track Road');
@@ -178,7 +178,7 @@ test.describe('Private property locations & encrypted guest arrival UI (mock)', 
       await page
         .locator('article', { hasText: 'Sunlit Alfama Limestone Loft' })
         .first()
-        .getByRole('button', { name: /Private address & check-in/ })
+        .getByRole('button', { name: /Check-in & arrival/ })
         .click();
       const modal = page.getByTestId('private-property-details-modal');
       await expect(modal).toBeVisible();

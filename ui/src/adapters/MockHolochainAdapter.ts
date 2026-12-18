@@ -118,10 +118,17 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     this._myAgent = agent;
   }
 
+  private mockNextUpdateListingError: string | null = null;
+
   /** Mock-only helper: simulate the host conductor being offline when a guest asks for arrival info. */
   setMockHostOffline(offline: boolean): void {
     this.state.mockHostOffline = offline;
     this.saveState();
+  }
+
+  /** Mock-only helper: cause the next `updateListing` call to fail once before mutating state. */
+  setMockNextUpdateListingError(message: string | null): void {
+    this.mockNextUpdateListingError = message;
   }
 
   /** Mock-only helper: mutate persisted mock state for deterministic scenario fixtures. */
@@ -275,6 +282,11 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     extras?: ListingExtras;
   }): Promise<HcRecord<Listing>> {
     await this.maybeDelay();
+    if (this.mockNextUpdateListingError) {
+      const msg = this.mockNextUpdateListingError;
+      this.mockNextUpdateListingError = null;
+      throw new Error(msg);
+    }
     const idx = this.state.listings.findIndex(
       (item) => item.listing_hash === input.original_listing_hash,
     );
@@ -409,6 +421,9 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     const listingView = this.state.listings.find((l) => l.listing_hash === input.listing_hash);
     if (!listingView) {
       throw new Error('Listing not found');
+    }
+    if (listingView.listing.status !== 'Active') {
+      throw new Error('This listing is not accepting bookings');
     }
     if (input.check_out <= input.check_in) {
       throw new Error('Check-out must be after check-in');

@@ -161,7 +161,7 @@ test.describe('Property location', () => {
       // The listing carries the resolved label, and its page shows only the approximate area.
       const card = page.locator('article', { hasText: title }).first();
       await expect(card).toContainText('Higashiyama, Kyoto, Japan');
-      await card.getByRole('button', { name: /^Preview$/ }).click();
+      await card.getByRole('button', { name: /^Preview as guest$/ }).click();
       const where = page.getByTestId('where-youll-be');
       await expect(where).toBeVisible();
       await expect(where.getByTestId('where-neighbourhood')).toHaveText('Higashiyama');
@@ -242,7 +242,7 @@ test.describe('Property location', () => {
     try {
       await navigateView(page, 'Hosting');
       const card = page.locator('article', { hasText: 'Sunlit Alfama Limestone Loft' }).first();
-      await card.getByRole('button', { name: /Edit listing/ }).click();
+      await card.getByRole('button', { name: /Edit property/ }).click();
       const wizard = page.getByTestId('host-listing-wizard');
       await expect(wizard.getByTestId('location-fixed-notice')).toContainText('cannot change after it is published');
       await expect(wizard.getByLabel('Listing address search')).toHaveCount(0);
@@ -319,7 +319,7 @@ test.describe('Host offers', () => {
       await mgr2.getByRole('button', { name: 'Resume Special offer' }).click();
       await mgr2.getByTestId('save-pricing-offers').click();
       await expect(mgr2).toBeHidden({ timeout: 15_000 });
-      await page.locator('article', { hasText: 'Sunlit Alfama Limestone Loft' }).first().getByRole('button', { name: /^Preview$/ }).click();
+      await page.locator('article', { hasText: 'Sunlit Alfama Limestone Loft' }).first().getByRole('button', { name: /^Preview as guest$/ }).click();
       await expect(page.getByText('12% off 7+ nights')).toBeVisible();
       await expect(page.getByText('off 28+ nights')).toHaveCount(0);
     } finally {
@@ -338,9 +338,9 @@ test.describe('Payment clarity and layouts', () => {
       await stubGeocoder(context, { reverse: 'ok' });
       const page = await openApp(context);
       try {
-        await openHosting(page);
-        const card = page.locator('article', { hasText: 'Sunlit Alfama Limestone Loft' }).first();
-        await card.getByRole('button', { name: /^Preview$/ }).click();
+        const card = page.locator('[data-listing-card="uhCkkLisbonAlfamaLoft000000000000000000000001"]').first();
+        await expect(card).toBeVisible({ timeout: 15_000 });
+        await card.getByRole('button', { name: /View Sunlit Alfama Limestone Loft/ }).click();
         await expect(page.getByRole('heading', { name: 'Sunlit Alfama Limestone Loft' })).toBeVisible();
 
         const calendar = page.getByTestId('property-availability-calendar');
@@ -401,7 +401,7 @@ test.describe('Payment clarity and layouts', () => {
       await page.getByRole('banner').getByRole('button', { name: 'Display currency' }).click();
       await page.getByRole('option', { name: /HoloFuel · demo estimate/ }).click();
       await navigateView(page, 'Hosting');
-      await page.locator('article', { hasText: 'Sunlit Alfama Limestone Loft' }).first().getByRole('button', { name: /^Preview$/ }).click();
+      await page.locator('article', { hasText: 'Sunlit Alfama Limestone Loft' }).first().getByRole('button', { name: /^Preview as guest$/ }).click();
       const note = page.getByTestId('hf-estimate-note');
       await expect(note).toBeVisible();
       await expect(note).toContainText(/demo estimates|no HoloFuel estimate/);

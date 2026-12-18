@@ -112,6 +112,8 @@ export default function App() {
   });
   const [selectedListingHash, setSelectedListingHash] = useState<ActionHash | null>(null);
   const [detailPrefillWindow, setDetailPrefillWindow] = useState<OpenWindowMatch | null>(null);
+  const [detailPreviewMode, setDetailPreviewMode] = useState(false);
+  const [detailReturnView, setDetailReturnView] = useState<AppView | null>(null);
   const [viewMode, setViewMode] = useState<'split' | 'list'>('split');
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
 
@@ -272,10 +274,16 @@ export default function App() {
               setMyListings([]);
               setIncomingRequests([]);
               setAllMessages([]);
+              setSelectedListingHash(null);
+              setDetailPreviewMode(false);
+              setDetailReturnView(null);
               setAdapterAgentVersion((v) => v + 1);
             },
             setHostOffline: (offline: boolean) => {
               resolved.setMockHostOffline(offline);
+            },
+            setNextUpdateListingError: (message: string | null) => {
+              resolved.setMockNextUpdateListingError(message);
             },
             applyScenario: (id: MockArrivalScenarioId) => {
               applyMockArrivalScenario(resolved, id);
@@ -835,6 +843,7 @@ export default function App() {
 
   const matchesClientFilters = useCallback(
     (match: ListingMatch, filterState: ExploreFilterState): boolean => {
+      if (match.listing.status !== 'Active') return false;
       const extras = match.listing.extras;
       // The price filter is in GBP; listings may be priced in other currencies.
       const nightly = toGbp(extras?.nightly_price ?? 110, extras?.price_currency ?? 'GBP');
@@ -921,16 +930,22 @@ export default function App() {
   // Resolve selected listing detail even if outside current Explore radius
   const [externalDetailMatch, setExternalDetailMatch] = useState<ListingMatch | null>(null);
 
-  const openListingDetail = useCallback(
-    async (hash: ActionHash, prefillWindow?: OpenWindowMatch | null) => {
+  const loadAndOpenListing = useCallback(
+    async (
+      hash: ActionHash,
+      opts: { previewMode: boolean; returnView: AppView; prefillWindow?: OpenWindowMatch | null },
+    ) => {
       setSelectedListingHash(hash);
-      setDetailPrefillWindow(prefillWindow ?? null);
+      setDetailPrefillWindow(opts.prefillWindow ?? null);
+      setDetailPreviewMode(opts.previewMode);
+      setDetailReturnView(opts.returnView);
       setMobileMapOpen(false);
       setActiveView('explore');
 
       const inCurrent = searchOutput?.matches.find((m) => m.listing_hash === hash);
       if (!inCurrent && adapter) {
-        const rec = await adapter.getListing(hash);
+        const hostedItem = myListings.find((l) => l.listing_hash === hash);
+        const rec = hostedItem?.record ?? (await adapter.getListing(hash));
         if (rec?.entry.Present) {
           const [photos, reviews, busy, links] = await Promise.all([
             adapter.getListingPhotos(hash),
@@ -963,16 +978,43 @@ export default function App() {
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [adapter, searchOutput],
+    [adapter, searchOutput, myListings],
+  );
+
+  const openListingDetail = useCallback(
+    (hash: ActionHash, prefillWindow?: OpenWindowMatch | null) => {
+      const returnView: AppView =
+        activeView === 'saved' || activeView === 'trips' || activeView === 'host'
+          ? activeView
+          : 'explore';
+      return loadAndOpenListing(hash, {
+        previewMode: false,
+        returnView,
+        prefillWindow,
+      });
+    },
+    [activeView, loadAndOpenListing],
+  );
+
+  const openListingPreview = useCallback(
+    (hash: ActionHash) => {
+      return loadAndOpenListing(hash, {
+        previewMode: true,
+        returnView: 'host',
+      });
+    },
+    [loadAndOpenListing],
   );
 
   const selectedDetailMatch = useMemo(() => {
     if (!selectedListingHash) return null;
     return (
       searchOutput?.matches.find((m) => m.listing_hash === selectedListingHash) ??
-      externalDetailMatch
+      externalDetailMatch ??
+      allMatchesByHash[selectedListingHash] ??
+      null
     );
-  }, [selectedListingHash, searchOutput, externalDetailMatch]);
+  }, [selectedListingHash, searchOutput, externalDetailMatch, allMatchesByHash]);
 
   const reviewedBookingHashes = useMemo(() => {
     const set = new Set<ActionHash>();
@@ -1124,6 +1166,8 @@ export default function App() {
         onSelectView={(view) => {
           setActiveView(view);
           setSelectedListingHash(null);
+          setDetailPreviewMode(false);
+          setDetailReturnView(null);
           if (view !== 'explore') setMobileMapOpen(false);
           if (view === 'trips' && notifState.unseenGuestUpdates.length > 0) {
             updateNotifState((prev) => ({ ...prev, unseenGuestUpdates: [] }));
@@ -1394,9 +1438,14 @@ export default function App() {
             initialCheckInUs={detailPrefillWindow?.checkInUs ?? exactFilterCheckInUs}
             initialCheckOutUs={detailPrefillWindow?.checkOutUs ?? exactFilterCheckOutUs}
             initialGuests={minGuests}
+            previewMode={detailPreviewMode}
             onBack={() => {
+              const targetView = detailReturnView ?? 'explore';
               setSelectedListingHash(null);
               setDetailPrefillWindow(null);
+              setDetailPreviewMode(false);
+              setDetailReturnView(null);
+              if (targetView !== 'explore') setActiveView(targetView);
             }}
             onRequestBooking={async (payload) => {
               const record = await adapter.requestBooking(payload);
@@ -1487,6 +1536,7 @@ export default function App() {
               onDismissCancellation={handleDismissCancellation}
               onRefresh={refreshAll}
               onOpenListing={(h) => openListingDetail(h)}
+              onPreviewListing={(h) => openListingPreview(h)}
               onToast={showToast}
             />
           </Suspense>
