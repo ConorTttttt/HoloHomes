@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Compass, Heart, Home, Luggage, ShieldCheck, User, Wallet } from 'lucide-react';
+import { Check, ChevronDown, Compass, Heart, Home, Luggage, MessageSquare, ShieldCheck, User, Wallet } from 'lucide-react';
 import { CURRENCY_OPTIONS, getCurrencyOption, type CurrencyCode } from '../lib/currency';
 import type { IdentityLink } from '../adapters/HoloHomesAdapter';
 
-export type AppView = 'explore' | 'saved' | 'trips' | 'host' | 'wallet' | 'account';
+export type AppView = 'explore' | 'saved' | 'trips' | 'host' | 'messages' | 'wallet' | 'account';
 
 type HeaderProps = {
   activeView: AppView;
@@ -17,6 +17,8 @@ type HeaderProps = {
   upcomingTripsCount: number;
   tripsUnreadCount?: number;
   hostUnreadCount?: number;
+  /** Unread private messages across all conversations. */
+  messagesUnreadCount?: number;
 };
 
 export function shortKey(key: string): string {
@@ -36,6 +38,7 @@ export function Header({
   upcomingTripsCount,
   tripsUnreadCount = 0,
   hostUnreadCount = 0,
+  messagesUnreadCount = 0,
 }: HeaderProps) {
   const isVerified = identityLinks.length > 0;
   const [currencyMenuOpen, setCurrencyMenuOpen] = useState(false);
@@ -146,6 +149,26 @@ export function Header({
 
             <button
               type="button"
+              onClick={() => onSelectView('messages')}
+              className={`relative inline-flex items-center gap-1.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'messages'
+                  ? 'text-[#2B2320] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#B86B21]'
+                  : 'text-[#6B625C] hover:text-[#231D1A]'
+              }`}
+            >
+              <span>Messages</span>
+              {messagesUnreadCount > 0 && (
+                <span
+                  aria-label={`${messagesUnreadCount} unread messages`}
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[10px] font-bold text-white tabular-nums"
+                >
+                  {messagesUnreadCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => onSelectView('wallet')}
               className={`relative inline-flex items-center gap-1.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeView === 'wallet'
@@ -224,6 +247,22 @@ export function Header({
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => onSelectView('messages')}
+              aria-label={messagesUnreadCount > 0 ? `Open Messages (${messagesUnreadCount} unread)` : 'Open Messages'}
+              className={`md:hidden relative inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+                activeView === 'messages'
+                  ? 'border-[#B86B21] bg-[#FFF8EF] text-[#9A5718]'
+                  : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A]'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              {messagesUnreadCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#C83E37]" aria-hidden="true" />
+              )}
+            </button>
 
             <button
               type="button"

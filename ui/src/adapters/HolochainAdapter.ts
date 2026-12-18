@@ -16,7 +16,6 @@ import {
   type ListingReviews as RawListingReviews,
   type ListingV2Fields,
   type ListingView as RawListingView,
-  type MessageView as RawMessageView,
   type PrivateLocationFn,
   type Review as RawReview,
   type ReviewView as RawReviewView,
@@ -37,6 +36,18 @@ import {
   type SetPrivateDetailsInput,
 } from './privateLocation';
 import {
+  bytesToHex,
+  hexToBytes,
+  type ConversationPage,
+  type ConversationSummary,
+  type ConversationTarget,
+  type MessageCursor,
+  type PrivateMessageView,
+  type PrivateMessagingAdapter,
+  type SyncOutcome,
+} from './privateMessaging';
+import type { PrivateMessagingFn } from '../api';
+import {
   signInWithSimulatedVault as flowstaSignInWithSimulatedVault,
   signInWithVault as flowstaSignInWithVault,
   vaultStatusText as flowstaVaultStatusText,
@@ -51,7 +62,6 @@ import type {
   ActionHash,
   AgentPubKey,
   BookingDecision,
-  BookingMessage,
   BookingRequest,
   BookingResponse,
   BookingView,
@@ -180,6 +190,33 @@ function hashesToBase64<T>(value: unknown): T {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, hashesToBase64(v)])) as T;
   }
   return value as T;
+}
+
+function rawTarget(target: ConversationTarget) {
+  return target.type === 'Booking'
+    ? { type: 'Booking', request_hash: decodeHashFromBase64(target.request_hash) }
+    : {
+        type: 'Enquiry',
+        listing_hash: decodeHashFromBase64(target.listing_hash),
+        guest: target.guest ? decodeHashFromBase64(target.guest) : null,
+      };
+}
+
+function rawCursor(cursor: MessageCursor | null | undefined) {
+  return cursor ? { timestamp: cursor.timestamp, message_hash: decodeHashFromBase64(cursor.message_hash) } : null;
+}
+
+/** `message_id` arrives as 16 raw bytes; the UI keys messages by its hex. */
+function normaliseMessageIds<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(normaliseMessageIds) as T;
+  if (value && typeof value === 'object' && !(value instanceof Uint8Array)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = k === 'message_id' && (v instanceof Uint8Array || Array.isArray(v)) ? bytesToHex(v as Uint8Array) : normaliseMessageIds(v);
+    }
+    return out as T;
+  }
+  return value;
 }
 
 function mergeBusyRanges(ranges: BusyRange[]): BusyRange[] {
@@ -397,7 +434,7 @@ function convertReviewView(raw: RawReviewView): ReviewView {
  * Production Holochain adapter backed by `Api.connect()` (`@holochain/client` +
  * `@msgpack/msgpack`), the v2 `rentals` zomes, and `@flowsta/holochain` identity linking.
  */
-export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter {
+export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
   private meta: LocalClientState;
   private simulatedLatencyMs = 0;
 
@@ -977,47 +1014,60 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     this.simulatedLatencyMs = Math.max(0, ms);
   }
 
-  private convertMessage(raw: RawMessageView, fallbackBookingHash: ActionHash): BookingMessage {
-    const sender = encodeHashToBase64(raw.sender);
-    return {
-      id: encodeHashToBase64(raw.message_hash),
-      booking_request_hash: raw.booking_request_hash
-        ? encodeHashToBase64(raw.booking_request_hash)
-        : fallbackBookingHash,
-      sender,
-      sender_label: sender === this.myAgent ? 'You' : `${sender.slice(0, 8)}…`,
-      body: raw.body,
-      sent_at: raw.sent_at,
-    };
+  // -------------------------------------------------------------------------------------------
+  // Private messaging (docs/PRIVATE_MESSAGING.md). The conductor seals, opens and verifies;
+  // decrypted text reaches only this tab's memory (lib/messaging/conversationStore.ts).
+  // -------------------------------------------------------------------------------------------
+
+  private async messagingCall<T>(fn: PrivateMessagingFn, payload: unknown = null): Promise<T> {
+    return normaliseMessageIds(hashesToBase64<T>(await this.api.privateMessagingCall(fn, payload)));
   }
 
-  async getBookingMessages(bookingRequestHash: ActionHash): Promise<BookingMessage[]> {
-    const raw = await this.api.getMessagesForBooking(decodeHashFromBase64(bookingRequestHash));
-    return raw
-      .map((m) => this.convertMessage(m, bookingRequestHash))
-      .sort((a, b) => a.sent_at - b.sent_at);
-  }
-
-  async getMyMessages(): Promise<BookingMessage[]> {
-    const raw = await this.api.getMyMessages();
-    return raw
-      .map((m) => this.convertMessage(m, encodeHashToBase64(m.listing_hash)))
-      .sort((a, b) => a.sent_at - b.sent_at);
-  }
-
-  async sendBookingMessage(
-    bookingRequestHash: ActionHash,
-    body: string,
-  ): Promise<BookingMessage> {
+  sendPrivateMessage(target: ConversationTarget, body: string, messageId: string): Promise<PrivateMessageView> {
     const trimmed = body.trim();
-    if (!trimmed) {
-      throw new Error('Message cannot be empty');
-    }
-    const raw = await this.api.sendMessage({
-      booking_request_hash: decodeHashFromBase64(bookingRequestHash),
+    if (!trimmed) return Promise.reject(new Error('Message cannot be empty'));
+    return this.messagingCall('send_private_message', {
+      target: rawTarget(target),
       body: trimmed,
+      message_id: hexToBytes(messageId),
     });
-    return this.convertMessage(raw, bookingRequestHash);
+  }
+
+  getConversationMessages(
+    target: ConversationTarget,
+    opts: { before?: MessageCursor | null; after?: MessageCursor | null; limit?: number } = {},
+  ): Promise<ConversationPage> {
+    return this.messagingCall('get_conversation_messages', {
+      target: rawTarget(target),
+      before: rawCursor(opts.before),
+      after: rawCursor(opts.after),
+      limit: opts.limit ?? null,
+    });
+  }
+
+  getPrivateConversations(opts: { includePreview?: boolean } = {}): Promise<ConversationSummary[]> {
+    return this.messagingCall('get_private_conversations', { include_preview: opts.includePreview ?? false });
+  }
+
+  syncPrivateMessages(): Promise<SyncOutcome> {
+    return this.messagingCall('sync_private_messages');
+  }
+
+  markConversationRead(target: ConversationTarget, messages: ActionHash[], sendReadReceipt = false): Promise<number> {
+    return this.messagingCall('mark_conversation_read', {
+      target: rawTarget(target),
+      messages: messages.map((h) => decodeHashFromBase64(h)),
+      send_read_receipt: sendReadReceipt,
+    });
+  }
+
+  onPrivateMessageHint(callback: (conversationId: string) => void): () => void {
+    return this.api.onAppSignal((payload) => {
+      const p = payload as { type?: string; conversation_id?: Uint8Array } | null;
+      if (p?.type === 'PrivateMessageHint' && p.conversation_id instanceof Uint8Array) {
+        callback(encodeHashToBase64(p.conversation_id));
+      }
+    });
   }
 
   resetDemoState(): void {

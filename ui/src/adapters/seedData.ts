@@ -5,7 +5,6 @@ import type { CurrencyCode } from '../lib/currency';
 import type {
   ActionHash,
   AgentPubKey,
-  BookingMessage,
   BookingRequest,
   BookingResponse,
   BookingView,
@@ -59,7 +58,6 @@ export type PersistedMockState = {
   bookings: BookingView[];
   reviews: Record<ActionHash, ReviewView[]>;
   identityLinks: Record<AgentPubKey, IdentityLink[]>;
-  messages: Record<ActionHash, BookingMessage[]>;
   hostBlockedRanges?: Record<ActionHash, { check_in: number; check_out: number }[]>;
   savedListingHashes?: ActionHash[];
   savedTripLists?: SavedTripList[];
@@ -85,7 +83,8 @@ export type MockPrivateProperty = {
   access: { access_instructions: string; release_hours_before_check_in: number; updated_at: number } | null;
 };
 
-export const SEED_STORAGE_VERSION = 4;
+/** 5: booking free text moved into private conversations (docs/PRIVATE_MESSAGING.md). */
+export const SEED_STORAGE_VERSION = 5;
 
 function makeRecord<T>(hash: ActionHash, author: AgentPubKey, timestampUs: number, entry: T): HcRecord<T> {
   return {
@@ -691,7 +690,6 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
   const photos: Record<ActionHash, ListingPhoto[]> = {};
   const bookings: BookingView[] = [];
   const reviews: Record<ActionHash, ReviewView[]> = {};
-  const messages: Record<ActionHash, BookingMessage[]> = {};
 
   // Verified host & reviewer Flowsta identity links
   const identityLinks: Record<AgentPubKey, IdentityLink[]> = {
@@ -775,12 +773,12 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
         check_in: isoDateToUnixUs(relativeIsoDate(startOff, now)),
         check_out: isoDateToUnixUs(relativeIsoDate(endOff, now)),
         guests: Math.min(2, def.max_guests),
-        message: 'Confirmed stay on Holochain DHT.',
+        message: '',
       };
       const res: BookingResponse = {
         request_hash: reqHash,
         decision: 'Accepted',
-        note: 'Confirmed via host node signature.',
+        note: '',
       };
       bookings.push({
         request_hash: reqHash,
@@ -800,7 +798,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     check_in: isoDateToUnixUs(relativeIsoDate(-10, now)),
     check_out: isoDateToUnixUs(relativeIsoDate(-6, now)),
     guests: 2,
-    message: 'Excited for a quiet week working near the Botanical Garden!',
+    message: '',
   };
   bookings.push({
     request_hash: acceptedGuestReqHash,
@@ -810,7 +808,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     response: {
       request_hash: acceptedGuestReqHash,
       decision: 'Accepted',
-      note: 'Welcome to Lisbon! I left fresh pastéis de nata and the door code in your P2P messages.',
+      note: '',
     },
   });
 
@@ -820,7 +818,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     check_in: isoDateToUnixUs(relativeIsoDate(28, now)),
     check_out: isoDateToUnixUs(relativeIsoDate(32, now)),
     guests: 3,
-    message: 'Hoping to visit Cornwall for coastal walks and sea swimming.',
+    message: '',
   };
   bookings.push({
     request_hash: pendingGuestReqHash,
@@ -837,7 +835,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     check_in: isoDateToUnixUs(relativeIsoDate(4, now)),
     check_out: isoDateToUnixUs(relativeIsoDate(7, now)),
     guests: 2,
-    message: 'Visiting Amsterdam for a design conference.',
+    message: '',
   };
   bookings.push({
     request_hash: declinedGuestReqHash,
@@ -847,7 +845,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     response: {
       request_hash: declinedGuestReqHash,
       decision: 'Declined',
-      note: 'So sorry — those canal-side dates were just accepted by an earlier peer request. Happy to host you the following week!',
+      note: '',
     },
   });
 
@@ -858,7 +856,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     check_in: isoDateToUnixUs(relativeIsoDate(10, now)),
     check_out: isoDateToUnixUs(relativeIsoDate(14, now)),
     guests: 2,
-    message: 'Hi! We are two architects visiting Lisbon for four nights and love the lime-washed loft.',
+    message: '',
   };
   bookings.push({
     request_hash: incomingCleanReqHash,
@@ -879,7 +877,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     check_in: isoDateToUnixUs(relativeIsoDate(6, now)),
     check_out: isoDateToUnixUs(relativeIsoDate(9, now)),
     guests: 3,
-    message: 'Checking if we could squeeze in a quick weekend stay in Alfama?',
+    message: '',
   };
   bookings.push({
     request_hash: incomingConflictReqHash,
@@ -893,36 +891,6 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     response_hash: null,
     response: null,
   });
-
-  // Seed v2 encrypted P2P preview messages
-  messages[acceptedGuestReqHash] = [
-    {
-      id: 'msg-1',
-      booking_request_hash: acceptedGuestReqHash,
-      sender: MY_AGENT_PUBKEY,
-      sender_label: 'You',
-      body: 'Hi Inês, we land at Humberto Delgado around 2pm. Is self check-in easy from the metro?',
-      sent_at: nowUs - 12 * 86_400_000 * 1000,
-    },
-    {
-      id: 'msg-2',
-      booking_request_hash: acceptedGuestReqHash,
-      sender: HOST_AGENTS.inês,
-      sender_label: 'Inês Ferreira',
-      body: 'Super easy — take the green line to Rato and walk 6 minutes past the garden. I’ve shared the keypad code for you.',
-      sent_at: nowUs - 11.8 * 86_400_000 * 1000,
-    },
-  ];
-  messages[pendingGuestReqHash] = [
-    {
-      id: 'msg-3',
-      booking_request_hash: pendingGuestReqHash,
-      sender: MY_AGENT_PUBKEY,
-      sender_label: 'You',
-      body: 'Hi Freya, is the wood stove stocked for cooler coastal evenings?',
-      sent_at: nowUs - 5 * 3600_000 * 1000,
-    },
-  ];
 
   // Seed realistic reviews mixing Flowsta-verified and standard reviewers
   const seedReviewMap: Record<ActionHash, ReviewView[]> = {
@@ -1130,7 +1098,6 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     bookings,
     reviews,
     identityLinks,
-    messages,
     hostBlockedRanges: {},
     savedListingHashes: unionSaved,
     savedTripLists: starterTripLists,
@@ -1139,3 +1106,33 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     arrivalAcknowledgements: {},
   };
 }
+
+/**
+ * Seed messages for the mock's private conversations. Booking free text (request notes, host
+ * replies) lives here rather than on the public booking records, as on the real network. The
+ * mock holds them in memory only; they are never written to its localStorage state.
+ */
+export type SeedConversationMessage = {
+  request_hash: ActionHash;
+  from: 'guest' | 'host';
+  kind: 'Text' | 'BookingRequestNote' | 'AcceptanceNote' | 'DeclineNote';
+  body: string;
+  /** Microseconds before now. */
+  ago_us: number;
+};
+
+const HOUR_US_SEED = 3_600_000 * 1000;
+const DAY_US_SEED = 24 * HOUR_US_SEED;
+
+export const SEED_CONVERSATION_MESSAGES: SeedConversationMessage[] = [
+  { request_hash: 'uhCkkMyTripAccepted000000000000000000000001', from: 'guest', kind: 'BookingRequestNote', body: 'Excited for a quiet week working near the Botanical Garden!', ago_us: 14 * DAY_US_SEED },
+  { request_hash: 'uhCkkMyTripAccepted000000000000000000000001', from: 'host', kind: 'AcceptanceNote', body: 'Welcome to Lisbon! I left fresh pastéis de nata for your arrival.', ago_us: 13 * DAY_US_SEED },
+  { request_hash: 'uhCkkMyTripAccepted000000000000000000000001', from: 'guest', kind: 'Text', body: 'Hi Inês, we land at Humberto Delgado around 2pm. Is self check-in easy from the metro?', ago_us: 12 * DAY_US_SEED },
+  { request_hash: 'uhCkkMyTripAccepted000000000000000000000001', from: 'host', kind: 'Text', body: 'Super easy — take the green line to Rato and walk 6 minutes past the garden.', ago_us: 11.8 * DAY_US_SEED },
+  { request_hash: 'uhCkkMyTripPending0000000000000000000000002', from: 'guest', kind: 'BookingRequestNote', body: 'Hoping to visit Cornwall for coastal walks and sea swimming.', ago_us: 6 * HOUR_US_SEED },
+  { request_hash: 'uhCkkMyTripPending0000000000000000000000002', from: 'guest', kind: 'Text', body: 'Hi Freya, is the wood stove stocked for cooler coastal evenings?', ago_us: 5 * HOUR_US_SEED },
+  { request_hash: 'uhCkkMyTripDeclined000000000000000000000003', from: 'guest', kind: 'BookingRequestNote', body: 'Visiting Amsterdam for a design conference.', ago_us: 3 * DAY_US_SEED },
+  { request_hash: 'uhCkkMyTripDeclined000000000000000000000003', from: 'host', kind: 'DeclineNote', body: 'So sorry — those canal-side dates were just accepted by an earlier peer request. Happy to host you the following week!', ago_us: 2.9 * DAY_US_SEED },
+  { request_hash: 'uhCkkHostInboxClean000000000000000000000001', from: 'guest', kind: 'BookingRequestNote', body: 'Hi! We are two architects visiting Lisbon for four nights and love the lime-washed loft.', ago_us: 4 * HOUR_US_SEED },
+  { request_hash: 'uhCkkHostInboxConflict000000000000000000002', from: 'guest', kind: 'BookingRequestNote', body: 'Checking if we could squeeze in a quick weekend stay in Alfama?', ago_us: 2 * HOUR_US_SEED },
+];

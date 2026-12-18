@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   CheckCircle2,
   Clock,
-  Lock,
   MessageSquare,
-  Send,
   ShieldCheck,
   Star,
   X,
@@ -26,7 +24,6 @@ import { CancelBookingDialog } from './CancelBookingDialog';
 import { EscrowPanel } from '../unyt/EscrowPanel';
 import type {
   ActionHash,
-  BookingMessage,
   BookingView,
   HoloHomesAdapter,
   IdentityLink,
@@ -55,9 +52,10 @@ type TripsViewProps = {
   reviewedBookingHashes: Set<ActionHash>;
   identityLinks: IdentityLink[];
   currency: CurrencyCode;
+  /** Unread private messages per booking (request hash). */
   unreadMessagesByThread?: Record<ActionHash, number>;
-  messagesVersion?: number;
-  onMarkThreadRead?: (threadHash: ActionHash, upToTsUs?: number) => void;
+  /** Opens the booking's private conversation (App's shared drawer). */
+  onOpenConversation: (booking: BookingView) => void;
   onOpenListing: (listingHash: ActionHash) => void;
   onOpenIdentity: () => void;
   onReviewSubmitted: () => Promise<void>;
@@ -73,8 +71,7 @@ export function TripsView({
   identityLinks,
   currency,
   unreadMessagesByThread = {},
-  messagesVersion = 0,
-  onMarkThreadRead,
+  onOpenConversation,
   onOpenListing,
   onOpenIdentity,
   onReviewSubmitted,
@@ -89,11 +86,6 @@ export function TripsView({
   const [reviewText, setReviewText] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  const [messageBooking, setMessageBooking] = useState<BookingView | null>(null);
-  const [messages, setMessages] = useState<BookingMessage[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [draftMessage, setDraftMessage] = useState('');
-  const [sendingMessage, setSendingMessage] = useState(false);
   const [confirmWithdrawHash, setConfirmWithdrawHash] = useState<ActionHash | null>(null);
   const [withdrawingHash, setWithdrawingHash] = useState<ActionHash | null>(null);
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
@@ -114,26 +106,6 @@ export function TripsView({
   const cancelBooking = cancelTarget
     ? (bookings.find((b) => b.request_hash === cancelTarget.request_hash) ?? cancelTarget)
     : null;
-
-  useEffect(() => {
-    if (!messageBooking) return;
-    let active = true;
-    setLoadingMessages(true);
-    adapter
-      .getBookingMessages(messageBooking.request_hash)
-      .then((list) => {
-        if (!active) return;
-        setMessages(list);
-        const latestTs = list.reduce((max, m) => Math.max(max, m.sent_at), 0);
-        onMarkThreadRead?.(messageBooking.request_hash, Math.max(latestTs, Date.now() * 1000));
-      })
-      .finally(() => {
-        if (active) setLoadingMessages(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [adapter, messageBooking, messagesVersion, onMarkThreadRead]);
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,21 +134,6 @@ export function TripsView({
       onToast(err instanceof Error ? err.message : 'Failed to publish review', true);
     } finally {
       setSubmittingReview(false);
-    }
-  };
-
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!messageBooking || !draftMessage.trim()) return;
-    setSendingMessage(true);
-    try {
-      const sent = await adapter.sendBookingMessage(messageBooking.request_hash, draftMessage);
-      setMessages((prev) => [...prev, sent]);
-      setDraftMessage('');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to send message', true);
-    } finally {
-      setSendingMessage(false);
     }
   };
 
@@ -355,7 +312,7 @@ export function TripsView({
 
                     <button
                       type="button"
-                      onClick={() => setMessageBooking(booking)}
+                      onClick={() => onOpenConversation(booking)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
                     >
                       <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -575,93 +532,6 @@ export function TripsView({
         </div>
       )}
 
-      {/* Messages Drawer Prototype (v2 Encrypted P2P Messaging Preview) */}
-      {messageBooking && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="messages-drawer-title"
-          className="fixed inset-0 z-50 flex justify-end bg-[#2B2320]/40 backdrop-blur-[2px]"
-        >
-          <div className="flex h-full w-full max-w-md flex-col border-l border-[#E8E2D9] bg-white shadow-2xl">
-            <div className="border-b border-[#E8E2D9] px-5 py-4">
-              <div className="flex items-center justify-between">
-                <h2 id="messages-drawer-title" className="font-editorial text-lg font-semibold text-[#231D1A]">
-                  Host Messages
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setMessageBooking(null)}
-                  aria-label="Close messages drawer"
-                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-              <p className="mt-1 text-xs text-[#6B625C]">
-                {listingsByHash[messageBooking.request.listing_hash]?.title}
-              </p>
-              <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-[#F4EDE4] px-2.5 py-1.5 text-[11px] font-medium text-[#6B625C]">
-                <Lock className="h-3.5 w-3.5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
-                <span>Direct P2P Holochain thread · Synced across host &amp; guest</span>
-              </div>
-            </div>
-
-            <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF9F6] p-5">
-              {loadingMessages ? (
-                <p className="text-center text-xs text-[#6B625C]">Loading thread…</p>
-              ) : messages.length === 0 ? (
-                <p className="text-center text-xs text-[#6B625C]">
-                  No messages yet. Say hello to coordinate check-in details directly with your host.
-                </p>
-              ) : (
-                messages.map((msg) => {
-                  const mine = msg.sender === adapter.myAgent;
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
-                    >
-                      <span className="mb-1 text-[11px] text-[#6B625C]">{msg.sender_label}</span>
-                      <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                          mine
-                            ? 'bg-[#2B2320] text-white'
-                            : 'border border-[#E8E2D9] bg-white text-[#231D1A]'
-                        }`}
-                      >
-                        {msg.body}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <form
-              onSubmit={handleSendMessage}
-              className="flex items-center gap-2 border-t border-[#E8E2D9] bg-white p-4"
-            >
-              <input
-                type="text"
-                value={draftMessage}
-                onChange={(e) => setDraftMessage(e.target.value)}
-                placeholder="Write an encrypted P2P note…"
-                aria-label="Message text"
-                className="flex-1 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={sendingMessage || !draftMessage.trim()}
-                aria-label="Send message"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B2320] text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
-              >
-                <Send className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
       {/* Shared cancellation dialog (ordinary or escrow route, from the lifecycle) */}
       {cancelBooking && (
         <CancelBookingDialog

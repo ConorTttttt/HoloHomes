@@ -14,6 +14,7 @@ import {
   Heart,
   Images,
   MapPin,
+  MessageSquare,
   ShieldCheck,
   Star,
   Tag,
@@ -80,6 +81,8 @@ type ListingDetailProps = {
     message: string;
   }) => Promise<string | void>;
   onGoToTrips: () => void;
+  /** Opens this guest's private enquiry with the host. Absent: no Contact Host button. */
+  onContactHost?: () => void;
 };
 
 const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -110,6 +113,7 @@ export function ListingDetail({
   hostVaultAgent,
   isSaved,
   onToggleSave,
+  onContactHost,
   initialCheckInUs,
   initialCheckOutUs,
   initialGuests,
@@ -416,6 +420,17 @@ export function ListingDetail({
                 {(extras?.bathrooms ?? 1) === 1 ? 'bath' : 'baths'} · {extras?.category ?? 'Unique'}
               </p>
             </div>
+            {onContactHost && myAgent !== match.record.signed_action.hashed.content.author && (
+              <button
+                type="button"
+                onClick={onContactHost}
+                data-testid="contact-host"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Contact host</span>
+              </button>
+            )}
           </div>
 
           {/* Host Discounts & Stay Perks */}
@@ -924,7 +939,7 @@ export function ListingDetail({
                 {/* Message to host */}
                 <label className="block">
                   <span className="mb-1 block text-xs font-semibold text-[#231D1A]">
-                    Message to host
+                    Message to host <span className="font-normal text-[#6B625C]">· private, end-to-end encrypted</span>
                   </span>
                   <textarea
                     rows={2}

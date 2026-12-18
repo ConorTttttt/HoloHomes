@@ -1,3 +1,4 @@
+import { DISPUTE_CATEGORY_LABELS } from '../../adapters/privateMessaging';
 import type { BookingView } from '../../adapters/HoloHomesAdapter';
 import { lifecycleOf } from '../../lib/bookingLifecycle';
 import {
@@ -813,7 +814,10 @@ export function mapBookingEventToTransaction(params: {
       type: 'booking_event',
       category: 'informational',
       title: 'Dispute opened',
-      description: kind.DisputeOpened.reason || 'A dispute was opened for this stay.',
+      // The public record holds a category only; any details are in the private conversation.
+      description: DISPUTE_CATEGORY_LABELS[kind.DisputeOpened.reason]
+        ? `A dispute was opened: ${DISPUTE_CATEGORY_LABELS[kind.DisputeOpened.reason]}.`
+        : 'A dispute was opened for this stay.',
       amount: null,
       currency,
       direction: 'neutral',

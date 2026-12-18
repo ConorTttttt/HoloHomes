@@ -1,4 +1,4 @@
-import type { ActionHash, AgentPubKey, BookingMessage, BookingView } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, BookingView } from '../adapters/HoloHomesAdapter';
 import { LIFECYCLE_STATUSES, lifecycleOf, type LifecycleStatus } from '../lib/bookingLifecycle';
 
 /** The booking lifecycle status last seen for a booking (see lib/bookingLifecycle.ts). */
@@ -25,9 +25,12 @@ export function migrateTrackedStatuses(stored: Record<ActionHash, string> | unde
   return out;
 }
 
+/**
+ * Per-identity notification state kept in localStorage. It holds booking statuses only: unread
+ * message state lives on the conductor (private read markers), and no message text or message
+ * timestamps are stored in the browser.
+ */
 export type AgentNotificationState = {
-  /** Last-read timestamp (Unix microseconds) per thread key (`booking_request_hash`). */
-  lastReadByThread: Record<ActionHash, number>;
   /** Last-seen status of host incoming bookings (`request_hash -> status`). */
   hostBookingStatuses: Record<ActionHash, TrackedBookingStatus>;
   /** Last-seen status of guest trips (`request_hash -> status`). */
@@ -60,7 +63,6 @@ export function formatDefaultBookingMessage(nights: number, guests: number): str
 
 export function emptyNotificationState(): AgentNotificationState {
   return {
-    lastReadByThread: {},
     hostBookingStatuses: {},
     guestBookingStatuses: {},
     unseenHostCancellations: [],
@@ -76,7 +78,6 @@ export function loadAgentNotificationState(agentPubKey: AgentPubKey): AgentNotif
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<AgentNotificationState>;
     return {
-      lastReadByThread: parsed.lastReadByThread ?? {},
       hostBookingStatuses: migrateTrackedStatuses(parsed.hostBookingStatuses),
       guestBookingStatuses: migrateTrackedStatuses(parsed.guestBookingStatuses),
       unseenHostCancellations: Array.isArray(parsed.unseenHostCancellations)
@@ -101,60 +102,6 @@ export function saveAgentNotificationState(
   } catch {
     // Ignore quota/private-mode errors
   }
-}
-
-/**
- * Computes unread message counts per thread (`booking_request_hash`) for messages
- * authored by someone other than `myAgent` with `sent_at > lastReadByThread[thread]`.
- */
-export function computeUnreadMessagesByThread(
-  messages: BookingMessage[],
-  myAgent: AgentPubKey,
-  lastReadByThread: Record<ActionHash, number>,
-): Record<ActionHash, number> {
-  const counts: Record<ActionHash, number> = {};
-  for (const msg of messages) {
-    if (msg.sender === myAgent) continue;
-    const threadKey = msg.booking_request_hash;
-    if (!threadKey) continue;
-    const lastRead = lastReadByThread[threadKey] ?? 0;
-    if (msg.sent_at > lastRead) {
-      counts[threadKey] = (counts[threadKey] ?? 0) + 1;
-    }
-  }
-  return counts;
-}
-
-/**
- * Returns a new state with `threadHash` marked read up to `upToTimestampUs`
- * (never moving backwards if already read further).
- */
-export function markThreadRead(
-  state: AgentNotificationState,
-  threadHash: ActionHash,
-  upToTimestampUs: number = Date.now() * 1000,
-): AgentNotificationState {
-  const prev = state.lastReadByThread[threadHash] ?? 0;
-  const nextTs = Math.max(prev, upToTimestampUs);
-  if (nextTs === prev) return state;
-  return {
-    ...state,
-    lastReadByThread: {
-      ...state.lastReadByThread,
-      [threadHash]: nextTs,
-    },
-  };
-}
-
-/**
- * Returns newly arrived messages authored by another peer that were not in `seenMessageIds`.
- */
-export function detectNewIncomingMessages(
-  seenMessageIds: ReadonlySet<string>,
-  nextMessages: BookingMessage[],
-  myAgent: AgentPubKey,
-): BookingMessage[] {
-  return nextMessages.filter((m) => m.sender !== myAgent && !seenMessageIds.has(m.id));
 }
 
 /**

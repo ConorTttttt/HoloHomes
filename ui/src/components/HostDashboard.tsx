@@ -17,7 +17,6 @@ import {
   MessageSquare,
   Pencil,
   Plus,
-  Send,
   Star,
   Tag,
   Trash2,
@@ -49,7 +48,6 @@ import { shortKey } from './Header';
 import { AVAILABLE_AMENITIES } from './FiltersModal';
 import type {
   ActionHash,
-  BookingMessage,
   BookingView,
   BusyRange,
   CancellationPolicy,
@@ -78,8 +76,8 @@ type HostDashboardProps = {
   showDevDetails?: boolean;
   unreadMessagesByThread?: Record<ActionHash, number>;
   unseenCancelledHashes?: ReadonlySet<ActionHash>;
-  messagesVersion?: number;
-  onMarkThreadRead?: (threadHash: ActionHash, upToTsUs?: number) => void;
+  /** Opens a booking's private conversation (App's shared drawer). */
+  onOpenConversation: (booking: BookingView) => void;
   onDismissCancellation?: (requestHash: ActionHash) => void;
   onRefresh: () => Promise<void>;
   onOpenListing: (hash: ActionHash) => void;
@@ -148,8 +146,7 @@ export function HostDashboard({
   showDevDetails = false,
   unreadMessagesByThread = {},
   unseenCancelledHashes,
-  messagesVersion = 0,
-  onMarkThreadRead,
+  onOpenConversation,
   onDismissCancellation,
   onRefresh,
   onOpenListing,
@@ -201,12 +198,7 @@ export function HostDashboard({
   const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
   const [decidingHash, setDecidingHash] = useState<string | null>(null);
 
-  // Host P2P messages drawer & upcoming booking cancellation modal
-  const [messageBooking, setMessageBooking] = useState<BookingView | null>(null);
-  const [threadMessages, setThreadMessages] = useState<BookingMessage[]>([]);
-  const [loadingMessages, setLoadingMessages] = useState(false);
-  const [draftMessage, setDraftMessage] = useState('');
-  const [sendingMessage, setSendingMessage] = useState(false);
+  // Upcoming booking cancellation modal
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
   const [offersFor, setOffersFor] = useState<ListingView | null>(null);
 
@@ -214,41 +206,6 @@ export function HostDashboard({
   useEffect(() => {
     setWLocationAck(false);
   }, [wLoc.point?.lat, wLoc.point?.lng, wLoc.label]);
-
-  useEffect(() => {
-    if (!messageBooking) return;
-    let active = true;
-    setLoadingMessages(true);
-    adapter
-      .getBookingMessages(messageBooking.request_hash)
-      .then((list) => {
-        if (!active) return;
-        setThreadMessages(list);
-        const latestTs = list.reduce((max, m) => Math.max(max, m.sent_at), 0);
-        onMarkThreadRead?.(messageBooking.request_hash, Math.max(latestTs, Date.now() * 1000));
-      })
-      .finally(() => {
-        if (active) setLoadingMessages(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [adapter, messageBooking, messagesVersion, onMarkThreadRead]);
-
-  const handleSendHostMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!messageBooking || !draftMessage.trim()) return;
-    setSendingMessage(true);
-    try {
-      const sent = await adapter.sendBookingMessage(messageBooking.request_hash, draftMessage);
-      setThreadMessages((prev) => [...prev, sent]);
-      setDraftMessage('');
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to send message', true);
-    } finally {
-      setSendingMessage(false);
-    }
-  };
 
   // Availability, Per-Day Pricing & iCal state
   const [selectedCalListing, setSelectedCalListing] = useState<string>(
@@ -1108,7 +1065,7 @@ export function HostDashboard({
                           <LifecycleBadge lifecycle={lifecycleOf(req)} viewer="host" showPayment={false} />
                           <button
                             type="button"
-                            onClick={() => setMessageBooking(req)}
+                            onClick={() => onOpenConversation(req)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
                           >
                             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1124,12 +1081,6 @@ export function HostDashboard({
                           </button>
                         </div>
                       </div>
-
-                      {req.request.message && (
-                        <p className="mt-3 rounded-xl bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A]">
-                          “{req.request.message}”
-                        </p>
-                      )}
 
                       {hasConflict && (
                         <div
@@ -1162,7 +1113,7 @@ export function HostDashboard({
                                 [req.request_hash]: e.target.value,
                               }))
                             }
-                            placeholder="Optional note sent when you Accept or Decline this request (use Messages to chat)…"
+                            placeholder="Optional note to the guest, sent privately with your answer…"
                             className="flex-1 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
                           />
 
@@ -1252,7 +1203,7 @@ export function HostDashboard({
                           <LifecycleBadge lifecycle={lc} viewer="host" />
                           <button
                             type="button"
-                            onClick={() => setMessageBooking(req)}
+                            onClick={() => onOpenConversation(req)}
                             className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
                           >
                             <MessageSquare className="h-3 w-3" aria-hidden="true" />
@@ -1296,10 +1247,9 @@ export function HostDashboard({
                           onCancel={lc.actions.can_escrow_cancel ? () => setCancelTarget(req) : undefined}
                         />
                       )}
-                      {req.response?.decision === 'Cancelled' && req.response.note && (
+                      {req.response?.decision === 'Cancelled' && (
                         <p className="rounded-lg bg-white/80 px-3 py-1.5 text-[11px] text-[#6B625C] border border-[#C83E37]/20">
-                          <span className="font-semibold text-[#231D1A]">Cancellation reason: </span>
-                          {req.response.note}
+                          Any reason given is in this booking's private messages.
                         </p>
                       )}
                     </div>
@@ -2610,104 +2560,6 @@ export function HostDashboard({
                   )}
                 </div>
               </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {/* Host P2P Messages Drawer (accessible for Pending, Accepted, Declined & Cancelled requests) */}
-      {messageBooking &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="host-messages-drawer-title"
-            className="fixed inset-0 z-50 flex justify-end bg-[#2B2320]/40 backdrop-blur-[2px]"
-          >
-            <div className="flex h-full w-full max-w-md flex-col border-l border-[#E8E2D9] bg-white shadow-2xl">
-              <div className="border-b border-[#E8E2D9] px-5 py-4">
-                <div className="flex items-center justify-between">
-                  <h2
-                    id="host-messages-drawer-title"
-                    className="font-editorial text-lg font-semibold text-[#231D1A]"
-                  >
-                    Guest Messages
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setMessageBooking(null)}
-                    aria-label="Close messages drawer"
-                    className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
-                  >
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </button>
-                </div>
-                <p className="mt-1 text-xs text-[#6B625C]">
-                  {listingsMap[messageBooking.request.listing_hash]?.listing.title ?? 'Your Listing'} ·{' '}
-                  {formatRangeShort(
-                    messageBooking.request.check_in,
-                    messageBooking.request.check_out,
-                  )}
-                  {messageBooking.response ? ` (${messageBooking.response.decision})` : ' (Pending)'}
-                </p>
-                <div className="mt-2.5 flex items-center gap-1.5 rounded-lg bg-[#F4EDE4] px-2.5 py-1.5 text-[11px] font-medium text-[#6B625C]">
-                  <Lock className="h-3.5 w-3.5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
-                  <span>Direct P2P Holochain thread · Synced across host &amp; guest</span>
-                </div>
-              </div>
-
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF9F6] p-5">
-                {loadingMessages ? (
-                  <p className="text-center text-xs text-[#6B625C]">Loading thread…</p>
-                ) : threadMessages.length === 0 ? (
-                  <p className="text-center text-xs text-[#6B625C]">
-                    No messages yet in this thread.
-                  </p>
-                ) : (
-                  threadMessages.map((msg) => {
-                    const mine = msg.sender === adapter.myAgent;
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
-                      >
-                        <span className="mb-1 text-[11px] text-[#6B625C]">{msg.sender_label}</span>
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                            mine
-                              ? 'bg-[#2B2320] text-white'
-                              : 'border border-[#E8E2D9] bg-white text-[#231D1A]'
-                          }`}
-                        >
-                          {msg.body}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-              <form
-                onSubmit={handleSendHostMessage}
-                className="flex items-center gap-2 border-t border-[#E8E2D9] bg-white p-4"
-              >
-                <input
-                  type="text"
-                  value={draftMessage}
-                  onChange={(e) => setDraftMessage(e.target.value)}
-                  placeholder="Write a reply to your guest…"
-                  aria-label="Host message text"
-                  className="flex-1 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={sendingMessage || !draftMessage.trim()}
-                  aria-label="Send host message"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B2320] text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] disabled:opacity-50 cursor-pointer"
-                >
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </form>
             </div>
           </div>,
           document.body,

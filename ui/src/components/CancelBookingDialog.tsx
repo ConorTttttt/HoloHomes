@@ -174,6 +174,9 @@ export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose
             <span className="mb-1.5 block text-xs font-semibold text-[#231D1A]">
               Optional note to {viewer === 'host' ? 'the guest' : 'your host'}
             </span>
+            <span className="mb-1.5 block text-[11px] text-[#6B625C]">
+              Sent privately in this booking's messages. The public record shows only that the booking was cancelled.
+            </span>
             <textarea
               rows={3}
               value={reason}

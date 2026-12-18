@@ -1,5 +1,6 @@
 import {
   AppWebsocket,
+  SignalType,
   type ActionHash,
   type AgentPubKey,
   type Record as HcRecord,
@@ -38,6 +39,14 @@ export type PrivateLocationFn =
   | 'get_arrival_info'
   | 'ask_host_for_arrival_info'
   | 'acknowledge_arrival_info';
+
+/** Private messaging externs (docs/PRIVATE_MESSAGING.md). */
+export type PrivateMessagingFn =
+  | 'send_private_message'
+  | 'get_conversation_messages'
+  | 'get_private_conversations'
+  | 'sync_private_messages'
+  | 'mark_conversation_read';
 export type ListingStatus = 'Active' | 'Archived';
 export type SearchMethod = 'Geohash' | 'H3' | 'Both';
 export type BookingDecision = 'Accepted' | 'Declined' | 'Withdrawn' | 'Cancelled';
@@ -143,15 +152,6 @@ export type BookingResponse = {
   decision: BookingDecision;
   note: string;
   accepted_response_hash?: ActionHash | null;
-};
-
-export type MessageView = {
-  message_hash: ActionHash;
-  listing_hash: ActionHash;
-  booking_request_hash: ActionHash | null;
-  sender: AgentPubKey;
-  body: string;
-  sent_at: number;
 };
 
 export type BookingView = {
@@ -356,26 +356,17 @@ export class Api {
     return this.call<BookingView[]>('rentals', 'get_my_bookings');
   }
 
-  // P2P host–guest messaging
-  sendMessage(input: {
-    listing_hash?: ActionHash | null;
-    booking_request_hash?: ActionHash | null;
-    body: string;
-  }) {
-    return this.call<MessageView>('rentals', 'send_message', {
-      listing_hash: null,
-      booking_request_hash: null,
-      ...input,
+  // Private messaging. Payloads and answers carry raw hashes; HolochainAdapter converts them.
+  // There is no plaintext path: if a message cannot be sealed and published, the call fails.
+  privateMessagingCall<T>(fn: PrivateMessagingFn, payload: unknown = null) {
+    return this.call<T>('rentals', fn, payload);
+  }
+
+  /** App signals from this conductor (hash-only messaging hints among them). */
+  onAppSignal(listener: (payload: unknown) => void): () => void {
+    return this.client.on('signal', (signal) => {
+      if (signal.type === SignalType.App) listener(signal.value.payload);
     });
-  }
-  getMessagesForBooking(bookingRequestHash: ActionHash) {
-    return this.call<MessageView[]>('rentals', 'get_messages_for_booking', bookingRequestHash);
-  }
-  getMessagesForListing(listingHash: ActionHash) {
-    return this.call<MessageView[]>('rentals', 'get_messages_for_listing', listingHash);
-  }
-  getMyMessages() {
-    return this.call<MessageView[]>('rentals', 'get_my_messages');
   }
 
   // Reviews

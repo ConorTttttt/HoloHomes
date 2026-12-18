@@ -1,3 +1,4 @@
+import { DISPUTE_CATEGORY_LABELS } from '../adapters/privateMessaging';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
@@ -196,6 +197,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [disputeReason, setDisputeReason] = useState('');
+  const [disputeCategory, setDisputeCategory] = useState('other');
   const [showDispute, setShowDispute] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const collecting = useRef(false);
@@ -647,10 +649,21 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
 
           {showDispute && (
             <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                value={disputeCategory}
+                onChange={e => setDisputeCategory(e.target.value)}
+                aria-label="Dispute category"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs focus:border-[#B86B21] focus:outline-none"
+              >
+                {Object.entries(DISPUTE_CATEGORY_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{value === 'other' ? 'Other' : label}</option>
+                ))}
+              </select>
               <input
                 value={disputeReason}
                 onChange={e => setDisputeReason(e.target.value)}
-                placeholder="What went wrong? The escrow executor reads this."
+                placeholder="What went wrong? Sent privately to the other party."
+                aria-label="Dispute details"
                 className="flex-1 rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs focus:border-[#B86B21] focus:outline-none"
               />
               {button('Open dispute', confirmFirst(
@@ -658,7 +671,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
                 'Open a dispute? The funds stay locked until the escrow service resolves it; neither of you can release them meanwhile.',
                 () =>
                   act('Open dispute', async () => {
-                    await sendEscrowSignal(ctx, view, 'dispute', disputeReason.trim() || 'No reason given');
+                    // Only the category is public; the details go into the private conversation.
+                    await sendEscrowSignal(ctx, view, 'dispute', disputeReason.trim(), disputeCategory);
                     setShowDispute(false);
                   }, 'Dispute opened. The funds stay locked until the escrow service resolves it.'),
               ), 'danger')}

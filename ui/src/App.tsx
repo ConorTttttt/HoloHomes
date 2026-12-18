@@ -5,7 +5,6 @@ import {
   getHoloHomesAdapter,
   isHolochainLauncherEnv,
   type ActionHash,
-  type BookingMessage,
   type BookingView,
   type BusyRange,
   type GeoPoint,
@@ -23,12 +22,9 @@ import {
 import { countNights, formatRangeShort } from './lib/dates';
 import { executorDelayMessage, lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
 import {
-  computeUnreadMessagesByThread,
   detectBookingStatusTransitions,
-  detectNewIncomingMessages,
   emptyNotificationState,
   loadAgentNotificationState,
-  markThreadRead,
   saveAgentNotificationState,
   type AgentNotificationState,
 } from './lib/notifications';
@@ -55,6 +51,11 @@ import { SaveToListModal } from './components/SaveToListModal';
 import { CompareBar } from './components/CompareBar';
 import { CompareModal } from './components/CompareModal';
 import { TripsView } from './components/TripsView';
+import { MessagesInbox } from './components/MessagesInbox';
+import { PrivateConversationDrawer, type OpenConversation } from './components/PrivateConversationDrawer';
+import { targetOf, type ConversationSummary } from './adapters/privateMessaging';
+import { clearConversationStore } from './lib/messaging/conversationStore';
+import { noticeToasts, totalUnread, unreadByBooking } from './lib/messaging/notices';
 // Hosting is a separate mode: its dashboard (wizard, pricing manager) loads on first use.
 const HostDashboard = lazy(() => import('./components/HostDashboard').then((m) => ({ default: m.HostDashboard })));
 import { IdentityDrawer } from './components/IdentityDrawer';
@@ -158,8 +159,11 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   // Live P2P notifications & unread state (per-agent persisted in localStorage)
-  const [allMessages, setAllMessages] = useState<BookingMessage[]>([]);
-  const [messagesVersion, setMessagesVersion] = useState(0);
+  // Private conversations: summaries only (no message text) for badges and the inbox.
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [conversationsError, setConversationsError] = useState<string | null>(null);
+  const [conversationsLoaded, setConversationsLoaded] = useState(false);
+  const [openConversation, setOpenConversation] = useState<OpenConversation | null>(null);
   const [notifState, setNotifState] = useState<AgentNotificationState>(() =>
     emptyNotificationState(),
   );
@@ -167,7 +171,8 @@ export default function App() {
   const notifBaselineSeededRef = useRef(false);
   /** Bookings already told about the current executor delay, by "viewer:request". */
   const delayNotifiedRef = useRef(new Set<string>());
-  const seenMessageIdsRef = useRef<Set<string>>(new Set());
+  /** Incoming message hashes already announced by a toast (this session, this identity). */
+  const announcedMessagesRef = useRef<Set<ActionHash>>(new Set());
   const pollInFlightRef = useRef(false);
   // Every booking fetch takes a number; one that finishes after a newer fetch started is
   // dropped, so a slow background poll never overwrites what a fresh refresh just showed.
@@ -203,7 +208,12 @@ export default function App() {
     setNotifState(loaded);
     notifStateRef.current = loaded;
     notifBaselineSeededRef.current = false;
-    seenMessageIdsRef.current = new Set();
+    // A new identity: drop everything decrypted for the previous one.
+    announcedMessagesRef.current = new Set();
+    clearConversationStore();
+    setConversations([]);
+    setConversationsLoaded(false);
+    setOpenConversation(null);
 
     const loadedOnboarding = loadOnboardingPreferences(adapter.myAgent);
     setOnboardingPrefs(loadedOnboarding);
@@ -212,13 +222,6 @@ export default function App() {
       new URLSearchParams(window.location.search).has('walletScenario');
     setOnboardingOpen(!hasScenarioParam && shouldShowOnboarding(loadedOnboarding));
   }, [adapter]);
-
-  const handleMarkThreadRead = useCallback(
-    (threadHash: ActionHash, upToTsUs?: number) => {
-      updateNotifState((prev) => markThreadRead(prev, threadHash, upToTsUs));
-    },
-    [updateNotifState],
-  );
 
   const handleDismissCancellation = useCallback(
     (requestHash: ActionHash) => {
@@ -566,6 +569,56 @@ export default function App() {
     notifyWalletMutation('bookings-updated');
   }, [runSearch, refreshUserState]);
 
+  /** Syncs incoming private messages (receipts them) and refreshes the conversation list. */
+  const refreshConversations = useCallback(
+    async (hostedRequests: ReadonlySet<ActionHash>, announce: boolean) => {
+      if (!adapter) return;
+      try {
+        const outcome = await adapter.syncPrivateMessages().catch(() => null);
+        const list = await adapter.getPrivateConversations();
+        setConversations(list);
+        setConversationsError(null);
+        if (outcome) {
+          const toasts = noticeToasts(outcome.new_messages, announcedMessagesRef.current, adapter.myAgent, hostedRequests);
+          if (announce) for (const t of toasts) showToast(t);
+        }
+      } catch (err) {
+        setConversationsError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setConversationsLoaded(true);
+      }
+    },
+    [adapter, showToast],
+  );
+
+  const incomingRequestsRef = useRef<BookingView[]>([]);
+  const hostedRequestSet = () => new Set(incomingRequestsRef.current.map((r) => r.request_hash));
+
+  const openBookingConversation = useCallback(
+    (booking: BookingView) => {
+      const asGuest = booking.request_record.signed_action.hashed.content.author === adapter?.myAgent;
+      setOpenConversation({
+        target: { type: 'Booking', request_hash: booking.request_hash },
+        title: allListingsLookupRef.current[booking.request.listing_hash]?.title ?? 'Your stay',
+        heading: asGuest ? 'Messages with your host' : 'Messages with your guest',
+      });
+    },
+    [adapter],
+  );
+
+  const openSummaryConversation = useCallback(
+    (summary: ConversationSummary) => {
+      const listingHash =
+        summary.listing_hash ?? (summary.context.type === 'Enquiry' ? summary.context.listing_hash : null);
+      setOpenConversation({
+        target: targetOf(summary.context),
+        title: (listingHash && allListingsLookupRef.current[listingHash]?.title) || 'A listing',
+        heading: summary.my_role === 'Host' ? 'Messages with your guest' : 'Messages with your host',
+      });
+    },
+    [],
+  );
+
   // Lightweight 5s background poll when tab is visible: refreshes trips, incoming requests,
   // and P2P messages, firing toasts on newly arrived messages & booking status transitions.
   const pollLiveActivity = useCallback(async () => {
@@ -573,11 +626,7 @@ export default function App() {
     pollInFlightRef.current = true;
     const gen = ++bookingsGenRef.current;
     try {
-      const [trips, hosted, msgs] = await Promise.all([
-        adapter.getMyBookings(),
-        adapter.getMyListings(),
-        adapter.getMyMessages(),
-      ]);
+      const [trips, hosted] = await Promise.all([adapter.getMyBookings(), adapter.getMyListings()]);
 
       const hostReqs: BookingView[] = [];
       await Promise.all(
@@ -601,7 +650,7 @@ export default function App() {
       setMyBookings(trips);
       setMyListings(hosted);
       setIncomingRequests(hostReqs);
-      setAllMessages(msgs);
+      incomingRequestsRef.current = hostReqs;
 
       const lookup: Record<ActionHash, Listing> = { ...allListingsLookupRef.current };
       for (const h of hosted) {
@@ -609,35 +658,9 @@ export default function App() {
       }
 
       const isPostBoot = notifBaselineSeededRef.current;
-      const newIncomingMsgs = detectNewIncomingMessages(
-        seenMessageIdsRef.current,
-        msgs,
-        adapter.myAgent,
-      );
-
-      if (newIncomingMsgs.length > 0) {
-        setMessagesVersion((v) => v + 1);
-      }
-
-      for (const m of msgs) {
-        seenMessageIdsRef.current.add(m.id);
-      }
-
-      if (isPostBoot && newIncomingMsgs.length > 0) {
-        const latest = newIncomingMsgs[newIncomingMsgs.length - 1];
-        const matchingReq =
-          hostReqs.find((r) => r.request_hash === latest.booking_request_hash) ??
-          trips.find((t) => t.request_hash === latest.booking_request_hash);
-        const title = matchingReq
-          ? lookup[matchingReq.request.listing_hash]?.title ?? 'a stay'
-          : 'a stay';
-        const where = hostReqs.some((r) => r.request_hash === latest.booking_request_hash)
-          ? 'Host → Requests'
-          : 'My Trips';
-        showToast(
-          `New message from ${latest.sender_label} on ${title} (${where})`,
-        );
-      }
+      // Generic, content-free notices; messages that arrived while the app was closed are
+      // counted as unread but not toasted.
+      await refreshConversations(new Set(hostReqs.map((r) => r.request_hash)), isPostBoot);
 
       const prevNotif = notifStateRef.current;
       const hostDiff = detectBookingStatusTransitions(prevNotif.hostBookingStatuses, hostReqs);
@@ -707,7 +730,7 @@ export default function App() {
     } finally {
       pollInFlightRef.current = false;
     }
-  }, [adapter, showToast, updateNotifState]);
+  }, [adapter, showToast, updateNotifState, refreshConversations]);
 
   useEffect(() => {
     if (!adapter) return;
@@ -732,15 +755,8 @@ export default function App() {
     };
   }, [adapter, pollLiveActivity]);
 
-  const unreadMessagesByThread = useMemo(
-    () =>
-      computeUnreadMessagesByThread(
-        allMessages,
-        adapter?.myAgent ?? '',
-        notifState.lastReadByThread,
-      ),
-    [allMessages, adapter, notifState.lastReadByThread],
-  );
+  const unreadMessagesByThread = useMemo(() => unreadByBooking(conversations), [conversations]);
+  const messagesUnreadCount = useMemo(() => totalUnread(conversations), [conversations]);
 
   const unseenCancelledSet = useMemo(
     () => new Set(notifState.unseenHostCancellations),
@@ -1099,6 +1115,7 @@ export default function App() {
         upcomingTripsCount={upcomingTripsCount}
         tripsUnreadCount={tripsUnreadCount}
         hostUnreadCount={hostUnreadCount}
+        messagesUnreadCount={messagesUnreadCount}
       />
 
       {/* EXPLORE VIEW */}
@@ -1370,6 +1387,13 @@ export default function App() {
               setDetailPrefillWindow(null);
               setActiveView('trips');
             }}
+            onContactHost={() =>
+              setOpenConversation({
+                target: { type: 'Enquiry', listing_hash: selectedDetailMatch.listing_hash, guest: adapter.myAgent },
+                title: selectedDetailMatch.listing.title,
+                heading: 'Ask the host',
+              })
+            }
           />
         </main>
       )}
@@ -1409,8 +1433,7 @@ export default function App() {
             identityLinks={myIdentityLinks}
             currency={currency}
             unreadMessagesByThread={unreadMessagesByThread}
-            messagesVersion={messagesVersion}
-            onMarkThreadRead={handleMarkThreadRead}
+            onOpenConversation={openBookingConversation}
             onOpenListing={(h) => openListingDetail(h)}
             onOpenIdentity={() => setActiveView('account')}
             onReviewSubmitted={refreshAll}
@@ -1441,8 +1464,7 @@ export default function App() {
               showDevDetails={drawIndexCells}
               unreadMessagesByThread={unreadMessagesByThread}
               unseenCancelledHashes={unseenCancelledSet}
-              messagesVersion={messagesVersion}
-              onMarkThreadRead={handleMarkThreadRead}
+              onOpenConversation={openBookingConversation}
               onDismissCancellation={handleDismissCancellation}
               onRefresh={refreshAll}
               onOpenListing={(h) => openListingDetail(h)}
@@ -1450,6 +1472,34 @@ export default function App() {
             />
           </Suspense>
         </main>
+      )}
+
+      {/* PRIVATE MESSAGES */}
+      {activeView === 'messages' && (
+        <main className="flex-1">
+          <MessagesInbox
+            conversations={conversations}
+            loading={!conversationsLoaded}
+            error={conversationsError}
+            listingsByHash={allListingsLookup}
+            bookingsByHash={Object.fromEntries(
+              [...myBookings, ...incomingRequests].map((b) => [b.request_hash, b] as const),
+            )}
+            onOpen={openSummaryConversation}
+          />
+        </main>
+      )}
+
+      {openConversation && (
+        <PrivateConversationDrawer
+          key={JSON.stringify(openConversation.target)}
+          adapter={adapter}
+          conversation={openConversation}
+          onClose={() => setOpenConversation(null)}
+          onOpen={setOpenConversation}
+          onRead={() => void refreshConversations(hostedRequestSet(), false)}
+          onToast={showToast}
+        />
       )}
 
       {/* TRAVEL WALLET VIEW */}

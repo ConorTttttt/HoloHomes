@@ -7,6 +7,18 @@ import {
 import { hasBusyConflict, mergeBusyRanges, subtractBusyRange } from '../lib/dates';
 import { CURRENCY_OPTIONS, type CurrencyCode } from '../lib/currency';
 import { mockNonEscrowLifecycle } from './mockLifecycle';
+import { MockMessaging, type MockParties } from './mockMessaging';
+import type {
+  ConversationContext,
+  ConversationPage,
+  ConversationSummary,
+  ConversationTarget,
+  MessageCursor,
+  MessageKind,
+  PrivateMessageView,
+  PrivateMessagingAdapter,
+  SyncOutcome,
+} from './privateMessaging';
 import {
   resolvePhotoUrl as resolveLocalPhotoUrl,
   storePhoto as storeLocalPhoto,
@@ -15,7 +27,6 @@ import type {
   ActionHash,
   AgentPubKey,
   BookingDecision,
-  BookingMessage,
   BookingRequest,
   BookingResponse,
   BookingView,
@@ -43,6 +54,7 @@ import type {
 import {
   buildInitialSeedState,
   MY_AGENT_PUBKEY,
+  SEED_CONVERSATION_MESSAGES,
   SEED_STORAGE_VERSION,
   type MockPrivateProperty,
   type PersistedMockState,
@@ -97,7 +109,7 @@ function makeRecord<T>(hash: ActionHash, author: AgentPubKey, entry: T): HcRecor
   };
 }
 
-export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter {
+export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
   public readonly myAgent: AgentPubKey = MY_AGENT_PUBKEY;
   private state: PersistedMockState;
   private latencyMs = 0;
@@ -106,7 +118,17 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
   constructor(options?: { persist?: boolean; initialState?: PersistedMockState }) {
     this.persistToStorage = options?.persist ?? typeof window !== 'undefined';
     this.state = options?.initialState ?? this.loadState();
+    this.messaging = new MockMessaging(() => this.myAgent, (context) => this.conversationParties(context));
+    for (const m of SEED_CONVERSATION_MESSAGES) {
+      const parties = this.conversationParties({ type: 'Booking', request_hash: m.request_hash });
+      if (!parties) continue;
+      const [from, to] = m.from === 'guest' ? [parties.guest, parties.host] : [parties.host, parties.guest];
+      this.messaging.seed({ type: 'Booking', request_hash: m.request_hash }, from, to, m.body, m.kind, nowUs() - m.ago_us, true);
+    }
   }
+
+  /** Private conversations: held in memory only, never in the mock's localStorage state. */
+  private readonly messaging: MockMessaging;
 
   private loadState(): PersistedMockState {
     if (this.persistToStorage && typeof window !== 'undefined' && window.localStorage) {
@@ -407,19 +429,12 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
       response_hash: null,
       response: null,
     };
+    // As the zome: the public request carries no free text; the note goes into the private
+    // booking conversation.
+    bookingView.request = { ...input, message: '' };
+    bookingView.request_record = makeRecord(requestHash, this.myAgent, { ...input, message: '' });
     this.state.bookings.unshift(bookingView);
-    if (input.message.trim()) {
-      this.state.messages[requestHash] = [
-        {
-          id: `msg-${Date.now()}`,
-          booking_request_hash: requestHash,
-          sender: this.myAgent,
-          sender_label: 'You',
-          body: input.message.trim(),
-          sent_at: nowUs(),
-        },
-      ];
-    }
+    this.messaging.sendNote(requestHash, 'BookingRequestNote', input.message);
     this.saveState();
     return record;
   }
@@ -438,7 +453,6 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
       throw new Error('Only pending booking requests can be withdrawn');
     }
     this.state.bookings.splice(idx, 1);
-    delete this.state.messages[requestHash];
     this.saveState();
   }
 
@@ -468,11 +482,12 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     const response: BookingResponse = {
       request_hash: bookingRequestHash,
       decision: 'Cancelled',
-      note: reason?.trim() ?? '',
+      note: '',
     };
     const record = makeRecord(responseHash, this.myAgent, response);
     booking.response_hash = responseHash;
     booking.response = response;
+    this.messaging.sendNote(bookingRequestHash, 'CancellationReason', reason ?? '');
     this.saveState();
     return record;
   }
@@ -503,11 +518,16 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     const response: BookingResponse = {
       request_hash: input.request_hash,
       decision: input.decision,
-      note: input.note.trim(),
+      note: '',
     };
     const record = makeRecord(responseHash, this.myAgent, response);
     booking.response_hash = responseHash;
     booking.response = response;
+    this.messaging.sendNote(
+      input.request_hash,
+      input.decision === 'Accepted' ? 'AcceptanceNote' : 'DeclineNote',
+      input.note,
+    );
     this.saveState();
     return record;
   }
@@ -789,41 +809,63 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     return this.createExternalLink(simulatedVaultPubKey, fakeEd25519Sig);
   }
 
-  async getBookingMessages(bookingRequestHash: ActionHash): Promise<BookingMessage[]> {
-    await this.maybeDelay();
-    return [...(this.state.messages[bookingRequestHash] ?? [])].sort(
-      (a, b) => a.sent_at - b.sent_at,
-    );
-  }
+  // ---------------------------------------------------------------------------
+  // Private messaging (mirrors coordinator/src/message.rs; no encryption in the mock)
+  // ---------------------------------------------------------------------------
 
-  async getMyMessages(): Promise<BookingMessage[]> {
-    await this.maybeDelay();
-    return Object.values(this.state.messages)
-      .flat()
-      .sort((a, b) => a.sent_at - b.sent_at);
-  }
-
-  async sendBookingMessage(
-    bookingRequestHash: ActionHash,
-    body: string,
-  ): Promise<BookingMessage> {
-    await this.maybeDelay();
-    const trimmed = body.trim();
-    if (!trimmed) {
-      throw new Error('Message cannot be empty');
+  private conversationParties(context: ConversationContext): MockParties | null {
+    const listingHost = (listingHash: ActionHash) =>
+      this.state.listings.find((l) => l.listing_hash === listingHash)?.record.signed_action.hashed.content.author ?? null;
+    if (context.type === 'Enquiry') {
+      const host = listingHost(context.listing_hash);
+      return host ? { host, guest: context.guest, listing_hash: context.listing_hash, check_out: null } : null;
     }
-    const msg: BookingMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      booking_request_hash: bookingRequestHash,
-      sender: this.myAgent,
-      sender_label: 'You',
-      body: trimmed,
-      sent_at: nowUs(),
+    const booking = this.state.bookings.find((b) => b.request_hash === context.request_hash);
+    if (!booking) return null;
+    const host = listingHost(booking.request.listing_hash);
+    if (!host) return null;
+    return {
+      host,
+      guest: booking.request_record.signed_action.hashed.content.author,
+      listing_hash: booking.request.listing_hash,
+      check_out: booking.request.check_out,
     };
-    const existing = this.state.messages[bookingRequestHash] ?? [];
-    this.state.messages[bookingRequestHash] = [...existing, msg];
-    this.saveState();
-    return msg;
+  }
+
+  async sendPrivateMessage(target: ConversationTarget, body: string, messageId: string): Promise<PrivateMessageView> {
+    await this.maybeDelay();
+    return this.messaging.send(target, body, messageId);
+  }
+
+  async getConversationMessages(
+    target: ConversationTarget,
+    opts: { before?: MessageCursor | null; after?: MessageCursor | null; limit?: number } = {},
+  ): Promise<ConversationPage> {
+    await this.maybeDelay();
+    return this.messaging.page(target, opts);
+  }
+
+  async getPrivateConversations(opts: { includePreview?: boolean } = {}): Promise<ConversationSummary[]> {
+    await this.maybeDelay();
+    return this.messaging.conversations(opts.includePreview ?? false);
+  }
+
+  async syncPrivateMessages(): Promise<SyncOutcome> {
+    await this.maybeDelay();
+    return this.messaging.sync();
+  }
+
+  async markConversationRead(target: ConversationTarget, messages: ActionHash[], sendReadReceipt = false): Promise<number> {
+    await this.maybeDelay();
+    return this.messaging.markRead(target, messages, sendReadReceipt);
+  }
+
+  /** Test helper: a message from the other participant, as if it had arrived over the network. */
+  receiveMockMessage(requestHash: ActionHash, body: string, kind: MessageKind = 'Text') {
+    const parties = this.conversationParties({ type: 'Booking', request_hash: requestHash });
+    if (!parties) throw new Error('Booking request not found');
+    const from = parties.host === this.myAgent ? parties.guest : parties.host;
+    this.messaging.seed({ type: 'Booking', request_hash: requestHash }, from, this.myAgent, body, kind, nowUs());
   }
 
   async getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]> {

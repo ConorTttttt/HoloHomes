@@ -300,7 +300,17 @@ test('cancelBooking cancels upcoming accepted stays and releases busy ranges', a
 
   const cancelledRecord = await adapter.cancelBooking(requestHash, 'Plans changed');
   assert.equal(cancelledRecord.entry.Present?.decision, 'Cancelled');
-  assert.equal(cancelledRecord.entry.Present?.note, 'Plans changed');
+  // The public record carries no free text; the reason is in the private booking conversation.
+  assert.equal(cancelledRecord.entry.Present?.note, '');
+  const thread = await adapter.getConversationMessages({ type: 'Booking', request_hash: requestHash });
+  assert.deepEqual(
+    thread.messages.map((m) => (m.content.state === 'Readable' ? [m.content.kind, m.content.body] : null)),
+    [
+      ['BookingRequestNote', 'Upcoming trip to cancel'],
+      ['AcceptanceNote', 'See you soon'],
+      ['CancellationReason', 'Plans changed'],
+    ],
+  );
 
   const busyAfter = await adapter.getBusyRangesForListing(targetListing.listing_hash);
   assert.equal(

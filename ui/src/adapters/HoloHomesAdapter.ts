@@ -8,6 +8,7 @@ import type {
   PublicAreaResolution,
   PublicLocationEncoding,
 } from './privateLocation';
+import type { PrivateMessagingAdapter } from './privateMessaging';
 
 /**
  * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
@@ -238,16 +239,6 @@ export type IdentityLink = {
   linked_agent: AgentPubKey;
 };
 
-/** v2 Encrypted P2P message prototype scoped to a booking request hash. */
-export type BookingMessage = {
-  id: string;
-  booking_request_hash: ActionHash;
-  sender: AgentPubKey;
-  sender_label: string;
-  body: string;
-  sent_at: number; // Unix microseconds
-};
-
 /** Named guest trip wishlist collection persisted via the adapter. */
 export type SavedTripList = {
   id: string;
@@ -262,7 +253,10 @@ export type StoredPhotoResult = {
   contentHash: string;
 };
 
-export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter> {
+/**
+ * Private messaging is required: there is no plaintext messaging path (docs/PRIVATE_MESSAGING.md).
+ */
+export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, PrivateMessagingAdapter {
   readonly myAgent: AgentPubKey;
 
   // Listings and search (mirrors Holochain v1 rentals zome)
@@ -362,13 +356,10 @@ export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter> {
   deleteSavedTripList(listId: string): Promise<SavedTripList[]>;
   toggleListingInTripList(listId: string, listingHash: ActionHash): Promise<SavedTripList[]>;
 
-  // v2 & preview helpers (gossip latency, simulated Flowsta Vault, P2P messages, host date blocking)
+  // v2 & preview helpers (gossip latency, simulated Flowsta Vault, host date blocking)
   simulateFlowstaVaultLink(): Promise<ActionHash>;
   getSimulatedLatencyMs(): number;
   setSimulatedLatencyMs(ms: number): void;
-  getBookingMessages(bookingRequestHash: ActionHash): Promise<BookingMessage[]>;
-  getMyMessages(): Promise<BookingMessage[]>;
-  sendBookingMessage(bookingRequestHash: ActionHash, body: string): Promise<BookingMessage>;
   getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]>;
   getHostBlockedRanges(listingHash: ActionHash): Promise<BusyRange[]>;
   blockHostDateRange(listingHash: ActionHash, range: BusyRange): Promise<BusyRange[]>;
