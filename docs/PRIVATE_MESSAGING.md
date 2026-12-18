@@ -144,6 +144,9 @@ get_conversation_messages: sees the receipt → "Delivered"
 - **Bounded retries.** The UI retries automatically only errors that wrote nothing (head moved, missing
   dependency), at most four attempts. Anything else (timeout, closed socket) is shown as **Not sent** with a Retry
   button that reuses the id, so even an uncertain outcome cannot duplicate.
+- **Background writes.** Syncing writes receipts and read markers on the agent's own chain while the person may be
+  booking or paying. A write that loses that race is refused with "source chain head has moved", meaning nothing was
+  written. Every HoloHomes call from the UI and from `HoloHomesClient` retries it (`isRetryableHoloHomesWrite`).
 - **Deduplication and ordering.** Messages are keyed by action hash. They are ordered by the index link's timestamp,
   then by hash, which gives the same order on every conductor. Concurrent sends from both sides are both kept.
 - **States.** **Sending** (local), **Sent** (published, no evidence from the recipient), **Delivered** (the
