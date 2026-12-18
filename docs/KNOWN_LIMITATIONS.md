@@ -87,16 +87,15 @@ holds**. Nothing is stored as "the" state. This has consequences:
   validation cannot prove that no other review exists.
 - **Escrow review rules are coordinator-enforced.** "No review before settlement" is checked by the coordinator, not by
   integrity validation. Enforcing it in validation needs an integrity change and so a new DNA hash.
-- **A participant returning from offline can take up to about a minute to catch up.** A restarted conductor comes
-  back under a new network address (kitsune2's transport in Holochain 0.7.1 does not keep its identity). Its peers
-  must first learn that address at their next bootstrap poll: at least every 30 s on HoloHomes test networks, while
-  Holochain's own default grows to 5 minutes. The records it missed then arrive at their authors' next publish retry
-  (60 s at first, backing off to 5 minutes) or by gossip. Measured on test networks: a guest read the host's
-  acceptance 62 s after restarting in one run and 1.6 s in another, a host's Unyt cell received a lock 60 s after restarting, and a restarted executor
-  locked a waiting payment after 68 s. With Holochain's default polling, a restarted executor received nothing for
-  over 2 minutes. A peer that was online when a record was published reads it in 1–3 s. Until it catches up, the
-  returning participant shows its last known state, such as a request still awaiting the host, and never a state that
-  offers a wrong money action. See [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts).
+- **A participant returning from offline: seconds to about a minute, and longer with Holochain's defaults.**
+  Measured with live test 18 on HoloHomes test-network settings ([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md)):
+  after a 45 s drop-out a participant is caught up in 3–7 s; after a 150 s outage in 23–47 s; after restarting their
+  conductor in about 65 s (requests sent before the restarted node knows its relay address wait out Holochain's
+  60 s request timeout). With Holochain's own defaults (the launcher, hc-spin), an outage long enough to break the
+  connection can leave the participant excluded as an *unresponsive peer* for up to about 15 minutes; the 300 s+
+  catch-up seen in Alpha 1.1 messaging tests was this. Until it catches up, the returning participant shows its
+  last known state (the inbox says when it last checked and that it is catching up), never a state that offers a
+  wrong money action. See also [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts).
 - **A record written just before its author goes offline** may not have been published yet. Nobody else can read it
   until the author is back online (suite 14, INT 2: a host's acceptance reached the guest 6 s after the host's
   conductor restarted, and not at all while it was offline).
