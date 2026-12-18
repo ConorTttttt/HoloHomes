@@ -90,10 +90,12 @@ No money was lost, duplicated or released early in either configuration. The exe
 later: an executor restart delays locks, settlements and refunds until its peers find it again.
 
 HoloHomes test networks (`lib/conductor.ts`, also used by `net:operator` and `net:join`) therefore
-cap the poll interval at 30 s (`coreBootstrap.backoffMaxMs`).
-`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=300000` restores the Holochain default. Suite 14 bounds every wait
+cap the poll interval (`coreBootstrap.backoffMaxMs`): at 30 s in Alpha 1, at 10 s since Alpha 1.1,
+together with a 20 s republish interval and a 15 s agent-info refresh
+([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md) explains each and its measurements).
+`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=default` (or `300000`) restores the Holochain default. Suite 14 bounds every wait
 that needs a restarted conductor by the configured interval plus 5 minutes, so that it can also run
-under the default. The complete suite has passed only with the 30 s cap. Run 2 ran it under the
+under the default. In Alpha 1 the complete suite passed only with the 30 s cap. Run 2 ran it under the
 default with the earlier, shorter bounds, and it failed in INT 3 and INT 4 for that reason.
 
 ## Running
@@ -119,7 +121,12 @@ systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
 | `HC_TMP` | Where each run's conductors keep their data (a few hundred MB per run); kept after the run for inspection |
 | `HH_NET_REPORT_DIR` | Also write `network-<suite>.json` here: every propagation measurement, the topology's own timings, and each process's peak memory |
 | `MALLOC_ARENA_MAX` | Defaults to `2` for the harness's conductors; see Memory |
-| `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS` | Longest interval between a conductor's bootstrap polls (default 30000; Holochain's own default is 300000); see Restarts |
+| `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS` | Longest interval between a conductor's bootstrap polls (default 10000; `default` = Holochain's 300000); see Restarts |
+| `HOLOHOMES_REQUEST_TIMEOUT_S` | `network.request_timeout_s` (default: Holochain's 60; see NETWORK_RELIABILITY.md for why it is not lowered) |
+| `HOLOHOMES_MIN_PUBLISH_INTERVAL_MS` | `tuning_params.min_publish_interval` (default 20000; Holochain's is 300000) |
+| `HOLOHOMES_AGENT_INFO_REFRESH_MS` | Agent-info re-sign interval via `coreSpace` (default 15000; Holochain re-signs about every 15 minutes) |
+| `HOLOHOMES_GOSSIP_INITIATE_MS`, `HOLOHOMES_GOSSIP_JITTER_MS` | kitsune2 gossip initiation (unset: Holochain's 120 s + 10 s); the same on every node |
+| `HOLOHOMES_ZERO_ARC_NODES` | Comma-separated node names that run with arc 0 |
 
 Each run's directory holds every conductor's `conductor.log`, the bootstrap server's log and
 `network-report.json`. CI runs both suites in the `network-unyt` job (scheduled, or by hand with

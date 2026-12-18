@@ -51,7 +51,9 @@ export interface LocalConductor {
  * the value `default` takes Holochain's own default (the setting is left out of the config).
  */
 export const NETWORK_DEFAULTS = {
-  HOLOHOMES_REQUEST_TIMEOUT_S: '15',
+  // Measured: 15 s and 30 s cut restart catch-up to ~16 s and ~31 s, but turned 45 s outages
+  // into unresponsive-peer quarantines (up to 89 s). Holochain's 60 s is kept.
+  HOLOHOMES_REQUEST_TIMEOUT_S: 'default',
   HOLOHOMES_MIN_PUBLISH_INTERVAL_MS: '20000',
   HOLOHOMES_AGENT_INFO_REFRESH_MS: '15000',
   HOLOHOMES_BOOTSTRAP_POLL_MAX_MS: '10000',
@@ -128,7 +130,7 @@ export function minPublishIntervalMs(): number | null {
  * Holochain's `network.request_timeout_s` (docs/NETWORK_RELIABILITY.md): how long a network request
  * (a get, a must_get in validation) waits for its answer. Default 60 s. Right after a restart,
  * before the node knows its relay address, requests can be lost; each then holds up its zome call
- * or the validation of incoming records for the full timeout. Default 15 (NETWORK_DEFAULTS).
+ * or the validation of incoming records for the full timeout. Default: Holochain's 60 s (NETWORK_DEFAULTS).
  */
 export function requestTimeoutS(): number | null {
   const raw = networkSetting('HOLOHOMES_REQUEST_TIMEOUT_S');
