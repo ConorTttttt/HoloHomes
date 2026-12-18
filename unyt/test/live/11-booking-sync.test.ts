@@ -29,13 +29,25 @@ import { raw } from '../../lib/transactor.ts';
 import { b64, createCottage, DAY, liveStack, nowMicros, retry, sleep, until } from './helpers.ts';
 
 let stack: Stack;
-let legacyHapp: string;
+
+/**
+ * The hApp as it was before acceptance tags (same integrity zomes, so the same DNA hash). Built
+ * only for SYNC 6. On an experimental DNA (release/experimental/ACTIVE) no older coordinator shares
+ * the network, so the build reports a different DNA hash and SYNC 6 is skipped with that reason.
+ */
+function legacyHapp(): { happ: string } | { inapplicable: string } {
+  if (process.env.HH_LEGACY_HAPP) return { happ: process.env.HH_LEGACY_HAPP };
+  try {
+    const out = execFileSync('bash', [path.resolve(UNYT_DIR, '..', 'scripts', 'build-legacy-happ.sh')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return { happ: out.trim().split('\n').pop()! };
+  } catch (err) {
+    const stderr = String((err as { stderr?: unknown }).stderr ?? err);
+    if (/DNA hash differs/.test(stderr)) return { inapplicable: stderr.trim().split('\n').pop()! };
+    throw err;
+  }
+}
 
 before(async () => {
-  // The hApp as it was before acceptance tags (same integrity zomes, so the same DNA hash).
-  legacyHapp =
-    process.env.HH_LEGACY_HAPP ??
-    execFileSync('bash', [path.resolve(UNYT_DIR, '..', 'scripts', 'build-legacy-happ.sh')], { encoding: 'utf8' }).trim().split('\n').pop()!;
   stack = await liveStack('sync');
 });
 after(async () => {
@@ -187,7 +199,12 @@ test('SYNC 5: with the host offline, the guest still reads both kinds of accepta
 });
 
 test('SYNC 6: a legacy acceptance (no tag) stays "synchronising" without guessing, refuses cancellation meanwhile, and resolves once the host chain proves no terms', async t => {
-  const legacyHost = await stack.addParticipant('legacy-host', { holohomesHapp: legacyHapp });
+  const legacy = legacyHapp();
+  if ('inapplicable' in legacy) {
+    t.skip(`no legacy coordinator shares this DNA: ${legacy.inapplicable}`);
+    return;
+  }
+  const legacyHost = await stack.addParticipant('legacy-host', { holohomesHapp: legacy.happ });
   const listing = await createCottage(legacyHost, { title: 'Legacy cottage' });
   const { req, checkIn } = await request(stack.guest, listing, 65);
   await acceptPlain(legacyHost, req);

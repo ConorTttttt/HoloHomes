@@ -190,6 +190,22 @@ get_conversation_messages: sees the receipt → "Delivered"
 | `DisputeOpened.reason` | Must be one of `not_as_described`, `damage`, `access`, `cleanliness`, `safety`, `payment`, `cancellation`, `other`; free text becomes `other` + a private `DisputeDetails` message |
 | Unyt parked data for escrow instructions | No longer carries the reason ([`sendEscrowSignal`](../unyt/lib/escrow.ts)) |
 
+## Limitations
+
+- **Metadata is public.** Who writes to whom, about which listing or booking, when, how large each message is, and
+  when the recipient's conductor opened it. See [COMMUNICATION_PRIVACY.md](COMMUNICATION_PRIVACY.md).
+- **No forward secrecy, no key backup, no multi-device.** A compromised keystore exposes the whole history of that
+  agent's conversations. A lost keystore loses the agent's own copy.
+- **Messages are permanent.** They cannot be edited or deleted; validation refuses both. A sender who regrets a
+  message can only send another.
+- **Catch-up after a freeze varies.** A conductor that drops off the network without a clean disconnect (suspended
+  laptop, SIGSTOP in the tests) keeps a stale view of data it is itself an authority for, and catches up only by
+  gossip. In live test 16 this took 0.4 s in one run and more than 300 s in another; a restart catches up at once,
+  in 0.1–0.4 s. The UI keeps polling, so the message appears when gossip delivers it.
+- **The send window is a coordinator rule.** Validation allows one year after check-out, against the author's own
+  timestamp, which the author controls.
+- **Read receipts are opt-in and public when given.** The UI does not offer them yet; it marks read privately.
+
 ## Future dispute evidence (not implemented)
 
 The design prepares for **selective disclosure** without giving anyone, the executor included, access to
