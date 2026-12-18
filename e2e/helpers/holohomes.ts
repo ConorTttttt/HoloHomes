@@ -100,7 +100,7 @@ export async function openMockSession(
 
 export async function navigateView(
   page: Page,
-  view: 'Explore' | 'Trips' | 'Hosting' | 'Wallet' | 'Account',
+  view: 'Explore' | 'Trips' | 'Messages' | 'Hosting' | 'Wallet' | 'Account',
 ): Promise<void> {
   const banner = page.getByRole('banner');
   if (view === 'Account') {
@@ -654,4 +654,21 @@ export async function controllableConductorLink(page: Page): Promise<{ drop: () 
       blocked = false;
     },
   };
+}
+
+/**
+ * Dismisses the welcome guide if it opens within `timeoutMs`. It opens on first load and after an
+ * identity switch for an identity that has not completed it, one render after the switch. Note:
+ * `locator.isVisible()` does not wait (its timeout option is ignored), so it can miss the guide.
+ */
+export async function dismissWelcomeGuide(page: Page, timeoutMs = 5000): Promise<boolean> {
+  const skip = page.getByRole('button', { name: 'Skip welcome guide' });
+  try {
+    await skip.waitFor({ state: 'visible', timeout: timeoutMs });
+  } catch {
+    return false;
+  }
+  await skip.click();
+  await skip.waitFor({ state: 'hidden', timeout: timeoutMs });
+  return true;
 }

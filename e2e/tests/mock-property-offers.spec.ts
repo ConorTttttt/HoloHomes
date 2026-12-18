@@ -4,7 +4,7 @@
  * test depends on, or sends anything to, the real service.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { navigateView } from '../helpers/holohomes.ts';
+import { navigateView, dismissWelcomeGuide } from '../helpers/holohomes.ts';
 
 type ReverseMode = 'ok' | 'fail' | 'sea';
 
@@ -60,8 +60,7 @@ async function openApp(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
   await page.goto('/');
   await expect(page.getByRole('banner')).toBeVisible({ timeout: 20_000 });
-  const skip = page.getByRole('button', { name: 'Skip welcome guide' });
-  if (await skip.isVisible({ timeout: 6000 }).catch(() => false)) await skip.click();
+  await dismissWelcomeGuide(page, 6000);
   return page;
 }
 

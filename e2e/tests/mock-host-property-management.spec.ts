@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { SCREENSHOTS_DIR, navigateView } from '../helpers/holohomes.ts';
+import { SCREENSHOTS_DIR, navigateView, dismissWelcomeGuide } from '../helpers/holohomes.ts';
 
 const SHOT_DIR = path.join(SCREENSHOTS_DIR, 'host-property-management');
 mkdirSync(SHOT_DIR, { recursive: true });
@@ -18,10 +18,7 @@ async function switchAgent(page: Page, agent: string): Promise<void> {
     }).__HOLOHOMES_MOCK_TEST__;
     testApi.switchAgent(target);
   }, agent);
-  const skip = page.getByRole('button', { name: 'Skip welcome guide' });
-  if (await skip.isVisible({ timeout: 1500 }).catch(() => false)) {
-    await skip.click();
-  }
+  await dismissWelcomeGuide(page, 5000);
 }
 
 const feature = (lng: number, lat: number, properties: Record<string, string>) => ({
@@ -75,10 +72,7 @@ async function openApp(context: BrowserContext, urlPath = '/'): Promise<Page> {
   const page = await context.newPage();
   await page.goto(urlPath);
   await expect(page.getByRole('banner')).toBeVisible({ timeout: 20_000 });
-  const skip = page.getByRole('button', { name: 'Skip welcome guide' });
-  if (await skip.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await skip.click();
-  }
+  await dismissWelcomeGuide(page, 5000);
   return page;
 }
 

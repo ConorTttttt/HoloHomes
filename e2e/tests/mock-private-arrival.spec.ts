@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { SCREENSHOTS_DIR, navigateView } from '../helpers/holohomes.ts';
+import { SCREENSHOTS_DIR, navigateView, dismissWelcomeGuide } from '../helpers/holohomes.ts';
 
 const SHOT_DIR = path.join(SCREENSHOTS_DIR, 'private-arrival');
 mkdirSync(SHOT_DIR, { recursive: true });
@@ -78,10 +78,7 @@ async function openApp(context: BrowserContext, urlPath = '/'): Promise<Page> {
   const page = await context.newPage();
   await page.goto(urlPath);
   await expect(page.getByRole('banner')).toBeVisible({ timeout: 20_000 });
-  const skip = page.getByRole('button', { name: 'Skip welcome guide' });
-  if (await skip.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await skip.click();
-  }
+  await dismissWelcomeGuide(page, 5000);
   return page;
 }
 
