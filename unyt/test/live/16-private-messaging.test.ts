@@ -26,7 +26,7 @@ import { randomBytes } from 'node:crypto';
 import { after, before, test, type TestContext } from 'node:test';
 import { decode, encode } from '@msgpack/msgpack';
 import type { ActionHash } from '@holochain/client';
-import { authorisePayment, type BookingPaymentView } from '../../lib/escrow.ts';
+import { authorisePayment, sendEscrowSignal, type BookingPaymentView } from '../../lib/escrow.ts';
 import { startExecutorProcess, type ExecutorProcess, type Topology } from '../../lib/topology.ts';
 import { raw } from '../../lib/transactor.ts';
 import type { Participant } from '../../lib/stack.ts';
@@ -395,4 +395,147 @@ test('MSG 7: no message text in any signal; the unrelated peer holds the ciphert
   // The public booking records it holds carry no free text either.
   assert.ok(!held.includes(Buffer.from('We arrive late')), 'the request note is not public');
   assert.ok(!held.includes(Buffer.from('Family emergency')), 'the cancellation reason is not public');
+});
+
+// ── MSG 8 ──────────────────────────────────────────────────────────────────────────────────
+
+/** Arrival information and dispute markers (fictional), for the integrated privacy scan. */
+const ARRIVAL = {
+  street: 'Wendleberry Crescent (privacy scan)',
+  instructions: 'Lift to floor 9, KESTREL door',
+  code: 'Door code 90417 KESTREL-ACCESS',
+  lat: 51.5481237,
+  lng: -0.1423871,
+};
+const DISPUTE_DETAIL = 'QUOKKA-DISPUTE-5521 the boiler failed';
+
+/** A cell's full stored state as bytes: msgpack (the binary form) and JSON (decimal text). */
+async function heldState(p: Participant, dnaHash: string) {
+  const node = net.nodeOf(p);
+  const apps = await node.conductor.admin.listApps({});
+  const cells = apps.flatMap(a =>
+    Object.values(a.cell_info).flat().flatMap(c => ('value' in c && 'cell_id' in (c.value as object) ? [(c.value as { cell_id: [Uint8Array, Uint8Array] }).cell_id] : [])),
+  );
+  const mine = cells.filter(c => b64(c[0]) === dnaHash && b64(c[1]) === b64(p.key));
+  assert.equal(mine.length, 1, `${p.name}'s cell of ${dnaHash.slice(0, 12)}`);
+  const dump = await node.conductor.admin.dumpFullState({ cell_id: mine[0] });
+  return Buffer.concat([Buffer.from(encode(dump, { ignoreUndefined: true })), Buffer.from(JSON.stringify(dump, (_k, v) => (typeof v === 'bigint' ? String(v) : v)))]);
+}
+
+test('MSG 8 (integrated privacy): arrival information and dispute details reach only the booking parties; the executor, another guest and an unrelated peer hold ciphertext but no address, coordinates, code, instructions or dispute details', async t => {
+  const eur = net.services.EUR;
+  const privateListing = hashOf(
+    await net.host.hh.call('create_listing', {
+      title: 'Privacy scan loft',
+      description: 'Integrated privacy regression listing. HHT test credits only.',
+      exact_location: { lat: ARRIVAL.lat, lng: ARRIVAL.lng },
+      private_details: {
+        street_address: ARRIVAL.street,
+        property_number: '41',
+        unit: '',
+        postcode: 'NW5 9ZZ',
+        locality: 'London',
+        country: 'United Kingdom',
+        arrival_instructions: ARRIVAL.instructions,
+        parking_instructions: '',
+        directions: '',
+        address_release: 'OnConfirmation',
+      },
+      access_details: { access_instructions: ARRIVAL.code, release_hours_before_check_in: 720 },
+      max_guests: 2,
+      currency: 'EUR',
+      cancellation_policy: 'Moderate',
+      property_type: 'Loft',
+      nightly_price: 75,
+    }),
+  );
+  // The public listing carries only the public area.
+  const { value: found } = await waitFor(t, net, 'the private listing reaches the stranger (public area only)', async () =>
+    (await stranger.hh.call<{ matches: { listing_hash: ActionHash; listing: Record<string, unknown> }[] }>('search_listings', { center: { lat: ARRIVAL.lat, lng: ARRIVAL.lng }, radius_km: 10, method: 'Both' })).matches.find(
+      m => b64(m.listing_hash) === b64(privateListing),
+    ) ?? null,
+  );
+  const publicListing = JSON.stringify(found.listing);
+  for (const s of [ARRIVAL.street, ARRIVAL.instructions, ARRIVAL.code, String(ARRIVAL.lat), String(ARRIVAL.lng)]) assert.ok(!publicListing.includes(s), `the public listing does not carry ${s}`);
+
+  // A paid booking: the address and code are delivered, sealed, to the guest only.
+  const checkIn = (Math.floor(nowMicros() / DAY) + 9) * DAY;
+  const r = hashOf(await retry('request (privacy scan)', () => net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }), 60, 500));
+  await waitFor(t, net, 'privacy-scan request reaches the host', async () => (await net.host.hh.getBooking(r))?.lifecycle);
+  await retry('accept (privacy scan)', () => net.host.hh.acceptWithEscrow({ request_hash: r, escrow_service_hash: raw(eur.hash) }), 60, 500);
+  const v = (await paymentSeen(t, net, net.guest, r, 'privacy-scan terms reach the guest')).value as BookingPaymentView;
+  await authorisePayment(ctx(net.guest), v, eur.service);
+  await executor.waitFor(new RegExp(`${b64(r)} → locked recorded`), { timeoutMs: 180_000 });
+  const { value: info } = await waitFor(t, net, 'sealed arrival information reaches the guest', async () => {
+    await net.guest.hh.call('ask_host_for_arrival_info', r).catch(() => null);
+    const i = await net.guest.hh.call<{ address: { state: string; info?: { street_address: string } }; access: { state: string; info?: { access_instructions: string } } }>('get_arrival_info', r);
+    return i.address.state === 'Delivered' && i.access.state === 'Delivered' ? i : null;
+  }, 240_000);
+  assert.equal(info.address.info!.street_address, ARRIVAL.street);
+  assert.equal(info.access.info!.access_instructions, ARRIVAL.code);
+  for (const who of [net.ops, guest2, stranger]) {
+    await assert.rejects(who.hh.call('get_arrival_info', r), /Only the booking's guest/, `${who.name} cannot read the arrival information`);
+  }
+
+  // The host hides the property (status Archived). New guests no longer find it; this booking's
+  // guest keeps its arrival information and its private conversation with the host.
+  const latest = (await net.host.hh.call('get_listing', privateListing)) as { signed_action: { hashed: { hash: ActionHash } } };
+  await net.host.hh.call('update_listing', {
+    original_listing_hash: privateListing,
+    previous_listing_hash: latest.signed_action.hashed.hash,
+    title: 'Privacy scan loft',
+    description: 'Integrated privacy regression listing. HHT test credits only.',
+    max_guests: 2,
+    status: 'Archived',
+    nightly_price: 75,
+  });
+  await waitFor(t, net, 'the hidden property leaves the stranger\'s search', async () => {
+    const m = (await stranger.hh.call<{ matches: { listing_hash: ActionHash }[] }>('search_listings', { center: { lat: ARRIVAL.lat, lng: ARRIVAL.lng }, radius_km: 10, method: 'Both' })).matches;
+    return !m.some(x => b64(x.listing_hash) === b64(privateListing)) || null;
+  }, 240_000);
+  const stillHeld = await net.guest.hh.call<{ address: { state: string }; access: { state: string } }>('get_arrival_info', r);
+  assert.deepEqual([stillHeld.address.state, stillHeld.access.state], ['Delivered', 'Delivered'], 'hiding keeps authorised arrival information');
+  await send(net.guest, booking(r), 'Is the property still available for our dates?');
+  await arrives(t, net.host, booking(r), 'Is the property still available for our dates?');
+  await send(net.host, booking(r), 'Yes, your booking is unaffected.');
+  await arrives(t, net.guest, booking(r), 'Yes, your booking is unaffected.');
+
+  // A dispute: the category is public, the details are a private message.
+  const locked = (await paymentSeen(t, net, net.guest, r, 'privacy-scan lock reaches the guest', x => x.state.payment_status === 'FundsLocked')).value;
+  await sendEscrowSignal(ctx(net.guest), locked, 'dispute', DISPUTE_DETAIL, 'cleanliness');
+  await arrives(t, net.host, booking(r), DISPUTE_DETAIL);
+  // The executor can see Disputed (from the Unyt instruction) before the HoloHomes event that
+  // mirrors it arrives: wait for the public event itself, then check what it says.
+  const disputed = await waitFor(t, net, 'the executor holds the public dispute event', async () => {
+    const x = await net.ops.hh.getBookingPayment(r);
+    const opened = x?.events.find(e => typeof e.event.kind === 'object' && 'DisputeOpened' in e.event.kind);
+    return opened ? { x, opened } : null;
+  }, 240_000);
+  assert.deepEqual(disputed.value.opened.event.kind, { DisputeOpened: { reason: 'cleanliness' } }, 'the public event names the category only');
+  assert.ok(!JSON.stringify(disputed.value.x?.events).includes('QUOKKA'), 'no dispute detail on any public event');
+
+  // Positive control: the executor and the stranger hold the guest's sealed arrival delivery.
+  const markers = [ARRIVAL.street, ARRIVAL.instructions, ARRIVAL.code, DISPUTE_DETAIL, 'QUOKKA-DISPUTE-5521'];
+  const coordinateBytes = [ARRIVAL.lat, ARRIVAL.lng].map(x => Buffer.from(encode(x)));
+  for (const who of [net.ops, guest2, stranger]) {
+    const { value: held } = await waitFor(t, net, `${who.name}'s stored data holds this booking's records`, async () => {
+      const h = await heldState(who, net.holohomesDnaHash);
+      return h.includes(Buffer.from(b64(r))) || h.includes(Buffer.from(r)) ? h : null;
+    }, 240_000);
+    for (const m of markers) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HoloHomes data does not contain "${m}"`);
+    // The messaging markers too, for the two that never took part in those conversations (guest 2
+    // wrote one of them itself in MSG 5).
+    if (who !== guest2) for (const m of SECRETS) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HoloHomes data does not contain "${m}"`);
+    for (const [i, c] of coordinateBytes.entries()) assert.ok(!held.includes(c), `${who.name}'s HoloHomes data does not contain the exact ${i ? 'longitude' : 'latitude'}`);
+    for (const x of [ARRIVAL.lat, ARRIVAL.lng]) assert.ok(!held.includes(Buffer.from(String(x))), `${who.name}'s HoloHomes data does not contain ${x} as text`);
+    const unyt = await heldState(who, net.unytDnaHash);
+    for (const m of [DISPUTE_DETAIL, 'QUOKKA-DISPUTE-5521', ARRIVAL.code, ARRIVAL.street]) assert.ok(!unyt.includes(Buffer.from(m)), `${who.name}'s Unyt data does not contain "${m}"`);
+    t.diagnostic(`net privacy scan ${who.name}: HoloHomes ${held.length} bytes, Unyt ${unyt.length} bytes, no marker`);
+  }
+  // The guest's own conductor holds the plaintext only because it opened its deliveries: the scan
+  // detects plaintext when it is there (positive control for the scanner itself).
+  const guestHeld = await heldState(net.guest, net.holohomesDnaHash);
+  t.diagnostic(`net privacy scan guest (control): ${guestHeld.length} bytes; plaintext street present in guest's own state: ${guestHeld.includes(Buffer.from(ARRIVAL.street))}`);
+  const hostHeld = await heldState(net.host, net.holohomesDnaHash);
+  assert.ok(hostHeld.includes(Buffer.from(ARRIVAL.street)) || hostHeld.includes(Buffer.from(ARRIVAL.code)), "control: the host's own private entries contain the plaintext, so the scanner would find it");
 });
