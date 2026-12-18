@@ -118,6 +118,11 @@ holds**. Nothing is stored as "the" state. This has consequences:
   **messages** and reviews are ordinary public entries. Every peer of the network stores and can read them, nothing is
   encrypted, and nothing can be deleted (messages and reviews are permanent). Testers must not put real personal
   details into them. Private messaging (encrypted, or as private entries) needs an integrity change and so a new DNA.
+  The experimental branch `feat/private-messaging` (a new DNA, not released) does this: messages and booking notes are
+  end-to-end encrypted between guest and host, with offline delivery. Who talks to whom, when, and about which
+  listing stays visible, and there is no forward secrecy ([PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md),
+  [COMMUNICATION_PRIVACY.md](COMMUNICATION_PRIVACY.md)). Alpha 1 messages stay public
+  ([MESSAGING_MIGRATION.md](MESSAGING_MIGRATION.md)).
 - **A listing's exact location is public.** `Listing.location`, its geohash and H3 cell are stored exactly on the
   DHT; the property page shows guests only an approximate area, but any peer can read the point. A listing's
   location cannot change after publishing (integrity rule); moving means a replacement listing. See

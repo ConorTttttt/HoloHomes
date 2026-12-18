@@ -417,3 +417,16 @@ For a manual check on the local devnet:
 - **Executor outcomes are simulated in the coordinator Sweettests.** The test executor agent authors the
   `EscrowExecuted` events. The real agreement runs in the Unyt live tests.
 - **One review per booking is best-effort.** Two devices racing could both write one, as before.
+
+## Notes and the booking's conversation (private-messaging DNA)
+
+- **Public records carry no free text.** On the `feat/private-messaging` DNA, booking records carry no free text.
+  `BookingRequest.message`, `BookingResponse.note` and `BookingEvent.note` must be empty, and `DisputeOpened.reason`
+  is a category.
+- **Notes go to the conversation.** The text a guest or host types with a request, an acceptance or decline, a
+  cancellation or a dispute goes into the booking's private conversation, in the same zome call, as a message of the
+  matching kind.
+- **Through the whole lifecycle.** The conversation exists from the request onwards and stays readable after
+  cancellation, completion and settlement. It stays writable until 180 days after check-out, longer while a dispute,
+  cancellation or settlement is open.
+- **The lifecycle itself is unchanged.** See [PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md).

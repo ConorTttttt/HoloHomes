@@ -36,7 +36,7 @@ Each item names where the data lived on Alpha 1 and what this branch does with i
 | 9 | `encode_location` extern | Returned the exact point's precise cells | Returns the public area only |
 | 10 | `neighborhood` label | Reverse-geocoded from the exact pin: a hamlet or a street-level place name can be finer than the area | **Still the case** (frontend requirement F4) |
 | 11 | Titles, descriptions, photos, reviews | Free text and pictures can name the street or show the house | **Unchanged**: content, not location data (limitation L6) |
-| 12 | `BookingRequest.message`, `BookingMessage.body` | Public entries: an address typed into a message is public | **Unchanged** (limitation L5); the arrival flow removes the need to type it |
+| 12 | `BookingRequest.message`, `BookingMessage.body` | Public entries: an address typed into a message is public | Unchanged on this branch (limitation L5). **Resolved on `feat/private-messaging`**: messages and booking notes are end-to-end encrypted ([PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md)) |
 | 13 | Browser geocoding (Photon, `photon.komoot.io`) | The address query and the exact pin go to a third party | **Unchanged** (limitation L7) |
 | 14 | UI | The explore map, the host views and `approxArea` drew from the exact point | The UI only ever receives the public area from listing data; the "Where you'll be" map draws the listing's own cell |
 | 15 | Browser storage | The mock adapter persists its whole state in `localStorage` (`holohomes:dht-mock:v3`) | The mock now keeps hosts' private details there too; this applies to the browser preview only. The live adapter stores no private details in the browser |
@@ -146,7 +146,10 @@ for their confirmed guests.
 - **L4. Delivered copies are permanent.** A sealed delivery can be deleted, but a guest who opened it keeps what they
   read. See [PRIVATE_ARRIVAL_INFORMATION.md](PRIVATE_ARRIVAL_INFORMATION.md#what-cannot-be-withdrawn).
 - **L5. Message text is public.** `BookingRequest.message` and `BookingMessage.body` are public entries. An address
-  typed into a message is public. The arrival flow exists so that nobody needs to.
+  typed into a message is public. The arrival flow exists so that nobody needs to. The follow-up branch
+  `feat/private-messaging` removes this limitation: messages and booking notes are sealed between guest and host, and
+  validation refuses text in the public fields ([PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md),
+  [COMMUNICATION_PRIVACY.md](COMMUNICATION_PRIVACY.md)).
 - **L6. Content can reveal a location.** Titles, descriptions, photos (and their EXIF data, if a client uploads
   originals) and reviews can identify a home. That is outside the zome's control.
 - **L7. External geocoding.** Komoot's Photon service receives:

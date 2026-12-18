@@ -8,7 +8,7 @@ How HoloHomes stores, finds and checks its data. For the booking states see
 
 | Component | Where | What it does |
 |---|---|---|
-| `rentals` DNA | `dnas/rentals/` | Integrity zomes `rentals` and `agent_linking`, which define and validate every entry and link. Coordinator zomes with the same names hold listings, search, bookings, lifecycle, payments, messages and reviews. The integrity zomes fix the DNA hash ([DNA_VERSIONING.md](DNA_VERSIONING.md)). |
+| `rentals` DNA | `dnas/rentals/` | Integrity zomes `rentals` and `agent_linking`, which define and validate every entry and link. Coordinator zomes with the same names hold listings, search, bookings, lifecycle, payments, private messages ([PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md)) and reviews. The integrity zomes fix the DNA hash ([DNA_VERSIONING.md](DNA_VERSIONING.md)). |
 | UI | `ui/` | React and MapLibre client. Adapters for a Holochain conductor, a development devnet and a browser-only mock. |
 | Unyt integration | `unyt/` | The escrow Smart Agreement template (Rhai), the shared TypeScript client, the executor, the devnet, the network tools, and the unit, contract and live tests. |
 | Pure crates | `crates/` | `geo_utils` (geohash, H3, distances, search planning) and `identity_attestation` (Flowsta-compatible attestation checks). |
