@@ -37,6 +37,8 @@ Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-u
 - **`ui/src/adapters/MockHolochainAdapter.ts`**:
   - Enforces `if (listingView.listing.status !== 'Active') throw new Error('This listing is not accepting bookings')` in `requestBooking`, matching `dnas/rentals/zomes/coordinator/rentals/src/booking.rs`.
   - Added mock-only `setMockNextUpdateListingError` helper (exposed on `window.__HOLOHOMES_MOCK_TEST__` only in mock mode) for deterministic failed-update tests.
+- **`ui/src/features/privateArrival/PrivatePropertyDetailsModal.tsx`**:
+  - Fixed a background-poll stability bug uncovered during live conductor verification: changed the modal's initial-load `useEffect` dependency from the `listing.location` object reference (recreated on 5-second background polls and listing refreshes) to primitive `listing.location.lat` / `listing.location.lng`, preventing in-progress private address or access-code edits from being reset mid-session.
 
 ---
 
@@ -71,7 +73,7 @@ All screenshots below were captured in mock mode using fictional test data in `d
 - **Result**: **Passed** (`tsc && vite build`, 2,478 modules transformed with 0 TypeScript or bundle errors, run after final edit).
 
 ### Mock Playwright Browser Suite (`scripts/e2e.sh mock --reporter=list`)
-- **Result**: **21 / 21 passed** in `4.4m` (run against `MockHolochainAdapter`, NOT live Holochain conductors):
+- **Result**: **21 / 21 passed** in `2.8m` (run against `MockHolochainAdapter` after final code edit, NOT live Holochain conductors):
   - `e2e/tests/mock-host-property-management.spec.ts` (**5 / 5 passed**): covers all 19 §12 scenarios across desktop (`1360×900`) and mobile (`390×844`), including visibility toggle, hide modal, Cancel & `Escape`, confirm hide, amber hidden highlighting with full opacity, single-click restore, filters/counts/notice/empty states, title + public-area search, canonical overview counts (with `host-sharing-states` unpaid escrow booking), editing hidden property details & pricing without republishing, pricing/availability/booking preservation, reload persistence, guest preview & privacy (live & hidden), saved hidden property unavailability & booking prevention, failed status update handling, multi-property management, replacement listing safeguard, checklist navigation, and mobile zero-overflow.
   - `e2e/tests/mock-private-arrival.spec.ts` (**6 / 6 passed**): updated button labels cleanly (`Check-in & arrival`, `Preview as guest`) and confirmed zero regressions.
   - `e2e/tests/mock-property-offers.spec.ts` (**8 / 8 passed**): updated button labels (`Edit property`, `Preview as guest`) and pointed the guest `Request Booking` layout check to the Explore guest flow (matching disabled booking inside host guest preview).
@@ -79,13 +81,29 @@ All screenshots below were captured in mock mode using fictional test data in `d
 
 ---
 
-## 4. Live Conductor Verification & Outstanding Work
+## 4. Live Conductor Verification
 
-- **New live test prepared**: `e2e/tests/live-07-host-visibility.spec.ts` (verifies separate host and guest conductor sessions hiding a live property via the toggle + modal, confirming guest Explore exclusion after DHT propagation, and restoring via `"Show property again"`). Also updated `e2e/tests/live-06-private-arrival.spec.ts` for the renamed `"Check-in & arrival"` button.
-- **Not run concurrently due to host memory/swap contention**: During verification, system checks showed swap full (`Mem: 30Gi / 6.8Gi available`, `Swap: 19Gi used / 1.2Mi free`) while another agent's Sweettest suite (`hh-msg` / `sweet-all.sh` inside `/mnt/holochain/hh-work/holohomes-messaging`) and an existing `demo.mjs` conductor (`PID 1636434`) were active. Per §1 and §13 resource rules, live Holochain conductor browser tests were not launched concurrently.
-- **Outstanding live verification to execute once host swap/memory clears**:
-  1. `e2e/tests/live-06-private-arrival.spec.ts` against the experimental privacy hApp (`HH_HAPP=.../holohomes-private/dist/holo_airbnb.happ`).
-  2. `e2e/tests/live-07-host-visibility.spec.ts` against the experimental privacy hApp with separate host & guest sessions.
+Both live Playwright specifications passed sequentially on real Holochain `0.7.1` conductors + live Unyt escrow devnet using the experimental privacy hApp (`HH_HAPP=/mnt/holochain/hh-work/holohomes-private/dist/holo_airbnb.happ`) after system memory cleared and no concurrent messaging suites were running:
+
+1. **`e2e/tests/live-06-private-arrival.spec.ts` — PASSED (`1 passed`, `1.1m`)**:
+   - Host enters private property address, arrival instructions, parking notes, key collection, and access code (`LIVE-4711`) with the default `48` hours before check-in schedule.
+   - Guest searches and opens the public listing and confirms private street, postcode, and access codes do not appear anywhere in the public view.
+   - Guest requests a booking; host accepts with HHT escrow.
+   - Guest checks the Arrival Guide before payment and sees `Waiting for payment` with private details and codes concealed.
+   - Guest authorises payment and Unyt escrow locks (`FundsLocked`).
+   - Guest opens the Arrival Guide and receives the decrypted exact address (`12 Fictional Example Lane`) while the access code remains `Scheduled` and concealed (`48h` rule honoured).
+   - Unrelated 3rd devnet participant (`holohomes-holohomes-ops`) is rejected on `get_my_private_property_details`, `get_my_access_details`, and `get_arrival_info`, and sees no private fields in the browser UI.
+   - Host reopens `"Check-in and arrival"`, verifies saved access fields persisted across polls (`Key collection` = `'Brass key safe by gate'`), widens the release window to `720` hours before check-in, and saves; guest refreshes Arrival Guide, receives the access delivery (`concealed-access-code`), clicks reveal, and views `LIVE-4711`.
+   - Host updates the street number (`14B`), and the guest sees the material correction banner and acknowledges the update.
+
+2. **`e2e/tests/live-07-host-visibility.spec.ts` — PASSED (`1 passed`, `12.0s`)**:
+   - Separate guest and host browser sessions on independent Holochain agents.
+   - Guest initially discovers `Example HoloHomes Cottage` in Explore (`London` / regional search).
+   - Host opens `Hosting`, clicks the visibility switch on `Example HoloHomes Cottage`, reviews `"Hide your property?"`, and confirms `"Hide property"`; listing transitions from `Active` to `Archived`.
+   - Guest re-searches Explore and confirms `Example HoloHomes Cottage` disappears after DHT propagation.
+   - Host restores visibility in one click via `"Show property again"` (`Active`), and guest discovers `Example HoloHomes Cottage` again after DHT propagation.
+
+- **Remaining live edge-case note**: `live-07` verified hide/exclude/restore/rediscovery between independent conductors; existing reservation preservation during `Archived` status was additionally verified in `MockHolochainAdapter.test.ts` and `mock-host-property-management.spec.ts`.
 
 ---
 

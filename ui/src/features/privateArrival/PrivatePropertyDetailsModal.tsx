@@ -64,6 +64,8 @@ export function PrivatePropertyDetailsModal({
   const isMock = adapter instanceof MockHolochainAdapter;
   const listing = listingView.listing;
   const listingHash = listingView.listing_hash;
+  const defaultLat = listing.location.lat;
+  const defaultLng = listing.location.lng;
   const area = useMemo(() => publicAreaOfCell(listing.h3_cell), [listing.h3_cell]);
   const privacyLevel = getPublicPrivacyLevel(
     (listing.public_area_resolution as PublicAreaResolution | undefined) ?? area?.resolution,
@@ -136,7 +138,7 @@ export function PrivatePropertyDetailsModal({
             setAddressReleaseHours(priv.address_release.HoursBeforeCheckIn);
           }
         } else {
-          setExactPin(listing.location);
+          setExactPin({ lat: defaultLat, lng: defaultLng });
           setDetails({ ...EMPTY_PRIVATE_DETAILS });
           setReleaseMode('OnConfirmation');
         }
@@ -170,7 +172,7 @@ export function PrivatePropertyDetailsModal({
       setLoadedAccess(null);
       setLoadedPrivate(null);
     };
-  }, [adapter, adapter.myAgent, listingHash, listing.location]);
+  }, [adapter, adapter.myAgent, listingHash, defaultLat, defaultLng]);
 
   const effectiveAddressRelease: ReleaseRule =
     releaseMode === 'OnConfirmation'
