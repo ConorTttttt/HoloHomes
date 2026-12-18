@@ -55,9 +55,20 @@ import {
 import { CURRENCY_OPTIONS, toPriceCurrency, type CurrencyCode } from '../lib/currency';
 import { clampSearchRadiusKm } from '../lib/geo';
 import {
+  getMediaStorage,
   resolvePhotoUrl as resolveLocalPhotoUrl,
   storePhoto as storeLocalPhoto,
 } from '../lib/photo-storage';
+import {
+  loadLocalPhotoCategoryMap,
+  saveLocalPhotoCategories,
+} from '../features/media/mediaStorage';
+import type {
+  MediaStorageCapabilities,
+  PhotoCategory,
+  PhotoVariantName,
+  ProcessedPhotoResult,
+} from '../features/media/types';
 import type {
   ActionHash,
   AgentPubKey,
@@ -565,7 +576,11 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     caption: string;
     sort_order: number;
     is_cover: boolean;
+    category?: PhotoCategory;
+    width?: number;
+    height?: number;
   }): Promise<HcRecord<ListingPhoto>> {
+    // Send only the 6 canonical Rust entry fields to preserve MessagePack compatibility.
     const rawRecord = await this.api.addListingPhoto({
       listing_hash: decodeHashFromBase64(input.listing_hash),
       storage_url: input.storage_url,
@@ -574,13 +589,25 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
       sort_order: input.sort_order,
       is_cover: input.is_cover,
     });
+    if (input.category) {
+      saveLocalPhotoCategories(this.myAgent, { [input.content_hash]: input.category });
+    }
     const decoded = decodeEntry<RawListingPhoto>(rawRecord);
-    return wrapRecord(rawRecord, convertPhoto(decoded));
+    const converted = convertPhoto(decoded);
+    if (input.category) converted.category = input.category;
+    return wrapRecord(rawRecord, converted);
   }
 
   async getListingPhotos(listingHash: ActionHash): Promise<ListingPhoto[]> {
     const photos = await this.api.getListingPhotos(decodeHashFromBase64(listingHash));
-    return photos.map(convertPhoto);
+    const localCats = loadLocalPhotoCategoryMap(this.myAgent);
+    return photos.map((raw) => {
+      const converted = convertPhoto(raw);
+      if (localCats[converted.content_hash]) {
+        converted.category = localCats[converted.content_hash];
+      }
+      return converted;
+    });
   }
 
   async searchListings(
@@ -861,8 +888,31 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     return storeLocalPhoto(file);
   }
 
-  async resolvePhotoUrl(storageUrl: string): Promise<string | null> {
-    return resolveLocalPhotoUrl(storageUrl);
+  async storeProcessedPhoto(
+    processed: ProcessedPhotoResult,
+    options?: { temporary?: boolean },
+  ): Promise<StoredPhotoResult> {
+    const rec = await getMediaStorage().storeProcessedPhoto(processed, options);
+    return { storageUrl: rec.storageUrl, contentHash: rec.contentHash };
+  }
+
+  async markPhotosPublished(contentHashes: readonly string[]): Promise<void> {
+    await getMediaStorage().markPublished(contentHashes);
+  }
+
+  async cleanupTemporaryPhotos(contentHashes: readonly string[]): Promise<number> {
+    return getMediaStorage().deleteTemporary(contentHashes);
+  }
+
+  async resolvePhotoUrl(
+    storageUrl: string,
+    variant: PhotoVariantName = 'card',
+  ): Promise<string | null> {
+    return resolveLocalPhotoUrl(storageUrl, variant);
+  }
+
+  getMediaStorageCapabilities(): MediaStorageCapabilities {
+    return getMediaStorage().capabilities;
   }
 
   // ---------------------------------------------------------------------------

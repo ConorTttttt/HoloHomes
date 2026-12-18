@@ -9,6 +9,12 @@ import type {
   PublicLocationEncoding,
 } from './privateLocation';
 import type { PrivateMessagingAdapter } from './privateMessaging';
+import type {
+  MediaStorageCapabilities,
+  PhotoCategory,
+  PhotoVariantName,
+  ProcessedPhotoResult,
+} from '../features/media/types';
 
 /**
  * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
@@ -126,6 +132,10 @@ export type ListingPhoto = {
   caption: string;
   sort_order: number;
   is_cover: boolean;
+  /** Optional UI/proposal metadata; ignored by v1 Rust coordinator on addListingPhoto. */
+  category?: PhotoCategory;
+  width?: number;
+  height?: number;
 };
 
 export type ListingView = {
@@ -294,9 +304,16 @@ export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, Priva
     caption: string;
     sort_order: number;
     is_cover: boolean;
+    category?: PhotoCategory;
+    width?: number;
+    height?: number;
   }): Promise<HcRecord<ListingPhoto>>;
 
   getListingPhotos(listingHash: ActionHash): Promise<ListingPhoto[]>;
+  replaceListingPhotos?(
+    listingHash: ActionHash,
+    photos: Omit<ListingPhoto, 'listing_hash'>[],
+  ): Promise<ListingPhoto[]>;
 
   searchListings(
     input: { center: GeoPoint; radius_km: number; method: SearchMethod } & SearchFilters,
@@ -343,7 +360,14 @@ export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, Priva
 
   // Content-addressed photo blob storage (routed via adapter so components never touch IndexedDB)
   storePhoto(file: File): Promise<StoredPhotoResult>;
-  resolvePhotoUrl(storageUrl: string): Promise<string | null>;
+  storeProcessedPhoto?(
+    processed: ProcessedPhotoResult,
+    options?: { temporary?: boolean },
+  ): Promise<StoredPhotoResult>;
+  markPhotosPublished?(contentHashes: readonly string[]): Promise<void>;
+  cleanupTemporaryPhotos?(contentHashes: readonly string[]): Promise<number>;
+  resolvePhotoUrl(storageUrl: string, variant?: PhotoVariantName): Promise<string | null>;
+  getMediaStorageCapabilities?(): MediaStorageCapabilities;
 
   // Client-local preferences & named saved trip lists (routed via adapter so components never touch localStorage)
   getPreferredCurrency(): Promise<CurrencyCode>;
