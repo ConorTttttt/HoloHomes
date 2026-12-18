@@ -53,6 +53,45 @@ export function bootstrapPollMaxMs(): number {
   return ms;
 }
 
+/**
+ * kitsune2 gossip initiation on HoloHomes test networks (docs/NETWORK_RELIABILITY.md). Unset: the
+ * Holochain 0.7.1 defaults (a round every 120 s plus up to 10 s jitter). A node that missed
+ * publishes while unreachable, and is itself an authority (full arc), sees them only through
+ * gossip, so this interval bounds its catch-up. Every node of one network must use the same value:
+ * the accept-side rate limit is derived from it.
+ */
+export function gossipConfig(): { initiateIntervalMs: number; initiateJitterMs: number } | null {
+  const raw = process.env.HOLOHOMES_GOSSIP_INITIATE_MS;
+  if (raw === undefined || raw === '') return null;
+  const ms = Number(raw);
+  const jitter = Number(process.env.HOLOHOMES_GOSSIP_JITTER_MS ?? Math.round(ms / 10));
+  if (!Number.isInteger(ms) || ms < 1_000 || ms > 600_000) throw new Error(`HOLOHOMES_GOSSIP_INITIATE_MS must be a whole number of ms from 1000 to 600000 (got ${raw})`);
+  if (!Number.isInteger(jitter) || jitter < 0 || jitter > ms) throw new Error(`HOLOHOMES_GOSSIP_JITTER_MS must be from 0 to the initiate interval (got ${jitter})`);
+  return { initiateIntervalMs: ms, initiateJitterMs: jitter };
+}
+
+/**
+ * How often a node re-signs and republishes its own agent info (docs/NETWORK_RELIABILITY.md).
+ *
+ * When a connection to a peer drops, kitsune2 0.5.1 marks that peer's address unresponsive and
+ * leaves it out of publish, gossip and fetch. Holochain clears the mark only once it holds agent
+ * info for that address signed AFTER the mark. Agent info lives 20 minutes and by default is
+ * re-signed only when it is within 5 minutes of expiry, so a peer that went quiet once could stay
+ * excluded for up to about 15 minutes after it came back. With a refresh interval R, a node
+ * re-signs about every R ms (checked every R/4), so the mark clears within about R plus one
+ * bootstrap poll. Unset: the Holochain default. The cost is one agent-info publish to the
+ * bootstrap server per agent per R.
+ */
+export function agentInfoRefresh(): { reSignFreqMs: number; reSignExpireTimeMs: number } | null {
+  const raw = process.env.HOLOHOMES_AGENT_INFO_REFRESH_MS;
+  if (raw === undefined || raw === '') return null;
+  const ms = Number(raw);
+  // Agent info lifetime in kitsune2 0.5.1 (core_space.rs): 20 minutes.
+  const lifetime = 20 * 60_000;
+  if (!Number.isInteger(ms) || ms < 10_000 || ms > 15 * 60_000) throw new Error(`HOLOHOMES_AGENT_INFO_REFRESH_MS must be a whole number of ms from 10000 to 900000 (got ${raw})`);
+  return { reSignFreqMs: Math.max(2_500, Math.round(ms / 4)), reSignExpireTimeMs: lifetime - ms };
+}
+
 /** A local `kitsune2-bootstrap-srv`, which is also the network's iroh relay. */
 export interface BootstrapServer {
   url: string;
@@ -109,6 +148,11 @@ export interface StartOptions {
   bootstrapUrl?: string;
   /** Fixed app interface port (e.g. for the UI); a free one otherwise. */
   appPort?: number;
+  /**
+   * 1 (default): the node stores and serves its share of the DHT (a full arc on small networks).
+   * 0: a zero-arc node, which holds no DHT data and reads everything from the network.
+   */
+  targetArcFactor?: 0 | 1;
 }
 
 /**
@@ -231,6 +275,8 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
   }
 
   const adminPort = opts.adminPort ?? (await freePort());
+  const gossip = gossipConfig();
+  const refresh = agentInfoRefresh();
   const configPath = path.join(opts.dataDir, 'conductor-config.yaml');
   writeFileSync(
     configPath,
@@ -247,7 +293,7 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
       'network:',
       `  bootstrap_url: ${bootstrapUrl}`,
       `  relay_url: ${bootstrapUrl}`,
-      '  target_arc_factor: 1',
+      `  target_arc_factor: ${opts.targetArcFactor ?? 1}`,
       // The local relay is plain http on 127.0.0.1; kitsune2 refuses that unless told otherwise.
       '  advanced:',
       '    irohTransport:',
@@ -258,6 +304,8 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
       // could stay unreachable that long. Test networks poll at most this often instead.
       '    coreBootstrap:',
       `      backoffMaxMs: ${bootstrapPollMaxMs()}`,
+      ...(refresh ? ['    coreSpace:', `      reSignFreqMs: ${refresh.reSignFreqMs}`, `      reSignExpireTimeMs: ${refresh.reSignExpireTimeMs}`] : []),
+      ...(gossip ? ['    k2Gossip:', `      initiateIntervalMs: ${gossip.initiateIntervalMs}`, `      initiateJitterMs: ${gossip.initiateJitterMs}`] : []),
       '',
     ].join('\n'),
   );

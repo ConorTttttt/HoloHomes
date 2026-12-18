@@ -176,10 +176,13 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
 
   const launch = async (name: string, ports?: { adminPort: number; appPort: number }) => {
     const dataDir = path.join(opts.root, name);
+    // HOLOHOMES_ZERO_ARC_NODES=guest,host: those conductors hold no DHT data (docs/NETWORK_RELIABILITY.md).
+    const zeroArc = (process.env.HOLOHOMES_ZERO_ARC_NODES ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return startLocalConductor({
       dataDir,
       bootstrapUrl: bootstrap.url,
       logFile: path.join(dataDir, 'conductor.log'),
+      targetArcFactor: zeroArc.includes(name) ? 0 : 1,
       ...(ports ?? {}),
     });
   };
