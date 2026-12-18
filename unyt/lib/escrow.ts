@@ -307,6 +307,9 @@ export interface BookingLifecycleSummary {
 
 export interface BookingViewWithLifecycle {
   request_hash: ActionHash;
+  /** `message` is always empty on this DNA: the guest's note is sealed into the private conversation. */
+  request: { listing_hash: ActionHash; check_in: number; check_out: number; guests: number; message: string };
+  /** `note` is always empty on this DNA (see `request`). */
   response: { decision: string; note: string } | null;
   lifecycle: BookingLifecycleSummary | null;
   payment: BookingPaymentView | null;
@@ -880,7 +883,19 @@ export type SignalKind = 'checkout' | 'cancel' | 'dispute';
  * Guest or host: parks a signed instruction on the escrow agreement for the executor to act on,
  * and records the matching HoloHomes event where there is one.
  */
-export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentView, kind: SignalKind, reason = '') {
+/**
+ * `reason` is free text for the other participant. It goes only into the booking's private
+ * conversation (sealed by the HoloHomes coordinator); the executor and the Unyt network never
+ * see it. For a dispute, `category` (one of DISPUTE_CATEGORIES) is the only public part; without
+ * one the public record says "other".
+ */
+export async function sendEscrowSignal(
+  ctx: EscrowContext,
+  view: BookingPaymentView,
+  kind: SignalKind,
+  reason = '',
+  category?: string,
+) {
   const me = b64(ctx.hh.myPubKey);
   const role = me === b64(view.guest) ? 'guest' : me === b64(view.host) ? 'host' : null;
   if (!role) throw new Error('Only the guest or the host can instruct this escrow');
@@ -892,8 +907,10 @@ export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentV
         ea_id: agreement,
         ct_role_id: `${role}_signal`,
         executor: view.terms.executor,
-        // Unyt reads a ProvidedBy data input from the payload key named like the input.
-        data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(reason ? { reason } : {}) } },
+        // Unyt reads a ProvidedBy data input from the payload key named like the input. The free
+        // text reason is never put here: parked data and the agreement's state are public on the
+        // Unyt network. HoloHomes seals it into the booking's private conversation below.
+        data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash) } },
       }),
     { timeoutMs: 30_000, isTransient: isRetryableUnytWrite },
   );
@@ -905,7 +922,12 @@ export async function sendEscrowSignal(ctx: EscrowContext, view: BookingPaymentV
   try {
     const opts = { timeoutMs: 30_000 };
     if (kind === 'checkout') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, 'CheckedOut'), opts);
-    if (kind === 'dispute') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { DisputeOpened: { reason } }), opts);
+    if (kind === 'dispute') {
+      const disputed = category
+        ? { DisputeOpened: { reason: category } }
+        : { DisputeOpened: { reason } };
+      await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, disputed, category ? reason : ''), opts);
+    }
     if (kind === 'cancel') await retryTransientCommit(() => ctx.hh.recordEscrowCancellation(view.request_hash, reason || null), opts);
   } catch {
     mirrored = false;

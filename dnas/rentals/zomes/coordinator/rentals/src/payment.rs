@@ -482,7 +482,11 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
         }
     }
     let note = std::mem::take(&mut input.note);
-    private_notes.push((MessageKind::Text, note));
+    let note_kind = match input.kind {
+        BookingEventKind::DisputeOpened { .. } => MessageKind::DisputeDetails,
+        _ => MessageKind::Text,
+    };
+    private_notes.push((note_kind, note));
     let events = booking_events(&input.request_hash)?;
     for (record, existing) in &events {
         let duplicate = match (&existing.kind, &input.kind) {

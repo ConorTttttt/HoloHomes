@@ -69,8 +69,12 @@ async function requestStay(guest: Participant, listing: ActionHash, checkIn: num
 const hostSeesRequest = async (listing: ActionHash, request: ActionHash) =>
   ((await net.host.hh.call<BookingViewWithLifecycle[]>('get_booking_requests_for_listing', listing)) ?? []).find(v => b64(v.request_hash) === b64(request)) ?? null;
 
-type MessageView = { message_hash: ActionHash; sender: Uint8Array; body: string };
-const messages = (who: Participant, request: ActionHash) => who.hh.call<MessageView[]>('get_messages_for_booking', request);
+/** Private messages (docs/PRIVATE_MESSAGING.md): sealed on the sender's conductor, opened on the reader's. */
+type MessageView = { message_hash: ActionHash; sender: Uint8Array; content: { state: string; body?: string } };
+const booking = (request: ActionHash) => ({ type: 'Booking', request_hash: request });
+const messages = async (who: Participant, request: ActionHash) =>
+  (await who.hh.call<{ messages: MessageView[] }>('get_conversation_messages', { target: booking(request) })).messages.map(m => ({ ...m, body: m.content.body }));
+const send = (who: Participant, request: ActionHash, body: string) => who.hh.call('send_private_message', { target: booking(request), body });
 
 // ── NET 1 ──────────────────────────────────────────────────────────────────────────────────
 
@@ -169,20 +173,25 @@ test('NET 2: the host publishes, the guest discovers and requests on its own con
   assert.equal((await waitFor(t, net, 'host reads the request itself', async () => (await net.host.hh.getBooking(req))?.lifecycle)).value.status, 'Requested');
   assert.ok(Date.now() - requested < 120_000);
 
-  // Messages both ways on the booking thread.
-  await net.guest.hh.call('send_message', { booking_request_hash: req, body: 'Is early check-in possible?' });
+  // Private messages both ways in the booking's conversation. The request's note travelled
+  // sealed too: the public request carries none.
+  assert.equal((await net.host.hh.getBooking(req))?.request.message, '');
+  await send(net.guest, req, 'Is early check-in possible?');
   const g2h = await waitFor(t, net, 'guest message reaches the host', async () => (await messages(net.host, req)).some(m => m.body === 'Is early check-in possible?') || null);
-  await net.host.hh.call('send_message', { booking_request_hash: req, body: 'Yes, from noon.' });
+  await send(net.host, req, 'Yes, from noon.');
   const h2g = await waitFor(t, net, 'host reply reaches the guest', async () => (await messages(net.guest, req)).some(m => m.body === 'Yes, from noon.') || null);
   const thread = await messages(net.guest, req);
   assert.deepEqual(
     thread.map(m => [m.body, b64(m.sender)]),
     [
+      ['Hello from the guest conductor', b64(net.guest.key)],
       ['Is early check-in possible?', b64(net.guest.key)],
       ['Yes, from noon.', b64(net.host.key)],
     ],
-    'both sides read one thread in order, each message signed by its sender',
+    'both sides read one conversation in order, each message signed by its sender',
   );
+  // The executor's conductor is not a participant.
+  await assert.rejects(messages(net.ops, req), /Only the listing's host and this conversation's guest/);
   assert.ok(g2h.ms >= 0 && h2g.ms >= 0);
 });
 
