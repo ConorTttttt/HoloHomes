@@ -29,7 +29,10 @@ const PHONE: &str = "+44 7700 900123";
 const ADDRESS: &str = "221B Marker Street";
 const REQUEST_NOTE: &str = "MARKER-REQUEST-NOTE arriving late, call +44 7700 900123";
 const ACCEPT_NOTE: &str = "MARKER-ACCEPT-NOTE the key is with the neighbour at 221B Marker Street";
-const STAY_MESSAGE: &str = "MARKER-STAY the boiler code is 4711";
+/// The code is distinctive on purpose: a bare number such as "4711" also occurs in the decimal
+/// timestamps of the JSON dump the scan searches, which made the scan fail by chance.
+const BOILER_CODE: &str = "QZ-4711-XK";
+const STAY_MESSAGE: &str = "MARKER-STAY the boiler code is QZ-4711-XK";
 const DISPUTE_DETAILS: &str = "MARKER-DISPUTE the window was already broken on arrival";
 const CANCEL_REASON: &str = "MARKER-CANCEL my mother is in hospital";
 const OFFLINE_MESSAGE: &str = "MARKER-OFFLINE sent while you were away";
@@ -48,7 +51,7 @@ const ALL_MARKERS: [&str; 13] = [
     OFFLINE_MESSAGE,
     OFFLINE_REPLY,
     "MARKER-",
-    "4711",
+    BOILER_CODE,
 ];
 
 struct World {
