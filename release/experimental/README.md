@@ -8,3 +8,4 @@ package while `ACTIVE` exists.
 | File | DNA | Branch |
 |---|---|---|
 | `private-locations-dna-identity.json` | `uhC0kUoqXkQdsKHOn8sh2oidvbLsnozMkD8MoD_ib-2z5OneQ80Be` | `feat/private-property-locations` ([docs/LOCATION_MIGRATION.md](../../docs/LOCATION_MIGRATION.md)) |
+| `private-messaging-dna-identity.json` | `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy` | `feat/private-messaging`, based on private locations ([docs/MESSAGING_MIGRATION.md](../../docs/MESSAGING_MIGRATION.md)). `ACTIVE` on this branch |
