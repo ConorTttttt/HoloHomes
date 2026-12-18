@@ -21,6 +21,7 @@ import {
   openGuestSession,
   openHostSession,
   queryConductorBalances,
+  waitForSettlementReconciled,
   readWalletBalances,
   selectAvailableDatesAndRequestBooking,
   selectTripsTab,
@@ -157,6 +158,8 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       expect({ won: won.length, lost: lost.length }, JSON.stringify(outcomes)).toEqual({ won: 1, lost: 1 });
       await stale.close();
 
+      // The guest collects its deposit return on its own conductor: wait for every receiver.
+      await waitForSettlementReconciled([reqHash], 120_000);
       const chainFinal = await queryConductorBalances('0');
       expect(subAmounts(chainFinal.host, chainBefore.host)).toBe(newPrice.host_accommodation);
       expect(subAmounts(chainBefore.guest, chainFinal.guest)).toBe(subAmounts(newPrice.total, newPrice.deposit));

@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { connectAdmin, connectApp } from '../../unyt/lib/conductor.ts';
 import { HoloHomesClient, runExecutorPass } from '../../unyt/lib/escrow.ts';
-import { UnytClient, b64, raw, unitAmount } from '../../unyt/lib/transactor.ts';
+import { reconcilePayouts, verifiedHistory } from '../../unyt/lib/recovery.ts';
+import { UnytClient, addAmounts, b64, raw, unitAmount } from '../../unyt/lib/transactor.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -391,6 +392,89 @@ export async function queryConductorBalances(unitIndex = '0'): Promise<{
     await Promise.allSettled(clients.map(c => c.client.close()));
     await admin.client.close().catch(() => {});
   }
+}
+
+/** One receiver's payouts from one booking, as its own conductor reports them (no private data). */
+export interface PayoutDiagnostic {
+  booking: string;
+  unit: string;
+  receiver: 'guest' | 'host' | 'fee';
+  authorised_total: string;
+  outcome: string | null;
+  locked: string;
+  expected: string;
+  outstanding: string;
+  states: string[];
+  receipts_complete: boolean;
+}
+
+/**
+ * Reads, from each receiver's own conductor, whether every verified payout of each booking has
+ * been collected (a Receipt on the receiver's own Unyt chain). Moves no money.
+ * docs/FINANCIAL_RECONCILIATION.md.
+ */
+export async function readSettlementReconciliation(requestHashes: string[]): Promise<{ reconciled: boolean; at_ms: number; payouts: PayoutDiagnostic[] }> {
+  const dn = loadDevnetJson();
+  const admin = await connectAdmin(dn.adminPort);
+  const clients: Array<{ client: { close: () => Promise<void> } }> = [];
+  try {
+    const gApp = await connectApp(admin, dn.appPort, 'unyt-guest');
+    const hApp = await connectApp(admin, dn.appPort, 'unyt-host');
+    const oApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
+    const opsHhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
+    clients.push(gApp as never, hApp as never, oApp as never, opsHhApp as never);
+    const unyt = { guest: new UnytClient(gApp), host: new UnytClient(hApp), fee: new UnytClient(oApp) };
+    const opsHH = new HoloHomesClient(opsHhApp);
+    const payouts: PayoutDiagnostic[] = [];
+    let reconciled = true;
+    for (const req of requestHashes) {
+      const view = await opsHH.getBookingPayment(raw(req));
+      if (!view) {
+        reconciled = false;
+        continue;
+      }
+      const runs = await verifiedHistory({ unyt: unyt.fee }, view);
+      const settledRun = [...runs].reverse().find(r => r.outcome !== 'locked') ?? null;
+      if (!settledRun) reconciled = false;
+      const keys = { guest: view.guest, host: view.host, fee: view.terms.fee_receiver };
+      for (const receiver of ['guest', 'host', 'fee'] as const) {
+        const r = await reconcilePayouts({ unyt: unyt[receiver] }, view, keys[receiver], runs);
+        if (!r.reconciled || !r.receipts_complete) reconciled = false;
+        payouts.push({
+          booking: req.slice(0, 12),
+          unit: String(view.terms.unit_index),
+          receiver,
+          authorised_total: view.terms.total,
+          outcome: settledRun?.outcome ?? null,
+          locked: runs.length ? runs[runs.length - 1].locked : '0',
+          expected: r.claims.reduce((sum, c) => addAmounts(sum, c.amount), '0'),
+          outstanding: r.outstanding,
+          states: r.claims.map(c => c.state),
+          receipts_complete: r.receipts_complete,
+        });
+      }
+    }
+    return { reconciled, at_ms: Date.now(), payouts };
+  } finally {
+    await Promise.allSettled(clients.map(c => c.client.close()));
+    await admin.client.close().catch(() => {});
+  }
+}
+
+/**
+ * Waits until every receiver of every booking has collected its settlement payout: the host's
+ * entitlement, the guest's deposit return and the fee. The condition is the authoritative
+ * financial outcome, not a wallet refresh or a timer; on timeout it fails with the diagnostics.
+ */
+export async function waitForSettlementReconciled(requestHashes: string[], timeoutMs = 120_000) {
+  const t0 = Date.now();
+  let last: Awaited<ReturnType<typeof readSettlementReconciliation>> | null = null;
+  while (Date.now() - t0 < timeoutMs) {
+    last = await readSettlementReconciliation(requestHashes).catch(() => last);
+    if (last?.reconciled) return { ...last, waited_ms: Date.now() - t0 };
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  throw new Error(`settlement not reconciled within ${timeoutMs} ms: ${JSON.stringify(last?.payouts ?? null)}`);
 }
 
 export async function runSingleExecutorPass(): Promise<void> {

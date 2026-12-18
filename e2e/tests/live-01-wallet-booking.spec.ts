@@ -13,6 +13,7 @@ import {
   openGuestSession,
   openHostSession,
   queryConductorBalances,
+  waitForSettlementReconciled,
   readWalletBalances,
   reviewBreakdownAndAuthorisePayment,
   selectAvailableDatesAndRequestBooking,
@@ -162,6 +163,10 @@ test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
       expect(hostFinal['HHT-GBP'].ledgerBalance).toBe('150 HHT-GBP');
       expect(hostFinal['HHT-GBP'].spendingPower).toBe('1,150 HHT-GBP');
       expect(hostFinal['HHT-GBP'].pendingHostPayouts).toBe('0 HHT-GBP');
+
+      // The guest's deposit return is collected by the guest's own client, independently of the
+      // host's payout: wait for that authoritative outcome before reading the guest's wallet.
+      await waitForSettlementReconciled([reqHash], 120_000);
 
       // Guest wallet reflects final outcome (-155 HHT-GBP after +50 deposit return) & activity
       const guestFinal = await readWalletBalances(gPage);

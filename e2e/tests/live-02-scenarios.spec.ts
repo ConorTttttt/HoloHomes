@@ -21,6 +21,7 @@ import {
   triggerTestEscrowSetup,
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
+  waitForSettlementReconciled,
 } from '../helpers/holohomes.ts';
 
 test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancellations, Disputes, Insufficient Capacity, Identity Switch', () => {
@@ -122,6 +123,13 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
         expect(Number(afterClickGbp.host) - Number(beforeGbp.host)).toBe(100);
         expect(Number(afterClickEur.host) - Number(beforeEur.host)).toBe(120);
       }).toPass({ timeout: 75_000, intervals: [2000] });
+
+      // The host's payouts above prove nothing about the guest's deposit returns: each receiver
+      // collects on its own conductor (the guest's Trips panel does it). Wait for the
+      // authoritative outcome for every receiver of both bookings before reading the guest's
+      // balances (docs/FINANCIAL_RECONCILIATION.md: this check used to read them too early).
+      const reconciliation = await waitForSettlementReconciled([gbpReqHash, eurReqHash], 120_000);
+      await test.info().attach('settlement-reconciliation.json', { body: JSON.stringify(reconciliation, null, 2), contentType: 'application/json' });
 
       const afterGbp = await queryConductorBalances('0');
       const afterEur = await queryConductorBalances('1');
