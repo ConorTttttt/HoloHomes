@@ -379,6 +379,7 @@ export function SavedView({
                       <PhotoImg
                         storageUrl={collagePhotos[0]}
                         alt={list.name}
+                        variant="card"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                       />
                     ) : (
@@ -392,6 +393,7 @@ export function SavedView({
                             <PhotoImg
                               storageUrl={url}
                               alt={`${list.name} cover ${i + 1}`}
+                              variant="thumbnail"
                               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                             />
                           </div>
