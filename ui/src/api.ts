@@ -7,7 +7,8 @@ import {
 } from '@holochain/client';
 import { decode } from '@msgpack/msgpack';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
-import { isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { holoHomesLaneCall, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { HOLOHOMES_BACKGROUND_WRITES, sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
 
 const ROLE = 'rentals';
 
@@ -231,13 +232,18 @@ export class Api {
    * returned at once.
    */
   private async call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
-    const { value } = await retryTransientCommit(
-      () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
-      // A moved chain head wrote nothing: the background conversation sync may have committed a
-      // receipt at the same moment.
-      { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite },
-    );
-    return value;
+    const run = async () => {
+      const { value } = await retryTransientCommit(
+        () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
+        // A moved chain head wrote nothing: a write this page does not control (the conductor's
+        // scheduled arrival deliveries, another tab) may have committed at the same moment.
+        { timeoutMs: HOLOHOMES_BACKGROUND_WRITES.has(fn) ? 5_000 : 30_000, isTransient: isRetryableHoloHomesWrite },
+      );
+      return value;
+    };
+    // This page's own writes to the HoloHomes chain take turns (the person's first), shared
+    // with the escrow session's client: background syncs no longer race the person's actions.
+    return zome === 'rentals' ? holoHomesLaneCall(sharedWriteLanes, this.client.myPubKey, fn, payload, run) : run();
   }
 
   // Listings and search

@@ -16,6 +16,7 @@ import {
   type AppClient,
 } from '@holochain/client';
 import { encode as msgpackEncode } from '@msgpack/msgpack';
+import { laneCall, UNYT_BACKGROUND_WRITES, UNYT_WRITES, type WriteLanes } from './writeLane.ts';
 
 export const UNYT_ROLE = 'alliance';
 export const UNYT_ZOME = 'transactor';
@@ -103,8 +104,15 @@ export class UnytClient {
     this.roleName = roleName;
   }
 
+  /** When set (the UI sets it), this client's writes to its Unyt chain go through a write lane. */
+  writeLanes: WriteLanes | null = null;
+
   call<T>(fn_name: string, payload: unknown = null): Promise<T> {
-    return this.client.callZome({ role_name: this.roleName, zome_name: UNYT_ZOME, fn_name, payload }) as Promise<T>;
+    const call = () => this.client.callZome({ role_name: this.roleName, zome_name: UNYT_ZOME, fn_name, payload }) as Promise<T>;
+    if (!this.writeLanes) return call();
+    // A receipt is per RAVE: two receipts for different RAVEs are two writes, never coalesced.
+    const coalesce = fn_name === 'create_receipt_from_rave' ? `receipt:${JSON.stringify(payload)}` : undefined;
+    return laneCall(this.writeLanes, `${this.roleName}:${encodeHashToBase64(this.client.myPubKey)}`, fn_name, { writes: UNYT_WRITES, background: UNYT_BACKGROUND_WRITES }, call, coalesce);
   }
 
   get myPubKey(): AgentPubKey {

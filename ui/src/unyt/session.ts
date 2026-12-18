@@ -8,6 +8,7 @@
 import { AppWebsocket, decodeHashFromBase64, setSigningCredentials, type AppClient } from '@holochain/client';
 import { HoloHomesClient, type EscrowService, type EscrowServiceView } from '../../../unyt/lib/escrow.ts';
 import { UnytClient, b64 } from '../../../unyt/lib/transactor.ts';
+import { sharedWriteLanes } from '../../../unyt/lib/writeLane.ts';
 import { latestPriceSheet, parsePrice } from '../../../unyt/lib/price-oracle.ts';
 import { setLiveHfRate } from '../lib/currency.ts';
 
@@ -133,6 +134,9 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
     activeClients = [hhClient, unytClient];
     const hh = new HoloHomesClient(hhClient);
     const unyt = new UnytClient(unytClient);
+    // This page's writes to each chain go one at a time, the person's before background work.
+    hh.writeLanes = sharedWriteLanes;
+    unyt.writeLanes = sharedWriteLanes;
     const services = (await hh.getEscrowServices()).filter(
       s => s.service.code_template === dn.info.network.codeTemplate && b64(s.executor) === dn.info.network.executor,
     );

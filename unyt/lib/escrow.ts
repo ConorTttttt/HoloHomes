@@ -29,6 +29,7 @@ import { latestPriceSheet, priceInputFor } from './price-oracle.ts';
 import type { PriceBreakdown } from './pricing.ts';
 export type { PriceBreakdown } from './pricing.ts';
 import { classifyError, RetryTracker, type ErrorClass } from './retry.ts';
+import { HOLOHOMES_BACKGROUND_WRITES, HOLOHOMES_WRITES, laneCall, type WriteLanes } from './writeLane.ts';
 
 export const ESCROW_TEMPLATE_TITLE = 'holohomes_booking_escrow';
 export const HH_ROLE = 'rentals';
@@ -236,18 +237,35 @@ export interface PaymentQuote {
 }
 
 /** Calls into the HoloHomes `rentals` zome. */
+/**
+ * Runs a HoloHomes zome call in the write lane of the caller's HoloHomes chain (reads at once).
+ * Shared by `HoloHomesClient` and the UI's own API wrapper so both use the same lane per agent.
+ */
+export function holoHomesLaneCall<T>(lanes: WriteLanes | null | undefined, agent: AgentPubKey, fn: string, payload: unknown, call: () => Promise<T>): Promise<T> {
+  // A read marker is per conversation: coalesce only identical requests.
+  const coalesce = fn === 'mark_conversation_read' ? `${fn}:${JSON.stringify(payload, (_k, v) => (v instanceof Uint8Array ? b64(v) : v))}` : fn;
+  return laneCall(lanes, `${HH_ROLE}:${b64(agent)}`, fn, { writes: HOLOHOMES_WRITES, background: HOLOHOMES_BACKGROUND_WRITES }, call, coalesce);
+}
+
 export class HoloHomesClient {
   readonly client: AppClient;
+  /** When set (the UI sets it), this client's writes go through its chain's write lane (writeLane.ts). */
+  writeLanes: WriteLanes | null = null;
   constructor(client: AppClient) {
     this.client = client;
   }
-  /** A zome call; one refused only because the chain head moved (nothing written) is retried. */
+  /**
+   * A zome call; one refused only because the chain head moved (nothing written) is retried.
+   * With write lanes, a write waits for this client's other writes to the same chain first.
+   */
   async call<T>(fn_name: string, payload: unknown = null): Promise<T> {
-    const { value } = await retryTransientCommit(
-      () => this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>,
-      { timeoutMs: 30_000, isTransient: isHeadMovedError },
-    );
-    return value;
+    return holoHomesLaneCall(this.writeLanes, this.client.myPubKey, fn_name, payload, async () => {
+      const { value } = await retryTransientCommit(
+        () => this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>,
+        { timeoutMs: HOLOHOMES_BACKGROUND_WRITES.has(fn_name) ? 5_000 : 30_000, isTransient: isHeadMovedError },
+      );
+      return value;
+    });
   }
   get myPubKey(): AgentPubKey {
     return this.client.myPubKey;
