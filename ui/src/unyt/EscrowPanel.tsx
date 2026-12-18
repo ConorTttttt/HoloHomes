@@ -24,6 +24,7 @@ import {
 import {
   assessRecovery,
   completeReceipts,
+  reconcilePayouts,
   recoveryMessage,
   resumeAuthorisation,
   verifiedHistory,
@@ -105,6 +106,7 @@ function headline(
   received: string,
   failure: string | null,
   lc: BookingLifecycle | null | undefined,
+  outstanding = '0',
 ) {
   const t = v.terms;
   const HHT = (x: string) => fmtHht(x, t.currency);
@@ -159,6 +161,13 @@ function headline(
     case 'Settled':
       if (outcome === 'dispute_resolved') {
         return { tone: 'good', title: 'Dispute resolved', body: `You received ${HHT(received)} from this booking.` };
+      }
+      // Settled is the agreement's outcome; the money is in this person's balance only once their
+      // own account has written the receipt (docs/FINANCIAL_RECONCILIATION.md).
+      if (isPositive(outstanding)) {
+        return viewer === 'guest'
+          ? { tone: 'good', title: 'Stay complete', body: `Your ${HHT(received)} deposit has been released to you and is not in your balance yet.` }
+          : { tone: 'good', title: 'Stay complete: payout released', body: `${HHT(received)} for this stay has been released to you and is not in your balance yet.` };
       }
       return viewer === 'guest'
         ? { tone: 'good', title: 'Stay complete', body: `Your ${HHT(received)} deposit was returned to your balance.` }
@@ -217,17 +226,25 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     const agreement = v?.state.unyt_agreement ?? lost?.agreement;
     if (agreement && v) {
       // Every RAVE re-read from Unyt and checked against the terms, its author and its inputs.
-      setHistory(await verifiedHistory(session, v, agreement));
+      const runs = await verifiedHistory(session, v, agreement);
+      if (gen !== generation.current) return;
+      setHistory(runs);
       // Payouts land in your balance only once your own client writes a receipt for them, so
-      // collect this booking's payouts as soon as they show up.
+      // collect this booking's payouts as soon as they show up. What is owed comes from the
+      // verified runs, what was collected from your own chain: a payout whose RAVE has not yet
+      // reached this conductor is still owed and still polled for, never taken as "nothing due".
+      const owed = await reconcilePayouts(session, v, session.me, runs).catch(() => null);
       const mine = incomingFor(await session.unyt.getIncomingRaves(), agreement);
-      setArriving(mine.reduce((sum, tx) => addAmounts(sum, paidTo((tx.details as { RAVE: { output: never } }).RAVE.output, session.me, v.terms.unit_index)), '0'));
+      const visible = mine.reduce((sum, tx) => addAmounts(sum, paidTo((tx.details as { RAVE: { output: never } }).RAVE.output, session.me, v.terms.unit_index)), '0');
+      // A receipt scan cut short cannot show that a payout was collected: count only what is visible then.
+      setArriving(owed && owed.receipts_complete ? owed.outstanding : visible);
       setPending(mine);
       if (mine.length && !collecting.current) {
         collecting.current = true;
         try {
           await completeReceipts(session, agreement);
-          setArriving('0');
+          const after = await reconcilePayouts(session, v, session.me, runs).catch(() => null);
+          setArriving(after && after.receipts_complete ? after.outstanding : '0');
           setPending([]);
           notifyWalletMutation('escrow-receipt');
         } catch {
@@ -299,7 +316,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       .map(e => e.event.kind)
       .map(k => (typeof k === 'object' && 'ExecutionFailed' in k ? k.ExecutionFailed.reason : null))
       .find(Boolean) ?? null;
-  const head = headline(viewer, view, received, failure, lifecycle);
+  const head = headline(viewer, view, received, failure, lifecycle, arriving);
   // Recovery is derived, never stored: lifecycle + verified Unyt record + my pending receipts.
   const recovery: RecoveryAssessment = assessRecovery({
     view,

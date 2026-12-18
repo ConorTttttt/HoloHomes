@@ -10,13 +10,14 @@ import {
   resetEscrowSession,
   type EscrowSession,
 } from '../../unyt/session';
-import { verifiedHistory } from '../../../../unyt/lib/recovery.ts';
+import { collectedRaves, verifiedHistory } from '../../../../unyt/lib/recovery.ts';
 import {
   collectIncoming,
+  paidTo,
   type BookingPaymentView,
   type EscrowExecution,
 } from '../../../../unyt/lib/escrow.ts';
-import { b64, raw, type UnytClient } from '../../../../unyt/lib/transactor.ts';
+import { addAmounts, b64, raw, toMicros, type UnytClient } from '../../../../unyt/lib/transactor.ts';
 import { buildWalletFixture } from './walletFixtures';
 import {
   buildCurrencyBalances,
@@ -294,6 +295,8 @@ export async function loadWalletSnapshot(
   const escrowItems: EscrowSummaryItem[] = [];
   const bookingsByAgreement = new Map<string, BookingAgreementContext>();
   const rawTransactions: WalletTransaction[] = [...historyParsed.items];
+  /** Every verified run of every booking, with its unit: what each released to this agent. */
+  const verifiedRuns: { unit: string; execution: EscrowExecution & { problems: string[] } }[] = [];
 
   // Collect escrow summaries, HoloHomes booking events, and verified Unyt RAVEs per agreement
   await Promise.all(
@@ -325,6 +328,7 @@ export async function loadWalletSnapshot(
         }
       }
       const latest = executions.length ? [...executions].sort((a, b) => a.timestamp - b.timestamp)[executions.length - 1] : null;
+      for (const execution of executions) verifiedRuns.push({ unit: String(payment.terms.unit_index), execution });
 
       const summary = classifyEscrowItem({
         booking,
@@ -369,6 +373,26 @@ export async function loadWalletSnapshot(
   });
   rawTransactions.push(...mapIncomingPayoutsToTransactions(incomingPayouts));
 
+  // A verified run that released money to this agent is received only when this agent's own
+  // chain holds the receipt. If its RAVE is not even listed as incoming yet it is still owed:
+  // shown as released and arriving, never as received and never as nothing.
+  const me = session.me || agentKey;
+  const releasedToMe = verifiedRuns.filter(r => !r.execution.problems.length && !!r.execution.output && toMicros(paidTo(r.execution.output, me, r.unit)) > 0n);
+  const incomingIds = new Set(incomingRaves.map(tx => b64(tx.id as string)));
+  const notArrived = new Set<string>();
+  const releasedNotArrivedByUnit: Record<string, string> = {};
+  if (releasedToMe.length && !ledgerFailed) {
+    const receipts = await collectedRaves(session, { sinceMicros: Math.min(...releasedToMe.map(r => r.execution.timestamp)) }).catch(() => null);
+    // Without a complete receipt scan nothing can be called "not arrived": leave those as they were.
+    if (receipts?.complete) {
+      for (const r of releasedToMe) {
+        if (receipts.raves.has(r.execution.rave) || incomingIds.has(r.execution.rave)) continue;
+        notArrived.add(r.execution.rave);
+        releasedNotArrivedByUnit[r.unit] = addAmounts(releasedNotArrivedByUnit[r.unit] ?? '0', paidTo(r.execution.output, me, r.unit));
+      }
+    }
+  }
+
   const balancesByCurrency = buildCurrencyBalances({
     currencies,
     ledgerBalanceMap,
@@ -377,6 +401,7 @@ export async function loadWalletSnapshot(
     incomingRaves,
     agentKey: session.me || agentKey,
     ledgerFailed,
+    releasedNotArrivedByUnit,
   });
 
   // A payout still listed as incoming has not been collected: whatever else says it was paid
@@ -389,7 +414,13 @@ export async function loadWalletSnapshot(
           status: 'pending' as const,
           description: `${tx.description} Not in your balance yet: collect it to complete the receipt.`,
         }
-      : tx,
+      : tx.referenceId && notArrived.has(tx.referenceId) && tx.direction === 'in'
+        ? {
+            ...tx,
+            status: 'pending' as const,
+            description: `${tx.description} Released to you and still arriving at your account: not in your balance yet.`,
+          }
+        : tx,
   );
 
   const historyScopeLabel = historyParsed.supported

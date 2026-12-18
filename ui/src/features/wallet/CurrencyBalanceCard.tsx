@@ -26,11 +26,13 @@ export function CurrencyBalanceCard({
   const refundMicros = parseMicros(balance.pendingRefunds);
   const payoutMicros = parseMicros(balance.pendingHostPayouts);
   const unclaimedMicros = parseMicros(balance.unclaimedIncoming);
+  const arrivingMicros = parseMicros(balance.releasedNotArrived);
 
   const hasHeld = heldMicros !== null && heldMicros > 0n;
   const hasRefunds = refundMicros !== null && refundMicros > 0n;
   const hasPayouts = payoutMicros !== null && payoutMicros > 0n;
   const hasUnclaimed = unclaimedMicros !== null && unclaimedMicros > 0n;
+  const hasArriving = arrivingMicros !== null && arrivingMicros > 0n;
 
   return (
     <button
@@ -148,6 +150,17 @@ export function CurrencyBalanceCard({
             </span>
             <span data-testid="ready-to-collect" className="font-semibold tabular-nums">
               {formatExactAmount(balance.unclaimedIncoming, symbol)}
+            </span>
+          </div>
+        )}
+        {hasArriving && (
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-[#F4F1EC] px-2 py-1 text-[#4A423D]">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <ArrowDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span title="Released by the escrow service; your account has not received it yet">Released, arriving</span>
+            </span>
+            <span data-testid="released-not-arrived" className="font-semibold tabular-nums">
+              {formatExactAmount(balance.releasedNotArrived, symbol)}
             </span>
           </div>
         )}

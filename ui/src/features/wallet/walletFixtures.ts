@@ -89,6 +89,7 @@ function emptyBalanceMap(ledgerVal: string | null = '0'): Record<string, Currenc
         pendingRefunds: ledgerVal === null ? null : '0',
         pendingHostPayouts: ledgerVal === null ? null : '0',
         unclaimedIncoming: ledgerVal === null ? null : '0',
+        releasedNotArrived: ledgerVal === null ? null : '0',
         balanceStatus: ledgerVal === null ? 'unavailable' : 'available',
       } satisfies CurrencyBalance,
     ]),

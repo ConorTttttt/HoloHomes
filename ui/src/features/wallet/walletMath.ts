@@ -493,6 +493,8 @@ export function buildCurrencyBalances(params: {
   incomingRaves: UnytTransaction[];
   agentKey: string;
   ledgerFailed?: boolean;
+  /** Released-but-not-yet-visible payouts to this agent, by unit index (see `releasedNotArrived`). */
+  releasedNotArrivedByUnit?: Record<string, string>;
 }): Record<string, CurrencyBalance> {
   const {
     currencies,
@@ -502,6 +504,7 @@ export function buildCurrencyBalances(params: {
     incomingRaves,
     agentKey,
     ledgerFailed = false,
+    releasedNotArrivedByUnit = {},
   } = params;
 
   const result: Record<string, CurrencyBalance> = {};
@@ -569,6 +572,7 @@ export function buildCurrencyBalances(params: {
       pendingRefunds: ledgerFailed ? null : microsToDecimalString(pendingRefundsMicros),
       pendingHostPayouts: ledgerFailed ? null : microsToDecimalString(pendingHostPayoutsMicros),
       unclaimedIncoming,
+      releasedNotArrived: ledgerFailed ? null : (releasedNotArrivedByUnit[currency.index] ?? '0'),
       balanceStatus: extracted.status,
     };
   }

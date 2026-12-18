@@ -36,6 +36,12 @@ export interface CurrencyBalance {
   pendingHostPayouts: string | null;
   /** Uncollected incoming RAVE allocations addressed to this agent (claims not yet receipted). */
   unclaimedIncoming: string | null;
+  /**
+   * Payouts a verified escrow run released to this agent that its conductor does not list as
+   * incoming yet (still propagating), so they can neither be collected nor counted as received.
+   * Owed, not lost: docs/FINANCIAL_RECONCILIATION.md.
+   */
+  releasedNotArrived: string | null;
   balanceStatus: BalanceAvailability;
 }
 

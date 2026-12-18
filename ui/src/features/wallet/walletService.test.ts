@@ -258,3 +258,51 @@ test('a settlement payout still waiting to be collected is listed as pending, ne
   assert.equal(snap.incomingPayouts.length, 1);
   assert.equal(snap.balancesByCurrency['HHT-GBP'].ledgerBalance, '310', 'the ledger is not credited by an uncollected payout');
 });
+
+test('a verified payout whose RAVE has not reached this conductor is shown as released and arriving, and as received once the receipt is on my chain', async () => {
+  const me = 'uhCAkGuestMe';
+  const settlement = {
+    rave: 'uhCkkRaveEur',
+    outcome: 'settled',
+    paid_host: '120',
+    paid_guest: '60',
+    paid_fee: '5',
+    locked: '0',
+    timestamp: 1_780_300_000_000_000,
+    problems: [],
+    output: { unyt_allocation: [{ receiver: 'uhCAkHost', amounts: { '1': '120' } }, { receiver: me, amounts: { '1': '60' } }] },
+  };
+  const booking = {
+    request_hash: 'uhCkkReqEur',
+    request: { listing_hash: 'uhCkkListingEur', check_in: 1_780_000_000_000_000, check_out: 1_780_172_800_000_000, guests: 2, message: '' },
+    payment: {
+      host: 'uhCAkHost',
+      guest: me,
+      terms: { currency: 'HHT-EUR', unit_index: 1, accommodation: '120', deposit: '60', service_fee: '5', total: '185' },
+      events: [],
+      state: { booking_status: 'Completed', payment_status: 'Settled', last_outcome: 'settled', unyt_agreement: 'uhCkkAgEur' },
+    },
+  } as never;
+  const load = (history: unknown) =>
+    loadWalletSnapshot({
+      agentKey: me,
+      guestBookings: [booking],
+      hostBookings: [],
+      listingsByHash: {},
+      photosByHash: {},
+      deps: { getSession: async () => makeMockSession({ me, history: async () => history }), getEscrowHistory: async () => [settlement as never] },
+    });
+
+  // Settled on HoloHomes, verified on Unyt, but not listed as incoming and no receipt yet.
+  const arriving = await load({ items: [], low_boundary: 0, end_of_chain: true });
+  const eur = arriving.balancesByCurrency['HHT-EUR'];
+  assert.equal(eur.releasedNotArrived, '60', 'the deposit is owed, not lost');
+  assert.equal(eur.unclaimedIncoming, '0', 'and not offered for collection before it is collectable');
+  assert.equal(arriving.balancesByCurrency['HHT-GBP'].releasedNotArrived, '0', 'other currencies are unaffected');
+  assert.ok(arriving.transactions.filter(t => t.referenceId === 'uhCkkRaveEur' && t.direction === 'in').every(t => t.status === 'pending'));
+
+  // My own chain holds the receipt: received.
+  const receipt = { id: 'uhCkkReceipt9', tx_type: 'Receipt', timestamp: 1_780_300_100_000_000, amount: { '1': '60' }, details: { Receipt: { source: { ExecutionInstance: 'uhCkkRaveEur' } } } };
+  const received = await load({ items: [receipt], low_boundary: 0, end_of_chain: true });
+  assert.equal(received.balancesByCurrency['HHT-EUR'].releasedNotArrived, '0');
+});
