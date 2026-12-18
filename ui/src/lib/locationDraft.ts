@@ -12,7 +12,7 @@
  * published listing's location is `fixed`: shown, never edited.
  */
 import type { GeoPoint } from '../adapters/HoloHomesAdapter';
-import type { Place, PlaceAddress } from './geocode';
+import type { Place, PlaceAddress, PlacePrivateSuggestion } from './geocode';
 
 export type LocationStatus = 'empty' | 'editing' | 'resolving' | 'confirmed' | 'failed' | 'fixed';
 export type LocationSource = 'search' | 'pin' | 'device' | 'existing';
@@ -24,6 +24,8 @@ export type LocationDraft = {
   /** The area label (neighbourhood, town, country) of `point`, once resolved. */
   label: string;
   address: PlaceAddress | null;
+  placeType?: string | null;
+  privateSuggestion?: PlacePrivateSuggestion | null;
   /** The point `label` was resolved for: a label for any other point is a mismatch. */
   resolvedFor: GeoPoint | null;
   source: LocationSource | null;
@@ -48,6 +50,8 @@ export const EMPTY_LOCATION: LocationDraft = {
   point: null,
   label: '',
   address: null,
+  placeType: null,
+  privateSuggestion: null,
   resolvedFor: null,
   source: null,
   query: '',
@@ -92,6 +96,8 @@ export function pinMoved(d: LocationDraft, point: GeoPoint, source: LocationSour
     point: roundPoint(point),
     label: '',
     address: null,
+    placeType: null,
+    privateSuggestion: null,
     resolvedFor: null,
     source,
     error: null,
@@ -125,6 +131,8 @@ export function resolved(d: LocationDraft, seq: number, result: Place | null | E
     status: 'confirmed',
     label,
     address: result.address ?? null,
+    placeType: result.placeType ?? null,
+    privateSuggestion: result.privateSuggestion ?? null,
     resolvedFor: d.point,
     query: label,
     error: null,
@@ -145,6 +153,8 @@ export function searchChosen(d: LocationDraft, place: Place): LocationDraft {
     point,
     label,
     address: place.address ?? null,
+    placeType: place.placeType ?? null,
+    privateSuggestion: place.privateSuggestion ?? null,
     resolvedFor: point,
     source: 'search',
     query: label,

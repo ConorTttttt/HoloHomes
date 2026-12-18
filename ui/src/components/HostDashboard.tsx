@@ -43,6 +43,21 @@ import { PropertyAreaMap } from './PropertyAreaMap';
 import { EMPTY_LOCATION, fixedLocation, locationProblem, type LocationDraft } from '../lib/locationDraft';
 import { parseAreaLabel, reverseGeocodePlace } from '../lib/geocode';
 import { draftFromExtras, offerStatus, loadPausedOffers } from '../lib/offers';
+import {
+  DEFAULT_PUBLIC_AREA_RESOLUTION,
+  EMPTY_PRIVATE_DETAILS,
+  type PrivateDetailsInput,
+  type PublicAreaResolution,
+} from '../adapters/privateLocation';
+import {
+  formatPublicAreaLabel,
+  getPublicPrivacyLevel,
+  hasPreciseLocationWarning,
+} from '../features/privateArrival/publicPrivacy';
+import { PublicPrivacySelector } from '../features/privateArrival/PublicPrivacySelector';
+import { PrivatePropertyDetailsModal } from '../features/privateArrival/PrivatePropertyDetailsModal';
+import { HostBookingSharingPanel } from '../features/privateArrival/HostBookingSharingPanel';
+import { publicArea } from '../lib/publicArea';
 import { settlementUnit } from '../features/payment/SettlementNotice';
 import { PhotoImg } from './PhotoImg';
 import { shortKey } from './Header';
@@ -162,7 +177,10 @@ export function HostDashboard({
 
   // Wizard state. A new listing starts with no location: the host sets it (no default city).
   const [wLoc, setWLoc] = useState<LocationDraft>(EMPTY_LOCATION);
-  /** The host confirmed, on the last step, that the pin is on their property. */
+  const [wResolution, setWResolution] = useState<PublicAreaResolution>(DEFAULT_PUBLIC_AREA_RESOLUTION);
+  const [wPrivateDetails, setWPrivateDetails] = useState<PrivateDetailsInput>({ ...EMPTY_PRIVATE_DETAILS });
+  const [wPrivateFormOpen, setWPrivateFormOpen] = useState(false);
+  /** The host confirmed, on the last step, that the pin and public preview are accurate. */
   const [wLocationAck, setWLocationAck] = useState(false);
   /** Set when this wizard publishes a replacement for a listing at another location. */
   const [replacing, setReplacing] = useState<ListingView | null>(null);
@@ -209,11 +227,25 @@ export function HostDashboard({
   const [sendingMessage, setSendingMessage] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
   const [offersFor, setOffersFor] = useState<ListingView | null>(null);
+  const [privateDetailsFor, setPrivateDetailsFor] = useState<ListingView | null>(null);
 
-  // Any change to the location (pin or name) needs the host to confirm it again.
+  // Any change to the location (pin, name, or privacy resolution) needs confirmation again.
   useEffect(() => {
     setWLocationAck(false);
-  }, [wLoc.point?.lat, wLoc.point?.lng, wLoc.label]);
+  }, [wLoc.point?.lat, wLoc.point?.lng, wLoc.label, wResolution]);
+
+  // Prefill private street/town/country from geocoder suggestion when setting a new location
+  useEffect(() => {
+    if (editingListing || wLoc.status !== 'confirmed') return;
+    setWPrivateDetails((prev) => ({
+      ...prev,
+      street_address: prev.street_address || wLoc.privateSuggestion?.street || '',
+      property_number: prev.property_number || wLoc.privateSuggestion?.houseNumber || '',
+      postcode: prev.postcode || wLoc.privateSuggestion?.postcode || '',
+      locality: prev.locality || wLoc.address?.city || '',
+      country: prev.country || wLoc.address?.country || '',
+    }));
+  }, [editingListing, wLoc.status, wLoc.point?.lat, wLoc.point?.lng, wLoc.address, wLoc.privateSuggestion]);
 
   useEffect(() => {
     if (!messageBooking) return;
@@ -320,6 +352,9 @@ export function HostDashboard({
     setLocationStepError(null);
     setWizardStep(1);
     setWLoc(EMPTY_LOCATION);
+    setWResolution(DEFAULT_PUBLIC_AREA_RESOLUTION);
+    setWPrivateDetails({ ...EMPTY_PRIVATE_DETAILS });
+    setWPrivateFormOpen(false);
     setWLocationAck(false);
     setWTitle('');
     setWDescription('');
@@ -402,6 +437,9 @@ export function HostDashboard({
     setReplacing(item);
     setArchiveReplaced(true);
     setWLoc(EMPTY_LOCATION);
+    setWResolution(DEFAULT_PUBLIC_AREA_RESOLUTION);
+    setWPrivateDetails({ ...EMPTY_PRIVATE_DETAILS });
+    setWPrivateFormOpen(false);
     setWLocationAck(false);
     setWizardOpen(true);
   };
@@ -638,6 +676,10 @@ export function HostDashboard({
             : undefined,
       };
 
+      const publicNeighborhood = editingListing
+        ? wLoc.label
+        : formatPublicAreaLabel(wLoc.address, wLoc.label, wResolution, wLoc.placeType) || wLoc.label;
+
       const nextExtras = {
         ...(editingListing?.listing.extras ?? {}),
         price_currency: wPriceCurrency,
@@ -650,8 +692,8 @@ export function HostDashboard({
         amenities: wAmenities,
         cancellation_policy: wPolicy,
         host_name: editingListing?.listing.extras?.host_name ?? 'You',
-        // The area label resolved for the pin (never a name typed or kept apart from it).
-        neighborhood: wLoc.label,
+        // Coarse area label resolved for the pin and selected public resolution.
+        neighborhood: publicNeighborhood,
         accepts_holofuel: wAcceptsHf,
         nightly_price_hf:
           wAcceptsHf && Number.isFinite(parsedHf) && parsedHf > 0 ? Math.round(parsedHf) : undefined,
@@ -695,9 +737,11 @@ export function HostDashboard({
           description: wDescription.trim(),
           // The exact pin: the zome keeps it in a private entry and publishes only its area.
           location: wLoc.point!,
+          public_area_resolution: wResolution,
           private_details: {
-            locality: wLoc.address?.city ?? '',
-            country: wLoc.address?.country ?? '',
+            ...wPrivateDetails,
+            locality: wPrivateDetails.locality.trim() || wLoc.address?.city || '',
+            country: wPrivateDetails.country.trim() || wLoc.address?.country || '',
           },
           max_guests: wMaxGuests,
           extras: nextExtras,
@@ -1023,6 +1067,26 @@ export function HostDashboard({
                     <ChevronRight className="h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
                   </button>
 
+                  <button
+                    type="button"
+                    data-testid={`manage-private-details-${item.listing_hash}`}
+                    onClick={() => setPrivateDetailsFor(item)}
+                    className="mt-2.5 flex w-full items-center justify-between gap-3 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-4 py-3 text-left transition-colors hover:bg-[#F4EDE4] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Lock className="h-4 w-4 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
+                      <span>
+                        <span className="block text-sm font-semibold text-[#231D1A]">
+                          Private address &amp; check-in
+                        </span>
+                        <span className="block text-[11px] text-[#6B625C]">
+                          Exact street address, parking, directions, door &amp; key-safe codes
+                        </span>
+                      </span>
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[#6B625C]" aria-hidden="true" />
+                  </button>
+
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EAE1] pt-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
@@ -1143,6 +1207,15 @@ export function HostDashboard({
                           </span>
                         </div>
                       )}
+
+                      <HostBookingSharingPanel
+                        adapter={adapter}
+                        requestHash={req.request_hash}
+                        onConfigurePrivateDetails={
+                          listingView ? () => setPrivateDetailsFor(listingView) : undefined
+                        }
+                        onToast={onToast}
+                      />
 
                       <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5">
                         <label
@@ -1287,6 +1360,16 @@ export function HostDashboard({
                         </div>
                       </div>
                       <p className="text-[11px] text-[#4A423D]">{statusExplanation(lc, 'host')}</p>
+                      <HostBookingSharingPanel
+                        adapter={adapter}
+                        requestHash={req.request_hash}
+                        onConfigurePrivateDetails={
+                          listingsMap[req.request.listing_hash]
+                            ? () => setPrivateDetailsFor(listingsMap[req.request.listing_hash])
+                            : undefined
+                        }
+                        onToast={onToast}
+                      />
                       {lc.escrow === 'Escrow' && (
                         <EscrowPanel
                           requestHash={req.request_hash}
@@ -1879,6 +1962,94 @@ export function HostDashboard({
                         {locationStepError}
                       </p>
                     )}
+
+                    {!editingListing && wLoc.point && (
+                      <>
+                        <PublicPrivacySelector
+                          point={wLoc.point}
+                          address={wLoc.address}
+                          fallbackLabel={wLoc.label}
+                          placeType={wLoc.placeType}
+                          resolution={wResolution}
+                          onChangeResolution={setWResolution}
+                        />
+
+                        <div className="rounded-2xl border border-[#E8E2D9] bg-white p-4">
+                          <button
+                            type="button"
+                            data-testid="toggle-wizard-private-details"
+                            onClick={() => setWPrivateFormOpen((v) => !v)}
+                            className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-[#231D1A] cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="h-3.5 w-3.5 text-[#1F6E4A]" aria-hidden="true" />
+                              Private street address &amp; arrival details (optional now, stored on your device only)
+                            </span>
+                            <span className="text-[#B86B21]">{wPrivateFormOpen ? 'Hide' : 'Enter details'}</span>
+                          </button>
+
+                          {wPrivateFormOpen && (
+                            <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-[#F0EAE1] pt-3 sm:grid-cols-6">
+                              <label className="sm:col-span-4">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Street address</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.street_address}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, street_address: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Property number</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.property_number}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, property_number: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Unit / flat</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.unit}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, unit: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Postcode</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.postcode}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, postcode: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Country</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.country}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, country: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -2345,7 +2516,14 @@ export function HostDashboard({
 
                 {wizardStep === 3 && (
                   <div className="space-y-4">
-                    {!editingListing && wLoc.point && (
+                    {!editingListing && wLoc.point && (() => {
+                      const confirmLabel =
+                        formatPublicAreaLabel(wLoc.address, wLoc.label, wResolution, wLoc.placeType) || wLoc.label;
+                      const levelInfo = getPublicPrivacyLevel(wResolution);
+                      const area = publicArea(wLoc.point, wResolution);
+                      const parts = wLoc.address ?? parseAreaLabel(confirmLabel);
+                      const textWarning = hasPreciseLocationWarning(`${wTitle} ${wDescription}`);
+                      return (
                       <section
                         data-testid="location-confirmation"
                         className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4"
@@ -2354,10 +2532,11 @@ export function HostDashboard({
                           <div>
                             <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#231D1A]">
                               <MapPin className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
-                              Confirm your home’s location
+                              Confirm your home’s location &amp; public area
                             </h3>
                             <p className="mt-0.5 text-[11px] text-[#6B625C]">
-                              The location cannot be changed after publishing.
+                              The public area and privacy level ({levelInfo.label}) cannot be changed after publishing
+                              without creating a replacement listing.
                             </p>
                           </div>
                           <button
@@ -2368,7 +2547,16 @@ export function HostDashboard({
                             Change
                           </button>
                         </div>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <PropertyAreaMap
+                            location={area.centre}
+                            publicCell={area.cell}
+                            publicResolution={wResolution}
+                            mode="approximate"
+                            interactive={false}
+                            className="h-40 w-full overflow-hidden rounded-xl border border-[#E8E2D9]"
+                            testId="location-confirmation-public-map"
+                          />
                           <PropertyAreaMap
                             location={wLoc.point}
                             mode="exact"
@@ -2377,31 +2565,33 @@ export function HostDashboard({
                             testId="location-confirmation-map"
                           />
                           <dl className="space-y-1.5 text-xs">
-                            {(() => {
-                              const parts = wLoc.address ?? parseAreaLabel(wLoc.label);
-                              return (
-                                <>
-                                  <div>
-                                    <dt className="text-[11px] text-[#6B625C]">Shown to guests as</dt>
-                                    <dd className="font-semibold text-[#231D1A]" data-testid="confirm-location-label">{wLoc.label}</dd>
-                                  </div>
-                                  {parts.city && (
-                                    <div>
-                                      <dt className="text-[11px] text-[#6B625C]">Town or city</dt>
-                                      <dd className="text-[#231D1A]">{parts.city}</dd>
-                                    </div>
-                                  )}
-                                  {parts.country && (
-                                    <div>
-                                      <dt className="text-[11px] text-[#6B625C]">Country</dt>
-                                      <dd className="text-[#231D1A]" data-testid="confirm-location-country">{parts.country}</dd>
-                                    </div>
-                                  )}
-                                </>
-                              );
-                            })()}
+                            <div>
+                              <dt className="text-[11px] text-[#6B625C]">Shown to guests as</dt>
+                              <dd className="font-semibold text-[#231D1A]" data-testid="confirm-location-label">{confirmLabel}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-[11px] text-[#6B625C]">Public privacy level</dt>
+                              <dd className="text-[#231D1A]" data-testid="confirm-location-privacy">{levelInfo.label}</dd>
+                            </div>
+                            {parts.city && (
+                              <div>
+                                <dt className="text-[11px] text-[#6B625C]">Town or city</dt>
+                                <dd className="text-[#231D1A]">{parts.city}</dd>
+                              </div>
+                            )}
+                            {parts.country && (
+                              <div>
+                                <dt className="text-[11px] text-[#6B625C]">Country</dt>
+                                <dd className="text-[#231D1A]" data-testid="confirm-location-country">{parts.country}</dd>
+                              </div>
+                            )}
                           </dl>
                         </div>
+                        {textWarning && (
+                          <p className="rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] px-3 py-2 text-[11px] font-medium text-[#92400E]">
+                            {textWarning}
+                          </p>
+                        )}
                         <label className="flex items-start gap-2 text-xs font-medium text-[#231D1A] cursor-pointer">
                           <input
                             type="checkbox"
@@ -2410,10 +2600,14 @@ export function HostDashboard({
                             onChange={(e) => setWLocationAck(e.target.checked)}
                             className="mt-0.5 h-4 w-4 rounded accent-[#B86B21] cursor-pointer"
                           />
-                          <span>The pin is on my home, and {wLoc.label} is where it is.</span>
+                          <span>
+                            I confirm the private pin is on my home, and I approve the public preview ({confirmLabel},{' '}
+                            {levelInfo.shortLabel}).
+                          </span>
                         </label>
                       </section>
-                    )}
+                      );
+                    })()}
                     {/* Drag-and-drop Photo Uploader */}
                     <div
                       onDragOver={(e) => {
@@ -2737,6 +2931,23 @@ export function HostDashboard({
           listing={myListings.find((l) => l.listing_hash === offersFor.listing_hash) ?? offersFor}
           requests={incomingRequests.filter((r) => r.request.listing_hash === offersFor.listing_hash)}
           onClose={() => setOffersFor(null)}
+          onSaved={async (message) => {
+            await onRefresh();
+            onToast(message);
+          }}
+          onError={(message) => onToast(message, true)}
+        />
+      )}
+
+      {privateDetailsFor && (
+        <PrivatePropertyDetailsModal
+          adapter={adapter}
+          listingView={myListings.find((l) => l.listing_hash === privateDetailsFor.listing_hash) ?? privateDetailsFor}
+          onClose={() => setPrivateDetailsFor(null)}
+          onRelocate={(lv) => {
+            setPrivateDetailsFor(null);
+            startReplacement(lv);
+          }}
           onSaved={async (message) => {
             await onRefresh();
             onToast(message);

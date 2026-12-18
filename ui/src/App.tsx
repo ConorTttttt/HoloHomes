@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { List, Map as MapIcon } from 'lucide-react';
 import {
+  MockHolochainAdapter,
   createHoloHomesAdapter,
   getHoloHomesAdapter,
   isHolochainLauncherEnv,
@@ -63,6 +64,12 @@ import { WalletPage } from './features/wallet/WalletPage';
 import { notifyWalletMutation } from './features/wallet/walletEvents';
 import { useWallet } from './features/wallet/useWallet';
 import { AccountDashboard } from './features/account/AccountDashboard';
+import {
+  applyMockArrivalScenario,
+  type MockArrivalScenarioId,
+} from './features/privateArrival/mockArrivalFixtures';
+import { effectivePublicSearchRadiusKm } from './features/privateArrival/publicPrivacy';
+import { sanitizePrivateError } from './features/privateArrival/arrivalHelpers';
 import { OnboardingModal } from './features/onboarding/OnboardingModal';
 import {
   defaultOnboardingPreferences,
@@ -94,6 +101,7 @@ export default function App() {
   const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(() =>
     inLauncherEnv ? null : getHoloHomesAdapter(),
   );
+  const [adapterAgentVersion, setAdapterAgentVersion] = useState(0);
   const [adapterError, setAdapterError] = useState<string | null>(null);
   const [adapterRetryCount, setAdapterRetryCount] = useState(0);
   const [activeView, setActiveView] = useState<AppView>(() => {
@@ -207,11 +215,12 @@ export default function App() {
 
     const loadedOnboarding = loadOnboardingPreferences(adapter.myAgent);
     setOnboardingPrefs(loadedOnboarding);
-    const hasScenarioParam =
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).has('walletScenario');
+    const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const hasScenarioParam = Boolean(
+      searchParams && (searchParams.has('walletScenario') || searchParams.has('arrivalScenario')),
+    );
     setOnboardingOpen(!hasScenarioParam && shouldShowOnboarding(loadedOnboarding));
-  }, [adapter]);
+  }, [adapter, adapterAgentVersion]);
 
   const handleMarkThreadRead = useCallback(
     (threadHash: ActionHash, upToTsUs?: number) => {
@@ -244,7 +253,37 @@ export default function App() {
     setAdapterError(null);
     createHoloHomesAdapter()
       .then((resolved) => {
-        if (active) setAdapter(resolved);
+        if (!active) return;
+        if (!inLauncherEnv && resolved instanceof MockHolochainAdapter && typeof window !== 'undefined') {
+          const scenario = new URLSearchParams(window.location.search).get('arrivalScenario');
+          if (
+            scenario === 'guest-all-states' ||
+            scenario === 'guest-correction' ||
+            scenario === 'guest-offline-host' ||
+            scenario === 'host-sharing-states'
+          ) {
+            applyMockArrivalScenario(resolved, scenario as MockArrivalScenarioId);
+          }
+          // Mock-only test hook for Playwright identity-switching & offline tests (never defined in live mode).
+          (window as unknown as Record<string, unknown>).__HOLOHOMES_MOCK_TEST__ = {
+            switchAgent: (agent: string) => {
+              resolved.switchMockAgent(agent);
+              setMyBookings([]);
+              setMyListings([]);
+              setIncomingRequests([]);
+              setAllMessages([]);
+              setAdapterAgentVersion((v) => v + 1);
+            },
+            setHostOffline: (offline: boolean) => {
+              resolved.setMockHostOffline(offline);
+            },
+            applyScenario: (id: MockArrivalScenarioId) => {
+              applyMockArrivalScenario(resolved, id);
+              setAdapterAgentVersion((v) => v + 1);
+            },
+          };
+        }
+        setAdapter(resolved);
       })
       .catch((err) => {
         if (active) {
@@ -257,7 +296,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [showToast, adapterRetryCount]);
+  }, [showToast, adapterRetryCount, inLauncherEnv]);
 
   // Hosts: this conductor delivers private arrival details to confirmed guests. Catch up now,
   // then let the conductor's scheduler keep delivering every 15 minutes while the app runs
@@ -267,8 +306,8 @@ export default function App() {
     adapter
       .enableArrivalScheduler?.()
       .then(() => adapter.deliverDueArrivalInfo!())
-      .catch((err) => console.warn('Arrival information delivery did not run:', err));
-  }, [adapter]);
+      .catch((err) => console.warn('Arrival information delivery did not run:', sanitizePrivateError(err)));
+  }, [adapter, adapterAgentVersion]);
 
   // Hydrate persisted currency & named trip lists from adapter
   useEffect(() => {
@@ -398,7 +437,7 @@ export default function App() {
     try {
       const output = await adapter.searchListings({
         center,
-        radius_km: radiusKm,
+        radius_km: effectivePublicSearchRadiusKm(radiusKm),
         method: drawIndexCells ? 'Both' : 'H3',
         min_guests: minGuests > 1 ? minGuests : null,
         max_guests: null,
@@ -555,11 +594,11 @@ export default function App() {
 
   useEffect(() => {
     runSearch();
-  }, [runSearch]);
+  }, [runSearch, adapterAgentVersion]);
 
   useEffect(() => {
     refreshUserState();
-  }, [refreshUserState]);
+  }, [refreshUserState, adapterAgentVersion]);
 
   const refreshAll = useCallback(async () => {
     await Promise.all([runSearch(), refreshUserState()]);
@@ -1260,8 +1299,8 @@ export default function App() {
                   className={
                     mobileMapOpen
                       ? viewMode === 'split'
-                        ? 'block h-[calc(100dvh-250px)] min-h-[420px] lg:sticky lg:top-[84px] lg:h-[calc(100vh-236px)] lg:min-h-[520px] lg:max-h-[760px]'
-                        : 'block h-[calc(100dvh-250px)] min-h-[420px] lg:hidden'
+                        ? 'block h-[calc(100dvh-310px)] min-h-[360px] lg:sticky lg:top-[84px] lg:h-[calc(100vh-236px)] lg:min-h-[520px] lg:max-h-[760px]'
+                        : 'block h-[calc(100dvh-310px)] min-h-[360px] lg:hidden'
                       : 'hidden lg:block lg:sticky lg:top-[84px] lg:h-[calc(100vh-236px)] lg:min-h-[520px] lg:max-h-[760px]'
                   }
                 >
@@ -1401,6 +1440,7 @@ export default function App() {
       {activeView === 'trips' && (
         <main className="flex-1">
           <TripsView
+            key={`${adapter.myAgent}:${adapterAgentVersion}`}
             adapter={adapter}
             bookings={myBookings}
             listingsByHash={allListingsLookup}
@@ -1430,6 +1470,7 @@ export default function App() {
             }
           >
             <HostDashboard
+              key={`${adapter.myAgent}:${adapterAgentVersion}`}
               adapter={adapter}
               myListings={myListings}
               incomingRequests={incomingRequests}

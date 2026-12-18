@@ -2,17 +2,23 @@ import { useEffect, useMemo, useRef } from 'react';
 import { maplibregl } from '../lib/maplibre';
 import { MAP_STYLES, buildRadiusCircleGeoJson } from '../lib/mapOverlays';
 import { APPROX_AREA_MAX_ZOOM, approximateArea } from '../lib/approxArea';
-import type { GeoPoint } from '../adapters';
+import { publicArea } from '../lib/publicArea';
+import type { GeoPoint, PublicAreaResolution } from '../adapters';
 
 type PropertyAreaMapProps = {
   location: GeoPoint;
   /**
    * approximate: the public view, a circle round the listing's coarse area (never the point);
-   * exact: the host's own pin, for the host confirming their location.
+   * exact: the exact pin (used in host confirmation or authorised guest arrival guide);
+   * host-preview: the host's exact pin inside the shaded public area circle.
    */
-  mode: 'approximate' | 'exact';
-  /** The listing's public area cell (`listing.h3_cell`), for the approximate view. */
+  mode: 'approximate' | 'exact' | 'host-preview';
+  /** The listing's public area cell (`listing.h3_cell`), for approximate or host-preview views. */
   publicCell?: string;
+  /** Public area resolution (7, 6, or 5) when `publicCell` is not yet stored. */
+  publicResolution?: PublicAreaResolution;
+  /** Optional callback when the host drags the exact pin in `host-preview` mode. */
+  onExactLocationChange?: (point: GeoPoint) => void;
   /** Zoom, pan and fullscreen controls. */
   interactive?: boolean;
   className?: string;
@@ -26,12 +32,26 @@ export function PropertyAreaMap({
   location,
   mode,
   publicCell,
+  publicResolution,
+  onExactLocationChange,
   interactive = true,
   className = 'h-72 w-full',
   testId,
 }: PropertyAreaMapProps) {
   const elRef = useRef<HTMLDivElement>(null);
-  const area = useMemo(() => (mode === 'approximate' ? approximateArea(location, publicCell) : null), [mode, location.lat, location.lng, publicCell]);
+  const onExactChangeRef = useRef(onExactLocationChange);
+  onExactChangeRef.current = onExactLocationChange;
+
+  const effectiveCell = useMemo(() => {
+    if (publicCell) return publicCell;
+    if (publicResolution) return publicArea(location, publicResolution).cell;
+    return undefined;
+  }, [publicCell, publicResolution, location.lat, location.lng]);
+
+  const area = useMemo(
+    () => (mode === 'approximate' || mode === 'host-preview' ? approximateArea(location, effectiveCell) : null),
+    [mode, location.lat, location.lng, effectiveCell],
+  );
   const center = area ? area.center : location;
 
   useEffect(() => {
@@ -41,7 +61,7 @@ export function PropertyAreaMap({
       container: el,
       style: MAP_STYLES.clean.url,
       center: [center.lng, center.lat],
-      zoom: mode === 'approximate' ? 13.5 : 15,
+      zoom: mode === 'exact' ? 15 : 13,
       maxZoom: mode === 'approximate' ? APPROX_AREA_MAX_ZOOM : 18,
       interactive,
       attributionControl: false,
@@ -64,7 +84,7 @@ export function PropertyAreaMap({
       const circle = buildRadiusCircleGeoJson(area.center, area.radiusKm);
       const addArea = () => {
         if (map.getSource(SOURCE_ID)) return;
-        map.addSource(SOURCE_ID, { type: 'geojson', data: circle as unknown as Parameters<maplibregl.GeoJSONSource["setData"]>[0] });
+        map.addSource(SOURCE_ID, { type: 'geojson', data: circle as unknown as Parameters<maplibregl.GeoJSONSource['setData']>[0] });
         map.addLayer({ id: `${SOURCE_ID}-fill`, type: 'fill', source: SOURCE_ID, paint: { 'fill-color': '#B86B21', 'fill-opacity': 0.16 } });
         map.addLayer({
           id: `${SOURCE_ID}-line`,
@@ -73,7 +93,8 @@ export function PropertyAreaMap({
           paint: { 'line-color': '#B86B21', 'line-width': 2, 'line-opacity': 0.75 },
         });
       };
-      map.on('load', addArea);
+      if (map.isStyleLoaded()) addArea();
+      else map.on('load', addArea);
       // Frame the whole area.
       const ring = circle.features[0]?.geometry.coordinates[0] ?? [];
       if (ring.length) {
@@ -84,13 +105,31 @@ export function PropertyAreaMap({
             [Math.min(...lngs), Math.min(...lats)],
             [Math.max(...lngs), Math.max(...lats)],
           ],
-          { padding: 36, duration: 0, maxZoom: 14.5 },
+          { padding: 28, duration: 0, maxZoom: 14.5 },
         );
       }
-    } else {
+    }
+
+    if (mode === 'exact' || mode === 'host-preview') {
       const pinEl = document.createElement('div');
       pinEl.className = 'holo-host-pin';
-      marker = new maplibregl.Marker({ element: pinEl, anchor: 'center' }).setLngLat([location.lng, location.lat]).addTo(map);
+      pinEl.title = onExactChangeRef.current ? 'Drag to adjust exact property pin' : 'Exact property location';
+      marker = new maplibregl.Marker({
+        element: pinEl,
+        anchor: 'center',
+        draggable: mode === 'host-preview' && Boolean(onExactChangeRef.current),
+      })
+        .setLngLat([location.lng, location.lat])
+        .addTo(map);
+      if (mode === 'host-preview' && onExactChangeRef.current) {
+        marker.on('dragend', () => {
+          const ll = marker!.getLngLat();
+          onExactChangeRef.current?.({
+            lat: Number(ll.lat.toFixed(5)),
+            lng: Number(ll.lng.toFixed(5)),
+          });
+        });
+      }
     }
 
     const ro = new ResizeObserver(() => map.resize());
@@ -102,7 +141,7 @@ export function PropertyAreaMap({
     };
     // Recreated only when what it shows changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, interactive, center.lat, center.lng, location.lat, location.lng]);
+  }, [mode, interactive, center.lat, center.lng, location.lat, location.lng, effectiveCell]);
 
   return (
     <div

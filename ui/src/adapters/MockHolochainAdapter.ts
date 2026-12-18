@@ -47,8 +47,8 @@ import {
   type MockPrivateProperty,
   type PersistedMockState,
 } from './seedData';
-import { mockGuestInfo, mockHostStatus, parseMockDeliveryHash } from './mockArrival';
-import { isWithinPublicArea, publicLocationEncoding } from '../lib/publicArea';
+import { computeMockAddressChanges, mockGuestInfo, mockHostStatus, parseMockDeliveryHash } from './mockArrival';
+import { isWithinPublicArea, publicAreaOfCell, publicLocationEncoding } from '../lib/publicArea';
 import {
   EMPTY_PRIVATE_DETAILS,
   type AccessDetailsInput,
@@ -98,14 +98,36 @@ function makeRecord<T>(hash: ActionHash, author: AgentPubKey, entry: T): HcRecor
 }
 
 export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter {
-  public readonly myAgent: AgentPubKey = MY_AGENT_PUBKEY;
+  private _myAgent: AgentPubKey = MY_AGENT_PUBKEY;
   private state: PersistedMockState;
   private latencyMs = 0;
   private readonly persistToStorage: boolean;
 
-  constructor(options?: { persist?: boolean; initialState?: PersistedMockState }) {
+  constructor(options?: { persist?: boolean; initialState?: PersistedMockState; myAgent?: AgentPubKey }) {
     this.persistToStorage = options?.persist ?? typeof window !== 'undefined';
     this.state = options?.initialState ?? this.loadState();
+    if (options?.myAgent) this._myAgent = options.myAgent;
+  }
+
+  get myAgent(): AgentPubKey {
+    return this._myAgent;
+  }
+
+  /** Mock-only helper: switch the active simulated agent identity in browser previews & tests. */
+  switchMockAgent(agent: AgentPubKey): void {
+    this._myAgent = agent;
+  }
+
+  /** Mock-only helper: simulate the host conductor being offline when a guest asks for arrival info. */
+  setMockHostOffline(offline: boolean): void {
+    this.state.mockHostOffline = offline;
+    this.saveState();
+  }
+
+  /** Mock-only helper: mutate persisted mock state for deterministic scenario fixtures. */
+  applyMockStateMutator(mutator: (state: PersistedMockState) => void): void {
+    mutator(this.state);
+    this.saveState();
   }
 
   private loadState(): PersistedMockState {
@@ -355,6 +377,7 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
       matches.push({
         ...view,
         haversine_km: Math.round(distHav * 10) / 10,
+        public_area_radius_km: publicAreaOfCell(view.listing.h3_cell)?.radiusKm,
         euclidean_km: Math.round(euclideanKm(input.center, view.listing.location) * 10) / 10,
         rating: this.computeRating(view.listing_hash),
         busy_ranges,
@@ -555,12 +578,26 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
         "That location is outside this listing's public area. A move to another area needs a new listing.",
       );
     }
+    const nextVersion = (p?.version ?? 0) + 1;
+    const diff = p
+      ? computeMockAddressChanges(
+          { exact_location: p.exact_location, details: p.details },
+          { exact_location: exact, details: input.details },
+        )
+      : { changes: [], material: false };
+    const nextMaterialVersion = !p
+      ? 1
+      : diff.material
+        ? nextVersion
+        : (p.materialVersion ?? 1);
     const next: MockPrivateProperty = {
       host: this.myAgent,
       public_cell: listing.listing.h3_cell,
       exact_location: exact,
       details: { ...input.details },
-      version: (p?.version ?? 0) + 1,
+      version: nextVersion,
+      materialVersion: nextMaterialVersion,
+      changes: diff.changes,
       updated_at: Date.now() * 1000,
       access: p?.access ?? null,
     };
@@ -623,6 +660,12 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
   }
 
   async askHostForArrivalInfo(requestHash: ActionHash): Promise<AskHostResult> {
+    if (this.state.mockHostOffline) {
+      return {
+        result: 'HostUnreachable',
+        reason: 'The host conductor is currently offline; arrival details will arrive when they reconnect.',
+      };
+    }
     const info = await this.getArrivalInfo(requestHash);
     return { result: 'Answered', outcome: { eligibility: info.eligibility, delivered_now: [] } };
   }
@@ -642,9 +685,16 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     const myReview = (this.state.reviews[booking.request.listing_hash] ?? []).find(
       (r) => r.review.booking_request_hash === booking.request_hash && r.reviewer === this.myAgent,
     );
+    const override = this.state.mockLifecycleOverrides?.[booking.request_hash];
+    const computed = mockNonEscrowLifecycle(booking, this.myAgent, host, !!myReview, nowUs());
     return {
       ...booking,
-      lifecycle: mockNonEscrowLifecycle(booking, this.myAgent, host, !!myReview, nowUs()),
+      lifecycle: override
+        ? {
+            ...override,
+            viewer: computed.viewer,
+          }
+        : computed,
       payment: null,
       review_hash: myReview?.review_hash ?? null,
     };

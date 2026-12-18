@@ -1,5 +1,6 @@
 import { publicLocationEncoding } from '../lib/publicArea';
 import { isoDateToUnixUs, relativeIsoDate } from '../lib/dates';
+import type { BookingLifecycle } from '../lib/bookingLifecycle';
 import { EMPTY_PRIVATE_DETAILS, type PrivateDetailsInput } from './privateLocation';
 import type { CurrencyCode } from '../lib/currency';
 import type {
@@ -72,6 +73,10 @@ export type PersistedMockState = {
   privateProperties?: Record<ActionHash, MockPrivateProperty>;
   /** Corrected-address acknowledgements: request hash → acknowledged private-details version. */
   arrivalAcknowledgements?: Record<ActionHash, number>;
+  /** Mock-only simulation of an offline host conductor for `askHostForArrivalInfo`. */
+  mockHostOffline?: boolean;
+  /** Mock-only lifecycle overrides for deterministic testing of escrow/sync/expired/completed states. */
+  mockLifecycleOverrides?: Record<ActionHash, BookingLifecycle>;
 };
 
 export type MockPrivateProperty = {
@@ -81,6 +86,10 @@ export type MockPrivateProperty = {
   details: PrivateDetailsInput;
   /** Bumped on every change; a correction after delivery needs the guest's acknowledgement. */
   version: number;
+  /** Highest version that had a material change requiring guest acknowledgement. */
+  materialVersion?: number;
+  /** Human-readable change summary from the latest update (computed like arrival.rs). */
+  changes?: string[];
   updated_at: number;
   access: { access_instructions: string; release_hours_before_check_in: number; updated_at: number } | null;
 };
@@ -724,14 +733,60 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
     };
     // Only the public area is published; the seeded home's point stays with its host.
     const area = publicLocationEncoding({ lat: def.lat, lng: def.lng });
+    const cityGuess = def.extras.neighborhood?.split(',').pop()?.trim() || 'Lisbon';
+    const seedPrivate: Record<number, { details: Partial<PrivateDetailsInput>; access?: string; releaseHours?: number }> = {
+      0: {
+        details: {
+          street_address: 'Rua Exemplo da Colina (Demo)',
+          property_number: '14',
+          unit: 'Top Loft B',
+          postcode: '1100-000',
+          locality: 'Lisbon',
+          country: 'Portugal',
+          parking_instructions: 'Public garage 200 m down the hill on Calçada Demo; street bays outside are residents-only.',
+          directions: 'From Santa Apolónia station walk 8 minutes up the limestone steps beside the blue tile fountain.',
+          arrival_instructions: 'Check-in from 15:00 · Check-out by 11:00. Ring the brass bell marked "Loft B" if arriving before 18:00.',
+        },
+        access: 'Key collection: Brass key safe beside the courtyard gate\nDoor code: DEMO-7392#\nKey safe code: DEMO-4108\nAdditional access instructions: Lift the latch gently as you turn the deadlock.',
+        releaseHours: 48,
+      },
+      1: {
+        details: {
+          street_address: 'Travessa Fictícia do Jardim (Demo)',
+          property_number: '28',
+          unit: '2nd Floor Terrace',
+          postcode: '1250-000',
+          locality: 'Lisbon',
+          country: 'Portugal',
+          parking_instructions: 'Paid underground parking at Praça das Flores (4 min walk).',
+          directions: 'Take the green metro line to Rato, walk 6 minutes south past the botanical garden gate.',
+          arrival_instructions: 'Self check-in from 15:00 · Check-out by 11:00. Enter through the green timber courtyard door.',
+        },
+        access: 'Key collection: Recessed smart keypad on the left door frame\nDoor code: DEMO-5824*\nKey safe code: DEMO-1904\nAdditional access instructions: Press * after the code to engage the handle.',
+        releaseHours: 48,
+      },
+    };
+    const customSeed = seedPrivate[i];
     privateProperties[def.hash] = {
       host: def.author,
       public_cell: area.h3_cell,
       exact_location: { lat: def.lat, lng: def.lng },
-      details: { ...EMPTY_PRIVATE_DETAILS },
+      details: {
+        ...EMPTY_PRIVATE_DETAILS,
+        locality: cityGuess,
+        ...(customSeed?.details ?? {}),
+      },
       version: 1,
+      materialVersion: 1,
+      changes: [],
       updated_at: nowUs,
-      access: null,
+      access: customSeed?.access
+        ? {
+            access_instructions: customSeed.access,
+            release_hours_before_check_in: customSeed.releaseHours ?? 48,
+            updated_at: nowUs,
+          }
+        : null,
     };
     const listing: Listing = {
       title: def.title,

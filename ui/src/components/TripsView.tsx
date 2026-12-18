@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Lock,
+  MapPin,
   MessageSquare,
   Send,
   ShieldCheck,
@@ -24,6 +26,7 @@ import { PhotoImg } from './PhotoImg';
 import { LifecycleBadge } from './LifecycleBadge';
 import { CancelBookingDialog } from './CancelBookingDialog';
 import { EscrowPanel } from '../unyt/EscrowPanel';
+import { GuestArrivalGuideModal } from '../features/privateArrival/GuestArrivalGuideModal';
 import type {
   ActionHash,
   BookingMessage,
@@ -97,6 +100,53 @@ export function TripsView({
   const [confirmWithdrawHash, setConfirmWithdrawHash] = useState<ActionHash | null>(null);
   const [withdrawingHash, setWithdrawingHash] = useState<ActionHash | null>(null);
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
+  const [arrivalTarget, setArrivalTarget] = useState<BookingView | null>(null);
+  const [correctionByHash, setCorrectionByHash] = useState<Record<ActionHash, boolean>>({});
+
+  // Clear open Arrival Guide modal only when identity or adapter changes (never on background polls)
+  useEffect(() => {
+    setArrivalTarget(null);
+    setCorrectionByHash({});
+  }, [adapter, adapter.myAgent]);
+
+  // Refresh unacknowledged correction badges when bookings update
+  useEffect(() => {
+    if (!adapter.getArrivalInfo) return;
+    let active = true;
+    const confirmedBookings = bookings.filter((b) => {
+      const s = lifecycleOf(b).status;
+      return s === 'Confirmed' || s === 'CheckedIn' || s === 'AcceptedNoEscrow';
+    });
+    if (confirmedBookings.length === 0) {
+      setCorrectionByHash({});
+      return;
+    }
+
+    Promise.all(
+      confirmedBookings.map(async (b) => {
+        try {
+          const info = await adapter.getArrivalInfo!(b.request_hash);
+          return [
+            b.request_hash,
+            info.address.state === 'Delivered' && info.address.needs_acknowledgement,
+          ] as const;
+        } catch {
+          return [b.request_hash, false] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (!active) return;
+      const next: Record<ActionHash, boolean> = {};
+      for (const [h, needsAck] of entries) {
+        if (needsAck) next[h] = true;
+      }
+      setCorrectionByHash(next);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [adapter, adapter.myAgent, bookings]);
 
   const isFlowstaVerified = identityLinks.length > 0;
 
@@ -110,9 +160,12 @@ export function TripsView({
   for (const booking of bookings) {
     grouped[tripGroup(lifecycleOf(booking))].push(booking);
   }
-  // The open cancellation dialog follows the latest view of its booking.
+  // The open cancellation & arrival dialogs follow the latest view of their booking.
   const cancelBooking = cancelTarget
     ? (bookings.find((b) => b.request_hash === cancelTarget.request_hash) ?? cancelTarget)
+    : null;
+  const arrivalBooking = arrivalTarget
+    ? (bookings.find((b) => b.request_hash === arrivalTarget.request_hash) ?? arrivalTarget)
     : null;
 
   useEffect(() => {
@@ -208,11 +261,11 @@ export function TripsView({
           </p>
         </div>
 
-        {/* Equal-width 4-column status tabs on mobile so no label clips */}
+        {/* 2x2 grid on phones so tab labels never clip or cause horizontal overflow */}
         <div
           role="tablist"
           aria-label="Booking status tabs"
-          className="grid w-full grid-cols-4 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
+          className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
         >
           {TRIP_GROUPS.map((tab) => (
             <button
@@ -221,7 +274,7 @@ export function TripsView({
               role="tab"
               aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
-              className={`rounded-lg px-1 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
+              className={`rounded-lg px-2 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
                 activeTab === tab
                   ? 'bg-white text-[#231D1A] shadow-xs'
                   : 'text-[#6B625C] hover:text-[#231D1A]'
@@ -329,6 +382,25 @@ export function TripsView({
                       {statusExplanation(lc, 'guest')}
                     </p>
 
+                    {correctionByHash[booking.request_hash] && (
+                      <div
+                        data-testid={`trip-correction-alert-${booking.request_hash}`}
+                        className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#F59E0B]/50 bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]"
+                      >
+                        <span className="flex items-center gap-1.5 font-semibold">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+                          Address updated by host — please review and acknowledge
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setArrivalTarget(booking)}
+                          className="shrink-0 font-bold underline underline-offset-2 cursor-pointer"
+                        >
+                          Review
+                        </button>
+                      </div>
+                    )}
+
                     {booking.response?.note && (
                       <div className="mt-3 rounded-xl bg-[#FAF9F6] px-3.5 py-2.5 text-xs text-[#231D1A]">
                         <span className="font-semibold text-[#6B625C]">
@@ -342,6 +414,20 @@ export function TripsView({
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#F0EAE1] pt-4">
+                    <button
+                      type="button"
+                      data-testid={`open-arrival-guide-${booking.request_hash}`}
+                      onClick={() => setArrivalTarget(booking)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                        lc.status === 'Confirmed' || lc.status === 'CheckedIn' || lc.status === 'AcceptedNoEscrow'
+                          ? 'bg-[#1F6E4A] text-white shadow-xs hover:bg-[#18583B]'
+                          : 'border border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A] hover:bg-[#F4EDE4]'
+                      }`}
+                    >
+                      <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Arrival Guide</span>
+                    </button>
+
                     {lc.actions.can_review && !alreadyReviewed && (
                       <button
                         type="button"
@@ -675,6 +761,26 @@ export function TripsView({
             onToast(message);
           }}
           onError={(message) => onToast(message, true)}
+        />
+      )}
+
+      {arrivalBooking && (
+        <GuestArrivalGuideModal
+          key={`${adapter.myAgent}:${arrivalBooking.request_hash}`}
+          adapter={adapter}
+          booking={arrivalBooking}
+          listing={listingsByHash[arrivalBooking.request.listing_hash]}
+          coverPhoto={photosByHash[arrivalBooking.request.listing_hash]?.[0]}
+          onClose={() => setArrivalTarget(null)}
+          onContactHost={() => {
+            const target = arrivalBooking;
+            setArrivalTarget(null);
+            setMessageBooking(target);
+          }}
+          onChanged={async () => {
+            await onReviewSubmitted();
+          }}
+          onToast={onToast}
         />
       )}
     </div>

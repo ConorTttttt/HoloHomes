@@ -1338,7 +1338,8 @@ function WhereYoullBe({
         <Compass className="mt-0.5 h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
         <span>
           Approximate location: the shaded circle (about {across} km across) shows the general area of the home, not its
-          address. Ask your host for the exact address and directions once your stay is confirmed.
+          address. Your exact address, directions and access codes appear privately in your Arrival Guide once your stay
+          is confirmed.
         </span>
       </p>
     </section>
