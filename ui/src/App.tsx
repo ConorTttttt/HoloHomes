@@ -174,6 +174,9 @@ export default function App() {
   const [conversationsError, setConversationsError] = useState<string | null>(null);
   const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const [openConversation, setOpenConversation] = useState<OpenConversation | null>(null);
+  /** When this page last completed a conversation sync with this node (null: not yet). */
+  const [conversationsSyncedAt, setConversationsSyncedAt] = useState<number | null>(null);
+  const [checkingMessages, setCheckingMessages] = useState(false);
   const [notifState, setNotifState] = useState<AgentNotificationState>(() =>
     emptyNotificationState(),
   );
@@ -224,6 +227,7 @@ export default function App() {
     setConversations([]);
     setConversationsLoaded(false);
     setOpenConversation(null);
+    setConversationsSyncedAt(null);
 
     const loadedOnboarding = loadOnboardingPreferences(adapter.myAgent);
     setOnboardingPrefs(loadedOnboarding);
@@ -628,6 +632,8 @@ export default function App() {
         const list = await adapter.getPrivateConversations();
         setConversations(list);
         setConversationsError(null);
+        // Only a sync that ran counts as "checked": listing what this node already holds does not.
+        if (outcome) setConversationsSyncedAt(Date.now());
         if (outcome) {
           const toasts = noticeToasts(outcome.new_messages, announcedMessagesRef.current, adapter.myAgent, hostedRequests);
           if (announce) for (const t of toasts) showToast(t);
@@ -1580,6 +1586,13 @@ export default function App() {
               [...myBookings, ...incomingRequests].map((b) => [b.request_hash, b] as const),
             )}
             onOpen={openSummaryConversation}
+            syncedAt={conversationsSyncedAt}
+            checking={checkingMessages}
+            onCheckNow={() => {
+              if (checkingMessages) return;
+              setCheckingMessages(true);
+              void refreshConversations(hostedRequestSet(), true).finally(() => setCheckingMessages(false));
+            }}
           />
         </main>
       )}

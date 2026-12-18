@@ -1,7 +1,10 @@
-import { Lock, MessageSquare } from 'lucide-react';
+import { Lock, MessageSquare, RefreshCw } from 'lucide-react';
 import type { ActionHash, BookingView, Listing } from '../adapters/HoloHomesAdapter';
 import type { ConversationSummary } from '../adapters/privateMessaging';
 import { formatRangeShort } from '../lib/dates';
+
+/** A page that has not completed a sync for this long says it may still be catching up. */
+const STALE_AFTER_MS = 60_000;
 
 /**
  * Recent private conversations, newest first. Shows context only (listing, role, unread count,
@@ -14,6 +17,10 @@ export function MessagesInbox({
   listingsByHash,
   bookingsByHash,
   onOpen,
+  syncedAt = null,
+  checking = false,
+  onCheckNow,
+  now = Date.now(),
 }: {
   conversations: ConversationSummary[];
   loading: boolean;
@@ -21,7 +28,14 @@ export function MessagesInbox({
   listingsByHash: Record<ActionHash, Listing>;
   bookingsByHash: Record<ActionHash, BookingView>;
   onOpen: (summary: ConversationSummary) => void;
+  /** When this page last completed a sync with the node; null before the first. */
+  syncedAt?: number | null;
+  checking?: boolean;
+  /** A user-triggered sync (one at a time). Absent: no button. */
+  onCheckNow?: () => void;
+  now?: number;
 }) {
+  const stale = syncedAt === null || now - syncedAt > STALE_AFTER_MS;
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
       <h1 className="font-editorial text-2xl font-semibold text-[#231D1A]">Messages</h1>
@@ -29,6 +43,31 @@ export function MessagesInbox({
         <Lock className="h-3.5 w-3.5 text-[#1F6E4A]" aria-hidden="true" />
         Private conversations with hosts and guests, end-to-end encrypted between the two of you.
       </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#6B625C]" data-testid="messages-sync-status">
+        <span>
+          {syncedAt === null
+            ? 'Not checked with your node yet.'
+            : `Checked for new messages at ${new Date(syncedAt).toLocaleTimeString(undefined, { timeStyle: 'medium' })}.`}
+        </span>
+        {onCheckNow && (
+          <button
+            type="button"
+            onClick={onCheckNow}
+            disabled={checking}
+            className="inline-flex items-center gap-1 rounded-full border border-[#E8E2D9] bg-white px-2.5 py-1 font-medium text-[#231D1A] hover:bg-[#FAF9F6] disabled:opacity-60 cursor-pointer"
+          >
+            <RefreshCw className={`h-3 w-3 ${checking ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {checking ? 'Checking…' : 'Check now'}
+          </button>
+        )}
+      </div>
+      {stale && (
+        <p className="mt-2 rounded-xl bg-[#F4F1EC] px-3 py-2 text-xs text-[#4A423D]" role="status" data-testid="messages-catching-up">
+          Your node may still be catching up with the network. Messages sent to you while you were offline can take a few
+          minutes to arrive after you reconnect; nothing is lost while they do.
+        </p>
+      )}
 
       <div className="mt-6 space-y-2" data-testid="messages-inbox">
         {loading && conversations.length === 0 ? (
