@@ -1042,12 +1042,11 @@ pub fn mark_conversation_read(input: MarkReadInput) -> ExternResult<u32> {
 
 /// A remote participant's hint that something new is in a conversation. It is forwarded to this
 /// agent's UI with the authenticated sender; the UI then syncs. Nothing is trusted from it.
+/// The conductor hands over the payload already decoded as this extern's input (a payload of
+/// any other shape fails to deserialize and is dropped).
 #[hdk_extern]
-pub fn recv_remote_signal(signal: ExternIO) -> ExternResult<()> {
+pub fn recv_remote_signal(signal: MessagingRemoteSignal) -> ExternResult<()> {
     let from = call_info()?.provenance;
-    let Ok(signal) = signal.decode::<MessagingRemoteSignal>() else {
-        return Ok(());
-    };
     let (conversation_id, message_hash) = match signal {
         MessagingRemoteSignal::NewPrivateMessage {
             conversation_id,
