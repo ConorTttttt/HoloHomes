@@ -7,7 +7,7 @@ import {
 } from '@holochain/client';
 import { decode } from '@msgpack/msgpack';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
-import { retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
 
 const ROLE = 'rentals';
 
@@ -233,7 +233,9 @@ export class Api {
   private async call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
     const { value } = await retryTransientCommit(
       () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
-      { timeoutMs: 30_000 },
+      // A moved chain head wrote nothing: the background conversation sync may have committed a
+      // receipt at the same moment.
+      { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite },
     );
     return value;
   }

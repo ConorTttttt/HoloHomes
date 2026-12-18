@@ -241,8 +241,13 @@ export class HoloHomesClient {
   constructor(client: AppClient) {
     this.client = client;
   }
-  call<T>(fn_name: string, payload: unknown = null): Promise<T> {
-    return this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>;
+  /** A zome call; one refused only because the chain head moved (nothing written) is retried. */
+  async call<T>(fn_name: string, payload: unknown = null): Promise<T> {
+    const { value } = await retryTransientCommit(
+      () => this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>,
+      { timeoutMs: 30_000, isTransient: isHeadMovedError },
+    );
+    return value;
   }
   get myPubKey(): AgentPubKey {
     return this.client.myPubKey;
@@ -759,6 +764,14 @@ export function isHeadMovedError(e: unknown): boolean {
 
 /** Retries a Unyt write refused only by a transient missing dependency or a moved chain head. */
 export const isRetryableUnytWrite = (e: unknown) => isTransientCommitError(e) || isHeadMovedError(e);
+
+/**
+ * A HoloHomes zome call refused for the same reasons: nothing was committed. Since private
+ * messaging, an agent's own conductor writes to its HoloHomes chain in the background (delivery
+ * receipts and read markers while syncing conversations), so any write by the person can find
+ * the head moved and is retried.
+ */
+export const isRetryableHoloHomesWrite = isRetryableUnytWrite;
 
 /**
  * Runs a commit, retrying it while it fails with a transient missing dependency, for up to
