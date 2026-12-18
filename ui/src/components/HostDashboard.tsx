@@ -2,21 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
-  Archive,
   Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
   Coins,
   Copy,
+  EyeOff,
   ImagePlus,
   Inbox,
   Loader2,
   Lock,
   MapPin,
   MessageSquare,
-  Pencil,
   Plus,
+  Search,
   Star,
   Tag,
   Trash2,
@@ -42,6 +42,49 @@ import { PropertyAreaMap } from './PropertyAreaMap';
 import { EMPTY_LOCATION, fixedLocation, locationProblem, type LocationDraft } from '../lib/locationDraft';
 import { parseAreaLabel, reverseGeocodePlace } from '../lib/geocode';
 import { draftFromExtras, offerStatus, loadPausedOffers } from '../lib/offers';
+import {
+  DEFAULT_PUBLIC_AREA_RESOLUTION,
+  EMPTY_PRIVATE_DETAILS,
+  type PrivateDetailsInput,
+  type PublicAreaResolution,
+} from '../adapters/privateLocation';
+import {
+  formatPublicAreaLabel,
+  getPublicPrivacyLevel,
+  hasPreciseLocationWarning,
+} from '../features/privateArrival/publicPrivacy';
+import { PublicPrivacySelector } from '../features/privateArrival/PublicPrivacySelector';
+import { PrivatePropertyDetailsModal } from '../features/privateArrival/PrivatePropertyDetailsModal';
+import { HostBookingSharingPanel } from '../features/privateArrival/HostBookingSharingPanel';
+import { HostOverviewBar, type OverviewDestination } from '../features/hostManagement/HostOverviewBar';
+import {
+  HidePropertyModal,
+  RestoreReplacedPropertyModal,
+} from '../features/hostManagement/HidePropertyModal';
+import { PropertyVisibilityToggle } from '../features/hostManagement/PropertyVisibilityToggle';
+import { PropertyCardActions } from '../features/hostManagement/PropertyCardActions';
+import { PropertyCompletenessPanel } from '../features/hostManagement/PropertyCompletenessPanel';
+import {
+  bookingMatchesHostFilter,
+  computeHostOverviewMetrics,
+  filterHostListings,
+  formatHiddenPropertiesNotice,
+  hostBookingFilterLabel,
+  type HostBookingFilter,
+  type HostPropertyFilter,
+} from '../features/hostManagement/hostMetrics';
+import {
+  evaluatePropertyCompleteness,
+  type CompletenessTarget,
+  type PrivateArrivalSummary,
+} from '../features/hostManagement/propertyCompleteness';
+import {
+  clearListingReplaced,
+  loadReplacedListings,
+  markListingReplaced,
+  type ReplacedListingMeta,
+} from '../features/hostManagement/replacedListings';
+import { publicArea } from '../lib/publicArea';
 import { settlementUnit } from '../features/payment/SettlementNotice';
 import { PhotoImg } from './PhotoImg';
 import { shortKey } from './Header';
@@ -81,6 +124,7 @@ type HostDashboardProps = {
   onDismissCancellation?: (requestHash: ActionHash) => void;
   onRefresh: () => Promise<void>;
   onOpenListing: (hash: ActionHash) => void;
+  onPreviewListing?: (hash: ActionHash) => void;
   onToast: (msg: string, isError?: boolean) => void;
 };
 
@@ -150,16 +194,36 @@ export function HostDashboard({
   onDismissCancellation,
   onRefresh,
   onOpenListing,
+  onPreviewListing,
   onToast,
 }: HostDashboardProps) {
   const [activeTab, setActiveTab] = useState<HostTab>('listings');
+  const [propertyFilter, setPropertyFilter] = useState<HostPropertyFilter>('all');
+  const [propertySearch, setPropertySearch] = useState('');
+  const [bookingFilter, setBookingFilter] = useState<HostBookingFilter>('all');
+  const [bookingListingFilter, setBookingListingFilter] = useState<ActionHash | null>(null);
+  const [hideTarget, setHideTarget] = useState<ListingView | null>(null);
+  const [restoreReplacedTarget, setRestoreReplacedTarget] = useState<{
+    item: ListingView;
+    info: ReplacedListingMeta;
+  } | null>(null);
+  const [togglingHash, setTogglingHash] = useState<ActionHash | null>(null);
+  const [replacedListings, setReplacedListings] = useState<Record<ActionHash, ReplacedListingMeta>>(() =>
+    loadReplacedListings(adapter.myAgent ?? ''),
+  );
+  const [privateSummaryByHash, setPrivateSummaryByHash] = useState<
+    Record<ActionHash, PrivateArrivalSummary>
+  >({});
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [editingListing, setEditingListing] = useState<ListingView | null>(null);
 
   // Wizard state. A new listing starts with no location: the host sets it (no default city).
   const [wLoc, setWLoc] = useState<LocationDraft>(EMPTY_LOCATION);
-  /** The host confirmed, on the last step, that the pin is on their property. */
+  const [wResolution, setWResolution] = useState<PublicAreaResolution>(DEFAULT_PUBLIC_AREA_RESOLUTION);
+  const [wPrivateDetails, setWPrivateDetails] = useState<PrivateDetailsInput>({ ...EMPTY_PRIVATE_DETAILS });
+  const [wPrivateFormOpen, setWPrivateFormOpen] = useState(false);
+  /** The host confirmed, on the last step, that the pin and public preview are accurate. */
   const [wLocationAck, setWLocationAck] = useState(false);
   /** Set when this wizard publishes a replacement for a listing at another location. */
   const [replacing, setReplacing] = useState<ListingView | null>(null);
@@ -201,11 +265,25 @@ export function HostDashboard({
   // Upcoming booking cancellation modal
   const [cancelTarget, setCancelTarget] = useState<BookingView | null>(null);
   const [offersFor, setOffersFor] = useState<ListingView | null>(null);
+  const [privateDetailsFor, setPrivateDetailsFor] = useState<ListingView | null>(null);
 
-  // Any change to the location (pin or name) needs the host to confirm it again.
+  // Any change to the location (pin, name, or privacy resolution) needs confirmation again.
   useEffect(() => {
     setWLocationAck(false);
-  }, [wLoc.point?.lat, wLoc.point?.lng, wLoc.label]);
+  }, [wLoc.point?.lat, wLoc.point?.lng, wLoc.label, wResolution]);
+
+  // Prefill private street/town/country from geocoder suggestion when setting a new location
+  useEffect(() => {
+    if (editingListing || wLoc.status !== 'confirmed') return;
+    setWPrivateDetails((prev) => ({
+      ...prev,
+      street_address: prev.street_address || wLoc.privateSuggestion?.street || '',
+      property_number: prev.property_number || wLoc.privateSuggestion?.houseNumber || '',
+      postcode: prev.postcode || wLoc.privateSuggestion?.postcode || '',
+      locality: prev.locality || wLoc.address?.city || '',
+      country: prev.country || wLoc.address?.country || '',
+    }));
+  }, [editingListing, wLoc.status, wLoc.point?.lat, wLoc.point?.lng, wLoc.address, wLoc.privateSuggestion]);
 
   // Availability, Per-Day Pricing & iCal state
   const [selectedCalListing, setSelectedCalListing] = useState<string>(
@@ -230,13 +308,82 @@ export function HostDashboard({
   const dragStateRef = useRef(dragState);
   dragStateRef.current = dragState;
 
+  // Sync per-agent replaced metadata and private-completeness flags when identity changes.
+  useEffect(() => {
+    setReplacedListings(loadReplacedListings(adapter.myAgent ?? ''));
+    setPrivateSummaryByHash({});
+  }, [adapter.myAgent]);
+
+  useEffect(() => {
+    let active = true;
+    const loadSummaries = async () => {
+      if (!adapter.getMyPrivatePropertyDetails || myListings.length === 0) return;
+      const entries = await Promise.all(
+        myListings.map(async (item): Promise<[ActionHash, PrivateArrivalSummary] | null> => {
+          try {
+            const [priv, acc] = await Promise.all([
+              adapter.getMyPrivatePropertyDetails!(item.listing_hash),
+              adapter.getMyAccessDetails ? adapter.getMyAccessDetails(item.listing_hash) : Promise.resolve(null),
+            ]);
+            return [
+              item.listing_hash,
+              {
+                loaded: true,
+                hasPrivateAddress: Boolean(
+                  priv && (priv.street_address.trim() || priv.arrival_instructions.trim()),
+                ),
+                hasAccessDetails: Boolean(acc && acc.access_instructions.trim()),
+              },
+            ];
+          } catch {
+            return null;
+          }
+        }),
+      );
+      if (!active) return;
+      setPrivateSummaryByHash((prev) => {
+        const next = { ...prev };
+        for (const pair of entries) {
+          if (pair) next[pair[0]] = pair[1];
+        }
+        return next;
+      });
+    };
+    void loadSummaries();
+    return () => {
+      active = false;
+    };
+  }, [adapter, myListings]);
+
+  const overviewMetrics = useMemo(
+    () => computeHostOverviewMetrics(myListings, incomingRequests),
+    [myListings, incomingRequests],
+  );
+
+  const filteredListings = useMemo(
+    () => filterHostListings(myListings, propertyFilter, propertySearch),
+    [myListings, propertyFilter, propertySearch],
+  );
+
+  const hiddenPropertiesNotice = useMemo(
+    () => formatHiddenPropertiesNotice(overviewMetrics.hiddenProperties),
+    [overviewMetrics.hiddenProperties],
+  );
+
+  const scopedRequests = useMemo(() => {
+    return incomingRequests.filter((r) => {
+      if (bookingListingFilter && r.request.listing_hash !== bookingListingFilter) return false;
+      return bookingMatchesHostFilter(r, bookingFilter);
+    });
+  }, [incomingRequests, bookingFilter, bookingListingFilter]);
+
   const pendingRequests = useMemo(
-    () => incomingRequests.filter((r) => r.response === null),
-    [incomingRequests],
+    () => scopedRequests.filter((r) => r.response === null),
+    [scopedRequests],
   );
   const decidedRequests = useMemo(
-    () => incomingRequests.filter((r) => r.response !== null),
-    [incomingRequests],
+    () => scopedRequests.filter((r) => r.response !== null),
+    [scopedRequests],
   );
   // Decided bookings by where they stand: anything with money or dates in motion is Active.
   const decidedGroups = useMemo(
@@ -277,6 +424,9 @@ export function HostDashboard({
     setLocationStepError(null);
     setWizardStep(1);
     setWLoc(EMPTY_LOCATION);
+    setWResolution(DEFAULT_PUBLIC_AREA_RESOLUTION);
+    setWPrivateDetails({ ...EMPTY_PRIVATE_DETAILS });
+    setWPrivateFormOpen(false);
     setWLocationAck(false);
     setWTitle('');
     setWDescription('');
@@ -339,8 +489,9 @@ export function HostDashboard({
     setStep2Errors({});
   };
 
-  const openEditWizard = (item: ListingView) => {
+  const openEditWizard = (item: ListingView, initialStep: 1 | 2 | 3 = 1) => {
     prefillFrom(item, true);
+    setWizardStep(initialStep);
     setEditingListing(item);
     setReplacing(null);
     // A published listing's location is fixed (the integrity zome refuses a change).
@@ -359,6 +510,9 @@ export function HostDashboard({
     setReplacing(item);
     setArchiveReplaced(true);
     setWLoc(EMPTY_LOCATION);
+    setWResolution(DEFAULT_PUBLIC_AREA_RESOLUTION);
+    setWPrivateDetails({ ...EMPTY_PRIVATE_DETAILS });
+    setWPrivateFormOpen(false);
     setWLocationAck(false);
     setWizardOpen(true);
   };
@@ -414,8 +568,9 @@ export function HostDashboard({
     return true;
   };
 
-  const handleToggleStatus = async (item: ListingView) => {
-    const nextStatus = item.listing.status === 'Active' ? 'Archived' : 'Active';
+  const handleSetListingStatus = async (item: ListingView, nextStatus: 'Active' | 'Archived') => {
+    if (togglingHash) return;
+    setTogglingHash(item.listing_hash);
     try {
       await adapter.updateListing({
         original_listing_hash: item.listing_hash,
@@ -426,10 +581,72 @@ export function HostDashboard({
         status: nextStatus,
         extras: item.listing.extras,
       });
+      if (nextStatus === 'Active') {
+        setReplacedListings(clearListingReplaced(adapter.myAgent ?? '', item.listing_hash));
+      }
       await onRefresh();
-      onToast(`Listing marked as ${nextStatus}.`);
+      setHideTarget(null);
+      setRestoreReplacedTarget(null);
+      onToast(
+        nextStatus === 'Archived'
+          ? `"${item.listing.title}" is now hidden from guests.`
+          : `"${item.listing.title}" is now live on HoloHomes.`,
+      );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Failed to update status', true);
+      setHideTarget(null);
+      setRestoreReplacedTarget(null);
+      onToast(err instanceof Error ? err.message : 'Failed to update property visibility', true);
+    } finally {
+      setTogglingHash(null);
+    }
+  };
+
+  const handleToggleStatus = (item: ListingView) => {
+    if (togglingHash) return;
+    if (item.listing.status === 'Active') {
+      setHideTarget(item);
+      return;
+    }
+    const replacedInfo = replacedListings[item.listing_hash];
+    if (replacedInfo) {
+      setRestoreReplacedTarget({ item, info: replacedInfo });
+      return;
+    }
+    void handleSetListingStatus(item, 'Active');
+  };
+
+  const handleOverviewNavigate = (dest: OverviewDestination) => {
+    if (dest.tab === 'listings') {
+      setActiveTab('listings');
+      setPropertyFilter(dest.propertyFilter);
+      return;
+    }
+    setActiveTab('requests');
+    setBookingListingFilter(null);
+    setBookingFilter(dest.bookingFilter);
+  };
+
+  const handleCompletenessNavigate = (item: ListingView, target: CompletenessTarget) => {
+    switch (target) {
+      case 'edit-location':
+        openEditWizard(item, 1);
+        break;
+      case 'edit-details':
+        openEditWizard(item, 2);
+        break;
+      case 'edit-photos':
+        openEditWizard(item, 3);
+        break;
+      case 'pricing':
+        setOffersFor(item);
+        break;
+      case 'availability':
+        setSelectedCalListing(item.listing_hash);
+        setActiveTab('calendar');
+        break;
+      case 'private-arrival':
+        setPrivateDetailsFor(item);
+        break;
     }
   };
 
@@ -595,6 +812,10 @@ export function HostDashboard({
             : undefined,
       };
 
+      const publicNeighborhood = editingListing
+        ? wLoc.label
+        : formatPublicAreaLabel(wLoc.address, wLoc.label, wResolution, wLoc.placeType) || wLoc.label;
+
       const nextExtras = {
         ...(editingListing?.listing.extras ?? {}),
         price_currency: wPriceCurrency,
@@ -607,8 +828,8 @@ export function HostDashboard({
         amenities: wAmenities,
         cancellation_policy: wPolicy,
         host_name: editingListing?.listing.extras?.host_name ?? 'You',
-        // The area label resolved for the pin (never a name typed or kept apart from it).
-        neighborhood: wLoc.label,
+        // Coarse area label resolved for the pin and selected public resolution.
+        neighborhood: publicNeighborhood,
         accepts_holofuel: wAcceptsHf,
         nightly_price_hf:
           wAcceptsHf && Number.isFinite(parsedHf) && parsedHf > 0 ? Math.round(parsedHf) : undefined,
@@ -652,9 +873,11 @@ export function HostDashboard({
           description: wDescription.trim(),
           // The exact pin: the zome keeps it in a private entry and publishes only its area.
           location: wLoc.point!,
+          public_area_resolution: wResolution,
           private_details: {
-            locality: wLoc.address?.city ?? '',
-            country: wLoc.address?.country ?? '',
+            ...wPrivateDetails,
+            locality: wPrivateDetails.locality.trim() || wLoc.address?.city || '',
+            country: wPrivateDetails.country.trim() || wLoc.address?.country || '',
           },
           max_guests: wMaxGuests,
           extras: nextExtras,
@@ -699,6 +922,13 @@ export function HostDashboard({
               status: 'Archived',
               extras: latest.listing.extras,
             });
+            setReplacedListings(
+              markListingReplaced(adapter.myAgent ?? '', latest.listing_hash, {
+                replacedByHash: listingHash,
+                replacedByTitle: wTitle.trim(),
+                archivedAt: Date.now(),
+              }),
+            );
             archivedOld = true;
           } catch (err) {
             onToast(
@@ -826,6 +1056,15 @@ export function HostDashboard({
         </button>
       </div>
 
+      {/* Host Dashboard Activity Overview */}
+      <HostOverviewBar
+        metrics={overviewMetrics}
+        activeTab={activeTab}
+        propertyFilter={propertyFilter}
+        bookingFilter={bookingFilter}
+        onNavigate={handleOverviewNavigate}
+      />
+
       {/* Host Workspace Tabs — single clean row on mobile and desktop */}
       <div
         role="tablist"
@@ -859,7 +1098,7 @@ export function HostDashboard({
           }`}
         >
           <Inbox className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
-          <span>Requests ({pendingRequests.length})</span>
+          <span>Requests ({overviewMetrics.pendingRequests})</span>
           {(() => {
             const unreadHostMsgs = incomingRequests.reduce(
               (sum, r) => sum + (unreadMessagesByThread[r.request_hash] ?? 0),
@@ -894,130 +1133,376 @@ export function HostDashboard({
 
       {/* TAB 1: Listings */}
       {activeTab === 'listings' && (
-        <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-          {myListings.map((item) => {
-            const cover = photosByHash[item.listing_hash]?.[0];
-            const isArchived = item.listing.status === 'Archived';
-            const busyCount = (busyRangesByHash[item.listing_hash] ?? []).length;
-            const bedrooms = item.listing.extras?.bedrooms ?? 1;
-            const neighborhood = item.listing.extras?.neighborhood;
-
-            return (
-              <article
-                key={item.listing_hash}
-                className={`overflow-hidden rounded-2xl border bg-white transition-opacity ${
-                  isArchived ? 'border-[#E8E2D9] opacity-75' : 'border-[#E8E2D9]'
-                }`}
-              >
-                <div className="aspect-[16/9] bg-[#EFECE5]">
-                  <PhotoImg
-                    storageUrl={cover?.storage_url ?? ''}
-                    alt={item.listing.title}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <div className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <span
-                        className={`text-xs font-semibold ${
-                          isArchived ? 'text-[#6B625C]' : 'text-[#1F6E4A]'
-                        }`}
-                      >
-                        {item.listing.status}
-                      </span>
-                      <h2 className="mt-0.5 font-editorial text-lg font-semibold text-[#231D1A]">
-                        <button
-                          type="button"
-                          onClick={() => onOpenListing(item.listing_hash)}
-                          className="text-left transition-colors hover:text-[#B86B21] cursor-pointer"
-                        >
-                          {item.listing.title}
-                        </button>
-                      </h2>
-                    </div>
-                    <span className="shrink-0 text-sm font-bold text-[#231D1A] tabular-nums">
-                      {formatMoney(item.listing.extras?.nightly_price ?? 110, item.listing.extras?.price_currency ?? 'GBP', item.listing.extras?.price_currency ?? 'GBP')}/nt
+        <div className="mt-5 space-y-4">
+          {/* Filters, counts & search */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div
+              role="group"
+              aria-label="Filter hosted properties"
+              data-testid="host-property-filters"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {(
+                [
+                  { id: 'all', label: 'All properties', count: overviewMetrics.totalProperties },
+                  { id: 'live', label: 'Live', count: overviewMetrics.liveProperties },
+                  { id: 'hidden', label: 'Hidden', count: overviewMetrics.hiddenProperties },
+                ] as const
+              ).map((pill) => {
+                const selected = propertyFilter === pill.id;
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    data-testid={`filter-${pill.id}`}
+                    aria-pressed={selected}
+                    onClick={() => setPropertyFilter(pill.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer tabular-nums ${
+                      selected
+                        ? 'border-[#2B2320] bg-[#2B2320] text-white'
+                        : 'border-[#E8E2D9] bg-white text-[#231D1A] hover:bg-[#F4EDE4]'
+                    }`}
+                  >
+                    <span>{pill.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                        selected ? 'bg-white/20 text-white' : 'bg-[#F4EDE4] text-[#6B625C]'
+                      }`}
+                    >
+                      {pill.count}
                     </span>
-                  </div>
+                  </button>
+                );
+              })}
+            </div>
 
-                  <p className="mt-1.5 text-xs text-[#6B625C] tabular-nums">
-                    {neighborhood ? `${neighborhood} · ` : ''}
-                    {bedrooms} {bedrooms === 1 ? 'bedroom' : 'bedrooms'} · Up to{' '}
-                    {item.listing.max_guests} guests · {busyCount} confirmed{' '}
-                    {busyCount === 1 ? 'stay' : 'stays'}
-                  </p>
+            <div className="relative w-full sm:w-72">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6B625C]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                data-testid="host-property-search"
+                value={propertySearch}
+                onChange={(e) => setPropertySearch(e.target.value)}
+                placeholder="Search by title or area…"
+                aria-label="Search properties by title or public area"
+                className="w-full rounded-xl border border-[#E8E2D9] bg-white py-2 pr-8 pl-9 text-xs text-[#231D1A] placeholder:text-[#9A9387] focus:border-[#B86B21] focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              />
+              {propertySearch && (
+                <button
+                  type="button"
+                  aria-label="Clear property search"
+                  onClick={() => setPropertySearch('')}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-[#6B625C] hover:text-[#231D1A] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
 
+          {/* Clickable notice when host has hidden properties */}
+          {hiddenPropertiesNotice && propertyFilter !== 'hidden' && (
+            <button
+              type="button"
+              data-testid="hidden-properties-notice"
+              onClick={() => setPropertyFilter('hidden')}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#F59E0B]/60 bg-[#FFFBEB] px-4 py-2.5 text-left text-xs text-[#92400E] hover:bg-[#FEF3C7] cursor-pointer"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <EyeOff className="h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
+                <span>{hiddenPropertiesNotice}</span>
+              </span>
+              <span className="shrink-0 font-semibold underline underline-offset-2">
+                View hidden
+              </span>
+            </button>
+          )}
+
+          {/* Empty states */}
+          {myListings.length === 0 ? (
+            <div
+              data-testid="host-listings-empty"
+              className="rounded-2xl border border-[#E8E2D9] bg-white p-8 text-center"
+            >
+              <p className="font-editorial text-lg font-semibold text-[#231D1A]">
+                No properties listed yet
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-[#6B625C]">
+                Add your home to set your public privacy area, pricing, availability, and private
+                check-in details.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  resetWizard();
+                  setWizardOpen(true);
+                }}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#2B2320] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1A1513] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>List your home</span>
+              </button>
+            </div>
+          ) : filteredListings.length === 0 ? (
+            <div
+              data-testid="host-listings-filtered-empty"
+              className="rounded-2xl border border-[#E8E2D9] bg-white p-8 text-center"
+            >
+              <p className="font-editorial text-base font-semibold text-[#231D1A]">
+                {propertySearch.trim()
+                  ? `No properties match “${propertySearch.trim()}”`
+                  : propertyFilter === 'hidden'
+                    ? 'No hidden properties'
+                    : 'No live properties'}
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-[#6B625C]">
+                {propertySearch.trim()
+                  ? 'Try another title or public neighbourhood, or reset your filter.'
+                  : propertyFilter === 'hidden'
+                    ? 'All of your properties are currently visible to guests on HoloHomes.'
+                    : 'Turn a property toggle ON to make it discoverable to guests.'}
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {propertySearch.trim() && (
                   <button
                     type="button"
-                    data-testid={`manage-pricing-${item.listing_hash}`}
-                    onClick={() => setOffersFor(item)}
-                    className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-[#B86B21]/40 bg-[#F4EDE4]/70 px-4 py-3 text-left transition-colors hover:bg-[#F4EDE4] cursor-pointer"
+                    onClick={() => setPropertySearch('')}
+                    className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
                   >
-                    <span className="flex items-center gap-2.5">
-                      <Tag className="h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
-                      <span>
-                        <span className="block text-sm font-semibold text-[#231D1A]">Manage pricing &amp; offers</span>
-                        <span className="block text-[11px] text-[#6B625C]">
-                          {(() => {
-                            const d = draftFromExtras(item.listing.extras);
-                            const paused = loadPausedOffers(adapter.myAgent ?? 'me', item.listing_hash);
-                            const kinds = (['weekly', 'monthly', 'special'] as const).map((k) => offerStatus(d, paused, k, todayIso));
-                            const active = kinds.filter((k) => k === 'active' || k === 'scheduled').length;
-                            const pausedCount = kinds.filter((k) => k === 'paused').length;
-                            const custom = Object.keys(d.custom_day_prices).length;
-                            return [
-                              `${active} ${active === 1 ? 'offer' : 'offers'} live`,
-                              pausedCount ? `${pausedCount} paused` : null,
-                              custom ? `${custom} custom ${custom === 1 ? 'date' : 'dates'}` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ');
-                          })()}
-                        </span>
-                      </span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
+                    Clear search
                   </button>
+                )}
+                {propertyFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setPropertyFilter('all')}
+                    className="rounded-xl bg-[#2B2320] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1A1513] cursor-pointer"
+                  >
+                    Show all properties
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              {filteredListings.map((item) => {
+                const photos = photosByHash[item.listing_hash] ?? [];
+                const cover = photos[0];
+                const isArchived = item.listing.status === 'Archived';
+                const isLive = !isArchived;
+                const replacedMeta = replacedListings[item.listing_hash];
+                const listingBookings = incomingRequests.filter(
+                  (r) => r.request.listing_hash === item.listing_hash,
+                );
+                const busyCount = (busyRangesByHash[item.listing_hash] ?? []).length;
+                const bedrooms = item.listing.extras?.bedrooms ?? 1;
+                const neighborhood = item.listing.extras?.neighborhood;
+                const previewTarget = onPreviewListing ?? onOpenListing;
+                const pricingSummary = (() => {
+                  const d = draftFromExtras(item.listing.extras);
+                  const paused = loadPausedOffers(adapter.myAgent ?? 'me', item.listing_hash);
+                  const kinds = (['weekly', 'monthly', 'special'] as const).map((k) =>
+                    offerStatus(d, paused, k, todayIso),
+                  );
+                  const active = kinds.filter((k) => k === 'active' || k === 'scheduled').length;
+                  const pausedCount = kinds.filter((k) => k === 'paused').length;
+                  const custom = Object.keys(d.custom_day_prices).length;
+                  return [
+                    `${active} ${active === 1 ? 'offer' : 'offers'} live`,
+                    pausedCount ? `${pausedCount} paused` : null,
+                    custom ? `${custom} custom ${custom === 1 ? 'date' : 'dates'}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                })();
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EAE1] pt-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        data-testid={`edit-listing-${item.listing_hash}`}
-                        onClick={() => openEditWizard(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#2B2320] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Edit listing</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                      >
-                        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{isArchived ? 'Restore' : 'Archive'}</span>
-                      </button>
+                const completenessReport = evaluatePropertyCompleteness({
+                  listing: item.listing,
+                  photos,
+                  busyRanges: busyRangesByHash[item.listing_hash] ?? [],
+                  hostBlockedRanges: hostBlockedByHash[item.listing_hash] ?? [],
+                  privateSummary: privateSummaryByHash[item.listing_hash],
+                });
+
+                return (
+                  <article
+                    key={item.listing_hash}
+                    data-testid={`host-property-card-${item.listing_hash}`}
+                    data-listing-status={item.listing.status}
+                    className={`flex flex-col rounded-2xl border transition-colors ${
+                      isArchived
+                        ? 'border-[#F59E0B]/70 bg-[#FFFBEB] shadow-xs'
+                        : 'border-[#E8E2D9] bg-white shadow-[0_2px_8px_rgba(35,29,26,0.03)]'
+                    }`}
+                  >
+                    {/* Cover photo with top-corner visibility badge when hidden */}
+                    <div className="relative aspect-[16/9] overflow-hidden rounded-t-2xl bg-[#EFECE5]">
+                      <PhotoImg
+                        storageUrl={cover?.storage_url ?? ''}
+                        alt={item.listing.title}
+                        className="h-full w-full object-cover"
+                      />
+                      {isArchived && (
+                        <div
+                          data-testid={`hidden-photo-badge-${item.listing_hash}`}
+                          className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-[#F59E0B]/60 bg-[#FFFBEB]/95 px-3 py-1 text-xs font-semibold text-[#92400E] shadow-xs backdrop-blur-[2px]"
+                        >
+                          <EyeOff className="h-3.5 w-3.5 text-[#B45309]" aria-hidden="true" />
+                          <span>Hidden from guests</span>
+                        </div>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenListing(item.listing_hash)}
-                      className="text-xs font-semibold text-[#B86B21] hover:text-[#9A5718] hover:underline cursor-pointer"
-                    >
-                      Preview
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+
+                    <div className="flex flex-1 flex-col p-5">
+                      {/* Prominent accessible visibility toggle row */}
+                      <div className="border-b border-[#E8E2D9]/80 pb-3">
+                        <PropertyVisibilityToggle
+                          listingHash={item.listing_hash}
+                          title={item.listing.title}
+                          isLive={isLive}
+                          busy={togglingHash === item.listing_hash}
+                          onToggle={() => handleToggleStatus(item)}
+                        />
+                      </div>
+
+                      <div className="mt-3 flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
+                            <button
+                              type="button"
+                              onClick={() => previewTarget(item.listing_hash)}
+                              className="text-left transition-colors hover:text-[#B86B21] cursor-pointer"
+                            >
+                              {item.listing.title}
+                            </button>
+                          </h2>
+                        </div>
+                        <span className="shrink-0 text-sm font-bold text-[#231D1A] tabular-nums">
+                          {formatMoney(
+                            item.listing.extras?.nightly_price ?? 110,
+                            item.listing.extras?.price_currency ?? 'GBP',
+                            item.listing.extras?.price_currency ?? 'GBP',
+                          )}
+                          /nt
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-[#6B625C] tabular-nums">
+                        {neighborhood ? `${neighborhood} · ` : ''}
+                        {bedrooms} {bedrooms === 1 ? 'bedroom' : 'bedrooms'} · Up to{' '}
+                        {item.listing.max_guests} guests · {busyCount} confirmed{' '}
+                        {busyCount === 1 ? 'stay' : 'stays'}
+                      </p>
+
+                      {/* Prominent Hidden Callout Banner & One-Click Restore */}
+                      {isArchived && (
+                        <div
+                          data-testid={`hidden-property-banner-${item.listing_hash}`}
+                          className="mt-3 rounded-xl border border-[#F59E0B]/60 bg-[#FEF3C7]/75 p-3 text-xs text-[#78350F]"
+                        >
+                          <div className="flex items-start gap-2">
+                            <EyeOff
+                              className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]"
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0 space-y-1">
+                              <p className="font-medium leading-snug text-[#78350F]">
+                                This property is currently hidden from the marketplace. Guests
+                                cannot discover or book it.
+                              </p>
+                              {replacedMeta && (
+                                <p className="text-[11px] text-[#92400E]">
+                                  Archived when replaced by{' '}
+                                  <strong className="font-semibold">
+                                    “{replacedMeta.replacedByTitle}”
+                                  </strong>
+                                  .
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={togglingHash === item.listing_hash}
+                            data-testid={`show-property-again-${item.listing_hash}`}
+                            onClick={() => handleToggleStatus(item)}
+                            className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#1F6E4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#18583B] disabled:opacity-60 cursor-pointer"
+                          >
+                            <span>Show property again</span>
+                          </button>
+                        </div>
+                      )}
+
+                      <PropertyCardActions
+                        listingHash={item.listing_hash}
+                        listingTitle={item.listing.title}
+                        pricingSummary={pricingSummary}
+                        reservationCount={listingBookings.length}
+                        onEditProperty={() => openEditWizard(item)}
+                        onManagePricing={() => setOffersFor(item)}
+                        onCheckInArrival={() => setPrivateDetailsFor(item)}
+                        onPreviewAsGuest={() => previewTarget(item.listing_hash)}
+                        onManageAvailability={() => {
+                          setSelectedCalListing(item.listing_hash);
+                          setActiveTab('calendar');
+                        }}
+                        onViewReservations={() => {
+                          setBookingListingFilter(item.listing_hash);
+                          setBookingFilter('all');
+                          setActiveTab('requests');
+                        }}
+                        onReplaceLocation={() => startReplacement(item)}
+                      />
+
+                      <PropertyCompletenessPanel
+                        listingHash={item.listing_hash}
+                        report={completenessReport}
+                        onNavigate={(target) => handleCompletenessNavigate(item, target)}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
       {/* TAB 2: Incoming Requests Inbox */}
       {activeTab === 'requests' && (
         <div className="mt-6 space-y-6">
+          {(() => {
+            const filterLabel = hostBookingFilterLabel(
+              bookingFilter,
+              bookingListingFilter ? listingsMap[bookingListingFilter]?.listing.title : null,
+              bookingListingFilter,
+            );
+            if (!filterLabel) return null;
+            return (
+              <div
+                data-testid="host-booking-filter-banner"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B86B21]/40 bg-[#F4EDE4]/70 px-4 py-2.5 text-xs text-[#231D1A]"
+              >
+                <span className="font-semibold">Showing: {filterLabel}</span>
+                <button
+                  type="button"
+                  data-testid="clear-booking-filter-btn"
+                  onClick={() => {
+                    setBookingFilter('all');
+                    setBookingListingFilter(null);
+                  }}
+                  className="font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
+                >
+                  Show all bookings
+                </button>
+              </div>
+            );
+          })()}
+
+          {(bookingFilter === 'all' || bookingFilter === 'pending') && (
           <section>
             <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
               Pending Requests ({pendingRequests.length})
@@ -1095,6 +1580,15 @@ export function HostDashboard({
                         </div>
                       )}
 
+                      <HostBookingSharingPanel
+                        adapter={adapter}
+                        requestHash={req.request_hash}
+                        onConfigurePrivateDetails={
+                          listingView ? () => setPrivateDetailsFor(listingView) : undefined
+                        }
+                        onToast={onToast}
+                      />
+
                       <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5">
                         <label
                           htmlFor={`decision-note-${req.request_hash}`}
@@ -1155,8 +1649,9 @@ export function HostDashboard({
               </div>
             )}
           </section>
+          )}
 
-          {decidedRequests.length > 0 && (
+          {bookingFilter !== 'pending' && decidedRequests.length > 0 && (
             <section className="border-t border-[#E8E2D9] pt-6">
               <h2 className="font-editorial text-base font-semibold text-[#231D1A]">
                 Bookings ({decidedRequests.length})
@@ -1238,6 +1733,16 @@ export function HostDashboard({
                         </div>
                       </div>
                       <p className="text-[11px] text-[#4A423D]">{statusExplanation(lc, 'host')}</p>
+                      <HostBookingSharingPanel
+                        adapter={adapter}
+                        requestHash={req.request_hash}
+                        onConfigurePrivateDetails={
+                          listingsMap[req.request.listing_hash]
+                            ? () => setPrivateDetailsFor(listingsMap[req.request.listing_hash])
+                            : undefined
+                        }
+                        onToast={onToast}
+                      />
                       {lc.escrow === 'Escrow' && (
                         <EscrowPanel
                           requestHash={req.request_hash}
@@ -1259,6 +1764,11 @@ export function HostDashboard({
               </div>
               ))}
             </section>
+          )}
+          {bookingFilter !== 'pending' && bookingFilter !== 'all' && decidedRequests.length === 0 && (
+            <p className="rounded-2xl border border-[#E8E2D9] bg-white p-6 text-sm text-[#6B625C]">
+              No bookings match this filter right now.
+            </p>
           )}
         </div>
       )}
@@ -1829,6 +2339,94 @@ export function HostDashboard({
                         {locationStepError}
                       </p>
                     )}
+
+                    {!editingListing && wLoc.point && (
+                      <>
+                        <PublicPrivacySelector
+                          point={wLoc.point}
+                          address={wLoc.address}
+                          fallbackLabel={wLoc.label}
+                          placeType={wLoc.placeType}
+                          resolution={wResolution}
+                          onChangeResolution={setWResolution}
+                        />
+
+                        <div className="rounded-2xl border border-[#E8E2D9] bg-white p-4">
+                          <button
+                            type="button"
+                            data-testid="toggle-wizard-private-details"
+                            onClick={() => setWPrivateFormOpen((v) => !v)}
+                            className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-[#231D1A] cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Lock className="h-3.5 w-3.5 text-[#1F6E4A]" aria-hidden="true" />
+                              Private street address &amp; arrival details (optional now, stored on your device only)
+                            </span>
+                            <span className="text-[#B86B21]">{wPrivateFormOpen ? 'Hide' : 'Enter details'}</span>
+                          </button>
+
+                          {wPrivateFormOpen && (
+                            <div className="mt-3 grid grid-cols-1 gap-2.5 border-t border-[#F0EAE1] pt-3 sm:grid-cols-6">
+                              <label className="sm:col-span-4">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Street address</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.street_address}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, street_address: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Property number</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.property_number}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, property_number: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Unit / flat</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.unit}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, unit: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Postcode</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.postcode}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, postcode: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                              <label className="sm:col-span-2">
+                                <span className="mb-1 block text-[11px] font-semibold text-[#231D1A]">Country</span>
+                                <input
+                                  type="text"
+                                  value={wPrivateDetails.country}
+                                  onChange={(e) =>
+                                    setWPrivateDetails((d) => ({ ...d, country: e.target.value }))
+                                  }
+                                  className="w-full rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs text-[#231D1A]"
+                                />
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -2295,7 +2893,14 @@ export function HostDashboard({
 
                 {wizardStep === 3 && (
                   <div className="space-y-4">
-                    {!editingListing && wLoc.point && (
+                    {!editingListing && wLoc.point && (() => {
+                      const confirmLabel =
+                        formatPublicAreaLabel(wLoc.address, wLoc.label, wResolution, wLoc.placeType) || wLoc.label;
+                      const levelInfo = getPublicPrivacyLevel(wResolution);
+                      const area = publicArea(wLoc.point, wResolution);
+                      const parts = wLoc.address ?? parseAreaLabel(confirmLabel);
+                      const textWarning = hasPreciseLocationWarning(`${wTitle} ${wDescription}`);
+                      return (
                       <section
                         data-testid="location-confirmation"
                         className="space-y-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4"
@@ -2304,10 +2909,11 @@ export function HostDashboard({
                           <div>
                             <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#231D1A]">
                               <MapPin className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
-                              Confirm your home’s location
+                              Confirm your home’s location &amp; public area
                             </h3>
                             <p className="mt-0.5 text-[11px] text-[#6B625C]">
-                              The location cannot be changed after publishing.
+                              The public area and privacy level ({levelInfo.label}) cannot be changed after publishing
+                              without creating a replacement listing.
                             </p>
                           </div>
                           <button
@@ -2318,7 +2924,16 @@ export function HostDashboard({
                             Change
                           </button>
                         </div>
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <PropertyAreaMap
+                            location={area.centre}
+                            publicCell={area.cell}
+                            publicResolution={wResolution}
+                            mode="approximate"
+                            interactive={false}
+                            className="h-40 w-full overflow-hidden rounded-xl border border-[#E8E2D9]"
+                            testId="location-confirmation-public-map"
+                          />
                           <PropertyAreaMap
                             location={wLoc.point}
                             mode="exact"
@@ -2327,31 +2942,33 @@ export function HostDashboard({
                             testId="location-confirmation-map"
                           />
                           <dl className="space-y-1.5 text-xs">
-                            {(() => {
-                              const parts = wLoc.address ?? parseAreaLabel(wLoc.label);
-                              return (
-                                <>
-                                  <div>
-                                    <dt className="text-[11px] text-[#6B625C]">Shown to guests as</dt>
-                                    <dd className="font-semibold text-[#231D1A]" data-testid="confirm-location-label">{wLoc.label}</dd>
-                                  </div>
-                                  {parts.city && (
-                                    <div>
-                                      <dt className="text-[11px] text-[#6B625C]">Town or city</dt>
-                                      <dd className="text-[#231D1A]">{parts.city}</dd>
-                                    </div>
-                                  )}
-                                  {parts.country && (
-                                    <div>
-                                      <dt className="text-[11px] text-[#6B625C]">Country</dt>
-                                      <dd className="text-[#231D1A]" data-testid="confirm-location-country">{parts.country}</dd>
-                                    </div>
-                                  )}
-                                </>
-                              );
-                            })()}
+                            <div>
+                              <dt className="text-[11px] text-[#6B625C]">Shown to guests as</dt>
+                              <dd className="font-semibold text-[#231D1A]" data-testid="confirm-location-label">{confirmLabel}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-[11px] text-[#6B625C]">Public privacy level</dt>
+                              <dd className="text-[#231D1A]" data-testid="confirm-location-privacy">{levelInfo.label}</dd>
+                            </div>
+                            {parts.city && (
+                              <div>
+                                <dt className="text-[11px] text-[#6B625C]">Town or city</dt>
+                                <dd className="text-[#231D1A]">{parts.city}</dd>
+                              </div>
+                            )}
+                            {parts.country && (
+                              <div>
+                                <dt className="text-[11px] text-[#6B625C]">Country</dt>
+                                <dd className="text-[#231D1A]" data-testid="confirm-location-country">{parts.country}</dd>
+                              </div>
+                            )}
                           </dl>
                         </div>
+                        {textWarning && (
+                          <p className="rounded-xl border border-[#F59E0B]/40 bg-[#FFFBEB] px-3 py-2 text-[11px] font-medium text-[#92400E]">
+                            {textWarning}
+                          </p>
+                        )}
                         <label className="flex items-start gap-2 text-xs font-medium text-[#231D1A] cursor-pointer">
                           <input
                             type="checkbox"
@@ -2360,10 +2977,14 @@ export function HostDashboard({
                             onChange={(e) => setWLocationAck(e.target.checked)}
                             className="mt-0.5 h-4 w-4 rounded accent-[#B86B21] cursor-pointer"
                           />
-                          <span>The pin is on my home, and {wLoc.label} is where it is.</span>
+                          <span>
+                            I confirm the private pin is on my home, and I approve the public preview ({confirmLabel},{' '}
+                            {levelInfo.shortLabel}).
+                          </span>
                         </label>
                       </section>
-                    )}
+                      );
+                    })()}
                     {/* Drag-and-drop Photo Uploader */}
                     <div
                       onDragOver={(e) => {
@@ -2596,6 +3217,67 @@ export function HostDashboard({
           onError={(message) => onToast(message, true)}
         />
       )}
+
+      {privateDetailsFor && (
+        <PrivatePropertyDetailsModal
+          adapter={adapter}
+          listingView={myListings.find((l) => l.listing_hash === privateDetailsFor.listing_hash) ?? privateDetailsFor}
+          onClose={() => setPrivateDetailsFor(null)}
+          onRelocate={(lv) => {
+            setPrivateDetailsFor(null);
+            startReplacement(lv);
+          }}
+          onSaved={async (message) => {
+            const targetHash = privateDetailsFor.listing_hash;
+            if (adapter.getMyPrivatePropertyDetails) {
+              try {
+                const [priv, acc] = await Promise.all([
+                  adapter.getMyPrivatePropertyDetails(targetHash),
+                  adapter.getMyAccessDetails ? adapter.getMyAccessDetails(targetHash) : Promise.resolve(null),
+                ]);
+                setPrivateSummaryByHash((prev) => ({
+                  ...prev,
+                  [targetHash]: {
+                    loaded: true,
+                    hasPrivateAddress: Boolean(
+                      priv && (priv.street_address.trim() || priv.arrival_instructions.trim()),
+                    ),
+                    hasAccessDetails: Boolean(acc && acc.access_instructions.trim()),
+                  },
+                }));
+              } catch {
+                // ignore
+              }
+            }
+            await onRefresh();
+            onToast(message);
+          }}
+          onError={(message) => onToast(message, true)}
+        />
+      )}
+
+      <HidePropertyModal
+        listing={hideTarget}
+        coverUrl={hideTarget ? photosByHash[hideTarget.listing_hash]?.[0]?.storage_url ?? '' : ''}
+        submitting={Boolean(hideTarget && togglingHash === hideTarget.listing_hash)}
+        onCancel={() => setHideTarget(null)}
+        onConfirm={() => {
+          if (hideTarget) void handleSetListingStatus(hideTarget, 'Archived');
+        }}
+      />
+
+      <RestoreReplacedPropertyModal
+        target={restoreReplacedTarget}
+        submitting={Boolean(
+          restoreReplacedTarget && togglingHash === restoreReplacedTarget.item.listing_hash,
+        )}
+        onCancel={() => setRestoreReplacedTarget(null)}
+        onConfirm={() => {
+          if (restoreReplacedTarget) {
+            void handleSetListingStatus(restoreReplacedTarget.item, 'Active');
+          }
+        }}
+      />
     </div>
   );
 }

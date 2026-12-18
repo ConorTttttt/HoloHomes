@@ -18,6 +18,8 @@ import {
   type GeoJsonFeatureCollection,
   type MapStyleKey,
 } from '../lib/mapOverlays';
+import { clusterMatchesByPublicArea, type ExploreCluster } from '../features/privateArrival/mapClustering';
+import { formatApproximateDistance } from '../features/privateArrival/publicPrivacy';
 import { PhotoImg } from './PhotoImg';
 import type {
   ActionHash,
@@ -176,7 +178,7 @@ export function ExploreMap({
 }: ExploreMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersByHashRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const markersByClusterRef = useRef<Map<string, { marker: maplibregl.Marker; cluster: ExploreCluster }>>(new Map());
   const centerMarkerRef = useRef<maplibregl.Marker | null>(null);
   const isProgrammaticMoveRef = useRef(false);
   const skipNextViewSyncRef = useRef(false);
@@ -186,17 +188,22 @@ export function ExploreMap({
   const [mapStyle, setMapStyle] = useState<MapStyleKey>('clean');
   const [areaDirty, setAreaDirty] = useState(false);
   const [previewHash, setPreviewHash] = useState<ActionHash | null>(null);
+  const [selectedClusterId, setSelectedClusterId] = useState<string | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
   const panResetTimerRef = useRef<number | null>(null);
+
+  const clusters = useMemo(() => clusterMatchesByPublicArea(matches, currency), [matches, currency]);
 
   const onSelectRef = useRef(onSelectListing);
   const onHoverRef = useRef(onHoverListing);
   const onDropCenterRef = useRef(onDropCenterPin);
   const previewHashRef = useRef<ActionHash | null>(previewHash);
+  const selectedClusterIdRef = useRef<string | null>(selectedClusterId);
   onSelectRef.current = onSelectListing;
   onHoverRef.current = onHoverListing;
   onDropCenterRef.current = onDropCenterPin;
   previewHashRef.current = previewHash;
+  selectedClusterIdRef.current = selectedClusterId;
 
   const overlayData = useMemo<OverlaySnapshot>(() => {
     const empty: GeoJsonFeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -304,11 +311,16 @@ export function ExploreMap({
 
     const handleMapClick = (ev: maplibregl.MapMouseEvent) => {
       const target = ev.originalEvent.target as HTMLElement | null;
-      if (target?.closest('.holo-price-pill') || target?.closest('.maplibregl-ctrl')) {
+      if (
+        target?.closest('.holo-price-pill') ||
+        target?.closest('.holo-cluster-pill') ||
+        target?.closest('.maplibregl-ctrl')
+      ) {
         return;
       }
-      if (previewHashRef.current) {
+      if (previewHashRef.current || selectedClusterIdRef.current) {
         setPreviewHash(null);
+        setSelectedClusterId(null);
         return;
       }
       const dropped: GeoPoint = {
@@ -349,8 +361,8 @@ export function ExploreMap({
       map.off('dragend', handleUserViewportChange);
       map.off('zoomend', handleUserViewportChange);
       map.off('click', handleMapClick);
-      markersByHashRef.current.forEach((m) => m.remove());
-      markersByHashRef.current.clear();
+      markersByClusterRef.current.forEach(({ marker }) => marker.remove());
+      markersByClusterRef.current.clear();
       centerMarker.remove();
       centerMarkerRef.current = null;
       map.remove();
@@ -452,104 +464,141 @@ export function ExploreMap({
     if (previewHash && !matches.some((m) => m.listing_hash === previewHash)) {
       setPreviewHash(null);
     }
-  }, [matches, previewHash]);
+    if (selectedClusterId && !clusters.some((c) => c.id === selectedClusterId && c.isCluster)) {
+      setSelectedClusterId(null);
+    }
+  }, [matches, clusters, previewHash, selectedClusterId]);
 
   useEffect(() => {
-    if (!previewHash) return;
+    if (!previewHash && !selectedClusterId) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPreviewHash(null);
+      if (e.key === 'Escape') {
+        setPreviewHash(null);
+        setSelectedClusterId(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewHash]);
+  }, [previewHash, selectedClusterId]);
 
-  // Rebuild HTML price-pill markers when matches or currency change
+  // Rebuild HTML price-pill and H3 area cluster markers when clusters or currency change.
+  // Properties sharing a public H3 area sit at the exact same public centre; never invent offsets.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    markersByHashRef.current.forEach((marker) => marker.remove());
-    markersByHashRef.current.clear();
+    markersByClusterRef.current.forEach(({ marker }) => marker.remove());
+    markersByClusterRef.current.clear();
 
-    for (const match of matches) {
-      const extras = match.listing.extras;
-      const nightly = extras?.nightly_price ?? 110;
-      const formatted = formatListingPrice(nightly, currency, extras, { compact: true });
-      const labelText = formatted.text;
+    const easeToPoint = (lng: number, lat: number) => {
+      const mapHeight = containerRef.current?.clientHeight ?? 520;
+      const upwardOffsetPx = mapHeight < 460 ? 72 : 108;
+      isProgrammaticMoveRef.current = true;
+      if (panResetTimerRef.current !== null) {
+        window.clearTimeout(panResetTimerRef.current);
+      }
+      map.easeTo({
+        center: [lng, lat],
+        offset: [0, -upwardOffsetPx],
+        duration: 320,
+      });
+      panResetTimerRef.current = window.setTimeout(() => {
+        isProgrammaticMoveRef.current = false;
+        panResetTimerRef.current = null;
+      }, 420);
+    };
 
+    for (const cluster of clusters) {
       const wrapper = document.createElement('div');
       wrapper.className = 'holo-price-marker-wrap';
 
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = formatted.isFiatOnlyFallback
-        ? 'holo-price-pill is-fiat-fallback'
-        : 'holo-price-pill';
-      pill.dataset.listingHash = match.listing_hash;
-      if (formatted.isFiatOnlyFallback) {
-        pill.dataset.fiatFallback = 'true';
-      } else if (currency === 'HF') {
-        pill.dataset.holofuel = 'true';
-      }
-      pill.textContent = labelText;
-      pill.setAttribute(
-        'aria-label',
-        `${match.listing.title} — ${labelText} per night${formatted.isFiatOnlyFallback ? ` (in ${listingCurrency(match.listing.extras)}, no HoloFuel estimate)` : ''}`,
-      );
+      if (cluster.isCluster) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'holo-cluster-pill';
+        pill.dataset.testid = 'map-cluster-marker';
+        pill.dataset.clusterId = cluster.id;
+        pill.dataset.clusterCount = String(cluster.matches.length);
+        pill.textContent = `${cluster.matches.length} stays · from ${cluster.minNightlyLabel}`;
+        pill.setAttribute(
+          'aria-label',
+          `${cluster.matches.length} stays in ${cluster.areaLabel}, starting at ${cluster.minNightlyLabel} per night`,
+        );
 
-      pill.addEventListener('mouseenter', () => onHoverRef.current(match.listing_hash));
-      pill.addEventListener('mouseleave', () => onHoverRef.current(null));
-      pill.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        const isClosing = previewHashRef.current === match.listing_hash;
-        setPreviewHash(isClosing ? null : match.listing_hash);
+        pill.addEventListener('mouseenter', () => onHoverRef.current(cluster.matches[0]?.listing_hash ?? null));
+        pill.addEventListener('mouseleave', () => onHoverRef.current(null));
+        pill.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const isClosing = selectedClusterIdRef.current === cluster.id;
+          setPreviewHash(null);
+          setSelectedClusterId(isClosing ? null : cluster.id);
+          if (!isClosing) easeToPoint(cluster.center.lng, cluster.center.lat);
+        });
+        wrapper.appendChild(pill);
+      } else {
+        const match = cluster.matches[0];
+        const extras = match.listing.extras;
+        const nightly = extras?.nightly_price ?? 110;
+        const formatted = formatListingPrice(nightly, currency, extras, { compact: true });
+        const labelText = formatted.text;
 
-        if (!isClosing) {
-          const mapHeight = containerRef.current?.clientHeight ?? 520;
-          const upwardOffsetPx = mapHeight < 460 ? 72 : 108;
-          isProgrammaticMoveRef.current = true;
-          if (panResetTimerRef.current !== null) {
-            window.clearTimeout(panResetTimerRef.current);
-          }
-          map.easeTo({
-            center: [match.listing.location.lng, match.listing.location.lat],
-            offset: [0, -upwardOffsetPx],
-            duration: 320,
-          });
-          panResetTimerRef.current = window.setTimeout(() => {
-            isProgrammaticMoveRef.current = false;
-            panResetTimerRef.current = null;
-          }, 420);
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = formatted.isFiatOnlyFallback
+          ? 'holo-price-pill is-fiat-fallback'
+          : 'holo-price-pill';
+        pill.dataset.listingHash = match.listing_hash;
+        if (formatted.isFiatOnlyFallback) {
+          pill.dataset.fiatFallback = 'true';
+        } else if (currency === 'HF') {
+          pill.dataset.holofuel = 'true';
         }
-      });
+        pill.textContent = labelText;
+        pill.setAttribute(
+          'aria-label',
+          `${match.listing.title} — ${labelText} per night${formatted.isFiatOnlyFallback ? ` (in ${listingCurrency(match.listing.extras)}, no HoloFuel estimate)` : ''}`,
+        );
 
-      wrapper.appendChild(pill);
+        pill.addEventListener('mouseenter', () => onHoverRef.current(match.listing_hash));
+        pill.addEventListener('mouseleave', () => onHoverRef.current(null));
+        pill.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const isClosing = previewHashRef.current === match.listing_hash;
+          setSelectedClusterId(null);
+          setPreviewHash(isClosing ? null : match.listing_hash);
+          if (!isClosing) easeToPoint(cluster.center.lng, cluster.center.lat);
+        });
+
+        wrapper.appendChild(pill);
+      }
 
       const marker = new maplibregl.Marker({
         element: wrapper,
         anchor: 'center',
       })
-        .setLngLat([match.listing.location.lng, match.listing.location.lat])
+        .setLngLat([cluster.center.lng, cluster.center.lat])
         .addTo(map);
 
-      markersByHashRef.current.set(match.listing_hash, marker);
+      markersByClusterRef.current.set(cluster.id, { marker, cluster });
     }
-  }, [matches, currency]);
+  }, [clusters, currency]);
 
   useEffect(() => {
     const activeSelectedHash = previewHash ?? selectedHash;
-    markersByHashRef.current.forEach((marker, hash) => {
-      const isHovered = hoveredHash === hash;
-      const isSelected = activeSelectedHash === hash;
+    markersByClusterRef.current.forEach(({ marker, cluster }) => {
+      const isHovered = Boolean(hoveredHash && cluster.matches.some((m) => m.listing_hash === hoveredHash));
+      const isSelected =
+        cluster.id === selectedClusterId ||
+        Boolean(activeSelectedHash && cluster.matches.some((m) => m.listing_hash === activeSelectedHash));
       const el = marker.getElement();
       el.style.zIndex = isSelected ? '20' : isHovered ? '10' : '1';
-      const pill = el.querySelector('.holo-price-pill');
+      const pill = el.querySelector('.holo-price-pill, .holo-cluster-pill');
       if (pill) {
         pill.classList.toggle('is-hovered', isHovered);
         pill.classList.toggle('is-selected', isSelected);
       }
     });
-  }, [hoveredHash, selectedHash, previewHash, matches, currency]);
+  }, [hoveredHash, selectedHash, previewHash, selectedClusterId, clusters, currency]);
 
   const handleSearchThisArea = () => {
     const map = mapRef.current;
@@ -566,6 +615,11 @@ export function ExploreMap({
       clampedRadius,
     );
   };
+
+  const activeCluster = useMemo(
+    () => (selectedClusterId ? clusters.find((c) => c.id === selectedClusterId) ?? null : null),
+    [clusters, selectedClusterId],
+  );
 
   const previewMatch = useMemo(
     () => (previewHash ? matches.find((m) => m.listing_hash === previewHash) ?? null : null),
@@ -616,7 +670,7 @@ export function ExploreMap({
   }
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-2xl border border-[#E8E2D9] bg-[#EFECE5]">
+    <div className="relative z-0 isolate h-full w-full overflow-hidden rounded-2xl border border-[#E8E2D9] bg-[#EFECE5]">
       {/* Isolated stacking context for MapLibre canvas + markers */}
       <div className="relative z-0 isolate h-full w-full">
         <div
@@ -731,11 +785,11 @@ export function ExploreMap({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 truncate text-[11px] text-[#6B625C]">
                     <span className="truncate">
-                      {previewMatch.listing.extras?.neighborhood ?? 'Direct Stay'}
+                      {previewMatch.listing.extras?.neighborhood ?? 'Approximate area'}
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="shrink-0 tabular-nums">
-                      {previewMatch.haversine_km.toFixed(1)} km
+                      {formatApproximateDistance(previewMatch.haversine_km)}
                     </span>
                   </div>
                   <button
@@ -807,6 +861,98 @@ export function ExploreMap({
           </div>
         );
       })()}
+
+      {/* Sibling z-40 Cluster Drawer / Sheet when multiple properties share a public area */}
+      {activeCluster && (
+        <div
+          role="dialog"
+          aria-label={`${activeCluster.matches.length} stays in this public area`}
+          data-testid="map-cluster-panel"
+          className="absolute bottom-3 left-3 right-3 z-40 flex max-h-[62%] flex-col overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-[0_14px_38px_rgba(35,29,26,0.24)] sm:bottom-3.5 sm:left-3.5 sm:right-auto sm:w-[360px]"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-[#F0EAE1] bg-[#FAF9F6] px-3.5 py-2.5">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[#231D1A]">
+                {activeCluster.matches.length} stays in this public area
+              </div>
+              <div className="truncate text-[11px] text-[#6B625C]">
+                {activeCluster.areaLabel} · Approximate area only
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedClusterId(null)}
+              aria-label="Close cluster list"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-[#231D1A] shadow-xs hover:bg-[#F4EDE4] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="divide-y divide-[#F0EAE1] overflow-y-auto p-1.5">
+            {activeCluster.matches.map((m) => {
+              const win = matchedWindowByHash?.[m.listing_hash] ?? null;
+              const pricing = calculateDetailedStayPricing(
+                m.listing.extras,
+                win ? win.checkInUs : checkInUs,
+                win ? win.checkOutUs : checkOutUs,
+                win ? win.nights : nights,
+              );
+              const cover = photosByHash[m.listing_hash]?.[0];
+              const isHf = currency === 'HF' && pricing.acceptsHolofuel && pricing.totalHf !== null;
+              const isFiatOnly = currency === 'HF' && !pricing.acceptsHolofuel;
+              const totalLabel = isHf
+                ? formatHfAmount(pricing.totalHf!, { isEstimate: pricing.isHfEstimate })
+                : formatMoney(pricing.total, pricing.currency, isFiatOnly ? pricing.currency : currency);
+
+              return (
+                <div
+                  key={m.listing_hash}
+                  data-testid={`cluster-item-${m.listing_hash}`}
+                  onMouseEnter={() => onHoverRef.current(m.listing_hash)}
+                  onMouseLeave={() => onHoverRef.current(null)}
+                  className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-[#FAF9F6]"
+                >
+                  <div className="h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-[#EFECE5]">
+                    <PhotoImg
+                      storageUrl={cover?.storage_url ?? ''}
+                      alt={m.listing.title}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[11px] text-[#6B625C]">
+                      {m.listing.extras?.neighborhood ?? 'Approximate area'} ·{' '}
+                      {formatApproximateDistance(m.haversine_km)}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectListing(m.listing_hash, win)}
+                      className="mt-0.5 block w-full truncate text-left font-editorial text-xs font-semibold text-[#231D1A] hover:text-[#B86B21] cursor-pointer"
+                    >
+                      {m.listing.title}
+                    </button>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#231D1A] tabular-nums">
+                        {totalLabel}{' '}
+                        <span className="font-normal text-[10px] text-[#6B625C]">({pricing.nights} nts)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectListing(m.listing_hash, win)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2B2320] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1A1513] cursor-pointer"
+                      >
+                        <span>View</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Top-Left (below style toggle): Compact DHT cell legend when inspecting DHT cells */}
       {drawIndexCells && (

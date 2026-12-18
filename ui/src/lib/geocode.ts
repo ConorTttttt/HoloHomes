@@ -17,6 +17,12 @@ export type PlaceAddress = {
   countryCode?: string;
 };
 
+export type PlacePrivateSuggestion = {
+  street?: string;
+  houseNumber?: string;
+  postcode?: string;
+};
+
 export type Place = {
   /** What the geocoder matched, possibly a street address: shown to the person searching. */
   label: string;
@@ -26,6 +32,10 @@ export type Place = {
   /** Neighbourhood, town and country only: the label a listing stores and shows publicly. */
   areaLabel?: string;
   address?: PlaceAddress;
+  /** Geocoder place classification (e.g. house, city, village, hamlet) for rural detection. */
+  placeType?: string;
+  /** Private address parts extracted only to prefill the host's private form; never published. */
+  privateSuggestion?: PlacePrivateSuggestion;
 };
 
 export const POPULAR_PLACES: Place[] = [
@@ -43,6 +53,7 @@ export type PhotonFeatureProperties = {
   name?: string;
   street?: string;
   housenumber?: string;
+  postcode?: string;
   city?: string;
   town?: string;
   village?: string;
@@ -195,6 +206,14 @@ export function parseAreaLabel(label: string | null | undefined): PlaceAddress {
   };
 }
 
+function privateSuggestionFromProperties(p: PhotonFeatureProperties): PlacePrivateSuggestion | undefined {
+  const street = p.street?.trim() || undefined;
+  const houseNumber = p.housenumber?.trim() || undefined;
+  const postcode = p.postcode?.trim() || undefined;
+  if (!street && !houseNumber && !postcode) return undefined;
+  return { street, houseNumber, postcode };
+}
+
 function parseFeatures(features: PhotonFeature[] | undefined): Place[] {
   const out: Place[] = [];
   for (const f of features ?? []) {
@@ -210,6 +229,8 @@ function parseFeatures(features: PhotonFeature[] | undefined): Place[] {
       lng: coords[0],
       areaLabel: areaLabel || undefined,
       address: addressFromProperties(props),
+      placeType: props.osm_value ?? props.type,
+      privateSuggestion: privateSuggestionFromProperties(props),
     });
   }
   return out;
@@ -288,7 +309,15 @@ export async function reverseGeocodePlace(lat: number, lng: number, signal?: Abo
     const address = addressFromProperties(props);
     // A usable place names at least a town or a country.
     if (areaLabel && (address.city || address.country)) {
-      return { label: areaLabel, areaLabel, lat, lng, address };
+      return {
+        label: areaLabel,
+        areaLabel,
+        lat,
+        lng,
+        address,
+        placeType: props.osm_value ?? props.type,
+        privateSuggestion: privateSuggestionFromProperties(props),
+      };
     }
   }
   return null;

@@ -17,6 +17,7 @@ import {
   formatOpenWindowBadge,
   type OpenWindowMatch,
 } from '../lib/pricing';
+import { formatApproximateDistance } from '../features/privateArrival/publicPrivacy';
 import { PhotoImg } from './PhotoImg';
 import type { ListingMatch, ListingPhoto } from '../adapters/HoloHomesAdapter';
 
@@ -230,13 +231,12 @@ export function ListingCard({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs text-[#6B625C]">
               <span className="truncate font-medium text-[#231D1A]/80">
-                {extras?.neighborhood ??
-                  `${match.listing.location.lat.toFixed(2)}, ${match.listing.location.lng.toFixed(2)}`}
+                {extras?.neighborhood ?? 'Approximate area'}
               </span>
               {!hideDistance && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums shrink-0">{match.haversine_km.toFixed(1)} km</span>
+                  <span className="tabular-nums shrink-0">{formatApproximateDistance(match.haversine_km)}</span>
                 </>
               )}
             </div>

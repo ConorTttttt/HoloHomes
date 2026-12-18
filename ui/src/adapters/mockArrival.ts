@@ -3,7 +3,8 @@
  * for `npm run dev` and the mock e2e suite. Same eligibility table, same release schedule; no
  * encryption or DHT (the mock is one process). Real privacy comes only from the zome.
  */
-import type { ActionHash, AgentPubKey, BookingView } from './HoloHomesAdapter';
+import { haversineKm } from '../lib/geo';
+import type { ActionHash, AgentPubKey, BookingView, GeoPoint } from './HoloHomesAdapter';
 import type { MockPrivateProperty } from './seedData';
 import type {
   EligibilityView,
@@ -11,6 +12,7 @@ import type {
   GuestItemState,
   HostItemStatus,
   HostSharingStatus,
+  PrivateDetailsInput,
   ReleaseRule,
   SharingEligibility,
 } from './privateLocation';
@@ -83,6 +85,61 @@ function items(view: BookingView, prop: MockPrivateProperty, nowUs: number) {
   return { address, access };
 }
 
+/** Mirrors `arrival.rs::MATERIAL_MOVE_METRES`. */
+const MATERIAL_MOVE_METRES = 30;
+
+function normField(s: string): string {
+  return s.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Computes human-readable changes and materiality between two private-property snapshots,
+ * mirroring `arrival.rs::address_changes` for the browser mock.
+ */
+export function computeMockAddressChanges(
+  before: { exact_location: GeoPoint; details: PrivateDetailsInput },
+  after: { exact_location: GeoPoint; details: PrivateDetailsInput },
+): { changes: string[]; material: boolean } {
+  const changes: string[] = [];
+  let material = false;
+
+  const movedMetres = haversineKm(before.exact_location, after.exact_location) * 1000;
+  if (movedMetres > MATERIAL_MOVE_METRES) {
+    changes.push(`Exact pin moved by about ${Math.round(movedMetres)} m`);
+    material = true;
+  } else if (movedMetres > 1) {
+    changes.push('Exact pin adjusted slightly');
+  }
+
+  const materialFields: [keyof PrivateDetailsInput, string][] = [
+    ['street_address', 'Street address'],
+    ['property_number', 'Property number'],
+    ['unit', 'Unit or apartment'],
+    ['postcode', 'Postcode'],
+    ['locality', 'Town or city'],
+    ['country', 'Country'],
+  ];
+  for (const [key, label] of materialFields) {
+    if (normField(String(before.details[key] ?? '')) !== normField(String(after.details[key] ?? ''))) {
+      changes.push(`${label} updated`);
+      material = true;
+    }
+  }
+
+  const nonMaterialFields: [keyof PrivateDetailsInput, string][] = [
+    ['arrival_instructions', 'Arrival instructions'],
+    ['parking_instructions', 'Parking instructions'],
+    ['directions', 'Directions'],
+  ];
+  for (const [key, label] of nonMaterialFields) {
+    if (normField(String(before.details[key] ?? '')) !== normField(String(after.details[key] ?? ''))) {
+      changes.push(`${label} changed`);
+    }
+  }
+
+  return { changes, material };
+}
+
 export function mockHostStatus(
   view: BookingView,
   prop: MockPrivateProperty,
@@ -92,16 +149,18 @@ export function mockHostStatus(
 ): HostSharingStatus {
   const eligibility = mockEligibility(view, nowUs);
   const { address, access } = items(view, prop, nowUs);
+  const materialVer = prop.materialVersion ?? prop.version;
   const status = (item: Item | null, kind: 'Address' | 'Access'): HostItemStatus => {
     if (!item) return { state: 'NotProvided' };
     if (eligibility.eligibility !== 'Eligible') return { state: 'NotEligible', reason: eligibility.reason };
     if (!item.due) return { state: 'Scheduled', release_at: item.releaseAt };
+    const isAcked = kind === 'Access' ? true : materialVer <= Math.max(1, acknowledged);
     const latest = {
       delivery_hash: mockDeliveryHash(view.request_hash, kind, item.version),
       kind,
       version: item.version,
       delivered_at: Math.max(item.at, item.releaseAt),
-      acknowledged: item.version <= Math.max(1, acknowledged),
+      acknowledged: isAcked,
     };
     return kind === 'Address' && !latest.acknowledged
       ? { state: 'AwaitingGuestAcknowledgement', latest }
@@ -126,20 +185,38 @@ export function mockGuestInfo(
   nowUs: number,
 ): GuestArrivalInfo {
   const eligibility = mockEligibility(view, nowUs);
+  const materialVer = prop ? (prop.materialVersion ?? prop.version) : 1;
   const state = <T,>(item: Item | null, kind: 'Address' | 'Access', info: () => T): GuestItemState<T> => {
     if (CLOSED.includes(eligibility.eligibility)) {
-      return { state: 'NoLongerAvailable', reason: eligibility.reason, was_delivered: false };
+      const wasAcceptedBeforeClose =
+        view.response?.decision === 'Cancelled' || Boolean(view.lifecycle?.accepted_response_hash);
+      return {
+        state: 'NoLongerAvailable',
+        reason: eligibility.reason,
+        was_delivered: Boolean(item?.due && wasAcceptedBeforeClose),
+      };
     }
     if (eligibility.eligibility !== 'Eligible') return { state: 'NotEligible', reason: eligibility.reason };
-    if (!item || !item.due) return { state: 'Pending', reason: 'The host will share this before your stay.' };
+    if (!item || !item.due) {
+      const pendingReason =
+        item && !item.due
+          ? `Scheduled for release on ${new Date(Math.round(item.releaseAt / 1000)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}.`
+          : 'The host has not added these details yet.';
+      return { state: 'Pending', reason: pendingReason };
+    }
+    const needsAck = kind === 'Address' && materialVer > Math.max(1, acknowledged);
+    const changes =
+      kind === 'Address' && item.version > 1
+        ? (prop?.changes && prop.changes.length > 0 ? prop.changes : ['The host corrected the address.'])
+        : [];
     return {
       state: 'Delivered',
       info: info(),
       version: item.version,
       delivered_at: Math.max(item.at, item.releaseAt),
       delivery_hash: mockDeliveryHash(view.request_hash, kind, item.version),
-      changes: item.version > 1 ? ['The host corrected the address.'] : [],
-      needs_acknowledgement: kind === 'Address' && item.version > Math.max(1, acknowledged),
+      changes,
+      needs_acknowledgement: needsAck,
     };
   };
   const { address, access } = prop ? items(view, prop, nowUs) : { address: null, access: null };

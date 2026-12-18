@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { maplibregl } from '../lib/maplibre';
-import { AlertTriangle, Check, Loader2, LocateFixed, Lock, MapPin, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, Check, Info, Loader2, LocateFixed, Lock, MapPin, RefreshCw, Search } from 'lucide-react';
 import { encodeGeohash, encodeH3Cell } from '../lib/geo';
 import { reverseGeocodePlace, searchAddresses, type Place } from '../lib/geocode';
 import { MAP_STYLES, type MapStyleKey } from '../lib/mapOverlays';
@@ -297,6 +297,17 @@ export function HostLocationPicker({
               {searchError ?? geoError}
             </p>
           )}
+
+          <p
+            data-testid="geocoder-privacy-notice"
+            className="flex items-start gap-2 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-[11px] leading-relaxed text-[#6B625C]"
+          >
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
+            <span>
+              Address searches and pin lookups are sent to Komoot’s Photon service (OpenStreetMap) to resolve your area
+              name. HoloHomes keeps your exact pin and street address private on your device.
+            </span>
+          </p>
 
           {results.length > 0 && (
             <ul

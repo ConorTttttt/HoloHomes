@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Calendar,
   Compass,
+  EyeOff,
   FolderHeart,
   Pencil,
   Plus,
@@ -218,24 +219,37 @@ export function SavedView({
             {listMatches.map((match) => {
               const author = match.record.signed_action.hashed.content.author;
               const listingReviews = reviewsByHash[match.listing_hash];
+              const isHidden = match.listing.status === 'Archived';
               return (
-                <ListingCard
-                  key={match.listing_hash}
-                  match={match}
-                  photos={photosByHash[match.listing_hash] ?? []}
-                  nights={nights}
-                  currency={currency}
-                  hostVerified={Boolean(hostVerifiedMap[author])}
-                  verifiedReviewCount={listingReviews?.summary.verified_review_count ?? 0}
-                  isHovered={false}
-                  isSaved={true}
-                  isCompared={compareHashes.includes(match.listing_hash)}
-                  onToggleSave={onOpenSaveModal}
-                  onToggleCompare={onToggleCompare}
-                  onHover={() => {}}
-                  onOpen={(h) => onOpenListing(h)}
-                  hideDistance
-                />
+                <div key={match.listing_hash} className="flex flex-col gap-2">
+                  {isHidden && (
+                    <div
+                      data-testid={`saved-unavailable-${match.listing_hash}`}
+                      className="flex items-center gap-2 rounded-xl border border-[#F59E0B]/60 bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E]"
+                    >
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+                      <span>Hidden by host · Currently unavailable for new bookings</span>
+                    </div>
+                  )}
+                  <ListingCard
+                    match={match}
+                    photos={photosByHash[match.listing_hash] ?? []}
+                    nights={nights}
+                    currency={currency}
+                    hostVerified={Boolean(hostVerifiedMap[author])}
+                    verifiedReviewCount={listingReviews?.summary.verified_review_count ?? 0}
+                    isHovered={false}
+                    isSaved={true}
+                    isCompared={!isHidden && compareHashes.includes(match.listing_hash)}
+                    onToggleSave={onOpenSaveModal}
+                    onToggleCompare={(h) => {
+                      if (!isHidden) onToggleCompare(h);
+                    }}
+                    onHover={() => {}}
+                    onOpen={(h) => onOpenListing(h)}
+                    hideDistance
+                  />
+                </div>
               );
             })}
           </div>
