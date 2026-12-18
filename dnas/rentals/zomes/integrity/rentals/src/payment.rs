@@ -434,7 +434,7 @@ pub fn validate_booking_event(
     action: &TypedAction<EntryCreationData>,
     event: &BookingEvent,
 ) -> ExternResult<ValidateCallbackResult> {
-    reject_if!(event.note.chars().count() > MAX_NOTE_CHARS, "Notes are limited to {MAX_NOTE_CHARS} characters");
+    reject_if!(!event.note.is_empty(), "{}", crate::PRIVATE_TEXT_ONLY);
     let (terms_record, terms) = check!(must_get_payment_terms(&event.terms_hash)?);
     reject_if!(terms.request_hash != event.request_hash, "The event's terms belong to another booking");
     let (request_record, _) = check!(must_get_booking_request(&event.request_hash)?);
@@ -456,9 +456,11 @@ pub fn validate_booking_event(
         }
         BookingEventKind::DisputeOpened { reason } => {
             reject_if!(!is_guest && !is_host, "Only the guest or the host can open a dispute");
+            // Public: a category only. The details go to the other party privately.
             reject_if!(
-                reason.trim().is_empty() || reason.chars().count() > MAX_NOTE_CHARS,
-                "A dispute needs a reason of at most {MAX_NOTE_CHARS} characters"
+                !crate::DISPUTE_CATEGORIES.contains(&reason.as_str()),
+                "A dispute's public reason is one of {:?}; send the details privately",
+                crate::DISPUTE_CATEGORIES
             );
         }
         BookingEventKind::EscrowExecuted { unyt_rave, outcome, paid_host, paid_guest, paid_fee, locked } => {

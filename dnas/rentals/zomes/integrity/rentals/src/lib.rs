@@ -54,7 +54,6 @@ pub enum EntryTypes {
     BookingRequest(BookingRequest),
     BookingResponse(BookingResponse),
     HostDateBlock(HostDateBlock),
-    BookingMessage(BookingMessage),
     Review(Review),
     EscrowService(EscrowService),
     PaymentTerms(PaymentTerms),
@@ -69,6 +68,13 @@ pub enum EntryTypes {
     ArrivalInfoDelivery(ArrivalInfoDelivery),
     /// The guest's acknowledgement of a delivered version.
     ArrivalInfoAcknowledgement(ArrivalInfoAcknowledgement),
+    /// A message sealed between a conversation's two participants. Public ciphertext.
+    PrivateMessage(PrivateMessage),
+    /// The recipient's receipt for messages it fetched and opened (or chose to mark read).
+    PrivateMessageReceipt(PrivateMessageReceipt),
+    /// Which incoming messages this agent has read. Private: only the agent's chain holds it.
+    #[entry_type(visibility = "private")]
+    ConversationReadMarker(ConversationReadMarker),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,12 +98,6 @@ pub enum LinkTypes {
     BookingRequestToResponse,
     /// Listing create action → host manual date block.
     ListingToDateBlocks,
-    /// Booking request → messages in that booking thread.
-    BookingRequestToMessages,
-    /// Listing create action → messages on that listing (enquiries & booking threads).
-    ListingToMessages,
-    /// Agent → messages they authored or received.
-    AgentToMessages,
     /// Listing create action → review.
     ListingToReviews,
     /// Booking request → its review.
@@ -116,6 +116,12 @@ pub enum LinkTypes {
     BookingRequestToArrivalInfo,
     /// Booking request → the guest's `ArrivalInfoAcknowledgement`s.
     BookingRequestToArrivalAcks,
+    /// Conversation id (an `EntryHash` that is never stored) → its `PrivateMessage`s.
+    ConversationToPrivateMessages,
+    /// Sender or recipient agent → a `PrivateMessage`. Tag: the conversation context.
+    AgentToPrivateMessages,
+    /// Conversation id → the participants' `PrivateMessageReceipt`s.
+    ConversationToReceipts,
 }
 
 pub const ESCROW_SERVICES_PATH: &str = "escrow_services";
@@ -227,7 +233,6 @@ fn validate_entry_content(
         EntryTypes::BookingRequest(request) => validate_booking_request(action, request),
         EntryTypes::BookingResponse(response) => validate_booking_response(action, response),
         EntryTypes::HostDateBlock(block) => validate_host_date_block(action, block),
-        EntryTypes::BookingMessage(message) => validate_booking_message(action, message),
         EntryTypes::Review(review) => validate_review(action, review),
         EntryTypes::EscrowService(service) => validate_escrow_service(service),
         EntryTypes::PaymentTerms(terms) => validate_payment_terms(action, terms),
@@ -240,6 +245,11 @@ fn validate_entry_content(
         EntryTypes::ArrivalInfoAcknowledgement(ack) => {
             validate_arrival_info_acknowledgement(action, ack)
         }
+        EntryTypes::PrivateMessage(message) => validate_private_message(action, message),
+        EntryTypes::PrivateMessageReceipt(receipt) => {
+            validate_private_message_receipt(action, receipt)
+        }
+        EntryTypes::ConversationReadMarker(marker) => validate_conversation_read_marker(marker),
     }
 }
 
@@ -266,7 +276,6 @@ fn validate_update(
         EntryTypes::HostDateBlock(_) => {
             invalid("Date blocks cannot be edited; unblock and create a new block")
         }
-        EntryTypes::BookingMessage(_) => invalid("Messages cannot be edited"),
         EntryTypes::Review(_) => invalid("Reviews cannot be edited"),
         EntryTypes::ListingPhoto(_) => {
             invalid("Listing photos cannot be edited; delete and add a new photo")
@@ -296,6 +305,9 @@ fn validate_update(
             invalid("Deliveries cannot be edited; deliver a new version that supersedes it")
         }
         EntryTypes::ArrivalInfoAcknowledgement(_) => invalid("Acknowledgements cannot be edited"),
+        EntryTypes::PrivateMessage(_) => invalid("Messages cannot be edited"),
+        EntryTypes::PrivateMessageReceipt(_) => invalid("Receipts cannot be edited"),
+        EntryTypes::ConversationReadMarker(_) => invalid("Read markers are added, not edited"),
     }
 }
 
@@ -315,7 +327,6 @@ fn validate_delete(action: TypedAction<DeleteData>) -> ExternResult<ValidateCall
         | EntryTypes::BookingRequest(_)
         | EntryTypes::HostDateBlock(_) => Ok(ValidateCallbackResult::Valid),
         EntryTypes::BookingResponse(_) => invalid("Booking responses are permanent"),
-        EntryTypes::BookingMessage(_) => invalid("Messages are permanent"),
         EntryTypes::Review(_) => invalid("Reviews are permanent"),
         EntryTypes::EscrowService(_) => Ok(ValidateCallbackResult::Valid),
         EntryTypes::PaymentTerms(_) => invalid("Payment terms are permanent"),
@@ -324,6 +335,10 @@ fn validate_delete(action: TypedAction<DeleteData>) -> ExternResult<ValidateCall
         | EntryTypes::PropertyAccessDetails(_)
         | EntryTypes::ArrivalInfoDelivery(_) => Ok(ValidateCallbackResult::Valid),
         EntryTypes::ArrivalInfoAcknowledgement(_) => invalid("Acknowledgements are permanent"),
+        // Kept for future dispute evidence: a sender cannot quietly withdraw what it said.
+        EntryTypes::PrivateMessage(_) => invalid("Messages are permanent"),
+        EntryTypes::PrivateMessageReceipt(_) => invalid("Receipts are permanent"),
+        EntryTypes::ConversationReadMarker(_) => Ok(ValidateCallbackResult::Valid),
     }
 }
 
@@ -433,53 +448,6 @@ fn validate_create_link(
             );
             Ok(ValidateCallbackResult::Valid)
         }
-        LinkTypes::BookingRequestToMessages => {
-            let (msg_record, msg) = check!(must_get_booking_message(&target)?);
-            reject_if!(
-                msg_record.action().author() != &author,
-                "Only the message author can link their message"
-            );
-            reject_if!(
-                msg.booking_request_hash.map(AnyLinkableHash::from)
-                    != Some(action.base_address.clone()),
-                "BookingRequestToMessages links must start from the message's booking request"
-            );
-            Ok(ValidateCallbackResult::Valid)
-        }
-        LinkTypes::ListingToMessages => {
-            let (msg_record, msg) = check!(must_get_booking_message(&target)?);
-            reject_if!(
-                msg_record.action().author() != &author,
-                "Only the message author can link their message"
-            );
-            reject_if!(
-                AnyLinkableHash::from(msg.listing_hash) != action.base_address,
-                "ListingToMessages links must start from the message's listing"
-            );
-            Ok(ValidateCallbackResult::Valid)
-        }
-        LinkTypes::AgentToMessages => {
-            let (msg_record, msg) = check!(must_get_booking_message(&target)?);
-            reject_if!(
-                msg_record.action().author() != &author,
-                "Only the message author can link their message"
-            );
-            let (listing_record, _) = check!(must_get_listing(&msg.listing_hash)?);
-            let host_base = AnyLinkableHash::from(listing_record.action().author().clone());
-            let guest_base = if let Some(req_hash) = &msg.booking_request_hash {
-                let (req_rec, _) = check!(must_get_booking_request(req_hash)?);
-                Some(AnyLinkableHash::from(req_rec.action().author().clone()))
-            } else {
-                None
-            };
-            reject_if!(
-                action.base_address != author_base
-                    && action.base_address != host_base
-                    && Some(action.base_address.clone()) != guest_base,
-                "AgentToMessages links must target a participant in the thread"
-            );
-            Ok(ValidateCallbackResult::Valid)
-        }
         LinkTypes::ListingToReviews => {
             let (record, review) = check!(must_get_review(&target)?);
             let (_, request) = check!(must_get_booking_request(&review.booking_request_hash)?);
@@ -571,6 +539,38 @@ fn validate_create_link(
             reject_if!(record.action().author() != &author, "Only the guest can link their acknowledgement");
             Ok(ValidateCallbackResult::Valid)
         }
+        LinkTypes::ConversationToPrivateMessages => {
+            let (record, message) = check!(must_get_private_message(&target)?);
+            reject_if!(record.action().author() != &author, "Only the sender can link their message");
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(conversation_id(&message.context)?),
+                "Messages are linked from their conversation's id"
+            );
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::AgentToPrivateMessages => {
+            let (record, message) = check!(must_get_private_message(&target)?);
+            reject_if!(record.action().author() != &author, "Only the sender can index their message");
+            reject_if!(
+                action.base_address != author_base
+                    && action.base_address != AnyLinkableHash::from(message.recipient.clone()),
+                "Messages are indexed only under their sender and their recipient"
+            );
+            reject_if!(
+                context_from_tag(&action.tag).as_ref() != Some(&message.context),
+                "The link tag must be the message's conversation"
+            );
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::ConversationToReceipts => {
+            let (record, receipt) = check!(must_get_private_message_receipt(&target)?);
+            reject_if!(record.action().author() != &author, "Only the recipient can link their receipt");
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(conversation_id(&receipt.context)?),
+                "Receipts are linked from their conversation's id"
+            );
+            Ok(ValidateCallbackResult::Valid)
+        }
     }
 }
 
@@ -582,6 +582,16 @@ fn validate_delete_link(
         action.author() != original_action.author(),
         "Only the link's author can delete it"
     );
+    // A conversation's index is permanent, like its messages: a sender cannot hide a message
+    // from the recipient (or from a later dispute) by unlinking it.
+    if let Ok(Some(
+        LinkTypes::ConversationToPrivateMessages
+        | LinkTypes::AgentToPrivateMessages
+        | LinkTypes::ConversationToReceipts,
+    )) = LinkTypes::from_type(original_action.zome_index, original_action.link_type)
+    {
+        return invalid("Conversation links are permanent");
+    }
     Ok(ValidateCallbackResult::Valid)
 }
 
@@ -624,7 +634,8 @@ typed_getter!(must_get_listing_photo, ListingPhoto, "listing photo");
 typed_getter!(must_get_booking_request, BookingRequest, "booking request");
 typed_getter!(must_get_booking_response, BookingResponse, "booking response");
 typed_getter!(must_get_host_date_block, HostDateBlock, "host date block");
-typed_getter!(must_get_booking_message, BookingMessage, "booking message");
+typed_getter!(must_get_private_message, PrivateMessage, "private message");
+typed_getter!(must_get_private_message_receipt, PrivateMessageReceipt, "private message receipt");
 typed_getter!(must_get_review, Review, "review");
 typed_getter!(must_get_escrow_service, EscrowService, "escrow service");
 typed_getter!(must_get_payment_terms, PaymentTerms, "payment terms");

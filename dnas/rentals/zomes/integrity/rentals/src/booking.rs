@@ -86,10 +86,8 @@ pub fn validate_booking_request(
         request.guests == 0 || request.guests > MAX_GUESTS_LIMIT,
         "guests must be between 1 and {MAX_GUESTS_LIMIT}"
     );
-    reject_if!(
-        request.message.chars().count() > MAX_MESSAGE_CHARS,
-        "Booking messages are limited to {MAX_MESSAGE_CHARS} characters"
-    );
+    // The guest's note travels in the booking's private conversation (`PrivateMessage`).
+    reject_if!(!request.message.is_empty(), "{}", crate::PRIVATE_TEXT_ONLY);
 
     let (listing_record, _) = check!(must_get_listing(&request.listing_hash)?);
     reject_if!(
@@ -107,10 +105,8 @@ pub fn validate_booking_response(
     action: &TypedAction<EntryCreationData>,
     response: &BookingResponse,
 ) -> ExternResult<ValidateCallbackResult> {
-    reject_if!(
-        response.note.chars().count() > MAX_MESSAGE_CHARS,
-        "Response notes are limited to {MAX_MESSAGE_CHARS} characters"
-    );
+    // Acceptance, decline and cancellation notes travel in the private conversation.
+    reject_if!(!response.note.is_empty(), "{}", crate::PRIVATE_TEXT_ONLY);
     let (request_record, request) = check!(must_get_booking_request(&response.request_hash)?);
     match response.decision {
         BookingDecision::Accepted | BookingDecision::Declined => {
