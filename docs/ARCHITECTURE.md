@@ -145,3 +145,19 @@ not on this DNA.
 
 Browser notes: Safari, Brave and phones can't reach the Vault on localhost. The SDK offers relay
 login for those cases.
+
+## Writes, payouts and the network (Alpha 1.1)
+
+- **Per-cell write lanes** (`unyt/lib/writeLane.ts`). Every write a page makes to one cell (its HoloHomes cell, its
+  Unyt cell) goes through one lane: one write in flight per cell, a person's actions ahead of background work
+  (message sync, delivery receipts, read markers, arrival delivery, payout collection), and repeated background
+  writes of the same kind coalesced. Independent cells keep their own lanes, so the host's Unyt collection never
+  waits for the guest's HoloHomes messages. A person's action waits for at most the one write already running.
+  Retries are limited to errors that wrote nothing (head moved, missing dependency).
+- **Payout reconciliation** (`unyt/lib/recovery.ts`, `reconcilePayouts`). "Paid" is three states: *owed* (a verified
+  settlement RAVE allocates it), *visible* (the receiver's conductor lists it incoming), *collected* (the receiver's
+  own receipt is on its own chain). The escrow panel and the wallet derive all three for every receiver and keep
+  collecting until nothing is outstanding ([FINANCIAL_RECONCILIATION.md](FINANCIAL_RECONCILIATION.md)).
+- **Network settings for test networks** (`unyt/lib/conductor.ts`, `NETWORK_DEFAULTS`): bootstrap poll 10 s,
+  republish interval 20 s, agent-info refresh 15 s, Holochain's request timeout and gossip. Measured in
+  [NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md).

@@ -115,5 +115,13 @@ non-participant; they are not what keeps the content secret. Validation proves w
   - it scans the unrelated peer's full state;
   - it scans every app signal any client received;
   - it checks the public booking records for the request note and the cancellation reason.
+- **Live test 16, MSG 8** (Alpha 1.1, integrated): five parties (host, guest, second guest, unrelated peer, executor)
+  around a private listing, a paid booking with arrival information delivered, a hidden property and a dispute. The
+  executor, the second guest and the unrelated peer are refused `get_arrival_info`, and their full HoloHomes and
+  Unyt states contain no street address, arrival instructions, door code, coordinates (as text or as encoded
+  floats), dispute detail or message text. The public dispute event names only the category. Positive controls: the
+  host's own state holds its private data, and the scanned parties hold the sealed ciphertext.
+- **Browser** (`e2e/tests/mock-private-messaging.spec.ts`): an identity switch closes the open conversation, leaves
+  no decrypted message on the page or in browser storage, and shows the new identity's (empty) inbox.
 - **UI unit tests** check that nothing is written to `localStorage` or `sessionStorage`, that a new identity gets an
   empty store, and that notices contain no content.

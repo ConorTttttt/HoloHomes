@@ -152,6 +152,13 @@ get_conversation_messages: sees the receipt → "Delivered"
 - **States.** **Sending** (local), **Sent** (published, no evidence from the recipient), **Delivered** (the
   recipient's receipt), **Read** (an opt-in receipt), **Not sent** (failed; retryable or final). Publication is never
   shown as delivery.
+- **Write lanes.** The UI sends all of a page's writes to one cell through one lane: a send waits for at most the
+  one write already running, background syncs and read markers are queued behind it and coalesced
+  ([ARCHITECTURE.md](ARCHITECTURE.md#writes-payouts-and-the-network-alpha-11)).
+- **Sync status in the inbox.** The inbox shows "Checked for new messages at HH:MM" (the last completed sync), a
+  **Check now** button (one sync at a time) and, when the last check is older than 60 s or one is running, a
+  *catching up* notice. How long catching up takes after a participant was offline is measured in
+  [NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md).
 - **Signals.** `recv_remote_signal` accepts a hint only from an authenticated caller. The conductor's unrestricted
   grant covers only this function. The hint is re-emitted locally as
   `PrivateMessageHint { conversation_id, message_hash, from }`. It carries hashes only, and nothing depends on it

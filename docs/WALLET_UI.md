@@ -248,3 +248,16 @@ The wallet branch was written against the booking and pricing code of `a497ed2`.
 
 Tests: UI 94 (wallet 17 + 5 new), Unyt unit 89 (6 new), browser 10 (mock 2, live 8: the original 5 + 3 new).
 See LIVE_WALLET_VERIFICATION.md.
+
+## 9. Released, arriving (Alpha 1.1)
+
+A payout can be *owed* (a verified settlement allocates it) before the receiver's conductor can see it, and it is
+only in the balance once *collected* (the receiver's own receipt). The wallet now shows, per currency:
+
+- **Ready to collect**: payouts the receiver's conductor lists as incoming (unchanged);
+- **Released, arriving** (`releasedNotArrived`, `data-testid="released-not-arrived"`): verified payouts to the
+  receiver that its conductor cannot list yet. Their activity entries are pending ("Released to you and still
+  arriving at your account: not in your balance yet"), never completed.
+
+The booking's escrow panel says "…released to you and is not in your balance yet" until the payout is collected,
+and keeps polling until nothing is outstanding. See [FINANCIAL_RECONCILIATION.md](FINANCIAL_RECONCILIATION.md).

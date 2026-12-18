@@ -209,3 +209,14 @@ These were **not run**:
 - the GitHub workflows, whose identity steps will report the experimental identity because `release/experimental/ACTIVE`
   is present;
 - a physical multi-machine network test.
+
+## 8. Alpha 1.1 integration checks
+
+- **Hidden properties.** Hiding a property (status Archived) removes it from search and the map for everyone else.
+  It does not withdraw what was already delivered: the booked guest keeps its arrival information and can still
+  message the host (live test 16, MSG 8). Arrival information is withdrawn only for cancelled, expired or declined
+  bookings, and stops being delivered once the stay has ended.
+- **Previews.** The host's "preview as guest" renders the public listing only: area, never the private address or
+  arrival information (`mock-host-property-management.spec.ts`).
+- **Five-party scan.** Live test 16 MSG 8 scans the executor, a second guest and an unrelated peer for the street,
+  instructions, door code and coordinates: none hold them ([COMMUNICATION_PRIVACY.md](COMMUNICATION_PRIVACY.md#tests-that-check-privacy)).
