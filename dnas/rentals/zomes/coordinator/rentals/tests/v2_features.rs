@@ -5,11 +5,15 @@ use holochain::prelude::*;
 use holochain::sweettest::*;
 use rentals::booking::{BlockDatesInput, BusyRange, CancelBookingInput, UnblockDatesInput};
 use rentals::listing::{CreateListingInput, UpdateListingInput};
-use rentals::message::{MessageView, SendMessageInput};
+use rentals::message::{
+    ConversationSummary, ConversationTarget, GetConversationsInput, MessageState,
+    PrivateMessageView, SendPrivateMessageInput,
+};
 use rentals::review::CreateReviewInput;
 use rentals::search::{SearchListingsInput, SearchListingsOutput, SearchMethod};
 use rentals_integrity::{
-    BookingDecision, CancellationPolicy, Listing, ListingDiscounts, ListingStatus, SpecialOffer,
+    BookingDecision, CancellationPolicy, Listing, ListingDiscounts, ListingStatus, MessageKind,
+    SpecialOffer,
 };
 
 mod common;
@@ -497,78 +501,84 @@ async fn p2p_messages_sync_across_peers_even_on_declined_requests() {
         .await;
     await_consistency(&cells).await.unwrap();
 
-    // Guest sends a follow-up message on the declined request.
-    let sent: MessageView = guest
+    // Guest sends a follow-up message on the declined request, privately.
+    let target = ConversationTarget::Booking {
+        request_hash: req.clone(),
+    };
+    let sent: PrivateMessageView = guest
         .call(
             &guest_zome,
-            "send_message",
-            SendMessageInput {
-                listing_hash: None,
-                booking_request_hash: Some(req.clone()),
+            "send_private_message",
+            SendPrivateMessageInput {
+                target: target.clone(),
                 body: "Thanks! Are the following weekend dates open instead?".into(),
+                message_id: None,
             },
         )
         .await;
-    assert_eq!(sent.listing_hash, listing);
-    assert_eq!(sent.booking_request_hash, Some(req.clone()));
+    assert!(sent.from_me);
+    assert_eq!(sent.recipient, cells[0].agent_pubkey().clone());
     await_consistency(&cells).await.unwrap();
 
-    // Third party cannot post into the host–guest booking thread.
+    // Third party cannot post into, or read, the host–guest booking conversation.
     assert_error_contains(
         bystander
-            .call_fallible::<_, MessageView>(
+            .call_fallible::<_, PrivateMessageView>(
                 &bystander_zome,
-                "send_message",
-                SendMessageInput {
-                    listing_hash: Some(listing.clone()),
-                    booking_request_hash: Some(req.clone()),
+                "send_private_message",
+                SendPrivateMessageInput {
+                    target: target.clone(),
                     body: "Intruding message".into(),
+                    message_id: None,
                 },
             )
             .await,
-        "Only the listing host or booking guest",
+        "Only the listing's host and this conversation's guest",
     );
 
-    // Host reads the message via booking, listing, and personal inbox queries.
-    let by_booking: Vec<MessageView> = host
-        .call(&host_zome, "get_messages_for_booking", req.clone())
-        .await;
-    assert_eq!(by_booking.len(), 1);
+    // Host reads the request note (sent privately with the request) and the follow-up, by
+    // booking and through its conversation list.
+    let by_booking = booking_conversation(host, &host_zome, &req).await;
     assert_eq!(
-        by_booking[0].body,
-        "Thanks! Are the following weekend dates open instead?"
+        bodies(&by_booking.messages),
+        vec![
+            "Hello!".to_string(),
+            "Thanks! Are the following weekend dates open instead?".to_string()
+        ]
     );
-
-    let by_listing: Vec<MessageView> = host
-        .call(&host_zome, "get_messages_for_listing", listing.clone())
+    assert!(matches!(
+        by_booking.messages[0].content,
+        MessageState::Readable { kind: MessageKind::BookingRequestNote, .. }
+    ));
+    assert_eq!(by_booking.unread_count, 2);
+    let inbox: Vec<ConversationSummary> = host
+        .call(&host_zome, "get_private_conversations", GetConversationsInput::default())
         .await;
-    assert_eq!(by_listing.len(), 1);
+    assert_eq!(inbox.len(), 1);
+    assert_eq!((inbox[0].message_count, inbox[0].unread_count), (2, 2));
 
-    let my_inbox: Vec<MessageView> = host.call(&host_zome, "get_my_messages", ()).await;
-    assert_eq!(my_inbox.len(), 1);
-
-    // Host replies and Guest reads the full 2-message thread.
-    let _: MessageView = host
+    // Host replies and Guest reads the full 3-message conversation.
+    let _: PrivateMessageView = host
         .call(
             &host_zome,
-            "send_message",
-            SendMessageInput {
-                listing_hash: Some(listing),
-                booking_request_hash: Some(req.clone()),
+            "send_private_message",
+            SendPrivateMessageInput {
+                target: target.clone(),
                 body: "Yes! Feel free to request next Friday to Sunday.".into(),
+                message_id: None,
             },
         )
         .await;
     await_consistency(&cells).await.unwrap();
 
-    let guest_thread: Vec<MessageView> = guest
-        .call(&guest_zome, "get_messages_for_booking", req)
-        .await;
-    assert_eq!(guest_thread.len(), 2);
+    let guest_thread = booking_conversation(guest, &guest_zome, &req).await;
+    assert_eq!(guest_thread.messages.len(), 3);
     assert_eq!(
-        guest_thread[1].body,
+        bodies(&guest_thread.messages)[2],
         "Yes! Feel free to request next Friday to Sunday."
     );
+    // The public request carries no note.
+    assert_eq!(get_booking(bystander, &bystander_zome, &req).await.request.message, "");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -714,7 +724,8 @@ async fn cancelling_upcoming_accepted_booking_frees_dates_and_rejects_third_part
         .await;
     await_consistency(&cells).await.unwrap();
 
-    // Host sees the booking as Cancelled with the reason.
+    // Host sees the booking as Cancelled. The reason is not on the public response: it reached
+    // the host in the booking's private conversation.
     let host_view = get_booking(host, &host_zome, &req).await;
     assert_eq!(
         host_view.response.as_ref().map(|r| r.decision),
@@ -722,8 +733,16 @@ async fn cancelling_upcoming_accepted_booking_frees_dates_and_rejects_third_part
     );
     assert_eq!(
         host_view.response.as_ref().map(|r| r.note.as_str()),
-        Some("Flight rescheduled")
+        Some("")
     );
+    let conversation = booking_conversation(host, &host_zome, &req).await;
+    let reason = conversation.messages.last().unwrap();
+    assert!(
+        matches!(&reason.content, MessageState::Readable { kind: MessageKind::CancellationReason, body, .. } if body == "Flight rescheduled"),
+        "{reason:?}"
+    );
+    let outsider = get_booking(other, &other_zome, &req).await;
+    assert!(!format!("{outsider:?}").contains("Flight rescheduled"));
 
     // Dates are immediately released in both get_busy_ranges_for_listing and search_listings.
     let busy_after: Vec<BusyRange> = other

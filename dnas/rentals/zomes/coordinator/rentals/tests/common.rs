@@ -8,6 +8,10 @@ use holochain::prelude::*;
 use holochain::sweettest::*;
 use rentals::booking::{BookingView, RequestBookingInput, RespondToBookingInput};
 use rentals::listing::CreateListingInput;
+use rentals::message::{
+    ConversationPage, ConversationTarget, GetConversationMessagesInput, MessageState,
+    PrivateMessageView,
+};
 use rentals_integrity::{BookingDecision, CancellationPolicy};
 
 pub const DAY_MICROS: i64 = 86_400_000_000;
@@ -145,4 +149,37 @@ pub fn assert_error_contains<T: std::fmt::Debug>(
         error.contains(expected),
         "expected an error containing {expected:?}, got: {error}"
     );
+}
+
+/// A booking's private conversation, as `zome`'s agent reads it (latest page).
+pub async fn booking_conversation(
+    conductor: &SweetConductor,
+    zome: &SweetZome,
+    request_hash: &ActionHash,
+) -> ConversationPage {
+    conductor
+        .call(
+            zome,
+            "get_conversation_messages",
+            GetConversationMessagesInput {
+                target: ConversationTarget::Booking {
+                    request_hash: request_hash.clone(),
+                },
+                before: None,
+                after: None,
+                limit: None,
+            },
+        )
+        .await
+}
+
+/// The decrypted bodies of a page, oldest first (unreadable messages are left out).
+pub fn bodies(messages: &[PrivateMessageView]) -> Vec<String> {
+    messages
+        .iter()
+        .filter_map(|m| match &m.content {
+            MessageState::Readable { body, .. } => Some(body.clone()),
+            _ => None,
+        })
+        .collect()
 }
