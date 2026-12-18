@@ -548,11 +548,18 @@ async fn p2p_messages_sync_across_peers_even_on_declined_requests() {
     );
     assert!(matches!(
         by_booking.messages[0].content,
-        MessageState::Readable { kind: MessageKind::BookingRequestNote, .. }
+        MessageState::Readable {
+            kind: MessageKind::BookingRequestNote,
+            ..
+        }
     ));
     assert_eq!(by_booking.unread_count, 2);
     let inbox: Vec<ConversationSummary> = host
-        .call(&host_zome, "get_private_conversations", GetConversationsInput::default())
+        .call(
+            &host_zome,
+            "get_private_conversations",
+            GetConversationsInput::default(),
+        )
         .await;
     assert_eq!(inbox.len(), 1);
     assert_eq!((inbox[0].message_count, inbox[0].unread_count), (2, 2));
@@ -578,7 +585,13 @@ async fn p2p_messages_sync_across_peers_even_on_declined_requests() {
         "Yes! Feel free to request next Friday to Sunday."
     );
     // The public request carries no note.
-    assert_eq!(get_booking(bystander, &bystander_zome, &req).await.request.message, "");
+    assert_eq!(
+        get_booking(bystander, &bystander_zome, &req)
+            .await
+            .request
+            .message,
+        ""
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
