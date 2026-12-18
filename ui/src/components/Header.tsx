@@ -250,22 +250,6 @@ export function Header({
 
             <button
               type="button"
-              onClick={() => onSelectView('messages')}
-              aria-label={messagesUnreadCount > 0 ? `Open Messages (${messagesUnreadCount} unread)` : 'Open Messages'}
-              className={`md:hidden relative inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                activeView === 'messages'
-                  ? 'border-[#B86B21] bg-[#FFF8EF] text-[#9A5718]'
-                  : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A]'
-              }`}
-            >
-              <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
-              {messagesUnreadCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#C83E37]" aria-hidden="true" />
-              )}
-            </button>
-
-            <button
-              type="button"
               onClick={() => onSelectView('wallet')}
               aria-label="Open Wallet"
               className={`md:hidden inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
@@ -311,7 +295,7 @@ export function Header({
       {/* Mobile sticky bottom navigation bar (56px height, <7% of 844px viewport) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid h-14 grid-cols-5 border-t border-[#E8E2D9] bg-white/98 backdrop-blur-sm md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 grid h-14 grid-cols-6 border-t border-[#E8E2D9] bg-white/98 backdrop-blur-sm md:hidden"
       >
         <button
           type="button"
@@ -383,6 +367,28 @@ export function Header({
           {hostUnreadCount > 0 && (
             <span className="absolute right-2 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
               {hostUnreadCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectView('messages')}
+          aria-label={messagesUnreadCount > 0 ? `Messages (${messagesUnreadCount} unread)` : 'Messages'}
+          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
+            activeView === 'messages'
+              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
+              : 'font-medium text-[#6B625C]'
+          }`}
+        >
+          <MessageSquare
+            className={`h-4 w-4 ${activeView === 'messages' ? 'text-[#B86B21]' : ''}`}
+            aria-hidden="true"
+          />
+          <span>Messages</span>
+          {messagesUnreadCount > 0 && (
+            <span className="absolute right-1 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
+              {messagesUnreadCount}
             </span>
           )}
         </button>
