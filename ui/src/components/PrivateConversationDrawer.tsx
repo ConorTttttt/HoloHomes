@@ -57,6 +57,9 @@ export function PrivateConversationDrawer({
   const [draft, setDraft] = useState('');
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  // Callbacks from the parent change identity on every render; the sync loop must not restart.
+  const onReadRef = useRef(onRead);
+  onReadRef.current = onRead;
   const meta = store.meta(target);
   const messages = store.display(target);
 
@@ -66,11 +69,11 @@ export function PrivateConversationDrawer({
     try {
       await adapter.markConversationRead(target, unread, false);
       store.markReadLocally(target, unread);
-      onRead?.();
+      onReadRef.current?.();
     } catch {
       // Stays unread; tried again on the next refresh.
     }
-  }, [adapter, store, target, onRead]);
+  }, [adapter, store, target]);
 
   /** Newer messages and receipts (incremental: only what is after the newest held). */
   const refresh = useCallback(
