@@ -17,6 +17,9 @@ pub fn init() -> ExternResult<InitCallbackResult> {
     // Lets a guest's conductor ask this conductor to check its booking and deliver its arrival
     // information. The function checks the caller itself; nothing private is returned.
     arrival::grant_arrival_requests()?;
+    // Lets the other participant of a private conversation hint this conductor to sync. The
+    // hint carries hashes only; messages are fetched and verified from the DHT.
+    message::grant_remote_signals()?;
     Ok(InitCallbackResult::Pass)
 }
 
@@ -88,6 +91,11 @@ fn signal_action(action: SignedActionHashed) -> ExternResult<()> {
         }
         ActionData::Create(_) => {
             if let Ok(Some(app_entry)) = get_entry_for_action(&action.hashed.hash) {
+                if let Err(err) = message::hint_counterpart(&action, &app_entry) {
+                    debug!("private message hint not sent: {err:?}");
+                }
+                // A private message's entry is ciphertext; read markers are private but hold
+                // only hashes. Neither puts message text into a signal.
                 emit_signal(Signal::EntryCreated { action, app_entry })?;
             }
             Ok(())

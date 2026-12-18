@@ -469,6 +469,20 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
         .action()
         .author()
         .clone();
+    // Free text never goes on the public event: a dispute publishes a category and its details
+    // go to the other party privately; any other note is sent privately too. The executor is not
+    // a participant, so a note from it is refused rather than published.
+    let mut input = input;
+    let mut private_notes: Vec<(MessageKind, String)> = Vec::new();
+    if let BookingEventKind::DisputeOpened { reason } = &mut input.kind {
+        let details = reason.trim().to_string();
+        if !DISPUTE_CATEGORIES.contains(&details.as_str()) {
+            private_notes.push((MessageKind::DisputeDetails, details));
+            *reason = "other".into();
+        }
+    }
+    let note = std::mem::take(&mut input.note);
+    private_notes.push((MessageKind::Text, note));
     let events = booking_events(&input.request_hash)?;
     for (record, existing) in &events {
         let duplicate = match (&existing.kind, &input.kind) {
@@ -534,14 +548,17 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
         request_hash: input.request_hash.clone(),
         terms_hash,
         kind: input.kind,
-        note: input.note,
+        note: String::new(),
     }))?;
     create_link(
-        input.request_hash,
+        input.request_hash.clone(),
         hash.clone(),
         LinkTypes::BookingRequestToEvents,
         (),
     )?;
+    for (kind, text) in private_notes {
+        crate::message::send_booking_note(&input.request_hash, kind, &text)?;
+    }
     must_get_record(hash, true)
 }
 

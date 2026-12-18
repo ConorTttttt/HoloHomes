@@ -40,26 +40,48 @@ pub fn request_booking(input: RequestBookingInput) -> ExternResult<Record> {
         )));
     }
 
+    // The guest's note is sealed into the booking's private conversation (below), never
+    // published on the request itself.
+    let note = input.message.trim().to_string();
     let request = BookingRequest {
         listing_hash: input.listing_hash.clone(),
         check_in: input.check_in,
         check_out: input.check_out,
         guests: input.guests,
-        message: input.message,
+        message: String::new(),
     };
     let request_hash = create_entry(&EntryTypes::BookingRequest(request))?;
     create_link(
-        input.listing_hash,
+        input.listing_hash.clone(),
         request_hash.clone(),
         LinkTypes::ListingToBookingRequests,
         (),
     )?;
+    let me = agent_info()?.agent_initial_pubkey;
     create_link(
-        agent_info()?.agent_initial_pubkey,
+        me.clone(),
         request_hash.clone(),
         LinkTypes::GuestToBookingRequests,
         (),
     )?;
+    if !note.is_empty() {
+        // Same call, same commit: the request is never written without its note, and the note
+        // is never written in plaintext. Parties come from the records just used.
+        let context = ConversationContext::Booking {
+            request_hash: request_hash.clone(),
+        };
+        let conv = crate::message::Conversation {
+            id: conversation_id(&context)?,
+            context,
+            parties: ConversationParties {
+                host: listing_record.action().author().clone(),
+                guest: me,
+                listing_hash: input.listing_hash.clone(),
+                check_out: Some(input.check_out),
+            },
+        };
+        crate::message::send_in(&conv, MessageKind::BookingRequestNote, &note, None)?;
+    }
     must_get_record(request_hash, true)
 }
 
@@ -193,15 +215,21 @@ pub(crate) fn respond(input: RespondToBookingInput, with_escrow: bool) -> Extern
     let response_hash = create_entry(&EntryTypes::BookingResponse(BookingResponse {
         request_hash: input.request_hash.clone(),
         decision: input.decision,
-        note: input.note,
+        note: String::new(),
         accepted_response_hash: None,
     }))?;
     create_link(
-        input.request_hash,
+        input.request_hash.clone(),
         response_hash.clone(),
         LinkTypes::BookingRequestToResponse,
         LinkTag::new(tag),
     )?;
+    let kind = match input.decision {
+        BookingDecision::Accepted => MessageKind::AcceptanceNote,
+        BookingDecision::Declined => MessageKind::DeclineNote,
+        _ => MessageKind::Text,
+    };
+    crate::message::send_booking_note(&input.request_hash, kind, &input.note)?;
     must_get_record(response_hash, true)
 }
 
@@ -321,14 +349,19 @@ pub fn cancel_booking(input: CancelBookingInput) -> ExternResult<Record> {
     let response_hash = create_entry(&EntryTypes::BookingResponse(BookingResponse {
         request_hash: input.booking_request_hash.clone(),
         decision: BookingDecision::Cancelled,
-        note: input.reason.unwrap_or_default().trim().to_string(),
+        note: String::new(),
         accepted_response_hash: Some(accepted_response_hash),
     }))?;
     create_link(
-        input.booking_request_hash,
+        input.booking_request_hash.clone(),
         response_hash.clone(),
         LinkTypes::BookingRequestToResponse,
         (),
+    )?;
+    crate::message::send_booking_note(
+        &input.booking_request_hash,
+        MessageKind::CancellationReason,
+        input.reason.as_deref().unwrap_or_default(),
     )?;
     must_get_record(response_hash, true)
 }
@@ -403,14 +436,19 @@ pub fn record_escrow_cancellation(input: CancelBookingInput) -> ExternResult<Rec
     let response_hash = create_entry(&EntryTypes::BookingResponse(BookingResponse {
         request_hash: input.booking_request_hash.clone(),
         decision: BookingDecision::Cancelled,
-        note: input.reason.unwrap_or_default().trim().to_string(),
+        note: String::new(),
         accepted_response_hash: Some(accepted_response_hash),
     }))?;
     create_link(
-        input.booking_request_hash,
+        input.booking_request_hash.clone(),
         response_hash.clone(),
         LinkTypes::BookingRequestToResponse,
         (),
+    )?;
+    crate::message::send_booking_note(
+        &input.booking_request_hash,
+        MessageKind::CancellationReason,
+        input.reason.as_deref().unwrap_or_default(),
     )?;
     must_get_record(response_hash, true)
 }
