@@ -9,7 +9,6 @@ import {
   Coins,
   Copy,
   EyeOff,
-  ImagePlus,
   Inbox,
   Loader2,
   Lock,
@@ -17,9 +16,7 @@ import {
   MessageSquare,
   Plus,
   Search,
-  Star,
   Tag,
-  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -100,6 +97,9 @@ import type {
   ListingPhoto,
   ListingView,
 } from '../adapters/HoloHomesAdapter';
+import { MockHolochainAdapter } from '../adapters/MockHolochainAdapter';
+import { HostPhotoManager, type DraftListingPhoto } from '../features/media/HostPhotoManager';
+import type { PhotoCategory } from '../features/media/types';
 import { AcceptWithEscrowButton, EscrowPanel } from '../unyt/EscrowPanel';
 import { hostGroup, lifecycleOf, statusBadge, statusExplanation, TONE_TEXT, type HostGroup } from '../lib/bookingLifecycle';
 import { LifecycleBadge } from './LifecycleBadge';
@@ -128,37 +128,32 @@ type HostDashboardProps = {
   onToast: (msg: string, isError?: boolean) => void;
 };
 
-type UploadedDraftPhoto = {
-  id: string;
-  storageUrl: string;
-  contentHash: string;
-  caption: string;
-  isCover: boolean;
-  isExisting?: boolean;
-};
-
 type Step2Errors = {
   title?: string;
   nightlyRate?: string;
   description?: string;
 };
 
-const SAMPLE_STOCK_PHOTOS = [
+const SAMPLE_STOCK_PHOTOS: { url: string; caption: string; category: PhotoCategory }[] = [
   {
     url: '/src/assets/images/lisbon_loft_living_1796428410688.jpg',
     caption: 'Sunlit limestone living space',
+    category: 'Living room',
   },
   {
     url: '/src/assets/images/lisbon_terrace_view_1796428409744.jpg',
     caption: 'Golden hour terrace overlooking terracotta roofs',
+    category: 'Balcony',
   },
   {
     url: '/src/assets/images/amsterdam_canal_kitchen_1796428411970.jpg',
     caption: 'Open travertine kitchen and oak dining table',
+    category: 'Kitchen',
   },
   {
     url: '/src/assets/images/edinburgh_georgian_bedroom_1796428411875.jpg',
     caption: 'Calm bedroom dressed in Belgian linen',
+    category: 'Bedroom',
   },
 ];
 
@@ -249,8 +244,11 @@ export function HostDashboard({
   const [wOfferLabel, setWOfferLabel] = useState<string>('');
   const [wOfferPercent, setWOfferPercent] = useState<number>(0);
   const [wAmenities, setWAmenities] = useState<string[]>(['Fast Wi-Fi', 'Full Kitchen']);
-  const [wPhotos, setWPhotos] = useState<UploadedDraftPhoto[]>([]);
-  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [wPhotos, setWPhotos] = useState<DraftListingPhoto[]>([]);
+  const [photosDirty, setPhotosDirty] = useState(false);
+  const [showDiscardPhotoWarning, setShowDiscardPhotoWarning] = useState(false);
+  const tempUploadedHashesRef = useRef<Set<string>>(new Set());
+  const isMockMode = adapter instanceof MockHolochainAdapter;
   const [publishing, setPublishing] = useState(false);
   const [step2Errors, setStep2Errors] = useState<Step2Errors>({});
 
@@ -448,6 +446,9 @@ export function HostDashboard({
     setWOfferPercent(0);
     setWAmenities(['Fast Wi-Fi', 'Full Kitchen']);
     setWPhotos([]);
+    setPhotosDirty(false);
+    setShowDiscardPhotoWarning(false);
+    tempUploadedHashesRef.current.clear();
     setStep2Errors({});
   };
 
@@ -482,10 +483,16 @@ export function HostDashboard({
         storageUrl: p.storage_url,
         contentHash: p.content_hash,
         caption: p.caption,
+        category: p.category,
+        width: p.width,
+        height: p.height,
         isCover: p.is_cover,
         isExisting: asExistingPhotos,
       })),
     );
+    setPhotosDirty(false);
+    setShowDiscardPhotoWarning(false);
+    tempUploadedHashesRef.current.clear();
     setStep2Errors({});
   };
 
@@ -672,46 +679,23 @@ export function HostDashboard({
     }
   };
 
-  const handleUploadFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const remaining = Math.max(0, 10 - wPhotos.length);
-    const chosen = Array.from(files).slice(0, remaining);
-    const added: UploadedDraftPhoto[] = [];
-
-    for (const file of chosen) {
-      if (!file.type.startsWith('image/')) continue;
-      try {
-        const stored = await adapter.storePhoto(file);
-        added.push({
-          id: `${stored.contentHash}-${Date.now()}-${Math.random()}`,
-          storageUrl: stored.storageUrl,
-          contentHash: stored.contentHash,
-          caption: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-          isCover: wPhotos.length === 0 && added.length === 0,
-        });
-      } catch {
-        onToast(`Could not add ${file.name}.`, true);
-      }
-    }
-
-    if (added.length > 0) {
-      setWPhotos((prev) => [...prev, ...added]);
-      onToast(`Added ${added.length} ${added.length === 1 ? 'photo' : 'photos'}.`);
+  const closeWizardDiscardingChanges = async () => {
+    const tempHashes = Array.from(tempUploadedHashesRef.current);
+    tempUploadedHashesRef.current.clear();
+    setPhotosDirty(false);
+    setShowDiscardPhotoWarning(false);
+    setWizardOpen(false);
+    if (tempHashes.length > 0 && adapter.cleanupTemporaryPhotos) {
+      await adapter.cleanupTemporaryPhotos(tempHashes).catch(() => {});
     }
   };
 
-  const handleAddSamplePhoto = (sample: { url: string; caption: string }) => {
-    if (wPhotos.length >= 10) return;
-    setWPhotos((prev) => [
-      ...prev,
-      {
-        id: `sample-${Date.now()}-${Math.random()}`,
-        storageUrl: sample.url,
-        contentHash: `stock_${sample.url.slice(-16)}`,
-        caption: sample.caption,
-        isCover: prev.length === 0,
-      },
-    ]);
+  const requestCloseWizard = () => {
+    if (photosDirty) {
+      setShowDiscardPhotoWarning(true);
+      return;
+    }
+    void closeWizardDiscardingChanges();
   };
 
   const handleSaveCustomDayPrice = async (iso: string, nextValue: number | null) => {
@@ -848,19 +832,39 @@ export function HostDashboard({
           extras: nextExtras,
         });
 
-        const existingCount = wPhotos.filter((p) => p.isExisting).length;
-        const newlyAdded = wPhotos.filter((p) => !p.isExisting);
-        for (let i = 0; i < newlyAdded.length; i++) {
-          const p = newlyAdded[i];
-          await adapter.addListingPhoto({
-            listing_hash: editingListing.listing_hash,
-            storage_url: p.storageUrl,
-            content_hash: p.contentHash,
-            caption: p.caption,
-            sort_order: existingCount + i,
-            is_cover: p.isCover,
-          });
+        if (adapter.replaceListingPhotos) {
+          await adapter.replaceListingPhotos(
+            editingListing.listing_hash,
+            wPhotos.map((p, i) => ({
+              storage_url: p.storageUrl,
+              content_hash: p.contentHash,
+              caption: p.caption,
+              sort_order: i,
+              is_cover: p.isCover,
+              category: p.category,
+              width: p.width,
+              height: p.height,
+            })),
+          );
+        } else {
+          const existingCount = wPhotos.filter((p) => p.isExisting).length;
+          const newlyAdded = wPhotos.filter((p) => !p.isExisting);
+          for (let i = 0; i < newlyAdded.length; i++) {
+            const p = newlyAdded[i];
+            await adapter.addListingPhoto({
+              listing_hash: editingListing.listing_hash,
+              storage_url: p.storageUrl,
+              content_hash: p.contentHash,
+              caption: p.caption,
+              sort_order: existingCount + i,
+              is_cover: p.isCover,
+              category: p.category,
+              width: p.width,
+              height: p.height,
+            });
+          }
         }
+        await adapter.markPhotosPublished?.(wPhotos.map((p) => p.contentHash));
 
         await onRefresh();
         setWizardOpen(false);
@@ -884,21 +888,8 @@ export function HostDashboard({
         });
 
         const listingHash = record.signed_action.hashed.hash;
-        const photosToSave =
-          wPhotos.length > 0
-            ? wPhotos
-            : [
-                {
-                  id: 'default-cover',
-                  storageUrl: SAMPLE_STOCK_PHOTOS[0].url,
-                  contentHash: 'stock_default_cover',
-                  caption: wTitle.trim(),
-                  isCover: true,
-                },
-              ];
-
-        for (let i = 0; i < photosToSave.length; i++) {
-          const p = photosToSave[i];
+        for (let i = 0; i < wPhotos.length; i++) {
+          const p = wPhotos[i];
           await adapter.addListingPhoto({
             listing_hash: listingHash,
             storage_url: p.storageUrl,
@@ -906,8 +897,12 @@ export function HostDashboard({
             caption: p.caption,
             sort_order: i,
             is_cover: p.isCover || i === 0,
+            category: p.category,
+            width: p.width,
+            height: p.height,
           });
         }
+        await adapter.markPhotosPublished?.(wPhotos.map((p) => p.contentHash));
 
         let archivedOld = false;
         if (replacing && archiveReplaced) {
@@ -1343,6 +1338,7 @@ export function HostDashboard({
                       <PhotoImg
                         storageUrl={cover?.storage_url ?? ''}
                         alt={item.listing.title}
+                        variant="card"
                         className="h-full w-full object-cover"
                       />
                       {isArchived && (
@@ -2236,13 +2232,43 @@ export function HostDashboard({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setWizardOpen(false)}
+                  onClick={requestCloseWizard}
                   aria-label="Close listing wizard"
                   className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#F4EDE4] hover:text-[#231D1A] cursor-pointer"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
+
+              {showDiscardPhotoWarning && (
+                <div
+                  role="alertdialog"
+                  aria-label="Unsaved photo changes"
+                  data-testid="unsaved-photos-warning"
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F59E0B]/50 bg-[#FFFBEB] px-5 py-3 text-xs text-[#92400E]"
+                >
+                  <span>
+                    You have unsaved photograph changes. Keep editing or discard unsaved changes?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowDiscardPhotoWarning(false)}
+                      className="rounded-lg border border-[#D4CBC0] bg-white px-3 py-1.5 font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
+                    >
+                      Keep editing
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="discard-photo-changes-btn"
+                      onClick={() => void closeWizardDiscardingChanges()}
+                      className="rounded-lg bg-[#C83E37] px-3 py-1.5 font-semibold text-white hover:bg-[#A8322C] cursor-pointer"
+                    >
+                      Discard changes
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Stepper progress bar */}
               <div className="grid grid-cols-3 gap-1 border-b border-[#E8E2D9] bg-[#FAF9F6] px-5 py-2.5 sm:px-6">
@@ -2985,142 +3011,21 @@ export function HostDashboard({
                       </section>
                       );
                     })()}
-                    {/* Drag-and-drop Photo Uploader */}
-                    <div
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setIsDraggingFiles(true);
+                    <HostPhotoManager
+                      adapter={adapter}
+                      photos={wPhotos}
+                      onChange={(next) => {
+                        setWPhotos(next);
+                        setPhotosDirty(true);
+                        setShowDiscardPhotoWarning(false);
                       }}
-                      onDragLeave={() => setIsDraggingFiles(false)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setIsDraggingFiles(false);
-                        handleUploadFiles(e.dataTransfer.files);
-                      }}
-                      className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
-                        isDraggingFiles
-                          ? 'border-[#B86B21] bg-[#F4EDE4]'
-                          : 'border-[#E8E2D9] bg-[#FAF9F6]'
-                      }`}
-                    >
-                      <ImagePlus className="h-7 w-7 text-[#6B625C]" aria-hidden="true" />
-                      <p className="mt-2 text-sm font-semibold text-[#231D1A]">
-                        Drop up to 10 photos here ({wPhotos.length}/10)
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#6B625C]">
-                        Upload crisp, well-lit photos of your home. Choose your favourite as the cover photo.
-                      </p>
-                      <label className="mt-3 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#2B2320] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513]">
-                        <span>Choose files</span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple
-                          onChange={(e) => handleUploadFiles(e.target.files)}
-                          className="sr-only"
-                        />
-                      </label>
-                    </div>
-
-                    {/* Quick editorial sample photos for instant preview testing */}
-                    <div>
-                      <span className="block text-xs font-semibold text-[#6B625C]">
-                        Or add sample interior photos
-                      </span>
-                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        {SAMPLE_STOCK_PHOTOS.map((sample) => (
-                          <button
-                            key={sample.url}
-                            type="button"
-                            onClick={() => handleAddSamplePhoto(sample)}
-                            className="group relative aspect-[4/3] overflow-hidden rounded-xl border border-[#E8E2D9] cursor-pointer"
-                          >
-                            <PhotoImg
-                              storageUrl={sample.url}
-                              alt={sample.caption}
-                              className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                            />
-                            <span className="absolute inset-x-0 bottom-0 bg-black/55 py-0.5 text-[10px] font-semibold text-white">
-                              + Add
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Uploaded Photo List with Cover Toggle & Captions */}
-                    {wPhotos.length > 0 && (
-                      <div className="space-y-2.5">
-                        {wPhotos.map((photo) => (
-                          <div
-                            key={photo.id}
-                            className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E8E2D9] bg-white p-2.5 sm:flex-nowrap sm:gap-3"
-                          >
-                            <div className="h-14 w-18 shrink-0 overflow-hidden rounded-lg bg-[#EFECE5] sm:h-16 sm:w-20">
-                              <PhotoImg
-                                storageUrl={photo.storageUrl}
-                                alt={photo.caption}
-                                className="h-full w-full object-cover"
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <input
-                                type="text"
-                                value={photo.caption}
-                                onChange={(e) =>
-                                  setWPhotos((prev) =>
-                                    prev.map((p) =>
-                                      p.id === photo.id ? { ...p, caption: e.target.value } : p,
-                                    ),
-                                  )
-                                }
-                                aria-label="Photo caption"
-                                placeholder="Caption…"
-                                className="w-full rounded-lg border border-[#E8E2D9] bg-[#FAF9F6] px-2.5 py-1 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
-                              />
-                              {showDevDetails && (
-                                <div className="truncate font-mono text-[10px] text-[#6B625C]">
-                                  {photo.storageUrl}
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setWPhotos((prev) =>
-                                    prev.map((p) => ({ ...p, isCover: p.id === photo.id })),
-                                  )
-                                }
-                                aria-label="Set as cover photo"
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                                  photo.isCover
-                                    ? 'bg-[#B86B21] text-white'
-                                    : 'border border-[#E8E2D9] text-[#6B625C] hover:text-[#231D1A]'
-                                }`}
-                              >
-                                <Star className="h-3 w-3" aria-hidden="true" />
-                                <span>{photo.isCover ? 'Cover' : 'Set cover'}</span>
-                              </button>
-
-                              {!photo.isExisting && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setWPhotos((prev) => prev.filter((p) => p.id !== photo.id))
-                                  }
-                                  aria-label="Remove photo"
-                                  className="rounded-lg p-1.5 text-[#6B625C] hover:bg-[#FDF2F1] hover:text-[#C83E37] cursor-pointer"
-                                >
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                      onTempUploaded={(hash) => tempUploadedHashesRef.current.add(hash)}
+                      isMockMode={isMockMode}
+                      samplePhotos={SAMPLE_STOCK_PHOTOS}
+                      listingTitle={wTitle}
+                      onToast={onToast}
+                      showDevDetails={showDevDetails}
+                    />
                   </div>
                 )}
               </div>
@@ -3130,7 +3035,7 @@ export function HostDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    if (wizardStep === 1) setWizardOpen(false);
+                    if (wizardStep === 1) requestCloseWizard();
                     else setWizardStep((s) => (s - 1) as 1 | 2 | 3);
                   }}
                   className="rounded-xl border border-[#E8E2D9] bg-white px-4 py-2 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"

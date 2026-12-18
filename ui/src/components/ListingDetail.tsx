@@ -14,7 +14,6 @@ import {
   Eye,
   EyeOff,
   Heart,
-  Images,
   MapPin,
   MessageSquare,
   ShieldCheck,
@@ -44,6 +43,7 @@ import {
 import { buildCancellationTimeline, CANCELLATION_POLICY_TIERS } from '../lib/cancellation';
 import { resolveReviewerDisplayName } from '../lib/reviewers';
 import { PhotoImg } from './PhotoImg';
+import { PropertyGallery } from '../features/media/PropertyGallery';
 import { PropertyAreaMap } from './PropertyAreaMap';
 import { parseAreaLabel } from '../lib/geocode';
 import { approximateArea } from '../lib/approxArea';
@@ -141,7 +141,6 @@ export function ListingDetail({
     return { year: base.getUTCFullYear(), month: base.getUTCMonth() };
   });
 
-  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [breakdownExpanded, setBreakdownExpanded] = useState(false);
 
@@ -153,23 +152,6 @@ export function ListingDetail({
       setCalMonth({ year: base.getUTCFullYear(), month: base.getUTCMonth() });
     }
   }, [match.listing_hash, initialCheckInUs, initialCheckOutUs]);
-
-  useEffect(() => {
-    if (lightboxIdx === null) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxIdx(null);
-      if (e.key === 'ArrowRight') {
-        setLightboxIdx((prev) => (prev === null ? null : (prev + 1) % photos.length));
-      }
-      if (e.key === 'ArrowLeft') {
-        setLightboxIdx((prev) =>
-          prev === null ? null : (prev - 1 + photos.length) % photos.length,
-        );
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxIdx, photos.length]);
 
   const extras = match.listing.extras;
   const cancellationPolicy = extras?.cancellation_policy ?? 'Flexible';
@@ -293,7 +275,6 @@ export function ListingDetail({
     { month: 'long', year: 'numeric', timeZone: 'UTC' },
   );
   const monthCells = buildMonthGrid(calMonth.year, calMonth.month);
-  const bentoPhotos = photos.slice(0, 5);
   const baseNightlyPrice = extras?.nightly_price ?? 110;
 
   return (
@@ -426,49 +407,8 @@ export function ListingDetail({
         </div>
       </div>
 
-      {/* 5-Photo Bento Mosaic */}
-      <section aria-label="Property gallery" className="relative mb-8">
-        {bentoPhotos.length > 0 ? (
-          <div className="grid grid-cols-1 gap-2.5 overflow-hidden rounded-2xl md:grid-cols-4 md:grid-rows-2 md:h-[440px]">
-            {bentoPhotos.map((photo, idx) => (
-              <button
-                key={`${photo.content_hash}-${idx}`}
-                type="button"
-                onClick={() => setLightboxIdx(idx)}
-                aria-label={`Open photo ${idx + 1}: ${photo.caption || match.listing.title}`}
-                className={`group relative overflow-hidden bg-[#EFECE5] text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-[#B86B21] ${
-                  idx === 0
-                    ? 'aspect-[4/3] md:aspect-auto md:col-span-2 md:row-span-2'
-                    : 'hidden md:block'
-                }`}
-              >
-                <PhotoImg
-                  storageUrl={photo.storage_url}
-                  alt={photo.caption || match.listing.title}
-                  loading={idx === 0 ? 'eager' : 'lazy'}
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-                <div className="pointer-events-none absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/10" />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="flex h-64 items-center justify-center rounded-2xl border border-dashed border-[#E8E2D9] bg-[#F4EDE4]/50 text-sm text-[#6B625C]">
-            No photos uploaded yet for this listing.
-          </div>
-        )}
-
-        {photos.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setLightboxIdx(0)}
-            className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-xl border border-[#2B2320]/15 bg-white/95 px-3.5 py-2 text-xs font-semibold text-[#231D1A] shadow-md backdrop-blur-sm hover:bg-white cursor-pointer"
-          >
-            <Images className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Show all {photos.length} photos</span>
-          </button>
-        )}
-      </section>
+      {/* Responsive Property Gallery & Fullscreen Viewer */}
+      <PropertyGallery photos={photos} listingTitle={match.listing.title} />
 
       {/* Main 2-Column Content + Sticky Booking Card */}
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_410px]">
@@ -1204,74 +1144,6 @@ export function ListingDetail({
           </div>
         </aside>
       </div>
-
-      {/* Full-Screen Lightbox Viewer */}
-      {lightboxIdx !== null && photos[lightboxIdx] && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Full-screen photo viewer"
-          className="fixed inset-0 z-50 flex flex-col bg-[#231D1A]/95 text-white"
-        >
-          <div className="flex items-center justify-between px-6 py-4">
-            <span className="text-sm font-medium tabular-nums text-white/80">
-              {lightboxIdx + 1} / {photos.length}
-            </span>
-            <button
-              type="button"
-              onClick={() => setLightboxIdx(null)}
-              aria-label="Close photo viewer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-              <span>Close</span>
-            </button>
-          </div>
-
-          <div className="relative flex flex-1 flex-col items-center justify-center px-3 pb-6 sm:px-16">
-            <figure className="flex max-h-[75vh] w-full max-w-4xl flex-col items-center">
-              <PhotoImg
-                storageUrl={photos[lightboxIdx].storage_url}
-                alt={photos[lightboxIdx].caption || match.listing.title}
-                loading="eager"
-                className="max-h-[62vh] sm:max-h-[70vh] w-full max-w-full rounded-2xl object-contain shadow-2xl"
-              />
-              {photos[lightboxIdx].caption && (
-                <figcaption className="mt-4 px-2 text-center text-sm text-white/85">
-                  {photos[lightboxIdx].caption}
-                </figcaption>
-              )}
-            </figure>
-
-            {photos.length > 1 && (
-              <div className="mt-4 flex items-center gap-4 sm:mt-0">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxIdx((prev) =>
-                      prev === null ? 0 : (prev - 1 + photos.length) % photos.length,
-                    )
-                  }
-                  aria-label="Previous photo"
-                  className="rounded-full bg-white/15 p-3 text-white hover:bg-white/25 sm:absolute sm:left-4 sm:top-1/2 sm:-translate-y-1/2 cursor-pointer"
-                >
-                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setLightboxIdx((prev) => (prev === null ? 0 : (prev + 1) % photos.length))
-                  }
-                  aria-label="Next photo"
-                  className="rounded-full bg-white/15 p-3 text-white hover:bg-white/25 sm:absolute sm:right-4 sm:top-1/2 sm:-translate-y-1/2 cursor-pointer"
-                >
-                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Expandable Full Cancellation Policy Modal */}
       {policyModalOpen &&
