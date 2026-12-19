@@ -33,10 +33,12 @@ cargo build --locked --release --target "$HH_WASM_TARGET"
 WASM_SUBDIR="$HH_WASM_TARGET/release"
 if [ "$(realpath -m "$TARGET_DIR")" != "$(realpath -m "$ROOT/target")" ]; then
   mkdir -p "$ROOT/target/$WASM_SUBDIR"
-  for zome in rentals_integrity agent_linking_integrity rentals agent_linking; do
+  for zome in rentals_integrity agent_linking_integrity rentals agent_linking media_integrity media; do
     cp "$TARGET_DIR/$WASM_SUBDIR/$zome.wasm" "$ROOT/target/$WASM_SUBDIR/$zome.wasm"
   done
   echo "staged zome wasm from $TARGET_DIR into ./target"
 fi
 
 hc app pack workdir --recursive
+# The optional shared-media hApp (rentals + media roles). The rentals-only hApp above is unchanged.
+hc app pack workdir-media --recursive

@@ -1,3 +1,4 @@
+import type { PhotoCategory } from '../features/media/types';
 import { publicLocationEncoding } from '../lib/publicArea';
 import { isoDateToUnixUs, relativeIsoDate } from '../lib/dates';
 import type { BookingLifecycle } from '../lib/bookingLifecycle';
@@ -810,6 +811,16 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
       listing,
     });
 
+    const seedCategoryForUrl = (url: string): PhotoCategory => {
+      if (url === IMG.cornwallCottage) return 'Exterior';
+      if (url === IMG.lisbonLoft) return 'Living room';
+      if (url === IMG.lisbonTerrace) return 'Balcony';
+      if (url === IMG.edinburghBedroom) return 'Bedroom';
+      if (url === IMG.amsterdamKitchen) return 'Kitchen';
+      if (url === IMG.ecoCabin) return 'Workspace';
+      return 'Other';
+    };
+
     photos[def.hash] = def.photos.map((p, idx) => ({
       listing_hash: def.hash,
       storage_url: p.url,
@@ -817,6 +828,7 @@ export function buildInitialSeedState(now: Date = new Date()): PersistedMockStat
       caption: p.caption,
       sort_order: idx,
       is_cover: idx === 0,
+      category: seedCategoryForUrl(p.url),
     }));
 
     // Create accepted background bookings to represent real DHT busy_ranges

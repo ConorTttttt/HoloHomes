@@ -262,3 +262,12 @@ holds**. Nothing is stored as "the" state. This has consequences:
   agreement RAVEs fill in what it does not say.
 - **Browser suites** run on one machine, one devnet conductor, Chromium only. `scripts/e2e.sh` needs Node 24, a
   Playwright-compatible Chromium (`PLAYWRIGHT_CHROMIUM_BIN`) and holochain 0.7.1; they are not yet run in CI.
+
+## Shared media (Alpha 1.2 prototype, branch `feat/shared-media-distribution`)
+* Durable availability needs at least one always-on participant; there is no hosted fallback, no replica-count
+  enforcement and no retention proof.
+* Cold join / provider restart can leave photographs unavailable for 1–2+ minutes (measured 128 s).
+* Photo reorder/cover/caption edits and removal remain impossible on the real backend (append-only
+  `ListingPhoto`); requires a rentals DNA upgrade.
+* The media DNA is experimental and has its own identity; the Playwright live (Unyt) suites were not extended to
+  the media hApp; escrow-write latency under media load is unmeasured.
