@@ -199,7 +199,7 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       await link!.drop();
       // Nudge a refresh if the wallet has not already noticed: once it has, Refresh is replaced by
       // Retry (checked below), so the button may be gone.
-      const nudge = gPage.getByRole('button', { name: /Refresh wallet/i });
+      const nudge = gPage.getByRole('button', { name: 'Refresh wallet balances and activity' });
       if ((await nudge.count()) > 0) await nudge.click({ timeout: 5_000 }).catch(() => {});
       await expect(gPage.getByText(/offline|could not|unavailable|not reachable|failed/i).first()).toBeVisible({ timeout: 45_000 });
       await expect(gPage.getByText('Wallet connected')).toHaveCount(0);

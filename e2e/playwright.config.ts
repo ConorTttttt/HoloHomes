@@ -37,7 +37,9 @@ export default defineConfig({
     },
     {
       name: 'live',
-      testMatch: /live-.*\.spec\.ts/,
+      // Anchored to the file name: standalone-live-*.spec.ts needs a standalone launcher and belongs to
+      // the standalone-live project.
+      testMatch: /(^|[\\/])live-[^\\/]*\.spec\.ts$/,
     },
     {
       name: 'standalone-live',
