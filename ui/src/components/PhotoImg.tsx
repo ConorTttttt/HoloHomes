@@ -154,6 +154,7 @@ export function PhotoImg({
     return (
       <div
         data-testid="photo-unavailable"
+        data-storage-ref={isShared ? storageUrl : undefined}
         className={`flex flex-col items-center justify-center bg-[#F4EFE8] px-3 text-center text-[#6B625C] ${className}`}
         role="img"
         aria-label={`${alt} (image unavailable)`}
@@ -191,6 +192,7 @@ export function PhotoImg({
   return (
     <img
       src={resolvedUrl}
+      data-storage-ref={isShared ? storageUrl : undefined}
       alt={alt}
       loading={loading}
       decoding="async"

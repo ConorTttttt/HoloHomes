@@ -30,7 +30,8 @@
  *
  * Optional shared media (docs/MEDIA_PROVIDER_GUIDE.md): the operator's --media-dist <dist> (the
  * canonical build directory, with media-manifest.json) advertises a `media` block in network.json and
- * runs a media-only availability provider app under its own agent key (never the executor's).
+ * creates a media-only provider app under its own agent key (never the executor's), which serves
+ * photographs only with --media-provider.
  * Participants then install the combined rentals+media hApp; a network without the block is unchanged.
  *
  *   node devnet/network-node.ts media-provider --network network.json --media-dist dist [--data <dir>] [--name <id>]
@@ -345,8 +346,15 @@ async function operator() {
       };
       writeFileSync(descriptorFile, JSON.stringify(network, null, 2));
     }
-    await connectApp(admin, conductor.appPort, 'media-provider-operator');
-    log(`shared media enabled (EXPERIMENTAL): media DNA ${network.media.dnaIdentity} (on this network ${network.media.dnaHash}); combined hApp sha256 ${network.media.happSha256}; operator media provider ${b64(provider.info.agent_pub_key)}`);
+    // The operator's own media cell exists to derive the seeded DNA hash. It serves photographs only
+    // with --media-provider (optional participation); otherwise it stays installed but disabled.
+    if (flag('--media-provider')) {
+      await admin.enableApp({ installed_app_id: 'media-provider-operator' });
+      await connectApp(admin, conductor.appPort, 'media-provider-operator');
+    } else {
+      await admin.disableApp({ installed_app_id: 'media-provider-operator' });
+    }
+    log(`shared media enabled (EXPERIMENTAL): media DNA ${network.media.dnaIdentity} (on this network ${network.media.dnaHash}); combined hApp sha256 ${network.media.happSha256}; operator media provider ${flag('--media-provider') ? `ON (${b64(provider.info.agent_pub_key)})` : 'off (pass --media-provider to serve photographs)'}`);
   }
 
   // Connect (and authorise signing) for this process, then write the operator's connection file.
