@@ -230,15 +230,26 @@ fn validate_create_link(
         action.base_address != expected_base,
         "The link base must be the digest named by the tag"
     );
-    let Some(target) = action.target_address.clone().into_action_hash() else {
+    // Targets are entry hashes, not action hashes: chunk and index writes use relaxed chain-top
+    // ordering, under which a concurrent commit can rebase an action and so change its hash. An
+    // entry hash is derived from the content alone and cannot move.
+    let Some(target) = action.target_address.clone().into_entry_hash() else {
         return Ok(ValidateCallbackResult::Invalid(
-            "Media links must target an action".into(),
+            "Media links must target an entry".into(),
         ));
     };
-    let record = must_get_valid_record(target)?;
+    let entry = must_get_entry(target)?.content;
+    let app_bytes = match entry {
+        Entry::App(bytes) => bytes.0,
+        _ => {
+            return Ok(ValidateCallbackResult::Invalid(
+                "Media links must target an application entry".into(),
+            ))
+        }
+    };
     match link_type {
         LinkTypes::ChunkIndex => {
-            let Some(chunk) = record.entry().to_app_option::<MediaChunk>().ok().flatten() else {
+            let Ok(chunk) = MediaChunk::try_from(app_bytes) else {
                 return Ok(ValidateCallbackResult::Invalid(
                     "ChunkIndex must target a chunk".into(),
                 ));
@@ -246,12 +257,7 @@ fn validate_create_link(
             reject_if!(chunk.sha256 != tag, "The chunk does not have the indexed digest");
         }
         LinkTypes::AssetIndex => {
-            let Some(manifest) = record
-                .entry()
-                .to_app_option::<MediaManifest>()
-                .ok()
-                .flatten()
-            else {
+            let Ok(manifest) = MediaManifest::try_from(app_bytes) else {
                 return Ok(ValidateCallbackResult::Invalid(
                     "AssetIndex must target a manifest".into(),
                 ));

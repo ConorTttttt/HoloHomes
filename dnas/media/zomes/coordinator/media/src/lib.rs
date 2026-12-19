@@ -43,6 +43,43 @@ pub struct AssetAudit {
     pub variants: Vec<VariantAudit>,
 }
 
+/// Chunk and index writes are idempotent content-addressed facts whose order does not matter, so they
+/// use relaxed chain-top ordering: several can be in flight at once (and run alongside the booking and
+/// escrow writes on the same chain) without "source chain head has moved" failures.
+fn create_media_entry(entry: EntryTypes) -> ExternResult<EntryHash> {
+    let entry_hash = match &entry {
+        EntryTypes::MediaChunk(c) => hash_entry(c)?,
+        EntryTypes::MediaManifest(m) => hash_entry(m)?,
+    };
+    let ScopedEntryDefIndex { zome_index, zome_type } = (&entry).try_into()?;
+    let visibility = EntryVisibility::from(&entry);
+    create(CreateInput::new(
+        EntryDefLocation::app(zome_index, zome_type),
+        visibility,
+        entry.try_into()?,
+        ChainTopOrdering::Relaxed,
+    ))?;
+    Ok(entry_hash)
+}
+
+fn create_index_link(base: AnyLinkableHash, target: EntryHash, link_type: LinkTypes, hex: &str) -> ExternResult<ActionHash> {
+    let ScopedLinkType { zome_index, zome_type } = link_type.try_into()?;
+    create_link_with_ordering(base, target, zome_index, zome_type, hex)
+}
+
+fn create_link_with_ordering(base: AnyLinkableHash, target: EntryHash, zome_index: ZomeIndex, link_type: LinkType, hex: &str) -> ExternResult<ActionHash> {
+    HDK.with(|h| {
+        h.borrow().create_link(CreateLinkInput::new(
+            base,
+            target.into(),
+            zome_index,
+            link_type,
+            LinkTag::new(hex.as_bytes().to_vec()),
+            ChainTopOrdering::Relaxed,
+        ))
+    })
+}
+
 fn guest(msg: impl Into<String>) -> WasmError {
     wasm_error!(WasmErrorInner::Guest(msg.into()))
 }
@@ -51,19 +88,30 @@ fn base_for(hex: &str) -> ExternResult<AnyLinkableHash> {
     hash_base(hex).ok_or_else(|| guest("Expected a lower-case hex SHA-256"))
 }
 
+/// Index links for a digest: this agent's own state first (a publisher sees its own writes at once, and
+/// a participant that already holds the data answers without a network round trip), then the network.
 fn index_links(hex: &str, link_type: LinkTypes) -> ExternResult<Vec<Link>> {
-    get_links(
-        LinkQuery::try_new(base_for(hex)?, link_type)?,
-        GetStrategy::Network,
-    )
+    let base = base_for(hex)?;
+    let local = get_links(LinkQuery::try_new(base.clone(), link_type.clone())?, GetStrategy::Local)?;
+    if !local.is_empty() {
+        return Ok(local);
+    }
+    get_links(LinkQuery::try_new(base, link_type)?, GetStrategy::Network)
+}
+
+fn get_record_any(hash: EntryHash) -> ExternResult<Option<Record>> {
+    if let Some(r) = get(hash.clone(), GetOptions::local())? {
+        return Ok(Some(r));
+    }
+    get(hash, GetOptions::network())
 }
 
 /// The verified chunk behind an index link, or `None` if the target cannot be read or does not match.
 fn read_chunk_target(hex: &str, link: &Link) -> ExternResult<Option<MediaChunk>> {
-    let Some(target) = link.target.clone().into_action_hash() else {
+    let Some(target) = link.target.clone().into_entry_hash() else {
         return Ok(None);
     };
-    let Some(record) = get(target, GetOptions::network())? else {
+    let Some(record) = get_record_any(target)? else {
         return Ok(None);
     };
     let chunk = record.entry().to_app_option::<MediaChunk>().ok().flatten();
@@ -79,16 +127,29 @@ fn find_chunk(hex: &str) -> ExternResult<Option<MediaChunk>> {
     Ok(None)
 }
 
+/// Digests of the chunks this agent has itself written, read from its own source chain (actions only,
+/// no entry bytes). A publisher's own writes are authoritative immediately; DHT visibility lags behind.
+fn own_chunk_digests() -> ExternResult<std::collections::HashSet<String>> {
+    let actions = query(ChainQueryFilter::new().action_type(ActionType::CreateLink))?;
+    Ok(actions
+        .into_iter()
+        .filter_map(|r| match &r.action().data {
+            ActionData::CreateLink(cl) => String::from_utf8(cl.tag.0.clone()).ok(),
+            _ => None,
+        })
+        .collect())
+}
+
 fn chunk_is_retrievable(hex: &str) -> ExternResult<bool> {
     Ok(find_chunk(hex)?.is_some())
 }
 
 fn find_manifest(asset_id: &str) -> ExternResult<Option<MediaManifest>> {
     for link in index_links(asset_id, LinkTypes::AssetIndex)? {
-        let Some(target) = link.target.into_action_hash() else {
+        let Some(target) = link.target.into_entry_hash() else {
             continue;
         };
-        let Some(record) = get(target, GetOptions::network())? else {
+        let Some(record) = get_record_any(target)? else {
             continue;
         };
         if let Some(m) = record.entry().to_app_option::<MediaManifest>().ok().flatten() {
@@ -109,20 +170,15 @@ pub fn put_chunk(input: PutChunkInput) -> ExternResult<PutChunkOutput> {
     if let ValidateCallbackResult::Invalid(reason) = validate_chunk(&chunk)? {
         return Err(guest(reason));
     }
-    if chunk_is_retrievable(&chunk.sha256)? {
+    if own_chunk_digests()?.contains(&chunk.sha256) || chunk_is_retrievable(&chunk.sha256)? {
         return Ok(PutChunkOutput {
             sha256: chunk.sha256,
             created: false,
         });
     }
     let sha256 = chunk.sha256.clone();
-    let action = create_entry(&EntryTypes::MediaChunk(chunk))?;
-    create_link(
-        base_for(&sha256)?,
-        action,
-        LinkTypes::ChunkIndex,
-        LinkTag::new(sha256.as_bytes().to_vec()),
-    )?;
+    let action = create_media_entry(EntryTypes::MediaChunk(chunk))?;
+    create_index_link(base_for(&sha256)?, action, LinkTypes::ChunkIndex, &sha256)?;
     Ok(PutChunkOutput {
         sha256,
         created: true,
@@ -151,9 +207,10 @@ pub fn publish_manifest(manifest: MediaManifest) -> ExternResult<PublishManifest
             created: false,
         });
     }
+    let own = own_chunk_digests()?;
     for variant in &manifest.variants {
         for chunk in &variant.chunks {
-            if !chunk_is_retrievable(chunk)? {
+            if !own.contains(chunk) && !chunk_is_retrievable(chunk)? {
                 return Err(guest(format!(
                     "Cannot publish: chunk {chunk} of variant {} is not retrievable yet",
                     variant.name
@@ -162,13 +219,8 @@ pub fn publish_manifest(manifest: MediaManifest) -> ExternResult<PublishManifest
         }
     }
     let asset_id = manifest.asset_id.clone();
-    let action = create_entry(&EntryTypes::MediaManifest(manifest))?;
-    create_link(
-        base_for(&asset_id)?,
-        action,
-        LinkTypes::AssetIndex,
-        LinkTag::new(asset_id.as_bytes().to_vec()),
-    )?;
+    let action = create_media_entry(EntryTypes::MediaManifest(manifest))?;
+    create_index_link(base_for(&asset_id)?, action, LinkTypes::AssetIndex, &asset_id)?;
     Ok(PublishManifestOutput {
         asset_id,
         created: true,
