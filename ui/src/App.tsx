@@ -997,6 +997,7 @@ export default function App() {
     adapterError,
     isStale: wallet.isStale,
     onboardingInterrupted: onboardingProgress.interrupted,
+    flowstaVerified: myIdentityLinks.length > 0,
     onSessionActivated: async () => {
       setSavedTripLists([]);
       setCompareHashes([]);

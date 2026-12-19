@@ -742,6 +742,17 @@ export function OnboardingModal({
                                 : 'Bootstrap unreachable right now'}
                           </span>
                         </div>
+                        {inviteReport.descriptor.services &&
+                          Object.keys(inviteReport.descriptor.services).length > 0 && (
+                            <div className="sm:col-span-2">
+                              <span className="text-[#6B625C]">Optional services: </span>
+                              <span className="font-semibold text-[#231D1A]">
+                                {Object.entries(inviteReport.descriptor.services)
+                                  .map(([id, svc]) => svc.displayName || id)
+                                  .join(', ')}
+                              </span>
+                            </div>
+                          )}
                       </div>
 
                       <p className="rounded-xl border border-[#E8E2D9] bg-white/80 px-3 py-2 text-[11px] text-[#6B625C]">
@@ -992,6 +1003,14 @@ export function OnboardingModal({
                     {walletConnected
                       ? `Connected (${connection.networkName ?? walletSnapshot?.networkName ?? 'Unyt'})`
                       : 'Not connected'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B625C]">Optional services</span>
+                  <span className="font-semibold text-[#231D1A]">
+                    {connection.services.length > 0
+                      ? `${connection.services.length} configured (independent)`
+                      : 'None configured (optional)'}
                   </span>
                 </div>
               </div>

@@ -1,12 +1,15 @@
 import { isHolochainLauncherEnv } from '../../adapters';
 import {
   activateStandaloneSession,
+  authoriseRuntimeAppPayload,
   currentDevnet,
   currentStandaloneSession,
   getEscrowSession,
   resetEscrowSession,
   type EscrowSession,
 } from '../../unyt/session';
+import { deriveComponentDiagnosticsSnapshot } from '../runtime/readinessAndDiagnostics';
+import { ApplicationServiceRegistry } from '../runtime/serviceRegistry';
 import { parseInvitationText, validateInvitationClient, validateParticipantHandleClient } from './inviteParser';
 import { detectLauncherBridge } from './launcherBridge';
 import { sanitizeWalletError } from './walletMath';
@@ -15,9 +18,9 @@ import type {
   CreditCheckOutcome,
   CreditOnboardingStatus,
   InviteValidationReport,
+  ServiceStatusRecord,
   StandaloneLauncherBridge,
   StandaloneRuntimeSession,
-  WalletConnectionState,
   WalletConnectionStatusSnapshot,
 } from './walletConnectionTypes';
 import type { WalletSnapshot } from './walletTypes';
@@ -57,6 +60,7 @@ function initialSnapshot(deps?: WalletConnectionDeps): WalletConnectionStatusSna
     appliedCreditLimits: {},
     provisioningProgress: null,
     preloadedInvite: null,
+    services: [],
     errorMessage: null,
     incompatibilityReason: null,
   };
@@ -66,10 +70,27 @@ export class WalletConnectionService {
   private snapshot: WalletConnectionStatusSnapshot;
   private listeners = new Set<(snap: WalletConnectionStatusSnapshot) => void>();
   private readonly deps: WalletConnectionDeps;
+  private readonly serviceRegistry: ApplicationServiceRegistry;
 
   constructor(deps: WalletConnectionDeps = {}) {
     this.deps = deps;
     this.snapshot = initialSnapshot(deps);
+    this.serviceRegistry = new ApplicationServiceRegistry({
+      authoriseHolochainApp: authoriseRuntimeAppPayload,
+      getAppPort: () => (this.deps.getStandaloneSession ?? currentStandaloneSession)()?.appPort,
+      getAgentPubKey: () => this.snapshot.agentPubKey,
+    });
+  }
+
+  getServiceRegistry(): ApplicationServiceRegistry {
+    return this.serviceRegistry;
+  }
+
+  async refreshServices(): Promise<ServiceStatusRecord[]> {
+    const bridge = this.getBridge();
+    const services = await this.serviceRegistry.discoverFromBridge(bridge, true);
+    this.setSnapshot({ services });
+    return services;
   }
 
   getSnapshot(): WalletConnectionStatusSnapshot {
@@ -155,6 +176,9 @@ export class WalletConnectionService {
     if (bridge) {
       try {
         const status = await bridge.getStatus();
+        const services = status.services
+          ? this.serviceRegistry.syncStatuses(status.services)
+          : await this.serviceRegistry.discoverFromBridge(bridge);
         const nextBase: Partial<WalletConnectionStatusSnapshot> = {
           runtime: status.runtime,
           bridgeAvailable: true,
@@ -169,6 +193,7 @@ export class WalletConnectionService {
           appliedCreditLimits: status.appliedCreditLimits ?? {},
           provisioningProgress: status.provisioningProgress,
           preloadedInvite: status.preloadedInvite ?? null,
+          services,
           errorMessage: status.errorMessage ? sanitizeWalletError(new Error(status.errorMessage)) : null,
           incompatibilityReason: status.incompatibilityReason ?? null,
         };
@@ -401,6 +426,9 @@ export class WalletConnectionService {
     try {
       const runtime = await bridge.issueRuntimeSession();
       (this.deps.activateStandalone ?? activateStandaloneSession)(runtime);
+      const services = runtime.services
+        ? this.serviceRegistry.syncConnectionDescriptors(runtime.services)
+        : this.serviceRegistry.listServices();
 
       const session = await this.fetchSession({ forceReconnect: true });
       if (!session) {
@@ -411,6 +439,7 @@ export class WalletConnectionService {
           agentPubKey: runtime.me,
           networkName: runtime.network.name,
           currencies: runtime.network.currencies,
+          services,
           errorMessage: expectSynchronising
             ? null
             : 'Wallet cells are installed, but the escrow service could not be reached yet.',
@@ -430,6 +459,7 @@ export class WalletConnectionService {
         currencies: runtime.network.currencies,
         creditStatus: hasCredits ? 'active' : 'pending_approval',
         appliedCreditLimits: limits ?? {},
+        services,
         provisioningProgress: null,
         errorMessage: null,
       });
@@ -524,148 +554,8 @@ export function deriveConnectionDiagnostics(params: {
   adapterError: string | null;
   isStale: boolean;
   onboardingInterrupted: boolean;
+  services?: ServiceStatusRecord[];
+  flowstaVerified?: boolean;
 }): ConnectionDiagnosticsSnapshot {
-  const { connection, walletSnapshot, adapterError, isStale, onboardingInterrupted } = params;
-
-  const isMock = Boolean(walletSnapshot?.isMockPreview);
-  const walletState: WalletConnectionState = isMock
-    ? 'Connected'
-    : walletSnapshot?.status === 'disconnected'
-      ? 'Disconnected'
-      : walletSnapshot?.status === 'unsupported_network'
-        ? 'IncompatibleNetwork'
-        : walletSnapshot?.status === 'error' && connection.state === 'Connected'
-          ? 'Disconnected'
-          : walletSnapshot?.status === 'connected' &&
-              (connection.state === 'DetectingWallet' || connection.state === 'Connecting')
-            ? 'Connected'
-            : connection.state;
-
-  const holohomesStatus: ConnectionDiagnosticsSnapshot['holohomesStatus'] = isMock
-    ? 'preview'
-    : adapterError
-      ? 'disconnected'
-      : connection.runtime === 'browser_preview'
-        ? 'preview'
-        : walletState === 'Disconnected'
-          ? 'disconnected'
-          : walletState === 'Connecting' || walletState === 'DetectingWallet'
-            ? 'connecting'
-            : 'connected';
-
-  const holohomesLabel =
-    holohomesStatus === 'preview'
-      ? 'Browser preview (local sample stays)'
-      : holohomesStatus === 'disconnected'
-        ? 'Disconnected from local HoloHomes node'
-        : holohomesStatus === 'connecting'
-          ? 'Connecting to HoloHomes…'
-          : 'Connected to local HoloHomes cell';
-
-  const communityStatus: ConnectionDiagnosticsSnapshot['communityStatus'] = isMock
-    ? 'preview'
-    : walletState === 'IncompatibleNetwork'
-      ? 'incompatible'
-      : connection.networkName
-        ? 'joined'
-        : 'not_joined';
-
-  const communityLabel =
-    communityStatus === 'preview'
-      ? 'Simulated preview network'
-      : communityStatus === 'incompatible'
-        ? 'Incompatible community network'
-        : communityStatus === 'joined'
-          ? `${connection.networkName} (${connection.canonicalVerified ? 'canonical verified' : 'test community'})`
-          : 'No community joined yet';
-
-  const walletLabelMap: Record<WalletConnectionState, string> = {
-    NoWallet: 'No wallet cell in this session',
-    DetectingWallet: 'Checking for an existing wallet…',
-    WalletAvailable: 'Existing wallet detected',
-    NetworkRequired: 'Community invitation needed',
-    Provisioning: 'Setting up community wallet…',
-    Connecting: 'Connecting to Unyt ledger…',
-    Connected: isMock ? 'Simulated preview active' : 'Connected to Unyt ledger',
-    Synchronising: 'Synchronising with test community',
-    Disconnected: 'Node offline (saved identity retained)',
-    IncompatibleNetwork: 'Incompatible network detected',
-    SetupFailed: 'Wallet setup incomplete',
-  };
-
-  const syncStatus: ConnectionDiagnosticsSnapshot['syncStatus'] = isMock
-    ? 'synced'
-    : walletState === 'Synchronising'
-      ? 'synchronising'
-      : isStale
-        ? 'stale'
-        : walletState === 'Connected'
-          ? 'synced'
-          : 'unavailable';
-
-  const syncLabel =
-    syncStatus === 'synced'
-      ? 'Up to date with community ledger'
-      : syncStatus === 'synchronising'
-        ? 'Waiting for community records to arrive'
-        : syncStatus === 'stale'
-          ? 'Balance data may be out of date'
-          : 'Waiting for live wallet connection';
-
-  const runtimeEnvironmentLabelMap = {
-    standalone_launcher: 'HoloHomes Standalone Launcher',
-    holochain_launcher: 'Holochain Launcher',
-    devnet: 'Local Test Devnet',
-    browser_preview: 'Standard Browser Preview',
-  } as const;
-
-  const shortKey = connection.agentPubKey
-    ? `${connection.agentPubKey.slice(0, 10)}…${connection.agentPubKey.slice(-6)}`
-    : walletSnapshot?.agentKey
-      ? `${walletSnapshot.agentKey.slice(0, 10)}…${walletSnapshot.agentKey.slice(-6)}`
-      : 'Not established';
-
-  const recoveryHint =
-    walletState === 'IncompatibleNetwork'
-      ? connection.incompatibilityReason ||
-        'This network does not match the canonical HoloHomes build. Ask your community operator for an updated invitation.'
-      : walletState === 'SetupFailed'
-        ? connection.errorMessage || 'Setup could not finish cleanly. Retry setup without creating a duplicate identity.'
-        : walletState === 'Disconnected'
-          ? connection.errorMessage || 'Your local node went offline. Reconnect to restore your persisted identity and balances.'
-          : walletState === 'NetworkRequired'
-            ? 'Join an authorised HoloHomes test community with your network.json or invite link to set up your wallet.'
-            : walletState === 'NoWallet' && connection.runtime === 'browser_preview'
-              ? 'Launch HoloHomes with the Standalone Launcher to join a test community and activate a real Unyt wallet.'
-              : null;
-
-  return {
-    holohomesStatus,
-    holohomesLabel,
-    communityStatus,
-    communityLabel,
-    walletState,
-    walletLegacyStatus: walletSnapshot?.status ?? null,
-    walletLabel: walletLabelMap[walletState],
-    syncStatus,
-    syncLabel,
-    lastRefreshedAt: walletSnapshot?.lastRefreshedAt ?? null,
-    runtimeEnvironmentLabel: runtimeEnvironmentLabelMap[connection.runtime],
-    networkName: connection.networkName ?? walletSnapshot?.networkName ?? null,
-    canonicalDnaLabel: connection.canonicalVerified
-      ? 'Verified Alpha 1.1 canonical DNA'
-      : 'Unverified / preview environment',
-    agentSummary: connection.participantHandle
-      ? `${connection.participantHandle} (${shortKey})`
-      : shortKey,
-    recoveryHint,
-    canReconnect: walletState === 'Disconnected' || walletState === 'WalletAvailable',
-    canRetrySetup: walletState === 'SetupFailed',
-    canResumeOnboarding:
-      (onboardingInterrupted && walletState !== 'Connected') ||
-      walletState === 'NetworkRequired' ||
-      walletState === 'SetupFailed' ||
-      (connection.bridgeAvailable && walletState === 'NoWallet'),
-    canRefreshWallet: walletState === 'Connected' || walletState === 'Synchronising',
-  };
+  return deriveComponentDiagnosticsSnapshot(params);
 }

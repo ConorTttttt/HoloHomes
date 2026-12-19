@@ -2,6 +2,8 @@ import type {
   CreditCheckOutcome,
   InviteValidationReport,
   LauncherStatusSnapshot,
+  ServiceConnectionDescriptor,
+  ServiceStatusRecord,
   StandaloneLauncherBridge,
   StandaloneRuntimeSession,
 } from './walletConnectionTypes';
@@ -75,5 +77,8 @@ export function detectLauncherBridge(): StandaloneLauncherBridge | null {
     issueRuntimeSession: () => postBridge<StandaloneRuntimeSession>(nonce, 'session'),
     runCreditCheck: () => postBridge<CreditCheckOutcome>(nonce, 'credit-check'),
     reconnect: () => postBridge<LauncherStatusSnapshot>(nonce, 'reconnect'),
+    listServices: () => getBridge<ServiceStatusRecord[]>(nonce, 'services'),
+    refreshServices: () => postBridge<ServiceStatusRecord[]>(nonce, 'services/refresh'),
+    connectService: serviceId => postBridge<ServiceConnectionDescriptor>(nonce, 'services/connect', { serviceId }),
   };
 }

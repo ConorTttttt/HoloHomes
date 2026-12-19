@@ -1,4 +1,35 @@
 import type { WalletConnectionStatusType } from './walletTypes';
+import type {
+  AdvertisedServiceDescriptor,
+  ApplicationReadinessState,
+  ComponentDiagnosticItem,
+  ServiceComponentState,
+  ServiceConnectionDescriptor,
+  ServiceStatusRecord,
+} from '../runtime/serviceTypes';
+
+export type {
+  AdvertisedServiceDescriptor,
+  ApplicationReadinessOverall,
+  ApplicationReadinessState,
+  ComponentDiagnosticItem,
+  ExternalProviderTransport,
+  HolochainCellTransport,
+  HybridServiceTransport,
+  NativeServiceTransport,
+  NoneServiceTransport,
+  OptionalServiceClientHandle,
+  OptionalServiceConnectContext,
+  OptionalServiceConnector,
+  ServiceAppCredentialPayload,
+  ServiceCapability,
+  ServiceComponentState,
+  ServiceConnectionDescriptor,
+  ServiceMetadataValue,
+  ServiceSource,
+  ServiceStatusRecord,
+  ServiceTransport,
+} from '../runtime/serviceTypes';
 
 export type WalletConnectionState =
   | 'NoWallet'
@@ -73,6 +104,7 @@ export interface NetworkInvitation {
   executor: string;
   creditLimit: string;
   currencies: NetworkCurrencyInfo[];
+  services?: Record<string, AdvertisedServiceDescriptor>;
 }
 
 export interface InviteValidationReport {
@@ -116,6 +148,7 @@ export interface StandaloneRuntimeSession {
   };
   holohomes: RuntimeAppPayload;
   unyt: RuntimeAppPayload;
+  services?: ServiceConnectionDescriptor[];
 }
 
 export interface LauncherStatusSnapshot {
@@ -148,6 +181,10 @@ export interface LauncherStatusSnapshot {
     rawJson: string;
     validation: InviteValidationReport;
   } | null;
+  services?: ServiceStatusRecord[];
+  components?: {
+    readiness?: ApplicationReadinessState;
+  };
   errorMessage: string | null;
   incompatibilityReason: string | null;
 }
@@ -176,6 +213,9 @@ export interface StandaloneLauncherBridge {
   issueRuntimeSession(): Promise<StandaloneRuntimeSession>;
   runCreditCheck(): Promise<CreditCheckOutcome>;
   reconnect(): Promise<LauncherStatusSnapshot>;
+  listServices?(): Promise<ServiceStatusRecord[]>;
+  refreshServices?(): Promise<ServiceStatusRecord[]>;
+  connectService?(serviceId: string): Promise<ServiceConnectionDescriptor>;
 }
 
 export interface WalletConnectionStatusSnapshot {
@@ -193,6 +233,7 @@ export interface WalletConnectionStatusSnapshot {
   appliedCreditLimits: Record<string, string>;
   provisioningProgress: ProvisioningProgress | null;
   preloadedInvite: { rawJson: string; validation: InviteValidationReport } | null;
+  services: ServiceStatusRecord[];
   errorMessage: string | null;
   incompatibilityReason: string | null;
 }
@@ -200,11 +241,16 @@ export interface WalletConnectionStatusSnapshot {
 export interface ConnectionDiagnosticsSnapshot {
   holohomesStatus: 'connected' | 'connecting' | 'disconnected' | 'preview';
   holohomesLabel: string;
+  identityStatus: 'persisted' | 'pending' | 'preview' | 'unset';
+  identityLabel: string;
   communityStatus: 'joined' | 'not_joined' | 'incompatible' | 'preview';
   communityLabel: string;
   walletState: WalletConnectionState;
   walletLegacyStatus: WalletConnectionStatusType | null;
   walletLabel: string;
+  mediaServiceStatus: ServiceComponentState;
+  mediaServiceLabel: string;
+  mediaTransportLabel: string;
   syncStatus: 'synced' | 'synchronising' | 'stale' | 'unavailable';
   syncLabel: string;
   lastRefreshedAt: number | null;
@@ -212,6 +258,9 @@ export interface ConnectionDiagnosticsSnapshot {
   networkName: string | null;
   canonicalDnaLabel: string;
   agentSummary: string;
+  readiness: ApplicationReadinessState;
+  components: ComponentDiagnosticItem[];
+  optionalServices: ServiceStatusRecord[];
   recoveryHint: string | null;
   canReconnect: boolean;
   canRetrySetup: boolean;

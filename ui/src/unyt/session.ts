@@ -139,6 +139,15 @@ function authorise(app: DevnetApp) {
 }
 
 /**
+ * Authorises ephemeral zome-call credentials strictly in browser JS memory (never localStorage).
+ * Exported so optional service connectors (e.g. a future Holochain-cell media service) can
+ * reuse the same in-memory credential boundary.
+ */
+export function authoriseRuntimeAppPayload(app: DevnetApp): void {
+  authorise(app);
+}
+
+/**
  * Activates a provisioned standalone participant session strictly in memory (never persisted
  * in browser storage) and configures `window.__HC_LAUNCHER_ENV__` for `HolochainAdapter`.
  */
@@ -146,6 +155,16 @@ export function activateStandaloneSession(runtime: StandaloneRuntimeSession): vo
   resetEscrowSession();
   authorise(runtime.holohomes);
   authorise(runtime.unyt);
+  // Authorise any optional Holochain-cell services independently so an optional service error
+  // can never prevent HoloHomes or Unyt wallet session activation.
+  for (const svc of runtime.services ?? []) {
+    if (!svc.holochainApp) continue;
+    try {
+      authorise(svc.holochainApp);
+    } catch (err) {
+      console.warn(`Optional service "${svc.serviceId}" credential setup skipped:`, err);
+    }
+  }
   if (typeof window !== 'undefined') {
     window.__HC_LAUNCHER_ENV__ = {
       APP_INTERFACE_PORT: runtime.appPort,

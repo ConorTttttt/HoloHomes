@@ -101,7 +101,7 @@ export function ConnectionDiagnosticsPanel({
             Connection status
           </h2>
           <p className="mt-0.5 text-xs text-[#6B625C]">
-            Live health of your HoloHomes node, test community, and Travel Wallet.
+            Separated health of your HoloHomes node, identity, test community, Travel Wallet, and optional services.
           </p>
         </div>
 
@@ -120,6 +120,24 @@ export function ConnectionDiagnosticsPanel({
         </button>
       </div>
 
+      {/* Application Readiness Summary */}
+      <div
+        data-testid="application-readiness-summary"
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+          diagnostics.readiness.overall === 'ready'
+            ? 'border-[#C5E5D4] bg-[#F3FAF6] text-[#1F6E4A]'
+            : diagnostics.readiness.overall === 'blocked'
+              ? 'border-[#C83E37]/30 bg-[#FDF2F1] text-[#C83E37]'
+              : diagnostics.readiness.overall === 'ready_with_degraded_optional_services' ||
+                  diagnostics.readiness.overall === 'synchronising'
+                ? 'border-[#B86B21]/35 bg-[#FFF8EF] text-[#9A5718]'
+                : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#6B625C]'
+        }`}
+      >
+        <span className="font-semibold">Application readiness</span>
+        <span>{diagnostics.readiness.summary}</span>
+      </div>
+
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
         <StatusRow
           label="HoloHomes connection"
@@ -135,6 +153,17 @@ export function ConnectionDiagnosticsPanel({
           }
         />
         <StatusRow
+          label="Participant identity"
+          value={diagnostics.identityLabel}
+          tone={
+            diagnostics.identityStatus === 'persisted'
+              ? 'ok'
+              : diagnostics.identityStatus === 'pending'
+                ? 'warn'
+                : 'neutral'
+          }
+        />
+        <StatusRow
           label="Test community membership"
           value={diagnostics.communityLabel}
           tone={
@@ -146,6 +175,23 @@ export function ConnectionDiagnosticsPanel({
           }
         />
         <StatusRow label="Wallet connection" value={diagnostics.walletLabel} tone={walletTone} />
+        <div data-testid="diagnostics-media-service-row">
+          <StatusRow
+            label="Optional media service"
+            value={diagnostics.mediaServiceLabel}
+            tone={
+              diagnostics.mediaServiceStatus === 'connected' ||
+              diagnostics.mediaServiceStatus === 'available'
+                ? 'ok'
+                : diagnostics.mediaServiceStatus === 'degraded' ||
+                    diagnostics.mediaServiceStatus === 'unavailable' ||
+                    diagnostics.mediaServiceStatus === 'disconnected' ||
+                    diagnostics.mediaServiceStatus === 'incompatible'
+                  ? 'warn'
+                  : 'neutral'
+            }
+          />
+        </div>
         <StatusRow
           label="Synchronisation state"
           value={`${diagnostics.syncLabel} · Last refresh: ${lastRefreshText}`}
@@ -257,6 +303,27 @@ export function ConnectionDiagnosticsPanel({
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{diagnostics.canonicalDnaLabel}</span>
             </span>
+          </div>
+          <div className="border-t border-[#E8E2D9] pt-2 space-y-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6B625C]">
+              Optional application services
+            </div>
+            {diagnostics.optionalServices.length === 0 ? (
+              <p className="text-[#6B625C]">
+                None configured — optional services connect independently without blocking stays or wallet settlement.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {diagnostics.optionalServices.map(svc => (
+                  <li key={svc.serviceId} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-[#231D1A]">
+                      {svc.displayName} <span className="text-[#6B625C]">({svc.capability} · {svc.transport.kind})</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-[#6B625C]">{svc.state}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       )}

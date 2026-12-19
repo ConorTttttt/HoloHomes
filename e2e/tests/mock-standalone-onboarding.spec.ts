@@ -114,8 +114,13 @@ test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnost
       const diag = page.getByTestId('connection-diagnostics-panel');
       await expect(diag).toBeVisible();
       await expect(diag).toContainText('No wallet cell in this session');
+      await expect(page.getByTestId('application-readiness-summary')).toBeVisible();
+      await expect(page.getByTestId('diagnostics-media-service-row')).toContainText(
+        'Not configured (optional)',
+      );
       await diag.getByRole('button', { name: 'View connection details' }).click();
       await expect(page.getByTestId('connection-details-drawer')).toContainText('Standard Browser Preview');
+      await expect(page.getByTestId('connection-details-drawer')).toContainText('Optional application services');
     } finally {
       await context.close();
     }
