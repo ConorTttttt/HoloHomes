@@ -201,6 +201,9 @@ export function decodeEntry<T>(record: HcRecord): T {
 }
 
 export class Api {
+  /** True when the installed hApp has the optional `media` role (shared photographs). */
+  hasMediaRole = false;
+
   private constructor(private readonly client: AppWebsocket) {}
 
   static async connect(): Promise<Api> {
@@ -217,7 +220,14 @@ export class Api {
       token: launcher.APP_INTERFACE_TOKEN,
     });
 
-    return new Api(client);
+    const api = new Api(client);
+    try {
+      const info = await client.appInfo();
+      api.hasMediaRole = !!info?.cell_info && 'media' in info.cell_info;
+    } catch {
+      api.hasMediaRole = false;
+    }
+    return api;
   }
 
   get myAgent(): AgentPubKey {
@@ -244,6 +254,11 @@ export class Api {
     // This page's own writes to the HoloHomes chain take turns (the person's first), shared
     // with the escrow session's client: background syncs no longer race the person's actions.
     return zome === 'rentals' ? holoHomesLaneCall(sharedWriteLanes, this.client.myPubKey, fn, payload, run) : run();
+  }
+
+  /** Calls the `media` zome of the optional media DNA. Media transfers never share the booking write lanes. */
+  callMedia<T>(fn: string, payload: unknown = null): Promise<T> {
+    return this.client.callZome({ role_name: 'media', zome_name: 'media', fn_name: fn, payload }) as Promise<T>;
   }
 
   // Listings and search

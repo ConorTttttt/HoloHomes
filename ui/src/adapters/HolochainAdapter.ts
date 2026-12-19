@@ -54,10 +54,28 @@ import {
 } from '../identity';
 import { CURRENCY_OPTIONS, toPriceCurrency, type CurrencyCode } from '../lib/currency';
 import { clampSearchRadiusKm } from '../lib/geo';
+import { DistributedMediaStorage } from '../features/media/shared/distributedMediaStorage';
+import type { PublishProgress } from '../features/media/shared/distributedMediaStorage';
+import { preferNetworkReferences, sharedMediaCapabilities } from '../features/media/shared/adapterGlue';
+import { HolochainMediaTransport } from '../features/media/shared/holochainMediaTransport';
+import { IndexedDbVariantCache } from '../features/media/shared/variantCache';
+import { DEFAULT_SHARED_MEDIA_LIMITS } from '../features/media/shared/limits';
+import type { MediaAvailability } from '../features/media/shared/mediaTransport';
 import {
+  getMediaStorage,
   resolvePhotoUrl as resolveLocalPhotoUrl,
   storePhoto as storeLocalPhoto,
 } from '../lib/photo-storage';
+import {
+  loadLocalPhotoCategoryMap,
+  saveLocalPhotoCategories,
+} from '../features/media/mediaStorage';
+import type {
+  MediaStorageCapabilities,
+  PhotoCategory,
+  PhotoVariantName,
+  ProcessedPhotoResult,
+} from '../features/media/types';
 import type {
   ActionHash,
   AgentPubKey,
@@ -438,8 +456,16 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
   private meta: LocalClientState;
   private simulatedLatencyMs = 0;
 
+  /** Shared public photographs; transport-less (local only) when the hApp has no `media` role. */
+  private readonly sharedMedia: DistributedMediaStorage;
+
   constructor(private readonly api: Api) {
     this.meta = loadLocalState(this.myAgent);
+    this.sharedMedia = new DistributedMediaStorage({
+      local: getMediaStorage(),
+      cache: new IndexedDbVariantCache(DEFAULT_SHARED_MEDIA_LIMITS.maxCacheBytes),
+      transport: api.hasMediaRole ? new HolochainMediaTransport((fn, payload) => api.callMedia(fn, payload)) : null,
+    });
   }
 
   static async connect(): Promise<HolochainAdapter> {
@@ -565,7 +591,11 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     caption: string;
     sort_order: number;
     is_cover: boolean;
+    category?: PhotoCategory;
+    width?: number;
+    height?: number;
   }): Promise<HcRecord<ListingPhoto>> {
+    // Send only the 6 canonical Rust entry fields to preserve MessagePack compatibility.
     const rawRecord = await this.api.addListingPhoto({
       listing_hash: decodeHashFromBase64(input.listing_hash),
       storage_url: input.storage_url,
@@ -574,13 +604,27 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
       sort_order: input.sort_order,
       is_cover: input.is_cover,
     });
+    if (input.category) {
+      saveLocalPhotoCategories(this.myAgent, { [input.content_hash]: input.category });
+    }
     const decoded = decodeEntry<RawListingPhoto>(rawRecord);
-    return wrapRecord(rawRecord, convertPhoto(decoded));
+    const converted = convertPhoto(decoded);
+    if (input.category) converted.category = input.category;
+    return wrapRecord(rawRecord, converted);
   }
 
   async getListingPhotos(listingHash: ActionHash): Promise<ListingPhoto[]> {
     const photos = await this.api.getListingPhotos(decodeHashFromBase64(listingHash));
-    return photos.map(convertPhoto);
+    const localCats = loadLocalPhotoCategoryMap(this.myAgent);
+    return preferNetworkReferences(
+      photos.map((raw) => {
+        const converted = convertPhoto(raw);
+        if (localCats[converted.content_hash]) {
+          converted.category = localCats[converted.content_hash];
+        }
+        return converted;
+      }),
+    );
   }
 
   async searchListings(
@@ -861,8 +905,41 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     return storeLocalPhoto(file);
   }
 
-  async resolvePhotoUrl(storageUrl: string): Promise<string | null> {
-    return resolveLocalPhotoUrl(storageUrl);
+  async storeProcessedPhoto(
+    processed: ProcessedPhotoResult,
+    options?: { temporary?: boolean },
+  ): Promise<StoredPhotoResult> {
+    const rec = await getMediaStorage().storeProcessedPhoto(processed, options);
+    return { storageUrl: rec.storageUrl, contentHash: rec.contentHash };
+  }
+
+  async markPhotosPublished(contentHashes: readonly string[]): Promise<void> {
+    await getMediaStorage().markPublished(contentHashes);
+  }
+
+  async cleanupTemporaryPhotos(contentHashes: readonly string[]): Promise<number> {
+    return getMediaStorage().deleteTemporary(contentHashes);
+  }
+
+  async resolvePhotoUrl(
+    storageUrl: string,
+    variant: PhotoVariantName = 'card',
+  ): Promise<string | null> {
+    if (storageUrl.startsWith('local://')) return resolveLocalPhotoUrl(storageUrl, variant);
+    return this.sharedMedia.resolveVariantUrl(storageUrl, variant);
+  }
+
+  async publishPhoto(contentHash: string, onProgress?: (p: PublishProgress) => void) {
+    const r = await this.sharedMedia.publish(contentHash, onProgress);
+    return { storageUrl: r.storageUrl, availability: r.availability };
+  }
+
+  async getPhotoAvailability(storageUrl: string): Promise<MediaAvailability> {
+    return this.sharedMedia.availability(storageUrl);
+  }
+
+  getMediaStorageCapabilities(): MediaStorageCapabilities {
+    return sharedMediaCapabilities(this.sharedMedia.hasTransport);
   }
 
   // ---------------------------------------------------------------------------

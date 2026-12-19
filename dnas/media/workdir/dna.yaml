@@ -1,0 +1,17 @@
+manifest_version: '0'
+name: media
+integrity:
+  network_seed: null
+  properties: null
+  zomes:
+  - name: media_integrity
+    hash: null
+    path: ../../../target/wasm32-unknown-unknown/release/media_integrity.wasm
+    dependencies: null
+coordinator:
+  zomes:
+  - name: media
+    hash: null
+    path: ../../../target/wasm32-unknown-unknown/release/media.wasm
+    dependencies:
+    - name: media_integrity

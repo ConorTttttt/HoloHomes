@@ -1,0 +1,30 @@
+{
+ "description": "public-image/v1 identity vector. thumbnail=bytes(range(200)); card=bytes((i*7+3)%256 for i in range(300000)); chunk size 196608",
+ "chunk_size": 196608,
+ "asset_id": "0619d5479f37319e1252f6224e5e6a5ceba01db29d7e4b8175ba742c18e7eadf",
+ "variants": [
+  {
+   "name": "thumbnail",
+   "mime_type": "image/webp",
+   "width": 20,
+   "height": 10,
+   "byte_length": 200,
+   "sha256": "1901da1c9f699b48f6b2636e65cbf73abf99d0441ef67f5c540a42f7051dec6f",
+   "chunks": [
+    "1901da1c9f699b48f6b2636e65cbf73abf99d0441ef67f5c540a42f7051dec6f"
+   ]
+  },
+  {
+   "name": "card",
+   "mime_type": "image/webp",
+   "width": 640,
+   "height": 480,
+   "byte_length": 300000,
+   "sha256": "75bd90773c8246d53fe62f66e08a3828e82632011be5f8c0836484ffd49ab819",
+   "chunks": [
+    "53bc37de03254965403ade5b686c0431021cfc941a2cd2902dc807a2ea9be3c3",
+    "b82bb2db720a8bb0bef9f87490afb9e199838642b12c95b4809748ee00b352f3"
+   ]
+  }
+ ]
+}
