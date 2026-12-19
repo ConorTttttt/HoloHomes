@@ -113,6 +113,10 @@ interface MediaLoad {
   retrieved: number;
   retrievedBytes: number;
   retrieveMs: number[];
+  /** Completion time (epoch ms) of every successful media zome operation: proves the load overlapped each financial step. */
+  opTimes: number[];
+  /** Full passes over every published photograph by the guest, each with an empty cache (every read reaches the DHT). */
+  passes: number;
   errors: string[];
 }
 
@@ -122,10 +126,11 @@ interface MediaLoad {
  */
 function startMediaLoad(host: Participant, guest: Participant, maxPhotos: number) {
   const h = mediaOf(host);
-  const g = mediaOf(guest);
-  const load: MediaLoad = { published: 0, publishedBytes: 0, publishMs: [], retrieved: 0, retrievedBytes: 0, retrieveMs: [], errors: [] };
+  const load: MediaLoad = { published: 0, publishedBytes: 0, publishMs: [], retrieved: 0, retrievedBytes: 0, retrieveMs: [], opTimes: [], passes: 0, errors: [] };
   const refs: string[] = [];
   let stop = false;
+  // Publications are spread out (HH_MP_PUBLISH_GAP_MS) so the host is writing media throughout the booking.
+  const gapMs = Number(process.env.HH_MP_PUBLISH_GAP_MS ?? 2000);
   const publisher = (async () => {
     while (!stop && load.published < maxPhotos) {
       const p = nextPhoto();
@@ -136,39 +141,45 @@ function startMediaLoad(host: Participant, guest: Participant, maxPhotos: number
         load.publishMs.push(Date.now() - t0);
         load.published++;
         load.publishedBytes += p.bytes;
+        load.opTimes.push(Date.now());
         refs.push(r.storageUrl);
       } catch (e) {
         load.errors.push(`publish: ${String(e).slice(0, 160)}`);
-        await sleep(1000);
       }
+      const until = Date.now() + gapMs;
+      while (!stop && Date.now() < until) await sleep(100);
     }
   })();
+  // The guest keeps fetching every published photograph (all variants), pass after pass, until stopped.
   const retriever = (async () => {
-    let i = 0;
     while (!stop) {
-      if (i >= refs.length) {
-        await sleep(500);
+      if (!refs.length) {
+        await sleep(250);
         continue;
       }
-      const ref = refs[i];
-      const t0 = Date.now();
-      let got = 0;
-      for (const v of NAMES) {
-        const end = Date.now() + 240_000;
-        while (!stop && Date.now() < end) {
-          const r = await g.media.resolveVariant(ref, v).catch(e => (load.errors.push(`retrieve: ${String(e).slice(0, 120)}`), null));
-          if (r?.variant === v) {
-            got += r.bytes.byteLength;
-            break;
+      const g = mediaOf(guest); // a fresh, empty cache for every pass
+      for (const ref of [...refs]) {
+        if (stop) break;
+        const t0 = Date.now();
+        let got = 0;
+        for (const v of NAMES) {
+          const end = Date.now() + 240_000;
+          while (!stop && Date.now() < end) {
+            const r = await g.media.resolveVariant(ref, v).catch(e => (load.errors.push(`retrieve: ${String(e).slice(0, 120)}`), null));
+            if (r?.variant === v) {
+              got += r.bytes.byteLength;
+              load.opTimes.push(Date.now());
+              break;
+            }
+            await sleep(500);
           }
-          await sleep(1000);
         }
+        if (got === 0) continue;
+        load.retrieveMs.push(Date.now() - t0);
+        load.retrieved++;
+        load.retrievedBytes += got;
       }
-      if (stop && got === 0) break;
-      load.retrieveMs.push(Date.now() - t0);
-      load.retrieved++;
-      load.retrievedBytes += got;
-      i++;
+      if (!stop) load.passes++;
     }
   })();
   return {
@@ -184,6 +195,11 @@ function startMediaLoad(host: Participant, guest: Participant, maxPhotos: number
       while (load.published === 0 && Date.now() < end) await sleep(250);
     },
   };
+}
+
+/** How many media operations completed inside each financial step's time window. */
+function overlap(load: MediaLoad, windows: Windows) {
+  return Object.fromEntries(Object.entries(windows).map(([k, [a, b]]) => [k, load.opTimes.filter(x => x >= a && x <= b).length]));
 }
 
 // ── The booking under test ─────────────────────────────────────────────────────────────────
@@ -215,14 +231,24 @@ async function listing(t: TestContext, fiat: Fiat): Promise<ActionHash> {
   return l;
 }
 
-type Steps = Partial<Record<'request_to_host' | 'accept_to_guest_terms' | 'authorise_to_locked' | 'checkout_to_settled' | 'settled_to_reconciled', number>>;
+type StepName = 'request_to_host' | 'accept_to_guest_terms' | 'authorise_to_locked' | 'checkout_to_settled' | 'settled_to_reconciled';
+type Steps = Partial<Record<StepName, number>>;
+type Windows = Partial<Record<StepName, [number, number]>>;
+const windowsOf = new WeakMap<Steps, Windows>();
 
-async function timed<T>(steps: Steps, key: keyof Steps, fn: () => Promise<T>): Promise<T> {
+async function timed<T>(steps: Steps, key: StepName, fn: () => Promise<T>): Promise<T> {
   const t0 = Date.now();
   const v = await fn();
   steps[key] = Date.now() - t0;
+  if (!windowsOf.has(steps)) windowsOf.set(steps, {});
+  windowsOf.get(steps)![key] = [t0, Date.now()];
   return v;
 }
+const mark = (steps: Steps, key: StepName, t0: number) => {
+  steps[key] = Date.now() - t0;
+  if (!windowsOf.has(steps)) windowsOf.set(steps, {});
+  windowsOf.get(steps)![key] = [t0, Date.now()];
+};
 
 async function payView(who: Participant, req: ActionHash, ready: (v: BookingPaymentView) => boolean, what: string, t: TestContext) {
   return (await waitFor(t, net, what, async () => {
@@ -262,7 +288,7 @@ async function settleAndReconcile(t: TestContext, bookings: { req: ActionHash; s
   await Promise.all(
     bookings.map(async b => {
       await payView(net.host, b.req, x => x.state.payment_status === 'Settled', `${label}: host sees Settled`, t);
-      b.steps.checkout_to_settled = Date.now() - t0;
+      mark(b.steps, 'checkout_to_settled', t0);
     }),
   );
   const t1 = Date.now();
@@ -284,7 +310,7 @@ async function settleAndReconcile(t: TestContext, bookings: { req: ActionHash; s
     t.diagnostic(`media-payment ${label} unit ${u}: expected ${JSON.stringify(expected)} actual ${JSON.stringify(actual)}`);
     for (const k of ['guest', 'host', 'holohomes-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `${label} unit ${u} ${k}`);
   }
-  for (const b of bookings) b.steps.settled_to_reconciled = Date.now() - t1;
+  for (const b of bookings) mark(b.steps, 'settled_to_reconciled', t1);
   // Exactly one settlement run and exactly one receipt per receiver: nothing paid twice under load.
   for (const b of bookings) {
     const v = (await net.ops.hh.getBookingPayment(b.req))!;
@@ -317,6 +343,8 @@ function summarise(load: MediaLoad, wallMs: number) {
     retrieved_mb: +(load.retrievedBytes / 1e6).toFixed(2),
     retrieve_ms_median: median(load.retrieveMs),
     retrieve_ms_max: load.retrieveMs.length ? Math.max(...load.retrieveMs) : null,
+    guest_full_passes: load.passes,
+    media_ops: load.opTimes.length,
     publish_throughput_kb_s: +(load.publishedBytes / 1e3 / (wallMs / 1000)).toFixed(1),
     errors: load.errors.length,
     first_errors: load.errors.slice(0, 5),
@@ -345,11 +373,12 @@ test('MP 2: the same booking while the host publishes photographs and the guest 
   } finally {
     const load = await media.stop();
     const s = summarise(load, Date.now() - w0);
-    (report.scenarios as unknown[]).push({ scenario: 'MP2-booking-under-media-load', steps: b!?.steps, media: s, memory: net.memory() });
-    t.diagnostic(`media-payment MP2 steps ${JSON.stringify(b!?.steps)} media ${JSON.stringify(s)}`);
+    const ov = b! ? overlap(load, windowsOf.get(b.steps) ?? {}) : {};
+    (report.scenarios as unknown[]).push({ scenario: 'MP2-booking-under-media-load', steps: b!?.steps, media_ops_during_step: ov, media: s, memory: net.memory() });
+    t.diagnostic(`media-payment MP2 steps ${JSON.stringify(b!?.steps)} media_ops_during_step ${JSON.stringify(ov)} media ${JSON.stringify(s)}`);
   }
-  assert.ok(media.load.published > 0, 'photographs were published during the booking');
-  assert.ok(media.load.retrieved > 0, 'photographs were retrieved during the booking');
+  const ov = overlap(media.load, windowsOf.get(b!.steps) ?? {});
+  for (const k of ['accept_to_guest_terms', 'authorise_to_locked', 'checkout_to_settled'] as const) assert.ok((ov[k] ?? 0) > 0, `media operations completed during ${k}`);
 });
 
 // ── MP 3 ───────────────────────────────────────────────────────────────────────────────────
@@ -365,8 +394,12 @@ test('MP 3: GBP and EUR bookings settle at the same time while media flows: both
   } finally {
     const load = await media.stop();
     const s = summarise(load, Date.now() - w0);
-    (report.scenarios as unknown[]).push({ scenario: 'MP3-two-currencies-under-media-load', steps: bs.map(b => b.steps), media: s, memory: net.memory() });
-    t.diagnostic(`media-payment MP3 steps ${JSON.stringify(bs.map(b => b.steps))} media ${JSON.stringify(s)}`);
+    const ov = bs.map(b => overlap(load, windowsOf.get(b.steps) ?? {}));
+    (report.scenarios as unknown[]).push({ scenario: 'MP3-two-currencies-under-media-load', steps: bs.map(b => b.steps), media_ops_during_step: ov, media: s, memory: net.memory() });
+    t.diagnostic(`media-payment MP3 steps ${JSON.stringify(bs.map(b => b.steps))} media_ops_during_step ${JSON.stringify(ov)} media ${JSON.stringify(s)}`);
   }
-  assert.ok(media.load.published > 0);
+  for (const b of bs) {
+    const ov = overlap(media.load, windowsOf.get(b.steps) ?? {});
+    for (const k of ['authorise_to_locked', 'checkout_to_settled'] as const) assert.ok((ov[k] ?? 0) > 0, `media operations completed during ${k}`);
+  }
 });
