@@ -495,7 +495,12 @@ test('NET 7: a guest cancellation after payment is refunded in full by the execu
     return got >= 1 || null;
   });
   const refunded = (await net.guest.hh.getBookingPayment(r))!;
-  const history = await verifiedHistory(ctx(net.host), refunded);
+  // The host's conductor reads the escrow history from the network: the refund the guest just
+  // collected may reach it a moment later (seen once in CI: only ['locked']). Wait for it, bounded.
+  const { value: history } = await waitFor(t, net, 'the refund reaches the host\'s verified history', async () => {
+    const h = await verifiedHistory(ctx(net.host), refunded);
+    return h.length >= 2 ? h : null;
+  });
   assert.deepEqual(history.flatMap(x => x.problems), []);
   assert.deepEqual(history.map(x => x.outcome), ['locked', 'guest_cancelled_full_refund']);
   const acc = accountEscrow(refunded, history);
