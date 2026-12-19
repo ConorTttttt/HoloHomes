@@ -352,7 +352,7 @@ export async function inspectDisplayedImages(page: Page, selector: string, marke
 export async function waitForGalleryImages(page: Page, count: number, timeout = 300_000): Promise<number> {
   const t0 = Date.now();
   await expect
-    .poll(async () => page.locator('[data-testid="property-gallery"] img[data-storage-ref]').count(), { timeout, intervals: [1000, 2000, 3000] })
+    .poll(async () => page.locator('[data-testid^="gallery-grid-count-"] img[data-storage-ref]').count(), { timeout, intervals: [1000, 2000, 3000] })
     .toBe(count);
   return Date.now() - t0;
 }

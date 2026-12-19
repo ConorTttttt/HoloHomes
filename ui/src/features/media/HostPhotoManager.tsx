@@ -391,6 +391,16 @@ export function HostPhotoManager({
         </div>
       )}
 
+      {supportsReplace && photos.some((p) => p.storageUrl.startsWith('hhmedia://')) && (
+        <p
+          data-testid="gallery-removal-notice"
+          className="rounded-xl border border-[#E8E2D9] bg-[#FAF7F2] px-3.5 py-2 text-[11px] leading-snug text-[#6B625C]"
+        >
+          Removing or replacing a shared photo takes it out of this listing for everyone. It does not delete
+          copies already shared on the network: anyone who holds the photo can still have it.
+        </p>
+      )}
+
       {/* Drag-and-drop Uploader */}
       <div
         data-testid="photo-dropzone"

@@ -311,6 +311,21 @@ export class Api {
   }) {
     return this.call<HcRecord>('rentals', 'add_listing_photo', input);
   }
+  /**
+   * Replaces a listing's gallery in one validated revision (docs/GALLERY_MUTATION_ARCHITECTURE.md,
+   * Option C): references that changed are removed and new ones written. Images are not deleted.
+   */
+  replaceListingGallery(input: {
+    listing_hash: ActionHash;
+    photos: { storage_url: string; content_hash: string; caption: string; is_cover: boolean }[];
+  }) {
+    return this.call<{ gallery: { photo: ListingPhoto }[]; kept: number; created: number; references_removed: number }>(
+      'rentals',
+      'replace_listing_gallery',
+      input,
+    );
+  }
+
   getListingPhotos(listingHash: ActionHash) {
     return this.call<ListingPhoto[]>('rentals', 'get_listing_photos', listingHash);
   }

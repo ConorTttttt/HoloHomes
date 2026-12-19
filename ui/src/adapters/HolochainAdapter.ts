@@ -613,6 +613,28 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     return wrapRecord(rawRecord, converted);
   }
 
+  /**
+   * Cover, order, captions, removals and replacements persist for every participant through the
+   * rentals DNA's existing validated create/delete rules (no DNA change). Room categories have no
+   * field in the DNA yet, so they stay on this device (docs/GALLERY_MUTATION_ARCHITECTURE.md).
+   */
+  async replaceListingPhotos(listingHash: ActionHash, photos: Omit<ListingPhoto, 'listing_hash'>[]): Promise<ListingPhoto[]> {
+    const categories: Record<string, PhotoCategory> = {};
+    for (const p of photos) if (p.category) categories[p.content_hash] = p.category;
+    if (Object.keys(categories).length) saveLocalPhotoCategories(this.myAgent, categories);
+    const coverIdx = Math.max(0, photos.findIndex((p) => p.is_cover));
+    const out = await this.api.replaceListingGallery({
+      listing_hash: decodeHashFromBase64(listingHash),
+      photos: photos.map((p, i) => ({ storage_url: p.storage_url, content_hash: p.content_hash, caption: p.caption, is_cover: i === coverIdx })),
+    });
+    const localCats = loadLocalPhotoCategoryMap(this.myAgent);
+    return out.gallery.map(({ photo }) => {
+      const converted = convertPhoto(photo as unknown as RawListingPhoto);
+      if (localCats[converted.content_hash]) converted.category = localCats[converted.content_hash];
+      return converted;
+    });
+  }
+
   async getListingPhotos(listingHash: ActionHash): Promise<ListingPhoto[]> {
     const photos = await this.api.getListingPhotos(decodeHashFromBase64(listingHash));
     const localCats = loadLocalPhotoCategoryMap(this.myAgent);

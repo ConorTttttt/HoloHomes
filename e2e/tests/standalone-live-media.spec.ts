@@ -67,7 +67,8 @@ const record = (step: string, detail?: unknown) => {
   writeFileSync(RESULTS, JSON.stringify(results, null, 2));
 };
 
-const GALLERY_TILES = '[data-testid="property-gallery"] img[data-storage-ref]';
+// The desktop grid only: the section also holds the (CSS-hidden) mobile carousel's active slide.
+const GALLERY_TILES = '[data-testid^="gallery-grid-count-"] img[data-storage-ref]';
 const byRef = (imgs: DisplayedImage[]) => Object.fromEntries(imgs.map(i => [i.ref, i.sha256]));
 
 function assertGenuinePhotos(imgs: DisplayedImage[], expected: number, label: string) {
@@ -388,7 +389,7 @@ test.describe('Alpha 1.2 standalone booking with distributed photographs', () =>
       await expect(async () => discoverListing(max.page, title, 'London')).toPass({ timeout: 240_000 });
       const unavailableT0 = Date.now();
       await expect(max.page.getByTestId('photo-fetching').first()).toBeVisible({ timeout: 60_000 });
-      await expect(max.page.locator('[data-testid="property-gallery"] [data-testid="photo-unavailable"]')).toHaveCount(5, { timeout: 400_000 });
+      await expect(max.page.locator('[data-testid^="gallery-grid-count-"] [data-testid="photo-unavailable"]')).toHaveCount(5, { timeout: 400_000 });
       metrics.allOfflineUnavailableAfterMs = Date.now() - unavailableT0;
       expect(await max.page.locator('[data-testid="property-gallery"] img').count(), 'no substitute image').toBe(0);
       await expect(max.page.getByTestId('photo-retry-btn').first()).toBeVisible();
