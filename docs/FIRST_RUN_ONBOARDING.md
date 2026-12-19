@@ -66,13 +66,15 @@ Invitations created before canonical builds (`schema < 2`), with a mismatched DN
 ### User-Facing Connection Diagnostics
 ![Connection Diagnostics](screenshots/standalone-08-connection-diagnostics.png)
 
-`ConnectionDiagnosticsPanel` shows plain-language status for:
+`ConnectionDiagnosticsPanel` shows an **Application readiness** summary and plain-language separated status for:
 - **HoloHomes connection**
+- **Participant identity** (local keystore key kept distinct from optional Flowsta verification)
 - **Test community membership**
 - **Wallet connection**
+- **Optional media service** (honestly shown as `Not configured (optional)` when absent; never blocks core stays or wallet settlement)
 - **Synchronisation state & last refresh timestamp**
 
-Recovery actions (**Reconnect**, **Retry setup**, **Resume onboarding**, **Refresh wallet**, and **View connection details**) appear contextually without exposing raw internal stack traces, private keys, or app tokens.
+Recovery actions (**Reconnect**, **Retry setup**, **Resume onboarding**, **Refresh wallet**, and **View connection details**) appear contextually without exposing raw internal stack traces, private keys, or app tokens. Expanding **View connection details** also lists any discovered optional application services. See [docs/LAUNCHER_SERVICE_ARCHITECTURE.md](LAUNCHER_SERVICE_ARCHITECTURE.md) for the extensible service contract.
 
 ### Mobile Responsive Layout (`390×844`)
 ![Mobile Travel Wallet](screenshots/standalone-09-mobile-wallet.png)

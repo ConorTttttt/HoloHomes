@@ -124,8 +124,14 @@ export interface StandaloneLauncherBridge {
   issueRuntimeSession(): Promise<StandaloneRuntimeSession>;
   runCreditCheck(): Promise<CreditCheckOutcome>;
   reconnect(): Promise<LauncherStatusSnapshot>;
+  // Optional service discovery methods (see docs/LAUNCHER_SERVICE_ARCHITECTURE.md)
+  listServices?(): Promise<ServiceStatusRecord[]>;
+  refreshServices?(): Promise<ServiceStatusRecord[]>;
+  connectService?(serviceId: string): Promise<ServiceConnectionDescriptor>;
 }
 ```
+
+See [docs/LAUNCHER_SERVICE_ARCHITECTURE.md](LAUNCHER_SERVICE_ARCHITECTURE.md) for the separated 7-component architecture and transport-agnostic optional service discovery (`--services-config`, `<dataDir>/services.json`, optional `network.json` `services`, and `/__hh_launcher/services*`).
 
 Required launcher host capabilities behind that bridge:
 1. Bundle or fetch the pinned `unyt.happ` alongside `holo_airbnb.happ` (Holochain `>= 0.7.1`).
@@ -188,5 +194,6 @@ Terminal 2 (Participant):
 ```bash
 npm run build -w ui
 node standalone/server.ts --data ./my-participant-data --port 48700 --happ dist/holo_airbnb.happ
+# Optional: --services-config ./services.json (or set HOLOHOMES_SERVICES_CONFIG)
 # Open http://127.0.0.1:48700/ (no URL parameters needed)
 ```
