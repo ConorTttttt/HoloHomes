@@ -156,6 +156,8 @@ export async function stubPhotonForLondon(context: BrowserContext): Promise<void
 export async function blockHttpImages(context: BrowserContext): Promise<string[]> {
   const refused: string[] = [];
   await context.route(/^https?:\/\/.*\.(png|jpe?g|webp|avif|gif)(\?.*)?$/i, route => {
+    // The map's own tile and icon-sprite images are not property photographs.
+    if (/^https:\/\/tiles\.openfreemap\.org\//.test(route.request().url())) return route.continue();
     refused.push(route.request().url());
     return route.abort();
   });
@@ -365,9 +367,15 @@ export async function inspectFullscreenGallery(page: Page, count: number, marker
   const seen: DisplayedImage[] = [];
   for (let i = 0; i < count; i++) {
     await expect(modal.getByTestId('fullscreen-photo-counter')).toContainText(`${i + 1}`, { timeout: 15_000 });
-    await expect(modal.locator('img[data-storage-ref]')).toHaveCount(1, { timeout: perPhotoTimeout });
-    const [img] = await inspectDisplayedImages(page, '[data-testid="fullscreen-gallery-modal"] img[data-storage-ref]', markers);
-    seen.push(img);
+    // The main photograph only: the thumbnail strip below it shows every photo's thumbnail variant.
+    await expect(modal.locator('[data-testid="fullscreen-photo-main"] img[data-storage-ref]')).toHaveCount(1, { timeout: perPhotoTimeout });
+    // Read the bytes the participant now sees; a swap between photos can revoke a URL mid-read, so retry.
+    let img: DisplayedImage | undefined;
+    await expect(async () => {
+      [img] = await inspectDisplayedImages(page, '[data-testid="fullscreen-photo-main"] img[data-storage-ref]', markers);
+      expect(img).toBeTruthy();
+    }).toPass({ timeout: 30_000, intervals: [500, 1000, 2000] });
+    seen.push(img!);
     if (i < count - 1) await modal.getByTestId('fullscreen-next-btn').click();
   }
   await modal.getByTestId('close-fullscreen-gallery').click();

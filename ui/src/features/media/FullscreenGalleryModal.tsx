@@ -193,12 +193,15 @@ export function FullscreenGalleryModal({
         }}
       >
         <div
+          data-testid="fullscreen-photo-main"
           className={`flex max-h-[68vh] w-full max-w-5xl items-center justify-center ${
             zoomed ? 'overflow-auto' : 'overflow-hidden'
           }`}
           onDoubleClick={() => setZoomed((z) => !z)}
         >
           <PhotoImg
+            // A new photo remounts: the previous photo's (revoked) object URL is never shown under the next caption.
+            key={current.storage_url}
             storageUrl={current.storage_url}
             alt={current.caption || listingTitle}
             loading="eager"

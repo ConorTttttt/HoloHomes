@@ -262,7 +262,8 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
         happPath: HOLOHOMES_HAPP,
         agentKey: key,
         networkSeed,
-        seedRoles: [HH_ROLE],
+        // A combined bundle (HH_HAPP=dist/holo_airbnb_media.happ) also seeds its media role: HH_SEED_ROLES=rentals,media.
+        seedRoles: process.env.HH_SEED_ROLES ? process.env.HH_SEED_ROLES.split(',').map(r => r.trim()).filter(Boolean) : [HH_ROLE],
       });
       holohomesDnaHash = b64(cellIdForRole(info, HH_ROLE)[0]);
       const hh = new HoloHomesClient(await connectApp(node.conductor.admin, node.conductor.appPort, `holohomes-${name}`));

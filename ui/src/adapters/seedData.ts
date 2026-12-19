@@ -53,6 +53,27 @@ const IMG = {
   ecoCabin: '/src/assets/images/eco_cabin_workspace_1796428412915.jpg',
 } as const;
 
+/**
+ * No demo content at all: the placeholder state a real standalone participant's page holds before its
+ * live session exists (it must never show sample listings or request their stock photographs).
+ */
+export function buildEmptyMockState(): PersistedMockState {
+  return {
+    version: SEED_STORAGE_VERSION,
+    listings: [],
+    photos: {},
+    bookings: [],
+    reviews: {},
+    identityLinks: {},
+    hostBlockedRanges: {},
+    savedListingHashes: [],
+    savedTripLists: [],
+    preferredCurrency: 'GBP',
+    privateProperties: {},
+    arrivalAcknowledgements: {},
+  };
+}
+
 export type PersistedMockState = {
   version: number;
   listings: ListingView[];
