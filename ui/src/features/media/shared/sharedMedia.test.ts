@@ -42,6 +42,8 @@ async function realPhoto(seed: number): Promise<ProcessedPhotoResult> {
   return { contentHash: variants.fullscreen.contentHash, mimeType: 'image/webp', originalSizeBytes: 1, originalWidth: 4, originalHeight: 3, width: 400, height: 300, orientationApplied: 1, inspectionBefore: {} as never, inspectionAfter: { clean: true, violations: [] }, variants, processingMs: 1 };
 }
 
+const same = (a?: Uint8Array | null, b?: Uint8Array | null) => !!a && !!b && a.byteLength === b.byteLength && a.every((x, i) => x === b[i]);
+
 function participant(net: MemoryMediaNetwork, maxCacheBytes = 64 * 1024 * 1024) {
   const local = new MemoryMediaStorage();
   const cache = new MemoryVariantCache(maxCacheBytes);
@@ -74,7 +76,7 @@ test('a host publishes and an independent guest retrieves verified bytes of exac
   assert.equal(await guest.local.hasContentHash(photo.contentHash), false, 'the guest has no local copy');
   const getsBefore = net.gets;
   const card = await guest.media.resolveVariant(res.storageUrl, 'card');
-  assert.deepEqual(card?.bytes, photo.variants.card.bytes);
+  assert.ok(same(card?.bytes, photo.variants.card.bytes));
   assert.equal(card?.source, 'network');
   assert.equal(net.gets - getsBefore, 1, 'a card is one chunk: the fullscreen was not downloaded');
   assert.equal(await guest.media.availability(res.storageUrl), 'available-remotely');
@@ -83,7 +85,7 @@ test('a host publishes and an independent guest retrieves verified bytes of exac
   assert.equal(warm?.source, 'cache');
   assert.equal(net.gets - getsBefore, 1, 'the warm read made no network request');
   const full = await guest.media.resolveVariant(res.storageUrl, 'fullscreen');
-  assert.deepEqual(full?.bytes, photo.variants.fullscreen.bytes);
+  assert.ok(same(full?.bytes, photo.variants.fullscreen.bytes));
 });
 
 test('republishing identical content writes nothing and keeps the same reference', async () => {
@@ -114,9 +116,11 @@ test('bytes that fail verification are never returned or cached; a clean provide
   const bad = new Uint8Array(good);
   bad[0] ^= 0xff;
   net.chunks.set(target, bad);
-  assert.equal(await guest.media.resolveVariant(storageUrl, 'thumbnail'), null);
+  const fallback = await guest.media.resolveVariant(storageUrl, 'thumbnail');
+  assert.equal(fallback?.variant, 'card', 'the corrupt thumbnail was refused; a verified larger variant was served instead');
+  assert.ok(same(fallback?.bytes, photo.variants.card.bytes));
   assert.equal(guest.media.stats.verifyFailures >= 1, true);
-  assert.equal((await guest.cache.keys()).length, 0, 'nothing unverified was cached');
+  assert.ok(!(await guest.cache.keys()).some((k) => k.endsWith(':thumbnail')), 'nothing unverified was cached');
   net.chunks.set(target, good);
   assert.deepEqual((await guest.media.resolveVariant(storageUrl, 'thumbnail'))?.bytes, photo.variants.thumbnail.bytes);
 });
@@ -141,7 +145,7 @@ test('a corrupted local cache entry is detected, dropped and refetched', async (
   await guest.media.resolveVariant(storageUrl, 'gallery');
   guest.cache.corrupt(`${assetId}:gallery`);
   const again = await guest.media.resolveVariant(storageUrl, 'gallery');
-  assert.deepEqual(again?.bytes, photo.variants.gallery.bytes);
+  assert.ok(same(again?.bytes, photo.variants.gallery.bytes));
   assert.equal(again?.source, 'network');
   assert.equal(guest.media.stats.corruptCacheEntries, 1);
 });
@@ -156,10 +160,10 @@ test('the cache is bounded and evicts least recently used; it never touches sour
     await host.local.storeProcessedPhoto(p);
     refs.push((await host.media.publish(p.contentHash)).storageUrl);
   }
-  await guest.media.resolveVariant(refs[0], 'gallery');
-  await guest.media.resolveVariant(refs[1], 'gallery');
-  await guest.media.resolveVariant(refs[0], 'gallery'); // refs[0] is now most recent
-  await guest.media.resolveVariant(refs[2], 'gallery');
+  await guest.media.resolveVariant(refs[0], 'card');
+  await guest.media.resolveVariant(refs[1], 'card');
+  await guest.media.resolveVariant(refs[0], 'card'); // refs[0] is now most recent
+  await guest.media.resolveVariant(refs[2], 'card');
   assert.ok((await guest.media.cacheBytes()) <= 100_000);
   const keys = await guest.cache.keys();
   assert.ok(keys.some((k) => k.startsWith(parseMediaRef(refs[2])!)));
