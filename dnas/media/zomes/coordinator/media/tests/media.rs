@@ -2,7 +2,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use holochain::prelude::*;
 use holochain::sweettest::*;
 use media::{AssetAudit, GetChunkOutput, PublishManifestOutput, PutChunkInput, PutChunkOutput};
 use media_integrity::*;
@@ -12,7 +11,7 @@ async fn setup(agents: usize) -> (SweetConductorBatch, Vec<SweetCell>) {
     let dna_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../workdir/media.dna");
     let dna_file = SweetDnaFile::from_bundle(&dna_path).await.unwrap();
     let apps = conductors.setup_app("media", &[dna_file]).await.unwrap();
-    (conductors, apps.cells_flattened().into_iter().cloned().collect())
+    (conductors, apps.cells_flattened().into_iter().collect())
 }
 
 fn photo(seed: u8, len: usize) -> Vec<u8> {
@@ -183,7 +182,7 @@ async fn the_photo_survives_the_publisher_going_offline() {
     let got = retrieve_eventually(&conductors[1], &cells[1], &p.manifest.asset_id, "gallery").await;
     assert_eq!(got, big);
     // Wait until the replica holds the data locally as an authority, not just in a request cache.
-    await_consistency(60, [&cells[0], &cells[1]]).await.unwrap();
+    await_consistency([&cells[0], &cells[1]]).await.unwrap();
 
     // The original host stops. Its conductor is not used again.
     conductors[0].shutdown().await;
