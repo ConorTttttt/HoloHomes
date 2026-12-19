@@ -26,6 +26,7 @@ import { CURRENCY_OPTIONS, type CurrencyCode } from '../../lib/currency';
 import { vaultStatusText } from '../../identity';
 import { formatExactAmount } from '../payment/paymentMath';
 import type { ExperiencePreference, OnboardingPreferences } from '../onboarding/onboardingTypes';
+import type { ConnectionDiagnosticsSnapshot } from '../wallet/walletConnectionTypes';
 import type { WalletSnapshot } from '../wallet/walletTypes';
 
 export interface AccountDashboardProps {
@@ -39,6 +40,7 @@ export interface AccountDashboardProps {
   onboardingPreferences: OnboardingPreferences;
   walletSnapshot: WalletSnapshot | null;
   walletLoading: boolean;
+  diagnostics?: ConnectionDiagnosticsSnapshot;
   isMockMode: boolean;
   latencyMs: number;
   drawIndexCells: boolean;
@@ -66,6 +68,7 @@ export function AccountDashboard({
   onboardingPreferences,
   walletSnapshot,
   walletLoading,
+  diagnostics,
   isMockMode,
   latencyMs,
   drawIndexCells,
@@ -205,9 +208,26 @@ export function AccountDashboard({
             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
-            <span>Reopen welcome guide</span>
+            <span>{diagnostics?.canResumeOnboarding ? 'Resume setup wizard' : 'Reopen welcome guide'}</span>
           </button>
         </div>
+
+        {diagnostics && (
+          <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6]/70 p-3 text-xs sm:grid-cols-3">
+            <div>
+              <span className="text-[#6B625C]">Participant: </span>
+              <span className="font-semibold text-[#231D1A]">{diagnostics.identityLabel}</span>
+            </div>
+            <div>
+              <span className="text-[#6B625C]">Community: </span>
+              <span className="font-semibold text-[#231D1A]">{diagnostics.communityLabel}</span>
+            </div>
+            <div>
+              <span className="text-[#6B625C]">Wallet: </span>
+              <span className="font-semibold text-[#231D1A]">{diagnostics.walletLabel}</span>
+            </div>
+          </div>
+        )}
 
         {/* Optional technical details */}
         <div className="border-t border-[#E8E2D9] pt-3">
@@ -421,8 +441,9 @@ export function AccountDashboard({
           </div>
 
           <p className="text-xs leading-relaxed text-[#6B625C]">
-            Linking a Flowsta Vault identity attaches cryptographic verification to your guest
-            reviews and host profile. It does not perform government KYC checks.
+            Your HoloHomes &amp; Travel Wallet identity is stored locally in your Holochain keystore.
+            Linking a Flowsta Vault identity is separate and optional—it adds cryptographic continuity
+            to your guest reviews and host profile without replacing your app identity or performing KYC.
           </p>
 
           {!isVerified ? (

@@ -1,12 +1,19 @@
 import { useState } from 'react';
 import { FlaskConical, Wallet } from 'lucide-react';
+import { ConnectionDiagnosticsPanel } from './ConnectionDiagnosticsPanel';
 import { EscrowSummary } from './EscrowSummary';
 import { PendingPayoutsCard } from './PendingPayoutsCard';
+import { TestCreditOnboardingCard } from './TestCreditOnboardingCard';
 import { TransactionDetails } from './TransactionDetails';
 import { WalletActivity } from './WalletActivity';
 import { WalletConnectionStatus } from './WalletConnectionStatus';
 import { WALLET_FIXTURE_LIST } from './walletFixtures';
 import { WalletOverview } from './WalletOverview';
+import type {
+  ConnectionDiagnosticsSnapshot,
+  CreditCheckOutcome,
+  WalletConnectionStatusSnapshot,
+} from './walletConnectionTypes';
 import type {
   PayoutCollectionProgress,
   PayoutCollectionResult,
@@ -26,6 +33,13 @@ export interface WalletPageProps {
   isCollectingPayouts?: boolean;
   collectionProgress?: PayoutCollectionProgress | null;
   lastCollectionResult?: PayoutCollectionResult | null;
+  connectionStatus?: WalletConnectionStatusSnapshot;
+  diagnostics?: ConnectionDiagnosticsSnapshot;
+  connectionBusy?: boolean;
+  onReconnect?: () => void;
+  onRetrySetup?: () => void;
+  onResumeOnboarding?: () => void;
+  onRequestTestCredits?: () => Promise<CreditCheckOutcome>;
   onCollectPayouts?: () => void;
   onSelectMockScenario: (scenario: WalletFixtureId | null) => void;
   onRefresh: () => void;
@@ -50,6 +64,13 @@ export function WalletPage({
   isCollectingPayouts = false,
   collectionProgress = null,
   lastCollectionResult = null,
+  connectionStatus,
+  diagnostics,
+  connectionBusy = false,
+  onReconnect,
+  onRetrySetup,
+  onResumeOnboarding,
+  onRequestTestCredits,
   onCollectPayouts,
   onSelectMockScenario,
   onRefresh,
@@ -134,8 +155,21 @@ export function WalletPage({
         isLoading={isLoading}
         isRefreshing={isRefreshing}
         isStale={isStale}
+        canSetupWallet={Boolean(connectionStatus?.bridgeAvailable)}
+        onSetupWallet={onResumeOnboarding}
         onRetry={onRefresh}
       />
+
+      {diagnostics && (
+        <ConnectionDiagnosticsPanel
+          diagnostics={diagnostics}
+          isBusy={connectionBusy || isRefreshing}
+          onRefreshWallet={onRefresh}
+          onReconnect={onReconnect}
+          onRetrySetup={onRetrySetup}
+          onResumeOnboarding={onResumeOnboarding}
+        />
+      )}
 
       {/* Balances, Payout Collection, Escrow Summary, and Activity when connected or errored with partial currencies */}
       {snapshot && (snapshot.status === 'connected' || snapshot.currencies.length > 0) && (
@@ -145,6 +179,15 @@ export function WalletPage({
             selectedCurrency={filters.currency}
             onSelectCurrency={handleSelectCurrency}
           />
+
+          {connectionStatus && !snapshot.isMockPreview && (
+            <TestCreditOnboardingCard
+              walletSnapshot={snapshot}
+              creditStatus={connectionStatus.creditStatus}
+              appliedCreditLimits={connectionStatus.appliedCreditLimits}
+              onRequestTestCredits={onRequestTestCredits}
+            />
+          )}
 
           {onCollectPayouts && (
             <PendingPayoutsCard

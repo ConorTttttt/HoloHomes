@@ -39,5 +39,9 @@ export default defineConfig({
       name: 'live',
       testMatch: /live-.*\.spec\.ts/,
     },
+    {
+      name: 'standalone-live',
+      testMatch: /standalone-live-.*\.spec\.ts/,
+    },
   ],
 });
