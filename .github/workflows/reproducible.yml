@@ -19,6 +19,8 @@ on:
       - 'scripts/build-canonical.sh'
       - 'scripts/canonical-env.sh'
       - 'scripts/release.mjs'
+      - 'scripts/media-release.mjs'
+      - 'workdir-media/**'
       - 'workdir/**'
       - '.github/workflows/reproducible.yml'
   workflow_dispatch:
@@ -70,6 +72,9 @@ jobs:
             ${{ matrix.checkout }}/dist/rentals.dna
             ${{ matrix.checkout }}/dist/wasm/*.wasm
             ${{ matrix.checkout }}/dist/holohomes-manifest.json
+            ${{ matrix.checkout }}/dist/holo_airbnb_media.happ
+            ${{ matrix.checkout }}/dist/media.dna
+            ${{ matrix.checkout }}/dist/media-manifest.json
           retention-days: 7
 
   # A build outside Nix: rustup's 1.99.0 on the runner image, another user directory layout.
@@ -91,7 +96,7 @@ jobs:
           HH_CANONICAL_STRICT: '1'
           CARGO_TARGET_DIR: ${{ runner.temp }}/rustup-target
         run: npm run build:zomes
-      - run: mkdir -p wasm && cp "$RUNNER_TEMP"/rustup-target/wasm32-unknown-unknown/release/{rentals_integrity,agent_linking_integrity,rentals,agent_linking}.wasm wasm/
+      - run: mkdir -p wasm && cp "$RUNNER_TEMP"/rustup-target/wasm32-unknown-unknown/release/{rentals_integrity,agent_linking_integrity,rentals,agent_linking,media_integrity,media}.wasm wasm/
       - uses: actions/upload-artifact@v4
         with:
           name: repro-rustup
@@ -116,6 +121,8 @@ jobs:
           path: builds
       - name: Byte-compare the two Nix builds
         run: nix develop -c node scripts/release.mjs compare builds/repro-nix-ubuntu-24.04 builds/repro-nix-ubuntu-22.04 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+      - name: Byte-compare the two Nix builds' media DNA and combined hApp
+        run: nix develop -c node scripts/media-release.mjs compare builds/repro-nix-ubuntu-24.04 builds/repro-nix-ubuntu-22.04 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
       - name: Byte-compare the rustup build's wasm with the Nix build's
         run: |
           set -o pipefail
@@ -124,6 +131,8 @@ jobs:
           diff nix.sums rustup.sums && echo "rustup wasm identical to the Nix build's" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: DNA identity (fails on any unexpected change)
         run: nix develop -c npm run verify:dna -- --dist builds/repro-nix-ubuntu-24.04 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
+      - name: Media DNA identity (experimental; fails on any unexpected change)
+        run: nix develop -c node scripts/media-release.mjs verify --dist builds/repro-nix-ubuntu-24.04 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"; exit "${PIPESTATUS[0]}"
       # An intended DNA change edits release/dna-identity.json by hand in the same pull request
       # (docs/DNA_VERSIONING.md); make that visible to reviewers.
       - name: Declared DNA identity change

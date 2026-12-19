@@ -57,6 +57,10 @@ jobs:
         run: cargo fmt -p rentals -p agent_linking --check
       - name: Pure crate tests (geo, identity attestation)
         run: cargo test -p geo_utils -p identity_attestation
+      # Content addressing, chunk/manifest limits and the shared public-image test vector of the
+      # optional media DNA (its multi-conductor Sweettests run in integration.yml).
+      - name: Media integrity unit tests
+        run: cargo test -p media_integrity --lib
       - name: Coordinator unit tests (lifecycle, quotes, shared financial fixture)
         run: cargo test -p rentals --lib
       # Canonical flags and path remapping; refuses a different compiler. The DNA identity itself is
