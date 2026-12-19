@@ -7,5 +7,5 @@
   "rentalsDnaHash": "uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy",
   "rentalsIntegritySha256": "bd6032fd5777ac2592425afcff52654c6a422a0cd3cf330805a26d77591403f4",
   "toolchain": { "rustc": "1.99.0 (b940084d7 2026-09-28)", "target": "wasm32-unknown-unknown", "hc": "0.7.0 pack, holochain 0.7.1" },
-  "note": "Experimental. Not a release identity; do not copy into release/dna-identity.json. Reproducibility across independent checkouts has not yet been verified for this DNA."
+  "note": "Experimental. Not a release identity; do not copy into release/dna-identity.json. Reproducibility verified 2026-12-19: two independent checkouts (different paths and target dirs) built byte-identical wasm: media_integrity sha256 797dea6c8c9ba985bac5dae59723562aeebf10ce30e54ee766ef6ff3eeeac927, media sha256 bd64fb61572f1468e5b6d274149a88a25b4771cdecc56bdb523a6f627e257b2a."
 }
