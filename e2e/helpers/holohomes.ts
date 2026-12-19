@@ -119,22 +119,25 @@ export async function discoverListing(
   title: string,
   hubLabel = 'London',
 ): Promise<void> {
-  await navigateView(page, 'Explore');
-  const clearBtn = page.getByRole('button', { name: 'Clear destination' });
-  if (await waitVisible(clearBtn, 2000)) {
-    await clearBtn.click();
-  } else {
-    await page.locator('#search-destination').click();
-  }
-  await page.getByRole('button', { name: hubLabel, exact: true }).first().click();
-
-  const expandBtn = page.getByRole('button', { name: /Expand to regional \(500 km\)/i });
-  if (await waitVisible(expandBtn, 4000)) {
-    await expandBtn.click();
-  }
-
   const listingHeading = page.getByRole('heading', { name: title }).first();
-  await expect(listingHeading).toBeVisible({ timeout: 25_000 });
+  // A search is one query. On a multi-conductor network a listing published moments ago may reach this
+  // participant after that query, so the search is repeated (bounded) rather than waited on once.
+  await expect(async () => {
+    await navigateView(page, 'Explore');
+    const clearBtn = page.getByRole('button', { name: 'Clear destination' });
+    if (await waitVisible(clearBtn, 2000)) {
+      await clearBtn.click();
+    } else {
+      await page.locator('#search-destination').click();
+    }
+    await page.getByRole('button', { name: hubLabel, exact: true }).first().click();
+
+    const expandBtn = page.getByRole('button', { name: /Expand to regional \(500 km\)/i });
+    if (await waitVisible(expandBtn, 4000)) {
+      await expandBtn.click();
+    }
+    await expect(listingHeading).toBeVisible({ timeout: 25_000 });
+  }).toPass({ timeout: Number(process.env.HH_DISCOVERY_TIMEOUT_MS ?? 90_000), intervals: [2000] });
   await listingHeading.click();
   await expect(page.getByRole('heading', { name: title })).toBeVisible();
 }
