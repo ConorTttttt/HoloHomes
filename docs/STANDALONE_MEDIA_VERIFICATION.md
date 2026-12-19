@@ -28,6 +28,9 @@ hash, is unchanged. Each network's seeded media DNA hash differs per network, by
 
 `e2e/tests/standalone-live-media.spec.ts`, run by `scripts/e2e-standalone-media.sh` (6 GB cap).
 **Passed in run `media-accept-11` (11.4 min): all 26 steps and B0–B3.**
+Repeated on the final source (`b091735`) as run `media-accept-12` (11.3 min): **passed again**. Figures below are
+run 11. Run 12 differed most in B2: the full gallery arrived 147.1 s after the provider restart (run 11: 58.3 s),
+inside the 96–168 s arc re-declaration range of section 3. The wallet was back 24.9 s after the restart.
 
 Fixtures: five 3840×2160 JPEGs (0.8–3.2 MB) re-encoded by `e2e/media-live/make-real-photos.py` with sensitive
 EXIF: camera make and model, owner name, body serial number, GPS. Each went through the real
