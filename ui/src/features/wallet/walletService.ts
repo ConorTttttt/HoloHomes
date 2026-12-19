@@ -6,7 +6,9 @@ import type {
 } from '../../adapters/HoloHomesAdapter';
 import {
   currentDevnet,
+  currentStandaloneSession,
   getEscrowSession,
+  getSessionNetworkMeta,
   resetEscrowSession,
   type EscrowSession,
 } from '../../unyt/session';
@@ -151,26 +153,28 @@ export async function loadWalletSnapshot(
   }
 
   if (!session) {
-    const devnetConfigured = !deps?.getSession && Boolean(currentDevnet());
+    const devnetConfigured =
+      !deps?.getSession && (Boolean(currentDevnet()) || Boolean(currentStandaloneSession()));
+    const networkMeta = !deps?.getSession ? getSessionNetworkMeta() : null;
     return {
       agentKey,
       status: devnetConfigured ? 'disconnected' : 'no_wallet',
       isMockPreview: false,
       mockScenarioId: null,
-      networkName: devnetConfigured ? currentDevnet()?.info.network.name ?? null : null,
-      isTestNetwork: devnetConfigured,
+      networkName: devnetConfigured ? networkMeta?.networkName ?? null : null,
+      isTestNetwork: devnetConfigured ? Boolean(networkMeta?.testNetwork) : false,
       currencies: [],
       balancesByCurrency: {},
       escrowItems: [],
       incomingPayouts: [],
       transactions: [],
       historyScopeLabel: devnetConfigured
-        ? 'Could not reach the Unyt devnet conductor. Ensure it is running and retry.'
+        ? 'Could not reach your Unyt wallet node. Ensure it is running and retry.'
         : 'Connect to a HoloHomes network with Unyt enabled to view ledger balances and escrow history.',
       historyAvailable: false,
       lastRefreshedAt: null,
       errorMessage: devnetConfigured
-        ? 'Your Unyt devnet connection is offline. Start the devnet and click Retry to reconnect.'
+        ? 'Your Unyt wallet connection is offline. Reconnect or click Retry to restore your session.'
         : null,
     };
   }
