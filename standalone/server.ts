@@ -92,6 +92,8 @@ async function main() {
   const uiDistDir = path.resolve(arg('--ui-dist') ?? path.join(REPO_ROOT, 'ui', 'dist'));
   const happPath = arg('--happ') ? path.resolve(arg('--happ')!) : undefined;
   const manifestPath = arg('--manifest') ? path.resolve(arg('--manifest')!) : undefined;
+  // Optional combined rentals+media hApp; --no-media installs the rentals-only hApp for new participants.
+  const mediaHappPath = process.argv.includes('--no-media') ? null : arg('--media-happ') ? path.resolve(arg('--media-happ')!) : undefined;
   const invitePath = arg('--invite') ? path.resolve(arg('--invite')!) : undefined;
   const servicesConfigRaw = arg('--services-config') ?? process.env.HOLOHOMES_SERVICES_CONFIG;
   const servicesConfigPath = servicesConfigRaw ? path.resolve(servicesConfigRaw) : undefined;
@@ -105,6 +107,7 @@ async function main() {
     dataDir,
     happPath,
     manifestPath,
+    mediaHappPath,
     preloadedInvitePath: invitePath,
     servicesConfigPath,
   });

@@ -90,6 +90,10 @@ export interface ServiceDiscoveryContext {
   network: NetworkDescriptorV2 | null;
   agentPubKey: string | null;
   installedApps: AppInfo[];
+  /** The participant's own HoloHomes app, when provisioned. */
+  participantAppId?: string | null;
+  /** The media cell DNA hash the joined network expects (network.json `media.dnaHash`). */
+  expectedMediaDnaHash?: string | null;
 }
 
 export interface ServiceDiscoveryAdapter {
@@ -294,6 +298,8 @@ export class ConductorOptionalCellAdapter implements ServiceDiscoveryAdapter {
 
     // Reconcile with docs/MEDIA_LAUNCHER_INTERFACE.md: auto-discover an optional provisioned
     // `media` role on any installed HoloHomes app without hardcoding a media DNA hash.
+    // The expected media DNA hash comes from the joined network's descriptor, so another media version is
+    // reported as incompatible rather than used.
     for (const app of ctx.installedApps) {
       if (!app.installed_app_id.startsWith('holohomes-')) continue;
       if (!hasProvisionedRole(app, 'media')) continue;
@@ -303,11 +309,26 @@ export class ConductorOptionalCellAdapter implements ServiceDiscoveryAdapter {
         'Shared media cell',
         app.installed_app_id,
         'media',
-        undefined,
+        ctx.expectedMediaDnaHash ?? undefined,
         true,
         false,
         { role: 'media', writeLaneIsolated: true },
       );
+    }
+    // The network offers shared media but this participant's app was installed without the media role
+    // (before media, or from the rentals-only bundle). Reported, never "repaired" by reinstalling.
+    const own = ctx.participantAppId ? ctx.installedApps.find(a => a.installed_app_id === ctx.participantAppId) : undefined;
+    if (ctx.expectedMediaDnaHash && own && !hasProvisionedRole(own, 'media') && !seenIds.has('holohomes-media-role')) {
+      seenIds.add('holohomes-media-role');
+      configs.push({
+        serviceId: 'holohomes-media-role',
+        capability: 'media',
+        displayName: 'Shared media cell',
+        required: false,
+        source: 'conductor_discovery',
+        transport: { kind: 'holochain_cell', appId: own.installed_app_id, roleName: 'media', dnaHash: ctx.expectedMediaDnaHash, sameAgentKey: true },
+        metadata: { role: 'media', writeLaneIsolated: true, mediaCondition: 'role_absent' },
+      });
     }
 
     return configs;
@@ -600,6 +621,14 @@ export class OptionalServiceRegistry {
 
   listServices(): ServiceStatusRecord[] {
     return this.lastStatuses.map(s => ({ ...s }));
+  }
+
+  /** Refines a discovered service's status with facts only the launcher has (e.g. media peers). */
+  annotate(serviceId: string, patch: Partial<Pick<ServiceStatusRecord, 'state' | 'healthy' | 'message' | 'metadata'>>): void {
+    const i = this.lastStatuses.findIndex(s => s.serviceId === serviceId);
+    if (i < 0) return;
+    const prev = this.lastStatuses[i];
+    this.lastStatuses[i] = { ...prev, ...patch, metadata: { ...(prev.metadata ?? {}), ...(patch.metadata ?? {}) } };
   }
 
   getMediaStatus(): ServiceStatusRecord {

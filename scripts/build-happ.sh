@@ -42,3 +42,5 @@ fi
 hc app pack workdir --recursive
 # The optional shared-media hApp (rentals + media roles). The rentals-only hApp above is unchanged.
 hc app pack workdir-media --recursive
+# The media-only provider hApp (docs/MEDIA_PROVIDER_GUIDE.md): the same media DNA, no rentals role.
+hc app pack workdir-media-provider

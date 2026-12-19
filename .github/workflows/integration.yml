@@ -19,6 +19,8 @@ on:
       - 'package*.json'
       - 'scripts/**'
       - 'e2e/media-live/**'
+      - 'standalone/**'
+      - 'workdir-media-provider/**'
       - 'ui/src/features/media/shared/**'
       - '.github/workflows/integration.yml'
   schedule:
@@ -103,6 +105,7 @@ jobs:
             dist/build-info.json
             dist/SHA256SUMS
             dist/holo_airbnb_media.happ
+            dist/holo_airbnb_media_provider.happ
             dist/media.dna
             dist/media-manifest.json
             dist/MEDIA_SHA256SUMS

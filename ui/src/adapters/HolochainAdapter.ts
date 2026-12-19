@@ -939,7 +939,7 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
   }
 
   getMediaStorageCapabilities(): MediaStorageCapabilities {
-    return sharedMediaCapabilities(this.sharedMedia.hasTransport);
+    return sharedMediaCapabilities(this.sharedMedia.hasTransport, this.api.mediaRole);
   }
 
   // ---------------------------------------------------------------------------

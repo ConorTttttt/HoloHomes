@@ -145,6 +145,8 @@ export interface StandaloneRuntimeSession {
     codeTemplate: string;
     escrowServices: Record<string, string>;
     executor: string;
+    /** The media cell DNA hash the community expects (absent: no shared photographs). */
+    media?: { dnaHash: string; dnaIdentity: string } | null;
   };
   holohomes: RuntimeAppPayload;
   unyt: RuntimeAppPayload;

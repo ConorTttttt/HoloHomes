@@ -18,7 +18,18 @@ export function preferNetworkReferences<T extends { storage_url: string; content
   return [...byHash.values()];
 }
 
-export function sharedMediaCapabilities(hasNetwork: boolean): MediaStorageCapabilities {
+export function sharedMediaCapabilities(hasNetwork: boolean, role: 'present' | 'absent' | 'incompatible' = hasNetwork ? 'present' : 'absent'): MediaStorageCapabilities {
+  if (!hasNetwork && role === 'incompatible') {
+    return {
+      backendId: 'indexeddb-local-v2',
+      crossAgentRetrieval: false,
+      crossDeviceRetrieval: false,
+      supportsVariants: true,
+      durableAcrossBrowserClear: false,
+      description:
+        'This installation’s shared-photo component is a different version from the community’s, so it is not used: photographs stay in this browser and others cannot see them. Bookings and payments are unaffected, and nothing was reinstalled.',
+    };
+  }
   return hasNetwork
     ? {
         backendId: 'shared-media-dna-v1',

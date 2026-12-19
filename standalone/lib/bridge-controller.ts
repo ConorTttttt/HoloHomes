@@ -37,6 +37,8 @@ import {
   validateParticipantHandle,
   type InviteValidationResult,
   type NetworkDescriptorV2,
+  planMediaInstall,
+  type MediaInstallPlan,
 } from './invite.ts';
 import {
   buildLauncherArchitectureSnapshot,
@@ -62,6 +64,9 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
+const MEDIA_ROLE = 'media';
+/** The trusted local record of the experimental media DNA (scripts/media-release.mjs verifies builds against it). */
+const MEDIA_IDENTITY_FILE = path.join(REPO_ROOT, 'release', 'experimental', 'shared-media-dna-identity.json');
 
 export type BridgeConnectionState =
   | 'NoWallet'
@@ -125,6 +130,8 @@ export interface StandaloneRuntimeSession {
     codeTemplate: string;
     escrowServices: Record<string, string>;
     executor: string;
+    /** The media cell DNA hash this community expects, when it offers shared photographs. */
+    media?: { dnaHash: string; dnaIdentity: string } | null;
   };
   holohomes: RuntimeAppPayload;
   unyt: RuntimeAppPayload;
@@ -170,6 +177,13 @@ export interface BridgeStatusResponse {
   expectedDna: ExpectedDnaIdentityInfo;
   networkTuning: NetworkTuningSummary;
   localHappSha256: string;
+  /** The optional shared-media bundle on this installation and what the last setup did with it. */
+  media: {
+    localBundleSha256: string | null;
+    bundleProblem: string | null;
+    expectedDnaIdentity: string | null;
+    lastPlan: MediaInstallPlan | null;
+  };
   creditStatus: CreditOnboardingStatus;
   appliedCreditLimits: Record<string, string>;
   provisioningProgress: ProvisioningProgress | null;
@@ -186,6 +200,8 @@ export interface BridgeStatusResponse {
 export interface BridgeControllerOptions {
   dataDir: string;
   happPath?: string;
+  /** The combined rentals+media hApp (default dist/holo_airbnb_media.happ when present); null disables media. */
+  mediaHappPath?: string | null;
   manifestPath?: string;
   preloadedInvitePath?: string;
   servicesConfigPath?: string;
@@ -210,6 +226,47 @@ function loadExpectedDnaIdentity(): ExpectedDnaIdentityInfo {
     experimental: resolveIsExperimental(file),
     sourceLabel: resolveIdentityLabel(file),
   };
+}
+
+/**
+ * The optional combined rentals+media hApp: an explicit path (or HOLOHOMES_MEDIA_HAPP), else
+ * holo_airbnb_media.happ beside the rentals hApp or in dist/. When a media-manifest.json is beside it,
+ * its checksum and rentals DNA must match; any problem disables media for new installs only.
+ */
+function resolveMediaBundle(
+  explicit: string | null | undefined,
+  rentalsHappPath: string,
+): { path: string | null; sha256: string | null; problem: string | null; expectedDnaIdentity: string | null } {
+  let expectedDnaIdentity: string | null = null;
+  try {
+    const identity = JSON.parse(readFileSync(process.env.HOLOHOMES_MEDIA_IDENTITY_FILE ?? MEDIA_IDENTITY_FILE, 'utf8'));
+    if (identity.experimental === true && typeof identity.dnaHash === 'string') expectedDnaIdentity = identity.dnaHash;
+  } catch {
+    expectedDnaIdentity = null;
+  }
+  if (explicit === null) return { path: null, sha256: null, problem: 'media disabled by configuration', expectedDnaIdentity };
+  const requested = explicit ?? process.env.HOLOHOMES_MEDIA_HAPP;
+  const candidates = requested
+    ? [path.resolve(requested)]
+    : [path.join(path.dirname(rentalsHappPath), 'holo_airbnb_media.happ'), path.join(REPO_ROOT, 'dist', 'holo_airbnb_media.happ')];
+  const file = candidates.find(f => existsSync(f));
+  if (!file) return { path: null, sha256: null, problem: requested ? `no media hApp at ${requested}` : null, expectedDnaIdentity };
+  const sha256 = sha256File(file);
+  const manifestFile = path.join(path.dirname(file), 'media-manifest.json');
+  if (existsSync(manifestFile)) {
+    try {
+      const m = JSON.parse(readFileSync(manifestFile, 'utf8'));
+      if (m.combinedHapp?.sha256 !== sha256) {
+        return { path: null, sha256: null, problem: `${file} is not the hApp its media manifest describes`, expectedDnaIdentity };
+      }
+      if (expectedDnaIdentity && m.dna?.hash !== expectedDnaIdentity) {
+        return { path: null, sha256: null, problem: `media DNA ${m.dna?.hash} is not the expected ${expectedDnaIdentity}`, expectedDnaIdentity };
+      }
+    } catch (err) {
+      return { path: null, sha256: null, problem: `unreadable media manifest: ${err instanceof Error ? err.message : String(err)}`, expectedDnaIdentity };
+    }
+  }
+  return { path: file, sha256, problem: null, expectedDnaIdentity };
 }
 
 function readNetworkTuning(): NetworkTuningSummary {
@@ -289,6 +346,12 @@ export class StandaloneBridgeController {
   private readonly preloadedInvitePath?: string;
   private readonly servicesConfigPath?: string;
   private readonly serviceRegistry: OptionalServiceRegistry;
+  /** The combined rentals+media bundle, or null (media unavailable for new installs). */
+  readonly mediaHappPath: string | null;
+  readonly localMediaHappSha256: string | null;
+  private readonly expectedMediaDnaIdentity: string | null;
+  private mediaBundleProblem: string | null = null;
+  private lastMediaPlan: MediaInstallPlan | null = null;
 
   private conductor: LocalConductor | null = null;
   private installedAppsCache: AppInfo[] = [];
@@ -325,6 +388,12 @@ export class StandaloneBridgeController {
     this.localHappSha256 = sha256File(this.happPath);
     this.networkTuning = readNetworkTuning();
     verifyBuildManifestIfPresent(opts.manifestPath, this.happPath, this.localHappSha256, this.expectedDna);
+    // Optional media bundle: problems disable media for new installs and never stop the launcher.
+    const media = resolveMediaBundle(opts.mediaHappPath, this.happPath);
+    this.mediaHappPath = media.path;
+    this.localMediaHappSha256 = media.sha256;
+    this.mediaBundleProblem = media.problem;
+    this.expectedMediaDnaIdentity = media.expectedDnaIdentity;
     this.preloadedInvitePath = opts.preloadedInvitePath;
     this.servicesConfigPath = opts.servicesConfigPath ? path.resolve(opts.servicesConfigPath) : undefined;
     this.serviceRegistry = new OptionalServiceRegistry(opts.serviceAdapters);
@@ -338,15 +407,66 @@ export class StandaloneBridgeController {
       network: this.network,
       agentPubKey: this.profile?.agentPubKey ?? null,
       installedApps: this.installedAppsCache,
+      participantAppId: this.profile?.holohomesAppId ?? null,
+      expectedMediaDnaHash: this.network?.media?.dnaHash ?? null,
     };
   }
 
   private async refreshOptionalServicesInternal(): Promise<ServiceStatusRecord[]> {
     try {
-      return await this.serviceRegistry.discoverAll(this.getServiceDiscoveryContext());
+      await this.serviceRegistry.discoverAll(this.getServiceDiscoveryContext());
+      await this.annotateMediaStatus();
+      return this.serviceRegistry.listServices();
     } catch (err) {
       this.log(`optional service discovery skipped: ${err instanceof Error ? err.message : String(err)}`);
       return this.serviceRegistry.listServices();
+    }
+  }
+
+  /**
+   * Plain-language media states (docs/STANDALONE_MEDIA_VERIFICATION.md): available, synchronising (cell
+   * installed, no other media peer known yet), unavailable, role absent, incompatible version. Never
+   * reinstalls anything: an app installed without media, or with another media DNA, is left as it is.
+   */
+  private async annotateMediaStatus(): Promise<void> {
+    const rec = this.serviceRegistry.listServices().find(s => s.serviceId === 'holohomes-media-role');
+    if (!rec) return;
+    if (rec.metadata?.mediaCondition === 'role_absent') {
+      this.serviceRegistry.annotate(rec.serviceId, {
+        state: 'unavailable',
+        healthy: false,
+        message:
+          'This community offers shared photos, but this wallet was installed without them. Photos stay on this device; bookings, messages and payments are unaffected. Nothing was reinstalled.',
+      });
+      return;
+    }
+    if (rec.state === 'incompatible') {
+      this.serviceRegistry.annotate(rec.serviceId, {
+        healthy: false,
+        message: `${rec.message} Shared photos are disabled; your identity and data were left untouched.`,
+        metadata: { mediaCondition: 'incompatible' },
+      });
+      return;
+    }
+    if (rec.state !== 'available' || !this.conductor || rec.transport.kind !== 'holochain_cell') return;
+    const transport = rec.transport;
+    const app = this.installedAppsCache.find(a => a.installed_app_id === transport.appId);
+    if (!app) return;
+    try {
+      const dna = cellIdForRole(app, MEDIA_ROLE)[0];
+      const peers = (await this.conductor.admin.agentInfo({ dna_hashes: [dna] })).length;
+      if (peers <= 1) {
+        this.serviceRegistry.annotate(rec.serviceId, {
+          state: 'connecting',
+          healthy: true,
+          message: 'Shared photos are installed; looking for other photo holders on the network. Your own photos and bookings work meanwhile.',
+          metadata: { mediaCondition: 'synchronising', knownMediaPeers: peers },
+        });
+      } else {
+        this.serviceRegistry.annotate(rec.serviceId, { metadata: { mediaCondition: 'available', knownMediaPeers: peers } });
+      }
+    } catch {
+      /* peer count unknown: keep the probe's verdict */
     }
   }
 
@@ -688,6 +808,12 @@ export class StandaloneBridgeController {
       expectedDna: this.expectedDna,
       networkTuning: this.networkTuning,
       localHappSha256: this.localHappSha256,
+      media: {
+        localBundleSha256: this.localMediaHappSha256,
+        bundleProblem: this.mediaBundleProblem,
+        expectedDnaIdentity: this.expectedMediaDnaIdentity,
+        lastPlan: this.lastMediaPlan,
+      },
       creditStatus: this.creditStatus,
       appliedCreditLimits: this.appliedCreditLimits,
       provisioningProgress: this.progress,
@@ -873,6 +999,11 @@ export class StandaloneBridgeController {
         }
 
         const descriptor = validation.descriptor;
+        const mediaPlan = planMediaInstall(descriptor, {
+          localMediaHappSha256: this.localMediaHappSha256,
+          expectedMediaDnaIdentity: this.expectedMediaDnaIdentity,
+        });
+        this.lastMediaPlan = mediaPlan;
         const resolvedHandleInput = input.handle ?? this.profile?.handle ?? this.pendingIdentity?.handle ?? '';
         const handleCheck = validateParticipantHandle(resolvedHandleInput);
         if (!handleCheck.ok) {
@@ -965,10 +1096,11 @@ export class StandaloneBridgeController {
           ? existingHh
           : await installApp(admin, {
               appId: hhAppId,
-              happPath: this.happPath,
+              happPath: mediaPlan.kind === 'combined' && this.mediaHappPath ? this.mediaHappPath : this.happPath,
               agentKey,
               networkSeed: descriptor.networkSeed,
-              seedRoles: [HH_ROLE],
+              // The media role (combined bundle) joins this community's media network: the same seed.
+              seedRoles: mediaPlan.kind === 'combined' ? [HH_ROLE, MEDIA_ROLE] : [HH_ROLE],
             });
 
         this.setProgress('verifying_dna', 5, totalSteps, 'Verifying HoloHomes and Unyt DNA hashes…');
@@ -979,6 +1111,17 @@ export class StandaloneBridgeController {
           this.incompatibilityReason = `Installed cell DNA hashes do not match ${descriptor.name} (HoloHomes ${hhDna}, Unyt ${unytDna}).`;
           this.errorMessage = this.incompatibilityReason;
           return this.getStatus();
+        }
+        if (hhInfo.cell_info[MEDIA_ROLE]) {
+          // Optional: a media cell on another network is reported (incompatible), never fatal for the wallet.
+          const mediaDna = b64(cellIdForRole(hhInfo, MEDIA_ROLE)[0]);
+          if (descriptor.media?.dnaHash && mediaDna !== descriptor.media.dnaHash) {
+            this.log(`media cell ${mediaDna} is not ${descriptor.name}'s media DNA ${descriptor.media.dnaHash}; shared photos disabled`);
+          } else {
+            this.log(`shared media cell ${mediaDna} installed on ${descriptor.name}'s seed`);
+          }
+        } else if (mediaPlan.kind !== 'combined') {
+          this.log(`shared photos not installed: ${mediaPlan.message}`);
         }
 
         const persisted = persistJoinedParticipant(this.dataDir, {
@@ -1176,6 +1319,7 @@ export class StandaloneBridgeController {
           codeTemplate: this.network.unyt.codeTemplate,
           escrowServices: this.network.escrowServices,
           executor: this.network.executor,
+          media: this.network.media ? { dnaHash: this.network.media.dnaHash, dnaIdentity: this.network.media.dnaIdentity } : null,
         },
         holohomes,
         unyt,

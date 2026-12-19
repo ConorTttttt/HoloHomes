@@ -6,6 +6,7 @@
  * that hc-spin launches does not include Unyt, and nothing here is available in production builds.
  */
 import { AppWebsocket, decodeHashFromBase64, setSigningCredentials, type AppClient } from '@holochain/client';
+import { setExpectedMediaDnaHash } from '../features/media/shared/mediaRole';
 import { HoloHomesClient, type EscrowService, type EscrowServiceView } from '../../../unyt/lib/escrow.ts';
 import { UnytClient, b64, raw } from '../../../unyt/lib/transactor.ts';
 import { sharedWriteLanes } from '../../../unyt/lib/writeLane.ts';
@@ -173,6 +174,8 @@ export function activateStandaloneSession(runtime: StandaloneRuntimeSession): vo
       APP_INTERFACE_TOKEN: runtime.holohomes.token,
     };
   }
+  // The media cell this community expects: a different one (another version or seed) is never used.
+  setExpectedMediaDnaHash(runtime.network.media?.dnaHash ?? null);
   standaloneRuntime = runtime;
 }
 

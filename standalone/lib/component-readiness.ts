@@ -228,7 +228,9 @@ export function buildLauncherArchitectureSnapshot(params: {
   };
   const media: OptionalMediaServiceStatus = {
     serviceId: mediaService.serviceId,
-    installed: mediaService.state !== 'not_configured',
+    // Installed means the media role exists in this participant's app: a network that offers media to an
+    // app installed without it reports `role_absent`, not an installed-but-broken service.
+    installed: mediaService.state !== 'not_configured' && mediaService.metadata?.mediaCondition !== 'role_absent',
     ready: mediaService.state === 'available' || mediaService.state === 'connected',
     state: mediaService.state,
     transportKind: mediaService.transport.kind,

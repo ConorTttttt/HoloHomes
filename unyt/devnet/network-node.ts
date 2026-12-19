@@ -28,6 +28,17 @@
  *   hashes equal the network's. Writes the connection file the dev UI reads, so on that machine
  *   `npm run dev -w ui` and http://localhost:5173/?devnet=<name> act as this participant.
  *
+ * Optional shared media (docs/MEDIA_PROVIDER_GUIDE.md): the operator's --media-dist <dist> (the
+ * canonical build directory, with media-manifest.json) advertises a `media` block in network.json and
+ * runs a media-only availability provider app under its own agent key (never the executor's).
+ * Participants then install the combined rentals+media hApp; a network without the block is unchanged.
+ *
+ *   node devnet/network-node.ts media-provider --network network.json --media-dist dist [--data <dir>] [--name <id>]
+ *
+ *   An independent always-on media provider: its own conductor and key, the media DNA only (no
+ *   rentals cell, so no listings, bookings, messages or arrival information), and writes
+ *   <data>/media-provider-status.json (readiness, known peers, storage) every 30 s.
+ *
  * Restarting either command with the same --data reuses its conductor, keys and apps. A data directory
  * holding a network of another hApp build (another DNA, or a network.json from before canonical
  * builds) is refused and left untouched: start the new build's network with a new --data directory
@@ -48,6 +59,7 @@ import { DEPOSIT_NIGHTS, HOLOHOMES_HAPP, retry, SERVICE_FEE } from '../lib/stack
 import { DEFAULT_NETWORK_CREDIT_LIMIT } from '../lib/topology.ts';
 import { b64, UnytClient, type B64 } from '../lib/transactor.ts';
 import { identityFile } from '../../scripts/dna-identity.mjs';
+import { installMediaProvider, mediaProviderStatus, readMediaArtefacts, type NetworkMediaDescriptor } from '../lib/media-network.ts';
 
 const UNYT_ROLE = 'alliance';
 
@@ -83,6 +95,8 @@ export interface NetworkDescriptor {
   executor: B64;
   creditLimit: string;
   currencies: { symbol: string; fiat: string; index: string; testOnly: true }[];
+  /** Optional shared photographs (absent: the network has no media role; nothing else changes). */
+  media?: NetworkMediaDescriptor;
 }
 
 async function connectionFile(conductor: LocalConductor, network: NetworkDescriptor, agents: { name: string; key: AgentPubKey; apps: string[] }[]) {
@@ -303,6 +317,38 @@ async function operator() {
     writeFileSync(descriptorFile, JSON.stringify(network, null, 2));
   }
 
+  // Optional shared media: a media-only provider app under its own key (never the executor's), on this
+  // network's seed. Its seeded DNA hash is what participants' media cells must have.
+  const mediaDist = arg('--media-dist');
+  if (mediaDist) {
+    const media = readMediaArtefacts(fromCaller(mediaDist));
+    if (network.holohomes?.dnaIdentity && media.rentalsDnaIdentity !== network.holohomes.dnaIdentity) {
+      throw new Error(`the combined hApp's rentals DNA ${media.rentalsDnaIdentity} is not this network's HoloHomes DNA ${network.holohomes.dnaIdentity}; media not enabled`);
+    }
+    if (network.media && (network.media.happSha256 !== media.combinedSha256 || network.media.dnaIdentity !== media.dnaIdentity)) {
+      throw new Error(`this network already advertises media hApp ${network.media.happSha256} (DNA ${network.media.dnaIdentity}); ${mediaDist} holds ${media.combinedSha256} (DNA ${media.dnaIdentity}). The data is left untouched.`);
+    }
+    const provider = await installMediaProvider(admin, { appId: 'media-provider-operator', providerHapp: media.providerHapp, networkSeed: network.networkSeed });
+    if (network.media && network.media.dnaHash !== provider.dnaHash) {
+      throw new Error(`the operator's media provider cell ${provider.dnaHash} is not the network's media DNA ${network.media.dnaHash}`);
+    }
+    if (!network.media) {
+      network.media = {
+        schema: 1,
+        roleName: 'media',
+        required: false,
+        experimental: true,
+        dnaIdentity: media.dnaIdentity,
+        dnaHash: provider.dnaHash,
+        happSha256: media.combinedSha256,
+        providerHappSha256: media.providerSha256,
+      };
+      writeFileSync(descriptorFile, JSON.stringify(network, null, 2));
+    }
+    await connectApp(admin, conductor.appPort, 'media-provider-operator');
+    log(`shared media enabled (EXPERIMENTAL): media DNA ${network.media.dnaIdentity} (on this network ${network.media.dnaHash}); combined hApp sha256 ${network.media.happSha256}; operator media provider ${b64(provider.info.agent_pub_key)}`);
+  }
+
   // Connect (and authorise signing) for this process, then write the operator's connection file.
   const opsKey = (await agentFor(conductor, 'holohomes-holohomes-ops')).key;
   const opsHh = new HoloHomesClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
@@ -442,15 +488,64 @@ async function join() {
   await new Promise(() => {});
 }
 
-if (mode === 'operator' || mode === 'join') {
+/** An independent always-on media availability provider (docs/MEDIA_PROVIDER_GUIDE.md). */
+async function mediaProvider() {
+  const descriptorPath = arg('--network');
+  const mediaDist = arg('--media-dist');
+  if (!descriptorPath || !mediaDist) throw new Error('usage: network-node.ts media-provider --network <network.json> --media-dist <dist> [--data <dir>] [--name <id>]');
+  const name = arg('--name') ?? 'provider';
+  if (!/^[a-z0-9-]+$/.test(name)) throw new Error('choose a provider name of lowercase letters, digits and dashes');
+  const network: NetworkDescriptor = JSON.parse(readFileSync(fromCaller(descriptorPath), 'utf8'));
+  if (!network.media) throw new Error(`${descriptorPath} does not advertise shared media (no "media" block): nothing to provide`);
+  const media = readMediaArtefacts(fromCaller(mediaDist));
+  if (media.providerSha256 !== network.media.providerHappSha256 || media.dnaIdentity !== network.media.dnaIdentity) {
+    throw new Error(`this machine's media provider hApp (sha256 ${media.providerSha256}, DNA ${media.dnaIdentity}) is not the network's (${network.media.providerHappSha256}, DNA ${network.media.dnaIdentity}). Nothing was installed.`);
+  }
+  const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', `media-${name}`));
+  const markerFile = path.join(dataDir, 'holohomes-media-provider.json');
+  const marker = { schema: 1, name, networkSeed: network.networkSeed, bootstrapUrl: network.bootstrapUrl, mediaDnaHash: network.media.dnaHash };
+  if (existsSync(markerFile)) {
+    const m = JSON.parse(readFileSync(markerFile, 'utf8')) as typeof marker;
+    if (m.networkSeed !== marker.networkSeed || m.mediaDnaHash !== marker.mediaDnaHash) {
+      throw new Error(`${dataDir} belongs to a media provider of another network (seed ${m.networkSeed}, media DNA ${m.mediaDnaHash}). It is left untouched: use a new --data directory.`);
+    }
+  } else if (existsSync(path.join(dataDir, 'conductor'))) {
+    throw new Error(`${dataDir} holds a conductor without a provider marker; it is left untouched: use a new --data directory.`);
+  }
+  const conductor = await startLocalConductor({ dataDir: path.join(dataDir, 'conductor'), bootstrapUrl: network.bootstrapUrl, logFile: path.join(dataDir, 'conductor.log') });
+  const abort = new AbortController();
+  await stayUp(conductor, null, abort);
+  const appId = `media-provider-${name}`;
+  const provider = await installMediaProvider(conductor.admin, { appId, providerHapp: media.providerHapp, networkSeed: network.networkSeed });
+  if (provider.dnaHash !== network.media.dnaHash) {
+    await conductor.stop();
+    throw new Error(`the provider's media cell ${provider.dnaHash} is not the network's media DNA ${network.media.dnaHash}`);
+  }
+  writeFileSync(markerFile, JSON.stringify(marker, null, 2));
+  const ws = await connectApp(conductor.admin, conductor.appPort, appId);
+  log(`media provider ${appId} (${b64(provider.info.agent_pub_key)}) on ${network.name}, media DNA ${provider.dnaHash}`);
+  const statusFile = path.join(dataDir, 'media-provider-status.json');
+  for (;;) {
+    try {
+      const st = await mediaProviderStatus(conductor.admin, conductor.appPort, appId, ws);
+      writeFileSync(statusFile, JSON.stringify(st, null, 2));
+      log(`status: ${st.ready ? 'READY' : 'not ready'}; cell ${st.cellReady ? 'answers' : 'not answering'}; known peers ${st.knownPeers ?? '?'}; media DHT ${st.storage ? `${(st.storage.dhtBytesOnDisk / 1e6).toFixed(1)} MB on disk` : 'unknown'}`);
+    } catch (e) {
+      log(`status check failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    await new Promise(r => setTimeout(r, Number(process.env.HH_MEDIA_PROVIDER_STATUS_MS ?? 30_000)));
+  }
+}
+
+if (mode === 'operator' || mode === 'join' || mode === 'media-provider') {
   try {
-    await (mode === 'operator' ? operator() : join());
+    await (mode === 'operator' ? operator() : mode === 'join' ? join() : mediaProvider());
   } catch (e) {
     // A refusal (wrong hApp, another network's data) is a message for the person running the node.
     console.error(`[${mode}] REFUSED: ${e instanceof Error ? e.message : String(e)}`);
     process.exit(1);
   }
 } else {
-  console.error('usage: node devnet/network-node.ts operator --public-url http://<ip>:<port> [...] | join --network <network.json> --name <name> [...]');
+  console.error('usage: node devnet/network-node.ts operator --public-url http://<ip>:<port> [...] | join --network <network.json> --name <name> [...] | media-provider --network <network.json> --media-dist <dist> [...]');
   process.exit(2);
 }

@@ -824,8 +824,11 @@ export function HostDashboard({
       // Publishing to the shared network is the host's deliberate act of saving: new photographs are
       // published (sanitised variants only) and their network reference is what the listing records.
       // Existing local-only photographs are left alone unless the host republishes them.
+      // Without a usable media cell (rentals-only install, or another media version) photographs stay
+      // local and the listing is still saved: shared media is optional and never blocks hosting.
       const publishedRefs = new Map<string, string>();
-      if (adapter.publishPhoto) {
+      const canShare = adapter.getMediaStorageCapabilities?.().crossAgentRetrieval ?? Boolean(adapter.publishPhoto);
+      if (adapter.publishPhoto && canShare) {
         for (const p of wPhotos) {
           if (p.storageUrl.startsWith('local://') && !p.isExisting) {
             const r = await adapter.publishPhoto(p.contentHash);

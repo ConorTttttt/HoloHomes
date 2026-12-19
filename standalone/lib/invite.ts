@@ -98,6 +98,66 @@ export interface NetworkDescriptorV2 {
   creditLimit: string;
   currencies: NetworkCurrencyDescriptor[];
   services?: Record<string, AdvertisedServiceDescriptor>;
+  /** Optional shared photographs (unyt/lib/media-network.ts NetworkMediaDescriptor). */
+  media?: NetworkMediaDescriptorV2;
+}
+
+/** The `media` block an operator writes when it runs with --media-dist (docs/MEDIA_PROVIDER_GUIDE.md). */
+export interface NetworkMediaDescriptorV2 {
+  schema?: number;
+  roleName: 'media';
+  required?: boolean;
+  experimental?: boolean;
+  /** Media DNA identity, no seed. */
+  dnaIdentity: string;
+  /** Media cell DNA hash on this network (identity + network seed). */
+  dnaHash: string;
+  /** sha256 of the combined rentals+media hApp. */
+  happSha256: string;
+  providerHappSha256?: string;
+}
+
+/**
+ * Which HoloHomes bundle a NEW participant installs. Media is optional: every reason other than
+ * `combined` installs the rentals-only hApp, and bookings, messages and payments are unaffected.
+ */
+export type MediaInstallPlan =
+  | { kind: 'combined'; message: string }
+  | {
+      kind: 'rentals_only';
+      reason: 'not_advertised' | 'malformed' | 'no_local_bundle' | 'identity_mismatch' | 'bundle_mismatch';
+      message: string;
+    };
+
+export function planMediaInstall(
+  descriptor: NetworkDescriptorV2,
+  opts: { localMediaHappSha256: string | null; expectedMediaDnaIdentity: string | null },
+): MediaInstallPlan {
+  const m = descriptor.media;
+  if (!m) {
+    return { kind: 'rentals_only', reason: 'not_advertised', message: 'This community does not offer shared photographs; photos stay on each device.' };
+  }
+  if (m.roleName !== 'media' || typeof m.dnaHash !== 'string' || !m.dnaHash || typeof m.dnaIdentity !== 'string' || typeof m.happSha256 !== 'string') {
+    return { kind: 'rentals_only', reason: 'malformed', message: 'The invitation’s shared-photo section is incomplete, so shared photos are not installed.' };
+  }
+  if (!opts.localMediaHappSha256) {
+    return { kind: 'rentals_only', reason: 'no_local_bundle', message: 'This installation has no shared-photo bundle; photos stay on this device.' };
+  }
+  if (opts.expectedMediaDnaIdentity && m.dnaIdentity !== opts.expectedMediaDnaIdentity) {
+    return {
+      kind: 'rentals_only',
+      reason: 'identity_mismatch',
+      message: `The community runs another shared-photo version (media DNA ${m.dnaIdentity}); this installation expects ${opts.expectedMediaDnaIdentity}. Shared photos are not installed.`,
+    };
+  }
+  if (m.happSha256 !== opts.localMediaHappSha256) {
+    return {
+      kind: 'rentals_only',
+      reason: 'bundle_mismatch',
+      message: `The community’s shared-photo bundle (sha256 ${m.happSha256.slice(0, 12)}…) is not this installation’s (${opts.localMediaHappSha256.slice(0, 12)}…). Shared photos are not installed.`,
+    };
+  }
+  return { kind: 'combined', message: 'Installing HoloHomes with shared photographs.' };
 }
 
 export type InviteErrorCode =

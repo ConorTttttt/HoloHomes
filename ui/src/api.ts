@@ -6,6 +6,7 @@ import {
   type Record as HcRecord,
 } from '@holochain/client';
 import { decode } from '@msgpack/msgpack';
+import { mediaRoleCondition, type MediaRoleCondition } from './features/media/shared/mediaRole';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
 import { holoHomesLaneCall, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
 import { HOLOHOMES_BACKGROUND_WRITES, sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
@@ -201,8 +202,10 @@ export function decodeEntry<T>(record: HcRecord): T {
 }
 
 export class Api {
-  /** True when the installed hApp has the optional `media` role (shared photographs). */
+  /** True when the installed hApp has a usable optional `media` role (shared photographs). */
   hasMediaRole = false;
+  /** Present, absent, or another media DNA than the community expects (then never used). */
+  mediaRole: MediaRoleCondition = 'absent';
 
   private constructor(private readonly client: AppWebsocket) {}
 
@@ -223,10 +226,11 @@ export class Api {
     const api = new Api(client);
     try {
       const info = await client.appInfo();
-      api.hasMediaRole = !!info?.cell_info && 'media' in info.cell_info;
+      api.mediaRole = mediaRoleCondition(info?.cell_info as never).condition;
     } catch {
-      api.hasMediaRole = false;
+      api.mediaRole = 'absent';
     }
+    api.hasMediaRole = api.mediaRole === 'present';
     return api;
   }
 

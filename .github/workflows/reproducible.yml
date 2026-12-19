@@ -21,6 +21,7 @@ on:
       - 'scripts/release.mjs'
       - 'scripts/media-release.mjs'
       - 'workdir-media/**'
+      - 'workdir-media-provider/**'
       - 'workdir/**'
       - '.github/workflows/reproducible.yml'
   workflow_dispatch:
@@ -73,6 +74,7 @@ jobs:
             ${{ matrix.checkout }}/dist/wasm/*.wasm
             ${{ matrix.checkout }}/dist/holohomes-manifest.json
             ${{ matrix.checkout }}/dist/holo_airbnb_media.happ
+            ${{ matrix.checkout }}/dist/holo_airbnb_media_provider.happ
             ${{ matrix.checkout }}/dist/media.dna
             ${{ matrix.checkout }}/dist/media-manifest.json
           retention-days: 7

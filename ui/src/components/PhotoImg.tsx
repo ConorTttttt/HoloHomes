@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Home, ImageOff } from 'lucide-react';
+import { Home, ImageOff, RefreshCw } from 'lucide-react';
 import { getHoloHomesAdapter, type HoloHomesAdapter } from '../adapters';
 import type { PhotoVariantName } from '../features/media/types';
 
 /** `local://` (this device) and `hhmedia://` (shared network) references are resolved and verified by the adapter. */
 const needsResolution = (ref: string) => ref.startsWith('local://') || ref.startsWith('hhmedia://');
+
+/**
+ * Waits between network attempts for a shared photograph that no online peer has served yet. A cold
+ * start or a provider restart can take about two minutes to rediscover peers
+ * (docs/MEDIA_BENCHMARKS.md, docs/STANDALONE_MEDIA_VERIFICATION.md); after these the photo is shown
+ * as unavailable with a manual retry, never replaced by another image.
+ */
+export const SHARED_PHOTO_RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 24_000, 45_000, 60_000];
 
 type PhotoImgProps = {
   storageUrl: string;
@@ -32,11 +40,17 @@ export function PhotoImg({
   );
   const [resolving, setResolving] = useState<boolean>(isLocalRef);
   const [failed, setFailed] = useState(false);
+  /** Network attempts made so far for a shared (`hhmedia://`) photograph. */
+  const [attempt, setAttempt] = useState(0);
+  const [retryToken, setRetryToken] = useState(0);
+  const isShared = storageUrl.startsWith('hhmedia://');
 
   useEffect(() => {
     let active = true;
     let objectUrlToRevoke: string | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     setFailed(false);
+    setAttempt(0);
 
     if (!storageUrl) {
       setResolvedUrl(null);
@@ -53,33 +67,46 @@ export function PhotoImg({
     setResolving(true);
     setResolvedUrl(null);
 
-    activeAdapter
-      .resolvePhotoUrl(storageUrl, variant)
-      .then((url) => {
-        if (!active) {
-          if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
-          return;
-        }
-        if (url && url.startsWith('blob:')) {
-          objectUrlToRevoke = url;
-        }
-        setResolvedUrl(url);
-        setResolving(false);
-      })
-      .catch(() => {
-        if (active) {
-          setFailed(true);
-          setResolving(false);
-        }
-      });
+    const tryOnce = (n: number) => {
+      setAttempt(n + 1);
+      activeAdapter
+        .resolvePhotoUrl(storageUrl, variant)
+        .then((url) => {
+          if (!active) {
+            if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+            return;
+          }
+          if (url) {
+            if (url.startsWith('blob:')) objectUrlToRevoke = url;
+            setResolvedUrl(url);
+            setResolving(false);
+            return;
+          }
+          retryOrGiveUp(n);
+        })
+        .catch(() => {
+          if (active) retryOrGiveUp(n);
+        });
+    };
+    // Only shared photographs can arrive later; a missing local photograph will not.
+    const retryOrGiveUp = (n: number) => {
+      if (isShared && n < SHARED_PHOTO_RETRY_DELAYS_MS.length) {
+        timer = setTimeout(() => active && tryOnce(n + 1), SHARED_PHOTO_RETRY_DELAYS_MS[n]);
+        return;
+      }
+      setFailed(true);
+      setResolving(false);
+    };
+    tryOnce(0);
 
     return () => {
       active = false;
+      if (timer) clearTimeout(timer);
       if (objectUrlToRevoke) {
         URL.revokeObjectURL(objectUrlToRevoke);
       }
     };
-  }, [storageUrl, variant, activeAdapter]);
+  }, [storageUrl, variant, activeAdapter, isShared, retryToken]);
 
   if (!storageUrl) {
     return (
@@ -96,6 +123,24 @@ export function PhotoImg({
   }
 
   if (resolving) {
+    // After the first unanswered attempt, say what is happening instead of an endless shimmer.
+    if (isShared && attempt > 1) {
+      return (
+        <div
+          data-testid="photo-fetching"
+          data-attempt={attempt}
+          role="status"
+          aria-label={`Fetching ${alt} from the network`}
+          className={`flex flex-col items-center justify-center bg-[#EFECE5] px-3 text-center text-[#6B625C] ${className}`}
+        >
+          <RefreshCw className="h-5 w-5 animate-spin opacity-60" aria-hidden="true" />
+          <span className="mt-1.5 text-xs font-medium text-[#231D1A]">Finding this photo on the network…</span>
+          <span className="mt-0.5 text-[11px]">
+            Attempt {attempt} of {SHARED_PHOTO_RETRY_DELAYS_MS.length + 1}
+          </span>
+        </div>
+      );
+    }
     return (
       <div
         data-testid="photo-loading"
@@ -115,10 +160,29 @@ export function PhotoImg({
       >
         <ImageOff className="h-6 w-6 text-[#B86B21]/70" aria-hidden="true" />
         <span className="mt-1.5 text-xs font-semibold text-[#231D1A]">Photo unavailable</span>
-        {showUnavailableNotice && (
-          <span className="mt-1 max-w-[260px] text-[11px] leading-snug text-[#6B625C]">
-            This image is stored locally on the host’s device and could not be retrieved here.
-          </span>
+        {isShared ? (
+          <>
+            <span className="mt-1 max-w-[260px] text-[11px] leading-snug text-[#6B625C]">
+              No one holding this photo is online right now. Booking and messaging still work.
+            </span>
+            <button
+              type="button"
+              data-testid="photo-retry-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRetryToken((t) => t + 1);
+              }}
+              className="mt-1.5 rounded-full border border-[#D9D1C7] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#231D1A] hover:bg-[#FAF7F2]"
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          showUnavailableNotice && (
+            <span className="mt-1 max-w-[260px] text-[11px] leading-snug text-[#6B625C]">
+              This image is stored locally on the host’s device and could not be retrieved here.
+            </span>
+          )
         )}
       </div>
     );

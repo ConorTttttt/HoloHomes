@@ -33,6 +33,8 @@ jobs:
         run: npm run test -w ui
       - name: Unyt unit tests (escrow, recovery, financial conservation, domain contracts)
         run: npm run test -w unyt
+      - name: Standalone launcher unit tests (invites, optional services, media role)
+        run: npm --prefix standalone run test
       - name: UI production build
         run: npm run build -w ui
 
