@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,6 +18,7 @@ import {
 import type { HoloHomesAdapter, ListingPhoto } from '../../adapters/HoloHomesAdapter';
 import { PhotoImg } from '../../components/PhotoImg';
 import { FullscreenGalleryModal } from './FullscreenGalleryModal';
+import { AVAILABILITY_LABEL, type MediaAvailability } from './shared/mediaTransport';
 import { evaluatePhotoGuidance } from './photoGuidance';
 import { sanitizeDefaultCaption } from './metadataInspector';
 import {
@@ -717,6 +718,19 @@ export function HostPhotoManager({
                     <span>{photo.isCover ? 'Cover' : 'Set cover'}</span>
                   </button>
 
+                  {adapter.publishPhoto && (
+                    <PhotoNetworkControl
+                      adapter={adapter}
+                      index={index}
+                      storageUrl={photo.storageUrl}
+                      contentHash={photo.contentHash}
+                      onPublished={(storageUrl) =>
+                        onChange(photos.map((x) => (x.id === photo.id ? { ...x, storageUrl, isExisting: false } : x)))
+                      }
+                      onToast={onToast}
+                    />
+                  )}
+
                   {canEditOrRemove && (
                     <>
                       <button
@@ -791,5 +805,76 @@ export function HostPhotoManager({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Honest network state for one photograph, plus the host's deliberate "publish" action for a photograph
+ * that so far exists only on this device. Nothing is published without this click or saving the listing.
+ */
+function PhotoNetworkControl({
+  adapter,
+  index,
+  storageUrl,
+  contentHash,
+  onPublished,
+  onToast,
+}: {
+  adapter: HoloHomesAdapter;
+  index: number;
+  storageUrl: string;
+  contentHash: string;
+  onPublished: (storageUrl: string) => void;
+  onToast?: (message: string) => void;
+}) {
+  const [state, setState] = useState<MediaAvailability | null>(null);
+  const [busy, setBusy] = useState(false);
+  const isLocal = storageUrl.startsWith('local://');
+
+  useEffect(() => {
+    let active = true;
+    adapter
+      .getPhotoAvailability?.(storageUrl)
+      .then((a) => active && setState(a))
+      .catch(() => active && setState('temporarily-unavailable'));
+    return () => {
+      active = false;
+    };
+  }, [adapter, storageUrl]);
+
+  const publish = async () => {
+    setBusy(true);
+    try {
+      const r = await adapter.publishPhoto!(contentHash);
+      setState(r.availability);
+      onPublished(r.storageUrl);
+      onToast?.('Photo published to the network. Save the listing to record it.');
+    } catch (e) {
+      setState('failed');
+      onToast?.(e instanceof Error ? e.message : 'Publishing failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <span className="inline-flex items-center gap-2 text-[11px]" data-testid={`photo-network-${index}`}>
+      {state && (
+        <span data-testid={`photo-availability-${index}`} data-state={state} className="text-[#6B625C]">
+          {AVAILABILITY_LABEL[state]}
+        </span>
+      )}
+      {isLocal && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={publish}
+          data-testid={`publish-photo-btn-${index}`}
+          className="rounded-lg border border-[#E8E2D9] px-2.5 py-1.5 font-semibold text-[#231D1A] hover:bg-[#F4EDE4] disabled:opacity-50 cursor-pointer"
+        >
+          {busy ? 'Publishing…' : 'Publish to network'}
+        </button>
+      )}
+    </span>
   );
 }

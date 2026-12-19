@@ -15,6 +15,8 @@ import type {
   PhotoVariantName,
   ProcessedPhotoResult,
 } from '../features/media/types';
+import type { MediaAvailability } from '../features/media/shared/mediaTransport';
+import type { PublishProgress } from '../features/media/shared/distributedMediaStorage';
 
 /**
  * Strict Holochain v1 contract mirrored 1-to-1 from api.txt, using base64 hash strings
@@ -367,6 +369,10 @@ export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, Priva
   markPhotosPublished?(contentHashes: readonly string[]): Promise<void>;
   cleanupTemporaryPhotos?(contentHashes: readonly string[]): Promise<number>;
   resolvePhotoUrl(storageUrl: string, variant?: PhotoVariantName): Promise<string | null>;
+  /** Publishes a locally stored, already-sanitised photograph to the shared media network (host action). */
+  publishPhoto?(contentHash: string, onProgress?: (p: PublishProgress) => void): Promise<{ storageUrl: string; availability: MediaAvailability }>;
+  /** Honest availability of a photograph reference, from what this participant can verify now. */
+  getPhotoAvailability?(storageUrl: string): Promise<MediaAvailability>;
   getMediaStorageCapabilities?(): MediaStorageCapabilities;
 
   // Client-local preferences & named saved trip lists (routed via adapter so components never touch localStorage)

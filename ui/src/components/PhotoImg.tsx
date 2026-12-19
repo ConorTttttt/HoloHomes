@@ -3,6 +3,9 @@ import { Home, ImageOff } from 'lucide-react';
 import { getHoloHomesAdapter, type HoloHomesAdapter } from '../adapters';
 import type { PhotoVariantName } from '../features/media/types';
 
+/** `local://` (this device) and `hhmedia://` (shared network) references are resolved and verified by the adapter. */
+const needsResolution = (ref: string) => ref.startsWith('local://') || ref.startsWith('hhmedia://');
+
 type PhotoImgProps = {
   storageUrl: string;
   alt: string;
@@ -23,7 +26,7 @@ export function PhotoImg({
   adapter,
 }: PhotoImgProps) {
   const activeAdapter = adapter ?? getHoloHomesAdapter();
-  const isLocalRef = storageUrl.startsWith('local://');
+  const isLocalRef = needsResolution(storageUrl);
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(() =>
     !storageUrl ? null : isLocalRef ? null : storageUrl,
   );
@@ -41,7 +44,7 @@ export function PhotoImg({
       return;
     }
 
-    if (!storageUrl.startsWith('local://')) {
+    if (!needsResolution(storageUrl)) {
       setResolvedUrl(storageUrl);
       setResolving(false);
       return;

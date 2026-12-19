@@ -821,6 +821,20 @@ export function HostDashboard({
         discounts,
       };
 
+      // Publishing to the shared network is the host's deliberate act of saving: new photographs are
+      // published (sanitised variants only) and their network reference is what the listing records.
+      // Existing local-only photographs are left alone unless the host republishes them.
+      const publishedRefs = new Map<string, string>();
+      if (adapter.publishPhoto) {
+        for (const p of wPhotos) {
+          if (p.storageUrl.startsWith('local://') && !p.isExisting) {
+            const r = await adapter.publishPhoto(p.contentHash);
+            publishedRefs.set(p.contentHash, r.storageUrl);
+          }
+        }
+      }
+      const refOf = (p: { storageUrl: string; contentHash: string }) => publishedRefs.get(p.contentHash) ?? p.storageUrl;
+
       if (editingListing) {
         await adapter.updateListing({
           original_listing_hash: editingListing.listing_hash,
@@ -836,7 +850,7 @@ export function HostDashboard({
           await adapter.replaceListingPhotos(
             editingListing.listing_hash,
             wPhotos.map((p, i) => ({
-              storage_url: p.storageUrl,
+              storage_url: refOf(p),
               content_hash: p.contentHash,
               caption: p.caption,
               sort_order: i,
@@ -853,7 +867,7 @@ export function HostDashboard({
             const p = newlyAdded[i];
             await adapter.addListingPhoto({
               listing_hash: editingListing.listing_hash,
-              storage_url: p.storageUrl,
+              storage_url: refOf(p),
               content_hash: p.contentHash,
               caption: p.caption,
               sort_order: existingCount + i,
@@ -892,7 +906,7 @@ export function HostDashboard({
           const p = wPhotos[i];
           await adapter.addListingPhoto({
             listing_hash: listingHash,
-            storage_url: p.storageUrl,
+            storage_url: refOf(p),
             content_hash: p.contentHash,
             caption: p.caption,
             sort_order: i,
