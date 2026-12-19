@@ -301,7 +301,11 @@ test.describe('Alpha 1.2 standalone booking with distributed photographs', () =>
       await selectTripsTab(gPage, 'Upcoming');
       const gEscrow = escrowPanelLocator(gPage, 'guest', reqHash);
       await gEscrow.getByRole('button', { name: "I've arrived" }).click();
-      await expect(gEscrow).toContainText('Check-in noted', { timeout: 30_000 });
+      // Recorded: the transient "Check-in noted" notice may already have been replaced by the refreshed
+      // panel, which then offers only Check out. Settlement amounts are verified exactly below.
+      await expect
+        .poll(async () => (await gEscrow.innerText()).includes('Check-in noted') || ((await gEscrow.getByRole('button', { name: "I've arrived" }).count()) === 0 && (await gEscrow.getByRole('button', { name: 'Check out' }).count()) > 0), { timeout: 30_000 })
+        .toBe(true);
       await gEscrow.getByRole('button', { name: 'Check out' }).click();
       await confirmEscrowAction(gEscrow, 'checkout');
       await waitForBookingInTripsTab(gPage, 'Past', reqHash, /Stay complete/i, 90_000);
@@ -327,6 +331,7 @@ test.describe('Alpha 1.2 standalone booking with distributed photographs', () =>
       expect(await readAgentKeyFromAccount(gPage)).toBe(guestKey);
       expect(await readLedgerNumber(gPage, 'HHT-GBP')).toBe('-155 HHT-GBP');
       expect(await readLedgerNumber(hPage, 'HHT-GBP')).toBe('150 HHT-GBP');
+      await navigateView(gPage, 'Trips');
       await waitForBookingInTripsTab(gPage, 'Past', reqHash, /Stay complete/i, 90_000);
       await discoverListing(gPage, title, 'London');
       await waitForGalleryImages(gPage, 5);

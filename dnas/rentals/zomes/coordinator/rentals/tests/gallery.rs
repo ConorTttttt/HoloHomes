@@ -185,9 +185,7 @@ async fn only_the_host_can_change_a_gallery() {
             },
         )
         .await;
-    await_consistency([host, guest])
-        .await
-        .unwrap();
+    await_consistency([host, guest]).await.unwrap();
 
     // The coordinator refuses another agent.
     let res: Result<ReplaceListingGalleryOutput, _> = conductors[1]
