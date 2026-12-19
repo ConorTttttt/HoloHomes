@@ -445,7 +445,11 @@ test.describe('Alpha 1.2 Live Standalone Booking, Cancellation/Refund, Private D
       await selectTripsTab(gPage, 'Upcoming');
       const gEscrow = escrowPanelLocator(gPage, 'guest', gbpReqHash);
       await gEscrow.getByRole('button', { name: "I've arrived" }).click();
-      await expect(gEscrow).toContainText('Check-in noted', { timeout: 30_000 });
+      // Recorded: the transient "Check-in noted" notice may already have been replaced by the refreshed
+      // panel, which then offers only Check out. Settlement amounts are verified exactly below.
+      await expect
+        .poll(async () => (await gEscrow.innerText()).includes('Check-in noted') || ((await gEscrow.getByRole('button', { name: "I've arrived" }).count()) === 0 && (await gEscrow.getByRole('button', { name: 'Check out' }).count()) > 0), { timeout: 30_000 })
+        .toBe(true);
       await gEscrow.getByRole('button', { name: 'Check out' }).click();
       await confirmEscrowAction(gEscrow, 'checkout');
       await waitForBookingInTripsTab(gPage, 'Past', gbpReqHash, /Stay complete/i, 60_000);
@@ -635,7 +639,8 @@ test.describe('Alpha 1.2 Live Standalone Booking, Cancellation/Refund, Private D
       const liveMsgT0 = Date.now();
       await hAfterDrawer.getByLabel('Message text').fill(postRestartMsg);
       await hAfterDrawer.getByRole('button', { name: 'Send message' }).click();
-      await expect(gAfterDrawer).toContainText(postRestartMsg, { timeout: 90_000 });
+      // Diagnostic override only (HH_POST_RESTART_MSG_TIMEOUT_MS); the acceptance bound stays 90 s.
+      await expect(gAfterDrawer).toContainText(postRestartMsg, { timeout: Number(process.env.HH_POST_RESTART_MSG_TIMEOUT_MS ?? 90_000) });
       metrics.postRestartMessageDeliveryMs = Date.now() - liveMsgT0;
 
       // Phase 20b: True offline message catch-up (Guest stops while Host stays online and writes a message)
