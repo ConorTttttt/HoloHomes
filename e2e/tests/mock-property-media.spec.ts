@@ -260,7 +260,9 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
       await expect(wizard.getByTestId('host-photo-manager')).toBeVisible();
       await expect(wizard.getByTestId('media-privacy-notice')).toContainText('GPS coordinates');
       await expect(wizard.getByTestId('media-privacy-notice')).toContainText('house numbers');
-      await expect(wizard.getByTestId('media-storage-scope-notice')).toContainText('IndexedDB');
+      // The mock simulates the shared media network: the scope notice states its limits honestly.
+      await expect(wizard.getByTestId('media-storage-scope-notice')).toContainText('shared media network');
+      await expect(wizard.getByTestId('media-storage-scope-notice')).toContainText('not a guarantee');
 
       // 2. Test unsupported HEIC + invalid file errors + Retry UI
       await wizard.getByTestId('photo-file-input').setInputFiles([
@@ -582,8 +584,11 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
         }
         await gracaHeading.click();
         await expect(p2.getByTestId('property-gallery')).toBeVisible();
-        await expect(p2.locator('[data-testid="photo-unavailable"]:visible').first()).toBeVisible({ timeout: 10_000 });
-        await expect(p2.getByTestId('property-gallery')).toContainText('stored locally on the host’s device');
+        // Shared photographs (hhmedia://) held only by Context A: Context B shows an honest state, first
+        // "Finding this photo on the network" (bounded retries), later "Photo unavailable", never an image.
+        await expect(p2.locator('[data-testid="property-gallery"] :is([data-testid="photo-unavailable"], [data-testid="photo-fetching"]):visible').first()).toBeVisible({ timeout: 10_000 });
+        await expect(p2.locator('[data-testid="property-gallery"] img:visible')).toHaveCount(0);
+        await expect(p2.getByTestId('property-gallery')).toContainText('Finding this photo on the network');
         await p2.evaluate(() => window.scrollTo(0, 0));
         await p2.waitForTimeout(200);
         await p2.screenshot({ path: path.join(SHOT_DIR, '12-after-missing-image.png') });

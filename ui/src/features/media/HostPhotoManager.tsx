@@ -366,8 +366,8 @@ export function HostPhotoManager({
         </div>
       </div>
 
-      {/* Honest Local Storage Notice */}
-      {capabilities && !capabilities.crossDeviceRetrieval && (
+      {/* Honest storage scope: browser-only, or shared without a retention guarantee */}
+      {capabilities && (
         <div
           data-testid="media-storage-scope-notice"
           className="flex items-start gap-2 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-[11px] text-[#6B625C]"
