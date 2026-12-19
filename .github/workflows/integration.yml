@@ -152,7 +152,19 @@ jobs:
           nix develop -c node scripts/release.mjs compare dist ci-artefacts
           nix develop -c node scripts/media-release.mjs compare dist ci-artefacts
       - name: Build the pre-acceptance-tag hApp for the legacy compatibility tests
-        run: nix develop -c bash scripts/build-legacy-happ.sh
+        # On an experimental DNA (release/experimental/ACTIVE) no pre-tag coordinator shares the DNA: the
+        # build refuses with "DNA hash differs" and suite 11 reports SYNC 6 as SKIPPED with that reason.
+        # Any other build failure still fails the job.
+        run: |
+          set +e
+          nix develop -c bash scripts/build-legacy-happ.sh 2> "$RUNNER_TEMP/legacy.err"
+          code=$?
+          cat "$RUNNER_TEMP/legacy.err" >&2
+          if [ $code -ne 0 ] && grep -q "DNA hash differs" "$RUNNER_TEMP/legacy.err"; then
+            echo "::notice::Legacy compatibility hApp not applicable to this experimental DNA; SYNC 6 will be skipped (not passed)."
+            exit 0
+          fi
+          exit $code
       - name: Live suites 01-08 and 10-12 (escrow, currencies, lifecycle, alpha journeys, booking sync, pricing)
         env:
           HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
@@ -255,7 +267,8 @@ jobs:
           HH_MEDIA_HAPP: ${{ github.workspace }}/dist/holo_airbnb_media.happ
           HH_MEDIA_FIXTURES: ${{ github.workspace }}/.hc-tmp/media-fixtures
           HOLOHOMES_MEDIA_LIVE_DIR: ${{ github.workspace }}/.hc-tmp/media-live
-        run: nix develop -c node --import tsx e2e/media-live/live-08-shared-media.ts
+        # The suite's privacy scan runs python3 with Pillow: use the venv made for the fixtures.
+        run: nix develop -c bash -c 'PATH="$RUNNER_TEMP/pyenv/bin:$PATH" node --import tsx e2e/media-live/live-08-shared-media.ts'
       - name: Media results and logs
         if: always()
         uses: actions/upload-artifact@v4
