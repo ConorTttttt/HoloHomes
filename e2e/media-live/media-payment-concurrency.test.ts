@@ -11,7 +11,7 @@
  *
  *   HH_HAPP=dist/holo_airbnb_media.happ HH_SEED_ROLES=rentals,media \
  *   HH_MEDIA_FIXTURES=<make-fixtures.py output> HC_TMP=/mnt/... \
- *   node --import tsx --test --test-concurrency=1 --test-timeout=2400000 test/live/19-media-payment-concurrency.test.ts
+ *   node --import tsx --test --test-concurrency=1 --test-timeout=2400000 e2e/media-live/media-payment-concurrency.test.ts
  *
  * Writes <network root>/media-payment-report.json (and HH_NET_REPORT_DIR/media-payment-report.json).
  */
@@ -20,18 +20,18 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { after, before, test, type TestContext } from 'node:test';
 import type { ActionHash } from '@holochain/client';
-import { authorisePayment, collectIncoming, sendEscrowSignal, type BookingPaymentView } from '../../lib/escrow.ts';
-import { receiptRave, verifiedHistory } from '../../lib/recovery.ts';
-import type { Participant } from '../../lib/stack.ts';
-import { startExecutorProcess, type ExecutorProcess, type Topology } from '../../lib/topology.ts';
-import { addAmounts, raw, subAmounts, toMicros } from '../../lib/transactor.ts';
-import { DistributedMediaStorage } from '../../../ui/src/features/media/shared/distributedMediaStorage.ts';
-import { HolochainMediaTransport } from '../../../ui/src/features/media/shared/holochainMediaTransport.ts';
-import { MemoryVariantCache } from '../../../ui/src/features/media/shared/variantCache.ts';
-import { MemoryMediaStorage } from '../../../ui/src/features/media/mediaStorage.ts';
-import type { PhotoVariantName, ProcessedPhotoResult } from '../../../ui/src/features/media/types.ts';
-import { b64, balances, ctx, DAY, nowMicros, retry, sleep } from './helpers.ts';
-import { hashOf, liveTopology, LONDON, waitFor, writeNetworkReport } from './network.ts';
+import { authorisePayment, collectIncoming, sendEscrowSignal, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { receiptRave, verifiedHistory } from '../../unyt/lib/recovery.ts';
+import type { Participant } from '../../unyt/lib/stack.ts';
+import { startExecutorProcess, type ExecutorProcess, type Topology } from '../../unyt/lib/topology.ts';
+import { addAmounts, raw, subAmounts, toMicros } from '../../unyt/lib/transactor.ts';
+import { DistributedMediaStorage } from '../../ui/src/features/media/shared/distributedMediaStorage.ts';
+import { HolochainMediaTransport } from '../../ui/src/features/media/shared/holochainMediaTransport.ts';
+import { MemoryVariantCache } from '../../ui/src/features/media/shared/variantCache.ts';
+import { MemoryMediaStorage } from '../../ui/src/features/media/mediaStorage.ts';
+import type { PhotoVariantName, ProcessedPhotoResult } from '../../ui/src/features/media/types.ts';
+import { b64, balances, ctx, DAY, nowMicros, retry, sleep } from '../../unyt/test/live/helpers.ts';
+import { hashOf, liveTopology, LONDON, waitFor, writeNetworkReport } from '../../unyt/test/live/network.ts';
 
 const FIXTURES = process.env.HH_MEDIA_FIXTURES;
 const HAS_MEDIA = (process.env.HH_SEED_ROLES ?? '').split(',').includes('media');
