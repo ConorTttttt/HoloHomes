@@ -14,6 +14,14 @@ const needsResolution = (ref: string) => ref.startsWith('local://') || ref.start
  */
 export const SHARED_PHOTO_RETRY_DELAYS_MS = [3_000, 6_000, 12_000, 24_000, 45_000, 60_000];
 
+/**
+ * After that, while "Photo unavailable" (with its Try again button) is shown, the page keeps checking
+ * quietly in the background, bounded: a restarted provider needs 96-168 s before it serves again
+ * (measured, docs/STANDALONE_MEDIA_VERIFICATION.md), longer than the visible attempts above.
+ */
+export const SHARED_PHOTO_BACKGROUND_RECHECK_MS = 60_000;
+export const SHARED_PHOTO_BACKGROUND_RECHECKS = 10;
+
 type PhotoImgProps = {
   storageUrl: string;
   alt: string;
@@ -96,6 +104,29 @@ export function PhotoImg({
       }
       setFailed(true);
       setResolving(false);
+      if (isShared) scheduleRecheck(0);
+    };
+    // Shown as unavailable; a quiet, bounded re-check replaces it with the photo if a holder returns.
+    const scheduleRecheck = (k: number) => {
+      if (k >= SHARED_PHOTO_BACKGROUND_RECHECKS) return;
+      timer = setTimeout(() => {
+        if (!active) return;
+        activeAdapter
+          .resolvePhotoUrl(storageUrl, variant)
+          .then((url) => {
+            if (!active) {
+              if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+              return;
+            }
+            if (!url) return scheduleRecheck(k + 1);
+            if (url.startsWith('blob:')) objectUrlToRevoke = url;
+            setResolvedUrl(url);
+            setFailed(false);
+          })
+          .catch(() => {
+            if (active) scheduleRecheck(k + 1);
+          });
+      }, SHARED_PHOTO_BACKGROUND_RECHECK_MS);
     };
     tryOnce(0);
 

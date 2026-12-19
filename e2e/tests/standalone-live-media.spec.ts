@@ -393,11 +393,11 @@ test.describe('Alpha 1.2 standalone booking with distributed photographs', () =>
       const max = await coldGuest('guest-max');
       await expect(async () => discoverListing(max.page, title, 'London')).toPass({ timeout: 240_000 });
       const unavailableT0 = Date.now();
-      await expect(max.page.getByTestId('photo-fetching').first()).toBeVisible({ timeout: 60_000 });
+      await expect(max.page.locator('[data-testid^="gallery-grid-count-"] [data-testid="photo-fetching"]').first()).toBeVisible({ timeout: 60_000 });
       await expect(max.page.locator('[data-testid^="gallery-grid-count-"] [data-testid="photo-unavailable"]')).toHaveCount(5, { timeout: 400_000 });
       metrics.allOfflineUnavailableAfterMs = Date.now() - unavailableT0;
       expect(await max.page.locator('[data-testid="property-gallery"] img').count(), 'no substitute image').toBe(0);
-      await expect(max.page.getByTestId('photo-retry-btn').first()).toBeVisible();
+      await expect(max.page.locator('[data-testid^="gallery-grid-count-"] [data-testid="photo-retry-btn"]').first()).toBeVisible();
       expect(max.refusedImages, 'no stock photograph was requested').toEqual([]);
       // Core booking navigation is not blocked by missing photographs.
       await selectAvailableDatesAndRequestBooking(max.page, 2, 20, 'Booking while photos are offline');
