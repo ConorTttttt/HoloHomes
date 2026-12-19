@@ -79,3 +79,20 @@ Measured in headless Chromium (`1360×900`) during [`e2e/tests/mock-property-med
 Per §14 boundaries, Rust integrity/coordinator zomes, DNA files, and messaging were not modified:
 1. **Decentralised cross-agent media retrieval**: Live Holochain conductors still store `local://<sha256>` in IndexedDB until the companion `media_blobs` DNA + `HolochainMediaStorage` adapter specified in [`docs/MEDIA_STORAGE_ARCHITECTURE.md`](MEDIA_STORAGE_ARCHITECTURE.md) are implemented.
 2. **Photo replacement / deletion & room categories on DHT**: Adding `delete_listing_photo`, `replace_listing_photos` (permitted on both `Active` and `Archived` listings), and optional `category` / `width` / `height` fields on `ListingPhoto` will persist photo reordering, deletions, and room categories across devices on Holochain.
+
+## Alpha 1.2: shared photographs
+
+Photographs published from a host are now retrievable by other participants and survive the host going offline
+while at least one participant/provider holding the media shard stays online. Design: SHARED_MEDIA_ARCHITECTURE.md;
+guarantees and limits: DISTRIBUTED_MEDIA.md; replication: MEDIA_REPLICATION.md; numbers: MEDIA_BENCHMARKS.md.
+
+* Listing references: `hhmedia://v1/<asset_id>` in the existing `storage_url`; `content_hash` unchanged. The
+  rentals DNA is not modified.
+* Availability states shown to hosts: processing, stored locally, publishing, published, replication pending,
+  available remotely, temporarily unavailable, failed (never "available" from a local write).
+* New listings publish their new photographs when the host saves; existing local-only photographs are published
+  only through the per-photo **Publish to network** button.
+* If the installation has no `media` role the app behaves exactly as Alpha 1.1 (local only, with the existing
+  notice that other participants cannot see these photos).
+* Editing captions/order/cover or removing photos on the real backend still needs a rentals DNA upgrade
+  (DISTRIBUTED_MEDIA.md, "Photo operations").

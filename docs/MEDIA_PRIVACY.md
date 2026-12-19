@@ -71,3 +71,22 @@ Smartphone portraits frequently store rotated sensor pixels with EXIF `Orientati
 ## 5. Visible-Content Caveat & Host Guidance
 
 Technical metadata stripping cannot redact what is visually photographed inside the frame. Both the `HostPhotoManager` privacy notice (`data-testid="media-privacy-notice"`) and `evaluatePhotoGuidance()` remind hosts to keep personal documents, door codes, key safes, Wi-Fi passwords, house numbers, and street signs out of public photographs.
+
+## Shared (network) publication — Alpha 1.2
+
+Publishing to the `media` DNA makes the bytes readable by **every participant in that network, indefinitely**.
+* Only the existing browser pipeline's output is published: orientation applied, re-encoded WebP/JPEG/PNG
+  variants, EXIF/GPS/XMP/IPTC/device/owner/filename data absent. `publish` refuses a photo whose stored master
+  does not match its `content_hash`; originals are never uploaded.
+* **Verified on the actual published bytes** (live-08): images retrieved by independent participants were decoded
+  with Pillow and scanned; no EXIF/XMP/ICC chunk, no GPS/camera/owner markers (source fixtures deliberately carry
+  GPS, camera make/serial and owner name). This checks the transport output of fixtures shaped like pipeline
+  output; the browser pipeline's own stripping remains covered by `metadataInspector.test.ts` and Playwright.
+* Manifests hold only digests, dimensions, MIME types and lengths: no addresses, access codes, arrival details,
+  captions or messages. Captions stay in `ListingPhoto`, as before.
+* Do not use this path for private evidence or guest documents; it has no access control by design.
+* **Persistence:** removing a listing photo reference does not delete distributed copies. Hosts must be told
+  before publishing (the publish control is an explicit action; the existing privacy notice remains).
+* Participants who browse cache third-party photographs locally (≤ 64 MiB, LRU); they are not obliged to retain
+  or serve more than their conductor's normal DHT share.
+* Provider IP exposure: retrieval is peer-to-peer through Holochain's networking, as for all HoloHomes data.

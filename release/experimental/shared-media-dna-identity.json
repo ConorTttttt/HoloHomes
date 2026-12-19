@@ -1,0 +1,11 @@
+{
+  "schema": "holohomes-experimental-dna-identity/1",
+  "dna": "media",
+  "dnaHash": "uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm",
+  "branch": "feat/shared-media-distribution",
+  "role": "media (optional second role of workdir-media/holo_airbnb_media.happ)",
+  "rentalsDnaHash": "uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy",
+  "rentalsIntegritySha256": "bd6032fd5777ac2592425afcff52654c6a422a0cd3cf330805a26d77591403f4",
+  "toolchain": { "rustc": "1.99.0 (b940084d7 2026-09-28)", "target": "wasm32-unknown-unknown", "hc": "0.7.0 pack, holochain 0.7.1" },
+  "note": "Experimental. Not a release identity; do not copy into release/dna-identity.json. Reproducibility across independent checkouts has not yet been verified for this DNA."
+}
