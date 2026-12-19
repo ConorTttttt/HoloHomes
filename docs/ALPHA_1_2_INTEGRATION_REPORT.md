@@ -155,9 +155,9 @@ recommended** (GALLERY_MUTATION_ARCHITECTURE.md).
 
 Counts are unique tests. Skips are not passes.
 
-Where: **CI** = Integration workflow run 50513709681 (dispatched with live, network and media enabled) at
-`5cf1944`; later commits change only tests and docs, apart from the network-suite fix noted below. **Local** = this
-machine on the final source unless a commit is given.
+Where: **CI** = the final Integration workflow run 50531654898 (dispatched with live, network and media enabled)
+at `ee76839`, all jobs passed. An earlier dispatched run (50513709681 at `5cf1944`) failed NET 7 and MSG 3,
+both fixed (below). **Local** = this machine on the final source unless a commit is given.
 
 | Suite | Passed | Failed | Skipped | Where |
 |---|---|---|---|---|
@@ -167,7 +167,7 @@ machine on the final source unless a commit is given.
 | Unyt unit | 99 | 0 | 0 | local |
 | Standalone launcher unit | 13 | 0 | 0 | local |
 | Live 01–12 incl. recovery | 61 | 0 | 1 (SYNC 6) | CI |
-| Live 13–18 network (booking, interruptions, private arrival, messaging, reconciliation, reconnection) | 30 | 2 (NET 7, MSG 3) | 0 | CI; see below |
+| Live 13–18 network (booking, interruptions, private arrival, messaging, reconciliation, reconnection) | 32 | 0 | 0 | CI; see below |
 | Shared media live-08 (checks in one suite) | 21 | 0 | 0 | CI |
 | Media/payment concurrency | 3 | 0 | 0 | local, run mp-2 at `b5ab43f` |
 | Browser mock | 27 | 0 | 0 | local, `6e50bb5` |
@@ -176,16 +176,17 @@ machine on the final source unless a commit is given.
 | Standalone media acceptance (26 steps + B0–B3) | 1 | 0 | 0 | local (runs 11 and 12) |
 | Standalone onboarding | 1 | 0 | 0 | local (one earlier failure, see section 3) |
 | Standalone booking | 0 | 1 | 0 | local (90 s post-restart bound, see section 3) |
-| **Total** | **565** | **3** | **11** | |
+| **Total** | **567** | **1** | **11** | |
 
-* **Against the Alpha 1.1 baseline (477):** the same suites now count 513 passing tests (Rust unit 58, Sweettests
-  26, UI unit 200, Unyt unit 99, Live 01–12 61, network 30 of 32, browser mock 27, live 10, live-manual 2). The
-  two network failures are the only baseline tests not passing; see below. Every new suite is listed separately
-  above.
+* **Against the Alpha 1.1 baseline (477):** the same suites now count 515 passing tests (Rust unit 58, Sweettests
+  26, UI unit 200, Unyt unit 99, Live 01–12 61, network 32, browser mock 27, live 10, live-manual 2): every
+  baseline test passes. The one failure is the wallet branch's standalone booking suite (section 3). Every new
+  suite is listed separately above.
 * **Skips are not passes.** SYNC 6 needs a legacy coordinator of the same DNA, which an experimental DNA does not
   have; the workflow now says so in a notice. live-04 runs only in live-manual (where it passed), and the nine
   live-only specs only in live.
-* **NET 7** (CI, first time seen): the host's view of the escrow history did not yet contain the refund the guest
+* **Network suites: earlier failures.** The final run passed 32/32; these were seen before it.
+* **NET 7** (CI run 50513709681, first time seen): the host's view of the escrow history did not yet contain the refund the guest
   had just collected (`['locked']`). A read race in the test; the test now waits for the refund, bounded, with the
   same exact assertions. Local rerun of suite 13 after the fix: NET 7 passed (the refund was in the
   host's view after 16 ms), but **NET 6 failed** once: the guest's `create_review` was refused with
@@ -200,8 +201,9 @@ machine on the final source unless a commit is given.
   request to the stale address). The page read then already shows the message, so the `Delivered` receipt was
   never written. Every failure had the message arriving at 60.0 s; every fast arrival passed. The app polls
   sync on every refresh. The test now does the same for the host while waiting for the receipt, and
-  reports tolerated sync errors. Three instrumented runs: MSG 3 passed 3/3. In one of them the host's sync
-  failed at the 60 s mark and the receipt still arrived 3.2 s later. The difference in how often the 60 s
+  reports tolerated sync errors. Three instrumented local runs and the final CI run: MSG 3 passed 4/4. In two
+  of them the host's sync failed at the 60 s mark (in CI: "home relay URL is not known", then a get_links
+  timeout), and the receipt still arrived 3.2 s and 0.4 s later. The difference in how often the 60 s
   timeout hit each hApp (5 of 9 alpha-1.2 runs, counting both CI failures, against 1 of 4) is not explained by any code path found (the
   gallery change adds only plain zome functions) and is within what these sample sizes allow. One
   instrumented run failed **MSG 8** once: the guest found the new listing by search, but `request_booking`
