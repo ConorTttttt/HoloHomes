@@ -29,12 +29,26 @@ import {
   type NetworkDescriptorV2,
 } from './invite.ts';
 import {
+  buildLauncherArchitectureSnapshot,
+  type LauncherArchitectureSnapshot,
+} from './component-readiness.ts';
+import {
   checkDirectoryBinding,
   inspectDataDir,
   persistJoinedParticipant,
   savePendingIdentity,
   type ParticipantProfile,
+  type PersistedServiceSummary,
 } from './participant-store.ts';
+import {
+  OptionalServiceRegistry,
+  type OptionalServiceConfig,
+  type ServiceAppCredentialPayload,
+  type ServiceConnectionDescriptor,
+  type ServiceDiscoveryAdapter,
+  type ServiceDiscoveryContext,
+  type ServiceStatusRecord,
+} from './service-registry.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -104,6 +118,7 @@ export interface StandaloneRuntimeSession {
   };
   holohomes: RuntimeAppPayload;
   unyt: RuntimeAppPayload;
+  services?: ServiceConnectionDescriptor[];
 }
 
 export interface BridgeStatusResponse {
@@ -136,6 +151,8 @@ export interface BridgeStatusResponse {
     rawJson: string;
     validation: InviteValidationResult;
   } | null;
+  services: ServiceStatusRecord[];
+  components: LauncherArchitectureSnapshot;
   errorMessage: string | null;
   incompatibilityReason: string | null;
 }
@@ -144,6 +161,8 @@ export interface BridgeControllerOptions {
   dataDir: string;
   happPath?: string;
   preloadedInvitePath?: string;
+  servicesConfigPath?: string;
+  serviceAdapters?: ServiceDiscoveryAdapter[];
   log?: (msg: string) => void;
 }
 
@@ -193,8 +212,12 @@ export class StandaloneBridgeController {
   readonly localHappSha256: string;
   private readonly log: (msg: string) => void;
   private readonly preloadedInvitePath?: string;
+  private readonly servicesConfigPath?: string;
+  private readonly serviceRegistry: OptionalServiceRegistry;
 
   private conductor: LocalConductor | null = null;
+  private installedAppsCache: AppInfo[] = [];
+  private holohomesAppReady = false;
   private state: BridgeConnectionState = 'DetectingWallet';
   private profile: ParticipantProfile | null = null;
   private pendingIdentity: { handle: string; displayName: string } | null = null;
@@ -224,7 +247,42 @@ export class StandaloneBridgeController {
     this.canonicalDnaHash = loadCanonicalDnaHash();
     this.localHappSha256 = sha256File(this.happPath);
     this.preloadedInvitePath = opts.preloadedInvitePath;
+    this.servicesConfigPath = opts.servicesConfigPath ? path.resolve(opts.servicesConfigPath) : undefined;
+    this.serviceRegistry = new OptionalServiceRegistry(opts.serviceAdapters);
     this.log = opts.log ?? (m => console.log(`[standalone] ${m}`));
+  }
+
+  private getServiceDiscoveryContext(): ServiceDiscoveryContext {
+    return {
+      dataDir: this.dataDir,
+      servicesConfigPath: this.servicesConfigPath,
+      network: this.network,
+      agentPubKey: this.profile?.agentPubKey ?? null,
+      installedApps: this.installedAppsCache,
+    };
+  }
+
+  private async refreshOptionalServicesInternal(): Promise<ServiceStatusRecord[]> {
+    try {
+      return await this.serviceRegistry.discoverAll(this.getServiceDiscoveryContext());
+    } catch (err) {
+      this.log(`optional service discovery skipped: ${err instanceof Error ? err.message : String(err)}`);
+      return this.serviceRegistry.listServices();
+    }
+  }
+
+  private summarizePersistedServices(services: ServiceStatusRecord[]): Record<string, PersistedServiceSummary> | undefined {
+    if (services.length === 0) return undefined;
+    const summary: Record<string, PersistedServiceSummary> = {};
+    for (const svc of services) {
+      summary[svc.serviceId] = {
+        serviceId: svc.serviceId,
+        capability: svc.capability,
+        transportKind: svc.transport.kind,
+        ...(svc.transport.kind === 'holochain_cell' ? { appId: svc.transport.appId } : {}),
+      };
+    }
+    return summary;
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -289,6 +347,9 @@ export class StandaloneBridgeController {
     if (!inspection.marker || !inspection.network) {
       this.profile = inspection.profile;
       this.network = null;
+      this.holohomesAppReady = false;
+      this.installedAppsCache = [];
+      await this.refreshOptionalServicesInternal();
       this.state = 'NetworkRequired';
       return;
     }
@@ -321,8 +382,10 @@ export class StandaloneBridgeController {
     try {
       const conductor = await this.ensureConductorRunning(inspection.network.bootstrapUrl);
       const apps = await conductor.admin.listApps({});
+      this.installedAppsCache = apps;
       const hhApp = apps.find(a => a.installed_app_id === hhAppId);
       const unytApp = apps.find(a => a.installed_app_id === unytAppId);
+      this.holohomesAppReady = Boolean(hhApp);
 
       if (!hhApp || !unytApp) {
         // Partial/incomplete state on disk: never silently invent a replacement key.
@@ -363,6 +426,7 @@ export class StandaloneBridgeController {
         return;
       }
 
+      const services = await this.refreshOptionalServicesInternal();
       const displayName = inspection.profile?.displayName ?? handle;
       const persisted = persistJoinedParticipant(this.dataDir, {
         handle,
@@ -371,6 +435,7 @@ export class StandaloneBridgeController {
         holohomesAppId: hhAppId,
         unytAppId,
         descriptor: inspection.network,
+        services: this.summarizePersistedServices(services),
       });
       this.profile = persisted.profile;
 
@@ -445,6 +510,22 @@ export class StandaloneBridgeController {
     const net = this.network;
     const handle = this.profile?.handle ?? this.pendingIdentity?.handle ?? null;
     const displayName = this.profile?.displayName ?? this.pendingIdentity?.displayName ?? null;
+    const services = this.serviceRegistry.listServices();
+    const mediaService = this.serviceRegistry.getMediaStatus();
+    const components = buildLauncherArchitectureSnapshot({
+      state: this.state,
+      profile: this.profile,
+      pendingIdentity: this.pendingIdentity,
+      network: net,
+      canonicalDnaHash: this.canonicalDnaHash,
+      holohomesAppReady: this.holohomesAppReady,
+      creditStatus: this.creditStatus,
+      appliedCreditLimits: this.appliedCreditLimits,
+      services,
+      mediaService,
+      errorMessage: this.errorMessage,
+      incompatibilityReason: this.incompatibilityReason,
+    });
     return {
       state: this.state,
       runtime: 'standalone_launcher',
@@ -486,9 +567,65 @@ export class StandaloneBridgeController {
       appliedCreditLimits: this.appliedCreditLimits,
       provisioningProgress: this.progress,
       preloadedInvite: this.preloadedInvite,
+      services,
+      components,
       errorMessage: this.errorMessage,
       incompatibilityReason: this.incompatibilityReason,
     };
+  }
+
+  async listServices(): Promise<ServiceStatusRecord[]> {
+    return this.serviceRegistry.listServices();
+  }
+
+  async refreshServices(): Promise<ServiceStatusRecord[]> {
+    return this.enqueue(async () => {
+      if (this.conductor) {
+        try {
+          this.installedAppsCache = await this.conductor.admin.listApps({});
+        } catch {
+          /* keep cached app list; optional discovery must not throw */
+        }
+      }
+      return this.refreshOptionalServicesInternal();
+    });
+  }
+
+  async registerService(config: Omit<OptionalServiceConfig, 'source'>): Promise<ServiceStatusRecord> {
+    return this.enqueue(async () => {
+      this.serviceRegistry.registerRuntimeService(config);
+      const all = await this.refreshOptionalServicesInternal();
+      const found = all.find(s => s.serviceId === config.serviceId);
+      if (!found) {
+        throw new Error(`Registered service "${config.serviceId}" was not found after discovery.`);
+      }
+      return found;
+    });
+  }
+
+  async getServiceConnection(serviceId: string): Promise<ServiceConnectionDescriptor> {
+    return this.enqueue(async () => {
+      if (!serviceId.trim()) {
+        throw new Error('serviceId is required.');
+      }
+      if (this.conductor) {
+        try {
+          this.installedAppsCache = await this.conductor.admin.listApps({});
+        } catch {
+          /* keep cached apps */
+        }
+      }
+      return this.serviceRegistry.buildServiceConnection(
+        serviceId.trim(),
+        this.getServiceDiscoveryContext(),
+        async app => {
+          if (!this.conductor) {
+            throw new Error('Conductor is not running.');
+          }
+          return this.buildAppCredentialPayload(this.conductor.admin, app);
+        },
+      );
+    });
   }
 
   async setIdentity(input: { handle: string; displayName?: string }): Promise<BridgeStatusResponse> {
@@ -726,6 +863,9 @@ export class StandaloneBridgeController {
         this.network = descriptor;
         this.profile = persisted.profile;
         this.pendingIdentity = null;
+        this.holohomesAppReady = true;
+        this.installedAppsCache = await admin.listApps({}).catch(() => existingApps);
+        await this.refreshOptionalServicesInternal();
 
         this.setProgress('initializing_unyt', 6, totalSteps, 'Registering Unyt account on the community ledger…');
         const unytWs = await connectApp(admin, conductor.appPort, unytAppId);
@@ -805,6 +945,43 @@ export class StandaloneBridgeController {
     });
   }
 
+  private async buildAppCredentialPayload(
+    admin: LocalConductor['admin'],
+    info: AppInfo,
+  ): Promise<ServiceAppCredentialPayload> {
+    const { token } = await admin.issueAppAuthenticationToken({
+      installed_app_id: info.installed_app_id,
+      single_use: false,
+      expiry_seconds: 0,
+    });
+    const cells: RuntimeCellPayload[] = [];
+    for (const [role, list] of Object.entries(info.cell_info)) {
+      for (const cell of list) {
+        if (cell.type !== 'provisioned') continue;
+        const cellId: CellId = cell.value.cell_id;
+        let creds = getSigningCredentials(cellId);
+        if (!creds) {
+          await admin.authorizeSigningCredentials(cellId);
+          creds = getSigningCredentials(cellId);
+        }
+        if (!creds) {
+          throw new Error(`Unable to authorise zome-call credentials for ${info.installed_app_id}/${role}`);
+        }
+        cells.push({
+          role,
+          cellId: [encodeHashToBase64(cellId[0]), encodeHashToBase64(cellId[1])],
+          capSecret: Array.from(creds.capSecret),
+          signingKey: Array.from(creds.signingKey),
+          keyPair: {
+            publicKey: Array.from(creds.keyPair.publicKey),
+            privateKey: Array.from(creds.keyPair.privateKey),
+          },
+        });
+      }
+    }
+    return { appId: info.installed_app_id, token, cells };
+  }
+
   async issueRuntimeSession(): Promise<StandaloneRuntimeSession> {
     return this.enqueue(async () => {
       if (!this.profile || !this.network) {
@@ -813,48 +990,43 @@ export class StandaloneBridgeController {
       const conductor = await this.ensureConductorRunning(this.network.bootstrapUrl);
       const admin = conductor.admin;
       const apps = await admin.listApps({});
+      this.installedAppsCache = apps;
       const hhInfo = apps.find(a => a.installed_app_id === this.profile!.holohomesAppId);
       const unytInfo = apps.find(a => a.installed_app_id === this.profile!.unytAppId);
       if (!hhInfo || !unytInfo) {
+        this.holohomesAppReady = Boolean(hhInfo);
         this.state = 'SetupFailed';
         throw new Error('Persisted HoloHomes or Unyt app installation is missing from the conductor.');
       }
+      this.holohomesAppReady = true;
 
-      const buildAppPayload = async (info: AppInfo): Promise<RuntimeAppPayload> => {
-        const { token } = await admin.issueAppAuthenticationToken({
-          installed_app_id: info.installed_app_id,
-          single_use: false,
-          expiry_seconds: 0,
-        });
-        const cells: RuntimeCellPayload[] = [];
-        for (const [role, list] of Object.entries(info.cell_info)) {
-          for (const cell of list) {
-            if (cell.type !== 'provisioned') continue;
-            const cellId: CellId = cell.value.cell_id;
-            let creds = getSigningCredentials(cellId);
-            if (!creds) {
-              await admin.authorizeSigningCredentials(cellId);
-              creds = getSigningCredentials(cellId);
-            }
-            if (!creds) {
-              throw new Error(`Unable to authorise zome-call credentials for ${info.installed_app_id}/${role}`);
-            }
-            cells.push({
-              role,
-              cellId: [encodeHashToBase64(cellId[0]), encodeHashToBase64(cellId[1])],
-              capSecret: Array.from(creds.capSecret),
-              signingKey: Array.from(creds.signingKey),
-              keyPair: {
-                publicKey: Array.from(creds.keyPair.publicKey),
-                privateKey: Array.from(creds.keyPair.privateKey),
-              },
-            });
-          }
+      const [holohomes, unyt] = await Promise.all([
+        this.buildAppCredentialPayload(admin, hhInfo),
+        this.buildAppCredentialPayload(admin, unytInfo),
+      ]);
+
+      // Optional services are resolved independently and never block core HoloHomes + Unyt session issuance.
+      const discoveredServices = await this.refreshOptionalServicesInternal();
+      const ctx = this.getServiceDiscoveryContext();
+      const services: ServiceConnectionDescriptor[] = [];
+      for (const svc of discoveredServices) {
+        try {
+          const conn = await this.serviceRegistry.buildServiceConnection(
+            svc.serviceId,
+            ctx,
+            app => this.buildAppCredentialPayload(admin, app),
+          );
+          services.push(conn);
+        } catch (err) {
+          services.push({
+            ...svc,
+            state: 'unavailable',
+            healthy: false,
+            message: `Optional service connection unavailable: ${err instanceof Error ? err.message : String(err)}`,
+          });
         }
-        return { appId: info.installed_app_id, token, cells };
-      };
+      }
 
-      const [holohomes, unyt] = await Promise.all([buildAppPayload(hhInfo), buildAppPayload(unytInfo)]);
       this.state = 'Connected';
       return {
         agentName: this.profile.handle,
@@ -878,6 +1050,7 @@ export class StandaloneBridgeController {
         },
         holohomes,
         unyt,
+        services,
       };
     });
   }

@@ -24,6 +24,55 @@ export interface NetworkCurrencyDescriptor {
   testOnly: boolean;
 }
 
+export interface HolochainCellTransport {
+  kind: 'holochain_cell';
+  appId: string;
+  roleName: string;
+  dnaHash?: string;
+  sameAgentKey?: boolean;
+}
+
+export interface NativeServiceTransport {
+  kind: 'native_service';
+  endpoint: string;
+  protocol: string;
+  healthPath?: string;
+  localOnly?: boolean;
+}
+
+export interface ExternalProviderTransport {
+  kind: 'external_provider';
+  endpoints: string[];
+  protocol: string;
+  providerName?: string;
+}
+
+export interface HybridServiceTransport {
+  kind: 'hybrid';
+  transports: Array<HolochainCellTransport | NativeServiceTransport | ExternalProviderTransport>;
+}
+
+export interface NoneServiceTransport {
+  kind: 'none';
+}
+
+export type ServiceTransport =
+  | HolochainCellTransport
+  | NativeServiceTransport
+  | ExternalProviderTransport
+  | HybridServiceTransport
+  | NoneServiceTransport;
+
+export type ServiceMetadataValue = string | number | boolean | null;
+
+export interface AdvertisedServiceDescriptor {
+  capability: string;
+  displayName?: string;
+  required?: boolean;
+  transport: Exclude<ServiceTransport, NoneServiceTransport>;
+  metadata?: Record<string, ServiceMetadataValue>;
+}
+
 export interface NetworkDescriptorV2 {
   schema?: number;
   name: string;
@@ -48,6 +97,7 @@ export interface NetworkDescriptorV2 {
   executor: string;
   creditLimit: string;
   currencies: NetworkCurrencyDescriptor[];
+  services?: Record<string, AdvertisedServiceDescriptor>;
 }
 
 export type InviteErrorCode =
@@ -200,6 +250,20 @@ export function validateNetworkDescriptor(
       valid: false,
       code: 'INVALID_DESCRIPTOR',
       message: 'This community network does not configure any supported currencies.',
+      descriptor,
+      canonicalVerified: false,
+      happMatchesLocal: false,
+    };
+  }
+
+  if (
+    descriptor.services !== undefined &&
+    (descriptor.services === null || typeof descriptor.services !== 'object' || Array.isArray(descriptor.services))
+  ) {
+    return {
+      valid: false,
+      code: 'INVALID_DESCRIPTOR',
+      message: 'Invitation optional services section must be a JSON object when provided.',
       descriptor,
       canonicalVerified: false,
       happMatchesLocal: false,

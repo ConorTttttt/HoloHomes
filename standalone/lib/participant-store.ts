@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { NetworkDescriptorV2 } from './invite.ts';
+import type { NetworkDescriptorV2, ServiceMetadataValue, ServiceTransport } from './invite.ts';
 
 export interface NodeMarker {
   schema: 1;
@@ -9,6 +9,13 @@ export interface NodeMarker {
   bootstrapUrl: string;
   happSha256: string;
   dnaIdentity: string | null;
+}
+
+export interface PersistedServiceSummary {
+  serviceId: string;
+  capability: string;
+  transportKind: string;
+  appId?: string;
 }
 
 export interface ParticipantProfile {
@@ -20,8 +27,23 @@ export interface ParticipantProfile {
   unytAppId: string;
   networkName: string;
   networkSeed: string;
+  services?: Record<string, PersistedServiceSummary>;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface LocalServiceConfigEntry {
+  serviceId: string;
+  capability: string;
+  displayName?: string;
+  required?: boolean;
+  transport: ServiceTransport;
+  metadata?: Record<string, ServiceMetadataValue>;
+}
+
+export interface LocalServicesConfigFile {
+  schema: 1;
+  services: LocalServiceConfigEntry[];
 }
 
 export interface PendingIdentity {
@@ -44,6 +66,7 @@ const MARKER_FILE = 'holohomes-node.json';
 const NETWORK_FILE = 'network.json';
 const PROFILE_FILE = 'participant-profile.json';
 const PENDING_ID_FILE = 'pending-identity.json';
+const LOCAL_SERVICES_FILE = 'services.json';
 
 function readJsonSafe<T>(filePath: string): { ok: true; value: T } | { ok: false; missing: boolean; error?: string } {
   if (!existsSync(filePath)) return { ok: false, missing: true };
@@ -135,6 +158,24 @@ export function savePendingIdentity(dataDir: string, handle: string, displayName
   return record;
 }
 
+export function readLocalServicesConfig(
+  dataDir: string,
+  explicitPath?: string,
+): { ok: true; services: LocalServiceConfigEntry[]; sourcePath: string | null } | { ok: false; error: string } {
+  const targetPath = explicitPath ? path.resolve(explicitPath) : path.join(dataDir, LOCAL_SERVICES_FILE);
+  if (!existsSync(targetPath)) {
+    return { ok: true, services: [], sourcePath: null };
+  }
+  const res = readJsonSafe<LocalServicesConfigFile>(targetPath);
+  if (!res.ok) {
+    return { ok: false, error: res.error ?? `Failed to read ${path.basename(targetPath)}.` };
+  }
+  if (!res.value || typeof res.value !== 'object' || !Array.isArray(res.value.services)) {
+    return { ok: false, error: `${path.basename(targetPath)} must contain a "services" array.` };
+  }
+  return { ok: true, services: res.value.services, sourcePath: targetPath };
+}
+
 export function persistJoinedParticipant(
   dataDir: string,
   params: {
@@ -144,6 +185,7 @@ export function persistJoinedParticipant(
     holohomesAppId: string;
     unytAppId: string;
     descriptor: NetworkDescriptorV2;
+    services?: Record<string, PersistedServiceSummary>;
   },
 ): { marker: NodeMarker; profile: ParticipantProfile } {
   mkdirSync(dataDir, { recursive: true });
@@ -166,6 +208,11 @@ export function persistJoinedParticipant(
     unytAppId: params.unytAppId,
     networkName: params.descriptor.name,
     networkSeed: params.descriptor.networkSeed,
+    ...(params.services
+      ? { services: params.services }
+      : existingProfile.ok && existingProfile.value.services
+        ? { services: existingProfile.value.services }
+        : {}),
     createdAt: existingProfile.ok ? existingProfile.value.createdAt : now,
     updatedAt: now,
   };

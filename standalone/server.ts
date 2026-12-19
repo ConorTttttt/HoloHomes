@@ -92,6 +92,8 @@ async function main() {
   const uiDistDir = path.resolve(arg('--ui-dist') ?? path.join(REPO_ROOT, 'ui', 'dist'));
   const happPath = arg('--happ') ? path.resolve(arg('--happ')!) : undefined;
   const invitePath = arg('--invite') ? path.resolve(arg('--invite')!) : undefined;
+  const servicesConfigRaw = arg('--services-config') ?? process.env.HOLOHOMES_SERVICES_CONFIG;
+  const servicesConfigPath = servicesConfigRaw ? path.resolve(servicesConfigRaw) : undefined;
 
   if (!existsSync(path.join(uiDistDir, 'index.html'))) {
     throw new Error(`Production UI not found at ${uiDistDir}. Run \`npm run build -w ui\` first.`);
@@ -102,6 +104,7 @@ async function main() {
     dataDir,
     happPath,
     preloadedInvitePath: invitePath,
+    servicesConfigPath,
   });
 
   await controller.initialize();
@@ -167,6 +170,22 @@ async function main() {
         if (req.method === 'POST' && url.pathname === '/__hh_launcher/reconnect') {
           const status = await controller.reconnect();
           sendJson(res, 200, status);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/__hh_launcher/services') {
+          const services = await controller.listServices();
+          sendJson(res, 200, services);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/__hh_launcher/services/refresh') {
+          const services = await controller.refreshServices();
+          sendJson(res, 200, services);
+          return;
+        }
+        if (req.method === 'POST' && url.pathname === '/__hh_launcher/services/connect') {
+          const body = await readJsonBody<{ serviceId?: string }>(req);
+          const descriptor = await controller.getServiceConnection(body.serviceId ?? '');
+          sendJson(res, 200, descriptor, true);
           return;
         }
         sendJson(res, 404, { error: 'Unknown launcher endpoint.' });
