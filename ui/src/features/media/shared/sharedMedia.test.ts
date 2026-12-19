@@ -237,3 +237,24 @@ test('a photo that is not stored here cannot be published, and publication failu
   await assert.rejects(() => host.media.publish('f'.repeat(64)), /not stored on this device/);
   assert.match(host.media.publicationState('f'.repeat(64)).error ?? '', /not stored/);
 });
+
+test('a media read that does not answer gives up after the read timeout (writes are not cut short)', async () => {
+  const { HolochainMediaTransport, MediaReadTimeoutError } = await import('./holochainMediaTransport');
+  const pending = <T,>() => new Promise<T>(() => undefined);
+  let putResolve: ((v: unknown) => void) | null = null;
+  const t = new HolochainMediaTransport(
+    ((fn: string) => {
+      if (fn === 'put_chunk') return new Promise((r) => (putResolve = r));
+      return pending();
+    }) as never,
+    { readTimeoutMs: 20 },
+  );
+  const t0 = Date.now();
+  await assert.rejects(t.getManifest('a'), (e: unknown) => e instanceof MediaReadTimeoutError);
+  await assert.rejects(t.getChunk('b'), (e: unknown) => e instanceof MediaReadTimeoutError);
+  assert.ok(Date.now() - t0 < 2000);
+  const put = t.putChunk('c', new Uint8Array([1]));
+  await new Promise((r) => setTimeout(r, 60));
+  putResolve!({ sha256: 'c', created: true });
+  assert.deepEqual(await put, { created: true }, 'the write waited past the read timeout');
+});

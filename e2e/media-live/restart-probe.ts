@@ -19,6 +19,7 @@
  * Writes <dir>/restart-probe.json.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AppWebsocket } from '@holochain/client';
@@ -51,7 +52,9 @@ const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'dist/holo_airbnb_medi
 const FIXTURES = process.env.HH_MEDIA_FIXTURES!;
 const LABEL = process.argv[2] ?? 'defaults';
 const TRIALS = Number(process.env.HH_PROBE_TRIALS ?? 2);
-const SEED = `restart-probe-${Date.now()}`;
+const RUN_ID = Date.now();
+// Each trial is its own network: a later trial must not find an earlier trial's stopped nodes.
+let SEED = '';
 const NAMES: PhotoVariantName[] = ['thumbnail', 'card', 'gallery', 'fullscreen'];
 const sleep = (n: number) => new Promise((r) => setTimeout(r, n));
 process.on('unhandledRejection', (e) => console.log('[unhandled rejection, ignored]', String(e).slice(0, 200)));
@@ -68,7 +71,7 @@ function processed(fx: Fx): ProcessedPhotoResult {
   return { contentHash: fx.variants.fullscreen.sha256, mimeType: 'image/webp', originalSizeBytes: 0, originalWidth: 3000, originalHeight: 2000, width: variants.fullscreen.width, height: variants.fullscreen.height, orientationApplied: 1, inspectionBefore: {} as never, inspectionAfter: { clean: true, violations: [] }, variants, processingMs: 0 };
 }
 
-type Node = { name: string; conductor: LocalConductor; app: AppWebsocket; agent: Uint8Array; media: DistributedMediaStorage; local: MemoryMediaStorage; dna: Uint8Array };
+type Node = { name: string; conductor: LocalConductor; app: AppWebsocket; agent: Uint8Array; media: DistributedMediaStorage; transport: HolochainMediaTransport; local: MemoryMediaStorage; dna: Uint8Array };
 async function boot(name: string, bootstrapUrl: string, dirName = name): Promise<Node> {
   const conductor = await startLocalConductor({ dataDir: path.join(RUN, dirName), bootstrapUrl, logFile: path.join(RUN, `${dirName}.log`) });
   const existing = (await conductor.admin.listApps({})).find((a) => a.installed_app_id === 'probe');
@@ -78,8 +81,10 @@ async function boot(name: string, bootstrapUrl: string, dirName = name): Promise
   const cell = info.cell_info.media.find((c) => c.type === 'provisioned')!;
   const dna = (cell as { value: { cell_id: [Uint8Array, Uint8Array] } }).value.cell_id[0];
   const local = new MemoryMediaStorage();
-  const media = new DistributedMediaStorage({ local, cache: new MemoryVariantCache(64 << 20), transport: new HolochainMediaTransport((fn, p) => app.callZome({ role_name: 'media', zome_name: 'media', fn_name: fn, payload: p }) as never) });
-  return { name, conductor, app, agent, media, local, dna };
+  const readTimeoutMs = process.env.HH_MEDIA_READ_TIMEOUT_MS !== undefined ? Number(process.env.HH_MEDIA_READ_TIMEOUT_MS) : undefined;
+  const transport = new HolochainMediaTransport((fn, p) => app.callZome({ role_name: 'media', zome_name: 'media', fn_name: fn, payload: p }) as never, { readTimeoutMs });
+  const media = new DistributedMediaStorage({ local, cache: new MemoryVariantCache(64 << 20), transport });
+  return { name, conductor, app, agent, media, transport, local, dna };
 }
 
 /** kitsune2 agent id = the 32 core bytes of the Holochain agent key, base64url. */
@@ -104,6 +109,7 @@ async function viewOf(observer: Node, subject: Uint8Array) {
 const results: Record<string, unknown> = {
   label: LABEL,
   startedAt: new Date().toISOString(),
+  mediaReadTimeoutMs: process.env.HH_MEDIA_READ_TIMEOUT_MS ?? 'MEDIA_READ_TIMEOUT_MS (30000)',
   settings: { requestTimeoutS: requestTimeoutS() ?? 60, minPublishIntervalMs: minPublishIntervalMs(), agentInfoRefresh: agentInfoRefresh(), bootstrapPollMaxMs: bootstrapPollMaxMs(), gossip: gossipConfig() ?? 'holochain default (120 s + 10 s jitter)' },
   trials: [] as unknown[],
 };
@@ -113,7 +119,8 @@ const bootstrap = await startBootstrap();
 const nodes: Node[] = [];
 try {
   for (let t = 0; t < TRIALS; t++) {
-    const trial: Record<string, unknown> = { trial: t + 1, timeline: [] as unknown[], attempts: [] as unknown[] };
+    SEED = `restart-probe-${RUN_ID}-${t + 1}`;
+    const trial: Record<string, unknown> = { trial: t + 1, seed: SEED, timeline: [] as unknown[], attempts: [] as unknown[] };
     (results.trials as unknown[]).push(trial);
     const host = await boot(`host-${t}`, bootstrap.url);
     nodes.push(host);
@@ -122,7 +129,14 @@ try {
     // Host publishes one photograph; the provider fetches it (and so holds every chunk).
     const fx = fixtures[t % fixtures.length];
     const stored = await host.local.storeProcessedPhoto(processed(fx));
-    const pub = await host.media.publish(stored.contentHash);
+    let pub: Awaited<ReturnType<typeof host.media.publish>> | null = null;
+    for (let i = 0; !pub; i++) {
+      pub = await host.media.publish(stored.contentHash).catch((e) => {
+        if (i >= 5) throw e;
+        return null;
+      });
+      if (!pub) await sleep(5000);
+    }
     const assetId = parseMediaRef(pub.storageUrl)!;
     const t0r = Date.now();
     for (;;) {
@@ -166,7 +180,8 @@ try {
       let manifestFound = false;
       let error: string | null = null;
       try {
-        manifestFound = (await guest.app.callZome({ role_name: 'media', zome_name: 'media', fn_name: 'get_manifest', payload: assetId })) !== null;
+        // Through the same transport the UI uses (with its bounded read timeout, MEDIA_READ_TIMEOUT_MS).
+        manifestFound = (await guest.transport.getManifest(assetId)) !== null;
       } catch (e) {
         error = String(e).slice(0, 160);
       }
@@ -180,10 +195,10 @@ try {
     }
     if (trial.manifestMs !== undefined) {
       const b0 = Date.now();
-      const r = await guest.media.resolveVariant(`hhmedia://${assetId}`, 'fullscreen').catch((e) => (trial.fetchError = String(e), null));
+      const r = await guest.media.resolveVariant(pub.storageUrl, 'fullscreen').catch((e) => (trial.fetchError = String(e), null));
       trial.bytesBlockedMs = Date.now() - b0;
       trial.firstRetrievalMs = at();
-      trial.verified = r?.variant === 'fullscreen' && r.bytes.byteLength > 0;
+      trial.verified = r?.variant === 'fullscreen' && createHash('sha256').update(r.bytes).digest('hex') === fx.variants.fullscreen.sha256;
     }
     done = true;
     await watch;
