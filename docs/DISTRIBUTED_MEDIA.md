@@ -23,10 +23,11 @@ the provider came back it worked. See MEDIA_BENCHMARKS.md for timings.
   to run) an always-on conductor; there is no hosted fallback.
 * **Removal is not deletion.** The DHT is append-only; removing a listing reference stops *this app* showing
   it but copies remain on participants who hold them.
-* **Join/restart latency.** After a provider restarts at a new address, a participant that joined meanwhile took
-  **~128 s** to retrieve its first photo (bootstrap/relay rediscovery, `docs/NETWORK_RELIABILITY.md`); the UI
-  shows "Photo unavailable" until then and retries. A cold-joining participant can see the same for the first
-  minute.
+* **Join/restart latency.** After a provider restarts, a participant that joined meanwhile retrieves its first
+  photo only once the provider re-declares its storage arc: 96–168 s measured. Peer discovery takes about 13 s
+  and is not the bottleneck (docs/STANDALONE_MEDIA_VERIFICATION.md, section 3). Reads are bounded at 30 s
+  so a read stuck on an offline peer cannot hide the provider's return. The UI shows "Photo unavailable"
+  with *Try again* and re-checks quietly every 60 s.
 
 ## Offline behaviour
 Browsed photographs are served from the verified IndexedDB cache (default 64 MiB, LRU, configurable). With the

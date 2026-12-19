@@ -3,6 +3,7 @@
 This document defines HoloHomes' extensible, transport-agnostic architecture for launcher setup, participant onboarding, and optional application services (including future distributed media services investigated independently on `feat/shared-media-distribution`).
 
 > **Scope & status.** This branch does **not** implement the distributed media storage layer and does **not** assume a single media architecture is permanently locked in.
+> **Alpha 1.2 update.** On `integration/alpha-1.2` the launcher connects the optional shared-media role (section 8). The transport-agnostic model below is unchanged; the media DNA is one transport, not a lock-in.
 > Reconciled read-only with Claude's `docs/MEDIA_LAUNCHER_INTERFACE.md` on `feat/shared-media-distribution` (commit `bb71de8`). See [Section 7](#7-reconciliation-with-docsmedia_launcher_interfacemd) for the exact interface alignment.
 
 ---
@@ -218,3 +219,23 @@ Reviewed read-only from `feat/shared-media-distribution` (commit `bb71de8`):
 | **Write-lane isolation** | Media `callZome` goes directly to `media` role and must **not** share booking/escrow write lanes. | **Aligned.** `sharedWriteLanes` in `ui/src/unyt/session.ts` applies strictly to `HoloHomesClient` (`rentals`) and `UnytClient` (`alliance`). |
 | **Failure behaviour** | Missing role -> local-only mode; unreachable -> cached photos or "Photo unavailable". Never blocks core stays or wallet settlement. | **Aligned.** Optional media degradation/unavailability yields `ready_with_degraded_optional_services` with `coreAppReady: true`, `walletReady: true`, `settlementReady: true`. |
 | **Future transports** | Future HTTP provider or MoQ node would be a separate optional process behind `MediaTransport`. | **Aligned.** `ServiceTransport` already supports `holochain_cell`, `native_service`, `external_provider`, `hybrid`, and `none`. |
+
+---
+
+## 8. Alpha 1.2: the shared-media role in the standalone launcher
+
+Integrated in `ff1d67b` (`standalone/lib/bridge-controller.ts`, `standalone/lib/invite.ts`,
+`unyt/lib/media-network.ts`).
+
+| Concern | Behaviour |
+|---|---|
+| Advertising | `network.json` may carry an optional `media` block (operator started with `--media-dist`): media DNA identity, the network's seeded media DNA hash, combined and provider hApp checksums, `required: false`, `experimental: true`. Networks without it are unchanged. |
+| Bundle choice | `planMediaInstall` installs the combined bundle (`holo_airbnb_media.happ`: rentals + media) **only** for a verified, matching offer; otherwise the rentals-only bundle. Both roles receive the community seed. After install the media cell's DNA hash is checked against the network's. |
+| Returning participants | Kept exactly as installed. A missing media role is reported as `role_absent` and a different media DNA as `incompatible`; neither is reinstalled, and participant data is never replaced. |
+| States | `available`, `synchronising` (installed, no other media peer known yet), `role_absent`, `incompatible`, `not_configured`. Core, wallet and settlement readiness never depend on media. |
+| Write lanes | The media cell has its own source chain; launcher diagnostics report `writeLaneIsolated: true`. |
+| Providers | `network-node.ts media-provider` runs a media-only hApp (`holo_airbnb_media_provider.happ`) with its own key and no rentals or Unyt cell: no listings, bookings, messages or financial authority (docs/MEDIA_PROVIDER_GUIDE.md). |
+| Launcher pages | Standalone launcher pages use an empty, unpersisted placeholder adapter until the participant's session connects, so no demo listings or stock photographs appear. |
+
+Verified in docs/STANDALONE_MEDIA_VERIFICATION.md (production bundle, no `?devnet` shortcuts).
+

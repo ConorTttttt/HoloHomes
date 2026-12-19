@@ -263,11 +263,17 @@ holds**. Nothing is stored as "the" state. This has consequences:
 - **Browser suites** run on one machine, one devnet conductor, Chromium only. `scripts/e2e.sh` needs Node 24, a
   Playwright-compatible Chromium (`PLAYWRIGHT_CHROMIUM_BIN`) and holochain 0.7.1; they are not yet run in CI.
 
-## Shared media (Alpha 1.2 prototype, branch `feat/shared-media-distribution`)
-* Durable availability needs at least one always-on participant; there is no hosted fallback, no replica-count
-  enforcement and no retention proof.
-* Cold join / provider restart can leave photographs unavailable for 1–2+ minutes (measured 128 s).
-* Photo reorder/cover/caption edits and removal remain impossible on the real backend (append-only
-  `ListingPhoto`); requires a rentals DNA upgrade.
-* The media DNA is experimental and has its own identity; the Playwright live (Unyt) suites were not extended to
-  the media hApp; escrow-write latency under media load is unmeasured.
+## Shared media (Alpha 1.2, `integration/alpha-1.2`)
+* Durable availability needs at least one always-on participant (docs/MEDIA_PROVIDER_GUIDE.md); there is no
+  hosted fallback, no replica-count enforcement and no retention proof.
+* After a provider restarts, a brand-new participant waits until the provider re-declares its storage arc:
+  96–168 s measured (Holochain 0.7.1 / kitsune2 behaviour; docs/STANDALONE_MEDIA_VERIFICATION.md, section 3).
+  The UI shows "Photo unavailable" with *Try again* and re-checks quietly every 60 s (at most 10 times).
+* Gallery edits (cover, order, caption, removal) persist without a DNA change (Option C,
+  docs/GALLERY_MUTATION_ARCHITECTURE.md), but they are not atomic, have no stale-update protection, and room
+  categories stay on the host's device. Removing a photograph from a listing does **not** delete it from the
+  network.
+* The media DNA is experimental and has its own identity. The browser live (Unyt) suites still run the
+  rentals-only hApp; the combined hApp is covered by the standalone media acceptance suite and
+  `e2e/media-live/media-payment-concurrency.test.ts` (escrow under media load: no measurable degradation on one
+  machine, not a precise overhead figure).

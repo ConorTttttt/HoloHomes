@@ -1,0 +1,34 @@
+{
+  "schema": "holohomes-experimental-bundle-checksums/1",
+  "branch": "integration/alpha-1.2",
+  "experimental": true,
+  "note": "Informational. Bundle checksums of the Alpha 1.2 integration build; not a release identity, not read by packaging. Do not copy into release/dna-identity.json. A coordinator change alters these checksums without changing a DNA hash.",
+  "dnaIdentities": {
+    "rentals": {
+      "dnaHash": "uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy",
+      "identityFile": "release/experimental/private-messaging-dna-identity.json",
+      "changedInAlpha12": false
+    },
+    "media": {
+      "dnaHash": "uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm",
+      "identityFile": "release/experimental/shared-media-dna-identity.json",
+      "changedInAlpha12": false
+    }
+  },
+  "bundles": {
+    "dist/holo_airbnb.happ": {
+      "roles": ["rentals"],
+      "sha256": "278cf9cafc3df2c25f7fb780432099d1e10bb604cd18ed4255628ae8359fa356",
+      "previous": "b7299fabd40d9a1ae7355b453e0e36a91e9f3a3d7d0059e29c0a0b9f726ed7d4 (alpha-1.1 and feat/shared-media-distribution; the rentals coordinator gained the gallery functions)"
+    },
+    "dist/holo_airbnb_media.happ": {
+      "roles": ["rentals", "media"],
+      "sha256": "d8724576ae1eebcfa7cb2a072cde134fe2f36050b8547f82631b64edfc9ca753",
+      "previous": "d4f645e9… (feat/shared-media-distribution)"
+    },
+    "dist/holo_airbnb_media_provider.happ": {
+      "roles": ["media"],
+      "sha256": "c3c7019037d11d4d6d2b95f09a196f3ac6f62e84bf509a4edb110642a8471937"
+    }
+  }
+}

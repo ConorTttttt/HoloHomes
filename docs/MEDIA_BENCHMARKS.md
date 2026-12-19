@@ -27,15 +27,16 @@ Republishing identical content: 0 chunks, 0 bytes (unit-tested and live).
 | Five cards (cold) | 42 KB transferred total |
 | Whole listing, 5 photos × card+fullscreen, fresh participant, host offline | 2.79 MB in 0.73 s |
 | Bytes fetched to view a card | card chunks only (no fullscreen bytes; asserted) |
-| First retrieval after a provider restart (fresh participant) | **128 s** |
+| First retrieval after a provider restart (fresh participant) | **128 s** (feature branch); 107–160 s on Alpha 1.2 with the 30 s read bound, 193 s without it. Cause: the provider re-declares its storage arc after 96–168 s; see docs/STANDALONE_MEDIA_VERIFICATION.md, section 3 |
 | Propagation to a second node (isolated probe) | all 6 chunks visible ≤ 5 s |
 
 ## Interactive operations during publication
 Median latency of an unrelated `rentals.get_my_listings` call: 5 ms idle vs 7–8 ms during 5/10-photo
 publication (max 627 ms on the single 1-photo sample, 21 ms on the 10-photo run). Media writes use relaxed
 ordering, ≤ 2 concurrent, background priority; booking, escrow and messaging paths were not exercised under
-media load in this suite (only the rentals read probe), so "does not block financial operations" is supported
-for reads and chain-head contention, **not** yet measured for escrow writes.
+media load in this suite (only the rentals read probe). Escrow writes under continuous media load were measured
+afterwards on Alpha 1.2 (docs/STANDALONE_MEDIA_VERIFICATION.md, section 4): no measurable degradation, exact
+reconciliation, one receipt per receiver.
 
 ## Storage
 Each conductor data directory was ≈ 200 MB after the run, dominated by baseline conductor databases; the media
