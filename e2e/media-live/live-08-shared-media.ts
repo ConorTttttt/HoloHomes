@@ -91,7 +91,7 @@ async function boot(name: string, bootstrap: BootstrapServer, dirName = name): P
 }
 
 /** Retries a retrieval until it verifies or the deadline passes: DHT propagation is eventual. */
-async function fetchVariant(p: Participant, ref: string, v: PhotoVariantName, deadlineMs = 90_000) {
+async function fetchVariant(p: Participant, ref: string, v: PhotoVariantName, deadlineMs = 240_000) {
   const end = Date.now() + deadlineMs;
   let last: unknown;
   while (Date.now() < end) {
@@ -241,10 +241,11 @@ async function main() {
     peers.length = 0;
     peers.push(provider2);
     check('the provider restarted with the same data directory', provider2.dir === provider.dir);
-    await sleep(8000);
+    await sleep(45_000); // peers learn a restarted conductor's new address within the 30 s bootstrap poll (docs/NETWORK_RELIABILITY.md)
     const guestB2 = await boot('guestB2', bootstrap);
     peers.push(guestB2);
-    const r2 = await fetchVariant(guestB2, demo[2].ref, 'fullscreen');
+    const [r2, restartMs] = await ms(() => fetchVariant(guestB2, demo[2].ref, 'fullscreen', 240_000));
+    results.afterProviderRestartFirstRetrievalMs = restartMs;
     check('after the provider restarted, a fresh participant still retrieves verified bytes', (await sha256Hex(r2.bytes)) === demo[2].fx.variants.fullscreen.sha256);
     await guestB2.conductor.stop();
     peers.pop();
