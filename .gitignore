@@ -37,6 +37,12 @@ sweep.timestamp
 e2e/test-results/
 e2e/playwright-report/
 
+# desktop build artefacts and generated installers
+/desktop/dist/
+/desktop/dist-packages/
+/desktop/.pack-stage/
+/desktop/.cache/
+
 # local environment files
 .env
 .env.local

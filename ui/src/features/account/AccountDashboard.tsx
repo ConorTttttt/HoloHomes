@@ -28,6 +28,8 @@ import { formatExactAmount } from '../payment/paymentMath';
 import type { ExperiencePreference, OnboardingPreferences } from '../onboarding/onboardingTypes';
 import type { ConnectionDiagnosticsSnapshot } from '../wallet/walletConnectionTypes';
 import type { WalletSnapshot } from '../wallet/walletTypes';
+import type { DesktopBridge } from '../desktop/desktopBridge';
+import { DesktopSettingsSection } from '../desktop/DesktopSettingsSection';
 
 export interface AccountDashboardProps {
   myAgent: AgentPubKey;
@@ -55,6 +57,9 @@ export interface AccountDashboardProps {
   onToggleLatency: () => void;
   onToggleDrawIndexCells: () => void;
   onResetDemo: () => void;
+  desktopBridge?: DesktopBridge | null;
+  onOpenAbout?: () => void;
+  onNotify?: (message: string, isError?: boolean) => void;
 }
 
 export function AccountDashboard({
@@ -83,6 +88,9 @@ export function AccountDashboard({
   onToggleLatency,
   onToggleDrawIndexCells,
   onResetDemo,
+  desktopBridge,
+  onOpenAbout,
+  onNotify,
 }: AccountDashboardProps) {
   const [vaultDisplayName, setVaultDisplayName] = useState<string | null>(null);
   const [vaultStatus, setVaultStatus] = useState<string>('Checking Flowsta Vault…');
@@ -577,6 +585,14 @@ export function AccountDashboard({
           </div>
         </section>
       </div>
+
+      {desktopBridge && (
+        <DesktopSettingsSection
+          desktopBridge={desktopBridge}
+          onOpenAbout={() => onOpenAbout?.()}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* Developer tools (mock/dev preview helpers carried over from IdentityDrawer) */}
       {isMockMode && (
