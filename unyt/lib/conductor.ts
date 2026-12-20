@@ -188,6 +188,20 @@ function waitForLine(child: ChildProcess, pattern: RegExp, what: string, ms = 60
 export interface StartOptions {
   /** Directory for the conductor's databases and keystore. Reused if it exists. */
   dataDir: string;
+  /** Optional explicit conductor binary path (overrides resolveHolochainBin). */
+  holochainBin?: string;
+  /** Optional separate directory for conductor databases (defaults to <dataDir>/data). */
+  conductorDataDir?: string;
+  /** Optional separate directory for the in-proc lair keystore (defaults to <dataDir>/ks). */
+  keystoreDir?: string;
+  /**
+   * Optional keystore passphrase piped over stdin to `holochain --piped`.
+   * Defaults to `'devnet-passphrase'` for local devnet/test callers only; packaged desktop
+   * callers always supply an OS-keyring or user-entered passphrase.
+   */
+  keystorePassphrase?: string;
+  /** Optional callback fired if the conductor process exits. */
+  onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** Fixed admin port, so a restarted conductor is reachable at the same address. */
   adminPort?: number;
   /** Write conductor logs here instead of discarding them. */
@@ -302,10 +316,14 @@ export async function startBootstrap(listen = '127.0.0.1:0'): Promise<BootstrapS
 }
 
 export async function startLocalConductor(opts: StartOptions): Promise<LocalConductor> {
-  const bin = resolveHolochainBin();
+  const bin = opts.holochainBin ?? resolveHolochainBin();
   const version = checkHolochainVersion(bin);
   console.log(`[conductor] using ${bin} (${version})`);
+  const conductorDataDir = opts.conductorDataDir ?? path.join(opts.dataDir, 'data');
+  const keystoreDir = opts.keystoreDir ?? path.join(opts.dataDir, 'ks');
   mkdirSync(opts.dataDir, { recursive: true });
+  mkdirSync(conductorDataDir, { recursive: true });
+  mkdirSync(keystoreDir, { recursive: true });
   const children: ChildProcess[] = [];
 
   let bootstrapUrl = opts.bootstrapUrl;
@@ -331,10 +349,10 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
   writeFileSync(
     configPath,
     [
-      `data_root_path: ${path.join(opts.dataDir, 'data')}`,
+      `data_root_path: ${conductorDataDir}`,
       'keystore:',
       '  type: lair_server_in_proc',
-      `  lair_root: ${path.join(opts.dataDir, 'ks')}`,
+      `  lair_root: ${keystoreDir}`,
       'admin_interfaces:',
       '- driver:',
       '    type: websocket',
@@ -376,7 +394,10 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
     },
   });
   children.push(conductor);
-  conductor.stdin?.write('devnet-passphrase\n');
+  if (opts.onExit) {
+    conductor.once('exit', (code, signal) => opts.onExit?.(code, signal));
+  }
+  conductor.stdin?.write(`${opts.keystorePassphrase ?? 'devnet-passphrase'}\n`);
   conductor.stdin?.end();
   if (opts.logFile) {
     const { createWriteStream } = await import('node:fs');

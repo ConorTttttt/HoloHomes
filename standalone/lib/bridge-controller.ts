@@ -200,6 +200,26 @@ export interface BridgeStatusResponse {
 export interface BridgeControllerOptions {
   dataDir: string;
   happPath?: string;
+  /** Optional explicit path to the verified Unyt hApp (defaults to unyt/vendor/unyt.happ). */
+  unytHappPath?: string;
+  /** When true, allows constructing before unyt.happ is downloaded; provision() still requires it. */
+  allowDeferredUnyt?: boolean;
+  /** Optional explicit DNA identity JSON path (overrides scripts/dna-identity.mjs discovery). */
+  dnaIdentityPath?: string;
+  /** Optional explicit media DNA identity JSON path. */
+  mediaIdentityPath?: string;
+  /** Optional explicit Holochain 0.7.1+ executable path. */
+  holochainBin?: string;
+  /** Optional separate keystore directory for desktop XDG layout. */
+  keystoreDir?: string;
+  /** Optional separate conductor data directory for desktop XDG layout. */
+  conductorDataDir?: string;
+  /** Optional explicit conductor log file path. */
+  conductorLogFile?: string;
+  /** Optional async passphrase provider invoked immediately before starting the conductor. */
+  getKeystorePassphrase?: () => Promise<string>;
+  /** Optional exit notification fired if the managed conductor terminates. */
+  onConductorExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** The combined rentals+media hApp (default dist/holo_airbnb_media.happ when present); null disables media. */
   mediaHappPath?: string | null;
   manifestPath?: string;
@@ -213,18 +233,24 @@ function sha256File(filePath: string): string {
   return createHash('sha256').update(readFileSync(filePath)).digest('hex');
 }
 
-function loadExpectedDnaIdentity(): ExpectedDnaIdentityInfo {
-  const file = resolveIdentityFile();
+function loadExpectedDnaIdentity(explicitPath?: string): ExpectedDnaIdentityInfo {
+  const file = explicitPath ? path.resolve(explicitPath) : resolveIdentityFile();
   const parsed = resolveReadIdentity(file);
   const dnaHash = typeof parsed.dnaHash === 'string' ? parsed.dnaHash : '';
   if (!dnaHash) {
     throw new Error(`Trusted DNA identity file (${file}) is missing dnaHash.`);
   }
+  const experimental = explicitPath ? Boolean(parsed.experimental) : resolveIsExperimental(file);
+  const sourceLabel = explicitPath
+    ? experimental
+      ? `EXPERIMENTAL (${path.basename(file)})`
+      : `canonical (${path.basename(file)})`
+    : resolveIdentityLabel(file);
   return {
     dnaHash,
     dnaVersion: typeof parsed.dnaVersion === 'string' ? parsed.dnaVersion : 'unknown',
-    experimental: resolveIsExperimental(file),
-    sourceLabel: resolveIdentityLabel(file),
+    experimental,
+    sourceLabel,
   };
 }
 
@@ -236,10 +262,13 @@ function loadExpectedDnaIdentity(): ExpectedDnaIdentityInfo {
 function resolveMediaBundle(
   explicit: string | null | undefined,
   rentalsHappPath: string,
+  mediaIdentityPath?: string,
 ): { path: string | null; sha256: string | null; problem: string | null; expectedDnaIdentity: string | null } {
   let expectedDnaIdentity: string | null = null;
   try {
-    const identity = JSON.parse(readFileSync(process.env.HOLOHOMES_MEDIA_IDENTITY_FILE ?? MEDIA_IDENTITY_FILE, 'utf8'));
+    const identity = JSON.parse(
+      readFileSync(mediaIdentityPath ?? process.env.HOLOHOMES_MEDIA_IDENTITY_FILE ?? MEDIA_IDENTITY_FILE, 'utf8'),
+    );
     if (identity.experimental === true && typeof identity.dnaHash === 'string') expectedDnaIdentity = identity.dnaHash;
   } catch {
     expectedDnaIdentity = null;
@@ -338,11 +367,18 @@ async function checkBootstrapReachable(bootstrapUrl: string): Promise<{ reachabl
 export class StandaloneBridgeController {
   readonly dataDir: string;
   readonly happPath: string;
+  readonly unytHappPath: string;
   readonly expectedDna: ExpectedDnaIdentityInfo;
   readonly canonicalDnaHash: string;
   readonly localHappSha256: string;
   readonly networkTuning: NetworkTuningSummary;
   private readonly log: (msg: string) => void;
+  private readonly holochainBin?: string;
+  private readonly keystoreDir?: string;
+  private readonly conductorDataDir?: string;
+  private readonly conductorLogFile?: string;
+  private readonly getKeystorePassphrase?: () => Promise<string>;
+  private readonly onConductorExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   private readonly preloadedInvitePath?: string;
   private readonly servicesConfigPath?: string;
   private readonly serviceRegistry: OptionalServiceRegistry;
@@ -380,16 +416,23 @@ export class StandaloneBridgeController {
     if (!existsSync(this.happPath)) {
       throw new Error(`HoloHomes hApp not found at ${this.happPath}. Run npm run build:canonical or pass --happ.`);
     }
-    if (!existsSync(UNYT_HAPP)) {
-      throw new Error(`Unyt hApp not found at ${UNYT_HAPP}. Run npm run fetch -w unyt.`);
+    this.unytHappPath = path.resolve(opts.unytHappPath ?? UNYT_HAPP);
+    if (!opts.allowDeferredUnyt && !existsSync(this.unytHappPath)) {
+      throw new Error(`Unyt hApp not found at ${this.unytHappPath}. Run npm run fetch -w unyt.`);
     }
-    this.expectedDna = loadExpectedDnaIdentity();
+    this.holochainBin = opts.holochainBin;
+    this.keystoreDir = opts.keystoreDir ? path.resolve(opts.keystoreDir) : undefined;
+    this.conductorDataDir = opts.conductorDataDir ? path.resolve(opts.conductorDataDir) : undefined;
+    this.conductorLogFile = opts.conductorLogFile ? path.resolve(opts.conductorLogFile) : undefined;
+    this.getKeystorePassphrase = opts.getKeystorePassphrase;
+    this.onConductorExit = opts.onConductorExit;
+    this.expectedDna = loadExpectedDnaIdentity(opts.dnaIdentityPath);
     this.canonicalDnaHash = this.expectedDna.dnaHash;
     this.localHappSha256 = sha256File(this.happPath);
     this.networkTuning = readNetworkTuning();
     verifyBuildManifestIfPresent(opts.manifestPath, this.happPath, this.localHappSha256, this.expectedDna);
     // Optional media bundle: problems disable media for new installs and never stop the launcher.
-    const media = resolveMediaBundle(opts.mediaHappPath, this.happPath);
+    const media = resolveMediaBundle(opts.mediaHappPath, this.happPath, opts.mediaIdentityPath);
     this.mediaHappPath = media.path;
     this.localMediaHappSha256 = media.sha256;
     this.mediaBundleProblem = media.problem;
@@ -675,18 +718,32 @@ export class StandaloneBridgeController {
 
   private async ensureConductorRunning(bootstrapUrl: string): Promise<LocalConductor> {
     if (this.conductor) {
+      const existing = this.conductor;
       try {
-        await this.conductor.admin.listApps({});
-        return this.conductor;
+        await existing.admin.listApps({});
+        return existing;
       } catch {
-        await this.conductor.stop().catch(() => {});
         this.conductor = null;
+        await existing.stop().catch(() => {});
       }
     }
+    const keystorePassphrase = this.getKeystorePassphrase ? await this.getKeystorePassphrase() : undefined;
     const conductor = await startLocalConductor({
       dataDir: path.join(this.dataDir, 'conductor'),
       bootstrapUrl,
-      logFile: path.join(this.dataDir, 'conductor.log'),
+      logFile: this.conductorLogFile ?? path.join(this.dataDir, 'conductor.log'),
+      holochainBin: this.holochainBin,
+      keystoreDir: this.keystoreDir,
+      conductorDataDir: this.conductorDataDir,
+      keystorePassphrase,
+      onExit: (code, signal) => {
+        if (this.conductor?.pid === conductor.pid) {
+          this.conductor = null;
+          this.state = 'Disconnected';
+          this.errorMessage = `Local Holochain service exited unexpectedly (code ${code ?? 'unknown'}${signal ? `, signal ${signal}` : ''}).`;
+          this.onConductorExit?.(code, signal);
+        }
+      },
     });
     this.conductor = conductor;
     return conductor;
@@ -1082,12 +1139,17 @@ export class StandaloneBridgeController {
         }
 
         this.setProgress('installing_apps', 4, totalSteps, 'Installing paired HoloHomes and Unyt wallet cells…');
+        if (!existsSync(this.unytHappPath)) {
+          throw new Error(
+            `Verified Unyt wallet component not found at ${this.unytHappPath}. Complete component download before setting up your wallet.`,
+          );
+        }
         const unytProps = { [UNYT_ROLE]: { progenitor_pubkey: descriptor.unyt.progenitor } };
         const unytInfo = existingUnyt
           ? existingUnyt
           : await installApp(admin, {
               appId: unytAppId,
-              happPath: UNYT_HAPP,
+              happPath: this.unytHappPath,
               agentKey,
               roleProperties: unytProps,
               networkSeed: descriptor.networkSeed,
@@ -1381,8 +1443,9 @@ export class StandaloneBridgeController {
       this.creditRefreshTimer = null;
     }
     if (this.conductor) {
-      await this.conductor.stop().catch(() => {});
+      const active = this.conductor;
       this.conductor = null;
+      await active.stop().catch(() => {});
     }
   }
 }
