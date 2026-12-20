@@ -1,0 +1,26 @@
+{
+  "name": "holohomes-desktop",
+  "version": "0.1.0-alpha.3",
+  "private": true,
+  "type": "module",
+  "description": "HoloHomes installable Electron desktop shell with managed Holochain runtime, OS credential storage, and verified dependency retrieval.",
+  "main": "dist/main.cjs",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build:main": "node scripts/build-main.mjs",
+    "build": "npm run typecheck && npm run build:main",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"test/*.test.ts\"",
+    "start": "npm run build:main && electron dist/main.cjs",
+    "package:linux:experimental": "bash scripts/package-linux.sh --experimental-local"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "electron": "45.2.3",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.0"
+  }
+}
