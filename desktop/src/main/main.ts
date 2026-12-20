@@ -307,6 +307,12 @@ function registerIpcHandlers(): void {
     const status = await ctrl.reconnect();
     return lifecycle!.updateCachedStatus(status);
   });
+  // Alpha 1.2 network phases (joining, discovering peers, synchronising, degraded, operational):
+  // read-only and outside the controller's operation queue, like /__hh_launcher/network.
+  ipcMain.handle('hh-launcher:get-network-health', async (_evt, websocketConnected: unknown) => {
+    const ctrl = lifecycle!.requireController();
+    return ctrl.getNetworkHealth(websocketConnected === true);
+  });
   ipcMain.handle('hh-launcher:list-services', async () => {
     const ctrl = lifecycle!.requireController();
     return ctrl.listServices();

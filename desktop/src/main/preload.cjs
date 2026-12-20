@@ -12,6 +12,7 @@ const launcherBridge = {
   issueRuntimeSession: () => ipcRenderer.invoke('hh-launcher:issue-runtime-session'),
   runCreditCheck: () => ipcRenderer.invoke('hh-launcher:run-credit-check'),
   reconnect: () => ipcRenderer.invoke('hh-launcher:reconnect'),
+  getNetworkHealth: websocketConnected => ipcRenderer.invoke('hh-launcher:get-network-health', websocketConnected === true),
   listServices: () => ipcRenderer.invoke('hh-launcher:list-services'),
   refreshServices: () => ipcRenderer.invoke('hh-launcher:refresh-services'),
   connectService: serviceId => ipcRenderer.invoke('hh-launcher:connect-service', serviceId),

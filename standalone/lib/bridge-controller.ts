@@ -199,6 +199,23 @@ export interface BridgeStatusResponse {
   incompatibilityReason: string | null;
 }
 
+/**
+ * A start-up milestone the controller has actually reached (docs/RESTART_RECOVERY.md). The desktop
+ * startup screen shows these as they happen; nothing is estimated or timed in advance.
+ *
+ * - `identity`: the participant's saved data was read (returning or new participant).
+ * - `node`: the local Holochain conductor process is up and its admin interface answers.
+ * - `community`: the conductor's transport knows its own relay address (registered with the community).
+ * - `sync`: the first network answer arrived, then this node declared its full arc again.
+ */
+export interface StartupStageEvent {
+  stage: 'identity' | 'node' | 'community' | 'sync';
+  status: 'active' | 'done' | 'degraded';
+  detail: string;
+  /** Milliseconds the step took, when it has finished. */
+  ms?: number;
+}
+
 export interface BridgeControllerOptions {
   dataDir: string;
   happPath?: string;
@@ -222,6 +239,8 @@ export interface BridgeControllerOptions {
   getKeystorePassphrase?: () => Promise<string>;
   /** Optional exit notification fired if the managed conductor terminates. */
   onConductorExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
+  /** Optional start-up milestones (StartupStageEvent), emitted as they are reached. */
+  onStartupStage?: (event: StartupStageEvent) => void;
   /** The combined rentals+media hApp (default dist/holo_airbnb_media.happ when present); null disables media. */
   mediaHappPath?: string | null;
   manifestPath?: string;
@@ -381,6 +400,7 @@ export class StandaloneBridgeController {
   private readonly conductorLogFile?: string;
   private readonly getKeystorePassphrase?: () => Promise<string>;
   private readonly onConductorExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
+  private readonly onStartupStage?: (event: StartupStageEvent) => void;
   private readonly preloadedInvitePath?: string;
   private readonly servicesConfigPath?: string;
   private readonly serviceRegistry: OptionalServiceRegistry;
@@ -430,6 +450,7 @@ export class StandaloneBridgeController {
     this.conductorLogFile = opts.conductorLogFile ? path.resolve(opts.conductorLogFile) : undefined;
     this.getKeystorePassphrase = opts.getKeystorePassphrase;
     this.onConductorExit = opts.onConductorExit;
+    this.onStartupStage = opts.onStartupStage;
     this.expectedDna = loadExpectedDnaIdentity(opts.dnaIdentityPath);
     this.canonicalDnaHash = this.expectedDna.dnaHash;
     this.localHappSha256 = sha256File(this.happPath);
@@ -541,6 +562,14 @@ export class StandaloneBridgeController {
     this.progress = { phase, stepNumber, totalSteps, message };
   }
 
+  private stage(event: StartupStageEvent): void {
+    try {
+      this.onStartupStage?.(event);
+    } catch {
+      /* an observer must never break start-up */
+    }
+  }
+
   async initialize(): Promise<BridgeStatusResponse> {
     return this.enqueue(async () => {
       if (this.preloadedInvitePath && existsSync(this.preloadedInvitePath)) {
@@ -593,6 +622,13 @@ export class StandaloneBridgeController {
     }
 
     if (!inspection.marker || !inspection.network) {
+      this.stage({
+        stage: 'identity',
+        status: 'done',
+        detail: inspection.pendingIdentity
+          ? `Saved identity @${inspection.pendingIdentity.handle} found; join a community to finish setting up.`
+          : 'No identity on this device yet: you will create one next.',
+      });
       this.profile = inspection.profile;
       this.network = null;
       this.holohomesAppReady = false;
@@ -626,6 +662,11 @@ export class StandaloneBridgeController {
 
     this.network = inspection.network;
     const handle = inspection.marker.name;
+    this.stage({
+      stage: 'identity',
+      status: 'done',
+      detail: `Returning participant @${handle} on ${inspection.network.name}.`,
+    });
     const hhAppId = `holohomes-${handle}`;
     const unytAppId = `unyt-${handle}`;
 
@@ -711,9 +752,28 @@ export class StandaloneBridgeController {
       ws = await connectApp(conductor.admin, conductor.appPort, hhAppId);
       const hh = new HoloHomesClient(ws);
       const t0 = Date.now();
+      this.stage({ stage: 'sync', status: 'active', detail: 'Waiting for the first answer from the community network…' });
       const r = await firstAnswer(() => hh.getEscrowServices(), { everyMs: 3_000, maxMs: 30_000 });
+      this.stage({
+        stage: 'sync',
+        status: 'active',
+        detail: r.answered
+          ? `The network answered after ${(r.ms / 1000).toFixed(1)} s; catching up on listings and messages…`
+          : `No answer from the network after ${(r.ms / 1000).toFixed(1)} s; still trying…`,
+      });
       // Then until this node is an authority again (its reads stay local), within the same 30 s.
       const arc = await conductor.awaitOwnFullArc({ timeoutMs: Math.max(0, 30_000 - (Date.now() - t0)) });
+      const ms = Date.now() - t0;
+      this.stage(
+        arc !== null && r.answered
+          ? { stage: 'sync', status: 'done', detail: `Up to date with the community after ${(ms / 1000).toFixed(1)} s.`, ms }
+          : {
+              stage: 'sync',
+              status: 'degraded',
+              detail: 'Still synchronising: new listings and messages may take a moment to appear. You can use HoloHomes meanwhile.',
+              ms,
+            },
+      );
       this.log(
         (r.answered
           ? `network warm-up: first answer after ${r.ms} ms (${r.attempts} probe(s), ${r.unanswered} unanswered)`
@@ -722,6 +782,7 @@ export class StandaloneBridgeController {
       );
     } catch (err) {
       this.log(`network warm-up skipped: ${err instanceof Error ? err.message : String(err)}`);
+      this.stage({ stage: 'sync', status: 'degraded', detail: 'Could not check the network yet; HoloHomes will keep synchronising in the background.' });
     } finally {
       if (ws) await closeWs(ws);
     }
@@ -761,6 +822,8 @@ export class StandaloneBridgeController {
       }
     }
     const keystorePassphrase = this.getKeystorePassphrase ? await this.getKeystorePassphrase() : undefined;
+    const nodeT0 = Date.now();
+    this.stage({ stage: 'node', status: 'active', detail: 'Opening your local databases and keystore…' });
     const conductor = await startLocalConductor({
       dataDir: path.join(this.dataDir, 'conductor'),
       bootstrapUrl,
@@ -779,12 +842,29 @@ export class StandaloneBridgeController {
       },
     });
     this.conductor = conductor;
+    this.stage({
+      stage: 'node',
+      status: 'done',
+      detail: `Local node running (${((Date.now() - nodeT0) / 1000).toFixed(1)} s).`,
+      ms: Date.now() - nodeT0,
+    });
+    this.stage({ stage: 'community', status: 'active', detail: 'Registering with the community relay…' });
     // The first network reads (credit snapshot, the UI's first page) wait until the transport
     // knows its own address; earlier requests are dropped and stall for the 60 s request timeout
     // (docs/RESTART_RECOVERY.md). Bounded: after 15 s the launcher carries on and the network
     // status shows "Joining the network".
     const own = await conductor.awaitOwnTransportUrl({ timeoutMs: 15_000 });
     this.log(own.url ? `network address known ${own.ms} ms after start-up` : `network address not known after ${own.ms} ms; continuing`);
+    this.stage(
+      own.url
+        ? { stage: 'community', status: 'done', detail: `Connected to the community relay (${(own.ms / 1000).toFixed(1)} s).`, ms: own.ms }
+        : {
+            stage: 'community',
+            status: 'degraded',
+            detail: `The community relay has not answered after ${(own.ms / 1000).toFixed(0)} s. Check your network connection; HoloHomes keeps trying.`,
+            ms: own.ms,
+          },
+    );
     return conductor;
   }
 
@@ -1427,6 +1507,21 @@ export class StandaloneBridgeController {
         services,
       };
     });
+  }
+
+  /**
+   * Reads this participant's applied HHT credit limits now (bounded), for the desktop startup
+   * screen's "Connecting your wallet" step. Read-only: it never requests credit or writes anything.
+   */
+  async checkWalletNow(timeoutMs = 15_000): Promise<CreditOnboardingStatus> {
+    const conductor = this.conductor;
+    if (!conductor || !this.profile) return this.creditStatus;
+    if (this.creditRefreshTimer) {
+      clearTimeout(this.creditRefreshTimer);
+      this.creditRefreshTimer = null;
+    }
+    await this.refreshCreditSnapshot(conductor, this.profile.unytAppId, timeoutMs);
+    return this.creditStatus;
   }
 
   async runCreditCheck(): Promise<{
