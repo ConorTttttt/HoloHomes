@@ -229,8 +229,17 @@ they hardcoded other worktrees and deleted fixed directories under `/mnt/holocha
 | Standalone live booking (20 steps, EUR cancel/refund, restart persistence, reconnection), 3 fresh runs | local | **3/3 passed** (5.1, 5.0, 5.4 min) |
 | Standalone live onboarding (fresh, restart, disconnect) | local | **passed** (1.9 min) |
 | Standalone live media (5 photos, independent provider, host offline, provider restart, all providers offline) | local | **passed** (10.2 min); see B2 below |
-| Rust unit + Sweettests | Integration workflow | *pending* |
-| Live Unyt 01–18, network/recovery, restart probe 19, live-08 media, financial concurrency | Integration workflow (dispatched) | *pending* |
+| Rust unit + Sweettests, canonical hApp packing, DNA identities | Integration workflow (PR #4 and dispatch 50659802979, 404aa7e) | **108/108** |
+| Live Unyt 01–12 | Integration dispatch 50659802979 | **44 passed, 1 skipped** (the same compatibility skip as Alpha 1.2) |
+| Recovery suite | same | **17/17** |
+| Network 13–18 (booking journey, interruptions, private arrival, private messaging, financial reconciliation and concurrency, reconnection) | same | **32/32** |
+| live-08 shared media (independent host, guest and provider conductors) | same | **all 21 checks passed** |
+| CI, Reproducible build | push and PR workflows | **passed** |
+| Browser mock (production UI, mock adapters) | local, `scripts/e2e.sh mock` | **27/27** |
+| Browser live (real conductors, automatic executor) | local, `scripts/e2e.sh live` | **10/10**; live-04 is reported as skipped because it runs only under live-manual |
+| Browser live, manual executor | local, `scripts/e2e.sh live-manual` | **2/2** after a test fix. The first run failed live-04 because the test read the wallet once right after "Payment sent", before the ledger included the transfer; the screenshot shows the payment applied. The test now polls fresh wallet reads; the original passed on a rerun, then 2/2 with the fix. |
+| Restart probe 19 (5 dual restarts) | local | **passed**, 0 failures: own address 3 s, full arc 3 s (median; worst 5 s), peers rediscover 4 s, first messages 4.1 s, first host probe received 6.4 s (worst 7.6 s) |
+| Reconnection test 18 with peer meta probe (6 freezes, 1 restart) | local | **passed**; receipts 3.4–27.7 s, one slow freeze at 119 s (§9) |
 | Packaged desktop acceptance | local | PASSED (§6, §7) |
 
 Timeouts were not raised anywhere in this milestone.
@@ -360,4 +369,20 @@ raising upstream with the f4 evidence, once a transport trace confirms it.
 
 ## 11. Recommendation for external testers
 
-*Completed with the regression results; see §8.*
+**Ready for personal and assisted testing; not yet for unassisted external testers.**
+
+- **Ready now: the owner, and a few assisted testers (2–5) on prepared Linux machines.** They follow
+  [DESKTOP_USER_TESTING.md](DESKTOP_USER_TESTING.md) with the local demo. The whole host and guest
+  journey works in the packaged app (§6). Restarts keep all data. The money is clearly test credit
+  everywhere. The startup screen and the recovery actions explain what is happening.
+- **Before unassisted external testers**, especially on separate computers over the internet:
+  1. Restart the local service after a system resume (§9). A laptop suspend otherwise risks
+     multi-minute stalls that a tester would read as data loss.
+  2. Give testers a hosted, always-on test community and invitation, instead of `demo:full`, which
+     needs the repository, Node 24 and a build.
+  3. Run the packaged app across real networks (NAT, relays) and on a second distribution. All
+     measurements here are on one machine over loopback.
+  4. Add a dispute view for the operator, or document that disputes are out of scope for the test.
+  5. Sign the package and publish its checksum somewhere testers can verify it.
+- **Do not**, in any case, promote this build beyond experimental, merge it into `main`, or present
+  the HHT test credits as having value.
