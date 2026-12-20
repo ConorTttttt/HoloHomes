@@ -8,8 +8,8 @@ import {
 import { decode } from '@msgpack/msgpack';
 import { mediaRoleCondition, type MediaRoleCondition } from './features/media/shared/mediaRole';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
-import { holoHomesLaneCall, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
-import { HOLOHOMES_BACKGROUND_WRITES, sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
+import { holoHomesLaneCall, holoHomesRetryPolicy, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
 
 const ROLE = 'rentals';
 
@@ -242,8 +242,9 @@ export class Api {
    * A write that depends on a record still arriving over the network (a listing just found, a
    * request just received) can be refused with "could not be completed but may be retried"
    * (`DepMissingFromDht`). Such a call wrote nothing, and neither coordinator acts before its
-   * commit (signals come from `post_commit`), so it is retried for up to 30 s. Other errors are
-   * returned at once.
+   * commit (signals come from `post_commit`), so it is retried for up to 30 s; so is a write
+   * refused because a record it needs has not reached this node yet (`holoHomesRetryPolicy`).
+   * Other errors are returned at once.
    */
   private async call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
     const run = async () => {
@@ -251,7 +252,7 @@ export class Api {
         () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
         // A moved chain head wrote nothing: a write this page does not control (the conductor's
         // scheduled arrival deliveries, another tab) may have committed at the same moment.
-        { timeoutMs: HOLOHOMES_BACKGROUND_WRITES.has(fn) ? 5_000 : 30_000, isTransient: isRetryableHoloHomesWrite },
+        zome === 'rentals' ? holoHomesRetryPolicy(fn) : { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite },
       );
       return value;
     };

@@ -472,7 +472,11 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
 
   // A paid booking: the address and code are delivered, sealed, to the guest only.
   const checkIn = (Math.floor(nowMicros() / DAY) + 9) * DAY;
-  const r = hashOf(await retry('request (privacy scan)', () => net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }), 60, 500));
+  // The stranger seeing the listing says nothing about the guest's node: a full-arc node reads
+  // only what it holds itself (RESTART_RECOVERY.md, section 3.5), so wait on the guest's.
+  // request_booking then retries "Listing not found" on its own, bounded (holoHomesRetryPolicy).
+  await waitFor(t, net, 'the private listing reaches the guest', async () => (await net.guest.hh.call('get_listing', privateListing)) ?? null);
+  const r = hashOf(await net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }));
   await waitFor(t, net, 'privacy-scan request reaches the host', async () => (await net.host.hh.getBooking(r))?.lifecycle);
   await retry('accept (privacy scan)', () => net.host.hh.acceptWithEscrow({ request_hash: r, escrow_service_hash: raw(eur.hash) }), 60, 500);
   const v = (await paymentSeen(t, net, net.guest, r, 'privacy-scan terms reach the guest')).value as BookingPaymentView;
