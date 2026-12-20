@@ -81,8 +81,11 @@ Read scheduling when holders are unreachable (`distributedMediaStorage.ts`, unit
   shared two slots and each blocked up to the 30 s read bound, so a listing with unreachable photos
   timed out one pair at a time.
 * **One manifest read per asset** is shared by all variants requested at once.
-* **Negative cache:** an asset whose manifest was not found is not asked for again for 10 s, unless
-  the person presses Try again.
+* **Negative cache for failed reads:** after a read of a photograph timed out or failed, automatic
+  reads of it return "unavailable" at once for 10 s, unless the person presses Try again. A quick
+  "not found" is **not** remembered: a first version did, and a guest asking for a photograph
+  published moments earlier was then held back for the full 10 s (seen as a 10.4 s retrieval in
+  media/payment concurrency run `mpc-1`; earlier runs' slowest was 3.1–4.7 s).
 * The **30 s media read bound** is kept: the one 31 s stall measured (a request to a provider that
   had just stopped) is bounded by it, and the guest sees "Taking longer than expected" at 10 s.
   Shortening it was not measured to help and would cut off slow but successful reads of large

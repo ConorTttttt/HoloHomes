@@ -1,6 +1,6 @@
 /**
  * Read scheduling when holders are unreachable (docs/MEDIA_BENCHMARKS.md, "Failure experience"):
- * one manifest read per asset, a short negative cache that a person's Try again bypasses, manifest
+ * one manifest read per asset, a short negative cache for failed reads that Try again bypasses, manifest
  * reads on their own bounded lane, and the time-based states the guest sees.
  */
 import assert from 'node:assert/strict';
@@ -36,13 +36,25 @@ function storage(transport: MediaTransport, now: () => number, limits = {}) {
   return new DistributedMediaStorage({ local: new MemoryMediaStorage(), cache: new MemoryVariantCache(1 << 20), transport, now, limits });
 }
 
-test('a miss is remembered briefly: automatic reads skip the network, Try again (force) asks again', async () => {
+test('a quick miss is not remembered: a photograph still propagating is found on the next read', async () => {
   const net = new MemoryMediaNetwork();
+  const { t, calls } = countingTransport(net.connect());
+  const media = storage(t, () => 0, { negativeCacheMs: 10_000 });
+  assert.equal(await media.resolveVariant(REF, 'card'), null);
+  assert.equal(await media.resolveVariant(REF, 'card'), null);
+  assert.equal(calls.manifest, 2, 'each automatic read asks again');
+  assert.equal(media.recentlyUnavailable(REF), false);
+  assert.equal(media.stats.negativeCacheHits, 0);
+});
+
+test('a failed read is remembered briefly: automatic reads skip the network, Try again (force) asks again', async () => {
+  const net = new MemoryMediaNetwork();
+  net.online = false;
   const { t, calls } = countingTransport(net.connect());
   let clock = 1_000;
   const media = storage(t, () => clock, { negativeCacheMs: 10_000 });
 
-  assert.equal(await media.resolveVariant(REF, 'card'), null);
+  await assert.rejects(media.resolveVariant(REF, 'card'), /unreachable/);
   assert.equal(calls.manifest, 1);
   assert.equal(media.recentlyUnavailable(REF), true);
   // Other tiles and variants of the same photograph within the window: no new request.
@@ -51,12 +63,12 @@ test('a miss is remembered briefly: automatic reads skip the network, Try again 
   assert.equal(calls.manifest, 1);
   assert.equal(media.stats.negativeCacheHits, 2);
   // A person's Try again is not answered from the negative cache.
-  assert.equal(await media.resolveVariant(REF, 'card', { force: true }), null);
+  await assert.rejects(media.resolveVariant(REF, 'card', { force: true }), /unreachable/);
   assert.equal(calls.manifest, 2);
   // After the window an automatic read asks again.
   clock += 10_001;
   assert.equal(media.recentlyUnavailable(REF), false);
-  assert.equal(await media.resolveVariant(REF, 'card'), null);
+  await assert.rejects(media.resolveVariant(REF, 'card'), /unreachable/);
   assert.equal(calls.manifest, 3);
 });
 

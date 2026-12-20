@@ -13,8 +13,10 @@ export type SharedMediaLimits = {
    */
   maxConcurrentManifestReads: number;
   /**
-   * After a photograph could not be found, further automatic reads of it within this many ms return
-   * "unavailable" at once instead of asking unreachable peers again. A person's Try again bypasses it.
+   * After a read of a photograph FAILED (timed out or the network was unreachable), further
+   * automatic reads of it within this many ms return "unavailable" at once instead of asking
+   * unreachable peers again. A quick "not found" is not remembered (it may still be propagating).
+   * A person's Try again bypasses it.
    */
   negativeCacheMs: number;
 };

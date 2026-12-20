@@ -144,6 +144,23 @@ the fixed ~22 s full-arc wait at start-up, against 60 s stalls before.
 Individual trials are in the JSON reports. Target: participant restart recovery under 60 s: met in
 5 of 5 trials of the final configuration (26.2–27.3 s).
 
+### Standalone suites (production UI, real launchers)
+
+| Metric | Before | After (runs `sb-2`, `sm-1`) |
+|---|---|---|
+| Booking suite: first message after both launchers restarted | 65.2–90.0 s (**failed** the 90 s bound) | **8.6 s** (passed) |
+| Booking suite: returning wallet ready after reloading the page | 62.6 s | 2.5 s |
+| Booking suite: stop both launchers, start both | 7.8 s | 45.3 s |
+| Media suite: both launchers restarted → wallet ready | 24.9 s / 76.8 s (runs 12 / 11) | 60.5 s |
+
+**The trade-off.** The launcher runs the warm-up inside its start-up, before it serves the page.
+So the page opens later (about 22–30 s after the launcher starts) but then works at once, instead
+of opening in seconds and stalling for a minute on its first reads. Both suites start the host's
+launcher and wait for it before starting the guest's, so their restart figures contain **two**
+warm-ups back to back; a participant restarting on their own machine waits for one. Serving the
+page first, with "Joining the network" while the warm-up runs, would give feedback during those
+seconds; it changes the launcher's start-up order and was not done in this milestone.
+
 ## 5. Connection phases
 
 The launcher derives one phase from facts it can check (`standalone/lib/network-health.ts`); the

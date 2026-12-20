@@ -209,10 +209,9 @@ export class DistributedMediaStorage {
     try {
       if (!manifest) {
         manifest = await this.sharedGetManifest(assetId, signal);
-        if (!manifest) {
-          this.markUnavailable(assetId);
-          return null;
-        }
+        // A quick "not found" is not remembered: the photograph may be propagating right now
+        // (a listing seen before its manifest), and asking again is cheap. Only failed reads are.
+        if (!manifest) return null;
       }
       const names = variantFallbackOrder(wanted);
       for (const name of names) {
@@ -227,7 +226,7 @@ export class DistributedMediaStorage {
           return { bytes, mimeType: v.mime_type, variant: name, source: 'network' };
         }
       }
-      this.markUnavailable(assetId);
+      // Manifest found, chunks not yet: still propagating; not remembered either.
       return null;
     } catch (e) {
       // A read that timed out or failed: unavailable for now, and the error still reaches the caller.
