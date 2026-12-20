@@ -81,3 +81,10 @@ test('clearMediaCache clears only mediaCacheDir and preserves participant/keysto
     rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('parseDesktopCliArgs keeps a short, plain window label', async () => {
+  const { parseDesktopCliArgs } = await import('../src/main/paths.ts');
+  assert.equal(parseDesktopCliArgs(['--label', 'Demo host']).windowLabel, 'Demo host');
+  assert.equal(parseDesktopCliArgs(['--label=<script>Guest</script>']).windowLabel, 'scriptGuestscript');
+  assert.equal(parseDesktopCliArgs([]).windowLabel, undefined);
+});

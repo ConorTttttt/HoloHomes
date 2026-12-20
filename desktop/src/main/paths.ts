@@ -12,6 +12,8 @@ export interface DesktopCliArgs {
   noMedia: boolean;
   unytDownloadUrl?: string;
   softwareWebgl: boolean;
+  /** Optional label shown in the window title (e.g. "Demo host"), to tell side-by-side profiles apart. */
+  windowLabel?: string;
 }
 
 export interface DesktopPaths {
@@ -73,8 +75,12 @@ export function parseDesktopCliArgs(argv: string[], env: NodeJS.ProcessEnv = pro
     env.HOLOHOMES_SOFTWARE_WEBGL === '1' ||
     !argv.includes('--no-software-webgl');
 
+  const rawLabel = readFlag('--label') ?? env.HOLOHOMES_DESKTOP_LABEL;
+  const windowLabel = rawLabel?.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) || undefined;
+
   return {
     profile,
+    windowLabel,
     explicitDataDir: explicitDataDir ? path.resolve(explicitDataDir) : undefined,
     invitePath: invitePath ? path.resolve(invitePath) : undefined,
     noMedia,

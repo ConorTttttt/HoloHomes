@@ -385,6 +385,8 @@ async function performShutdown(): Promise<void> {
   }
 }
 
+const windowTitle = cliArgs.windowLabel ? `HoloHomes — ${cliArgs.windowLabel}` : 'HoloHomes';
+
 async function createMainWindow(origin: string, packagedResourcesDir?: string): Promise<BrowserWindow> {
   const preloadPath = path.join(__dirname, 'preload.cjs');
   const win = new BrowserWindow({
@@ -393,7 +395,7 @@ async function createMainWindow(origin: string, packagedResourcesDir?: string): 
     minWidth: 960,
     minHeight: 680,
     backgroundColor: '#FAF9F6',
-    title: 'HoloHomes',
+    title: windowTitle,
     icon: resolveWindowIcon(packagedResourcesDir),
     autoHideMenuBar: false,
     webPreferences: {
@@ -420,6 +422,11 @@ async function createMainWindow(origin: string, packagedResourcesDir?: string): 
       }
     }
   });
+
+  if (cliArgs.windowLabel) {
+    // Keep the profile label visible instead of the page's own <title>.
+    win.on('page-title-updated', event => event.preventDefault());
+  }
 
   win.on('closed', () => {
     if (mainWindow === win) {

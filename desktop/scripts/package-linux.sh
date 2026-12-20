@@ -72,6 +72,14 @@ else
   DEB_VERSION="${BASE_VERSION//-/\~}"
 fi
 
+if [ "$IS_EXPERIMENTAL" -eq 1 ]; then
+  MENU_NAME="HoloHomes (Experimental)"
+  MENU_COMMENT="Experimental local test build. Test network only: HHT test credits have no monetary value."
+else
+  MENU_NAME="HoloHomes"
+  MENU_COMMENT="Peer-to-peer accommodation marketplace powered by Holochain and Unyt"
+fi
+
 # 2. Verify required built inputs
 [ -f "$REPO_ROOT/ui/dist/index.html" ] || fail "ui/dist/index.html missing; run npm run build -w ui"
 [ -f "$DESKTOP_DIR/dist/main.cjs" ] || fail "desktop/dist/main.cjs missing; run npm run build:main"
@@ -248,11 +256,14 @@ if find "$APP_DIR" \( -name 'unyt.happ' -o -name 'devnet.json' -o -name 'network
   find "$APP_DIR" \( -name 'unyt.happ' -o -name 'devnet.json' -o -name 'network.json' -o -name '*.sqlite*' -o -name 'lair*' -o -name '*.key' -o -name '*.pem' -o -name '*.map' \) >&2
   fail "hygiene audit failed: forbidden file present in staged package"
 fi
-if grep -rIlE '/home/sf|/Users/[A-Za-z]' "$APP_DIR/resources/app" "$APP_DIR/resources/holohomes/app-meta.json" "$APP_DIR/resources/holohomes/ui" 2>/dev/null | grep -q .; then
-  grep -rIlE '/home/sf|/Users/[A-Za-z]' "$APP_DIR/resources/app" "$APP_DIR/resources/holohomes/app-meta.json" "$APP_DIR/resources/holohomes/ui" >&2
-  fail "hygiene audit failed: personal home path found in staged resources"
+# Personal or build-machine paths: any home directory, this builder's HOME and the checkout itself.
+PATH_PATTERN="/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z]|$(printf '%s' "$HOME" | sed 's/[.[\*^$()+?{|]/\\&/g')|$(printf '%s' "$REPO_ROOT" | sed 's/[.[\*^$()+?{|]/\\&/g')"
+AUDIT_PATHS=("$APP_DIR/resources/app" "$APP_DIR/resources/holohomes/app-meta.json" "$APP_DIR/resources/holohomes/ui")
+if grep -rIlE "$PATH_PATTERN" "${AUDIT_PATHS[@]}" 2>/dev/null | grep -q .; then
+  grep -rIoE "$PATH_PATTERN" "${AUDIT_PATHS[@]}" | sort | uniq -c | head -20 >&2
+  fail "hygiene audit failed: a personal or build-machine path was found in staged resources"
 fi
-echo "ok      hygiene audit passed (no unyt.happ, no sourcemaps, no secrets, no /home/sf paths)"
+echo "ok      hygiene audit passed (no unyt.happ, no sourcemaps, no secrets, no home or checkout paths)"
 
 # 7. Output 1: Portable directory + .tar.gz + .sha256
 PORTABLE_NAME="holohomes-desktop-${PKG_VERSION}-linux-x64"
@@ -277,9 +288,9 @@ ln -s /opt/holohomes-desktop/holohomes-desktop "$DEB_ROOT/usr/bin/holohomes-desk
 cat > "$DEB_ROOT/usr/share/applications/holohomes-desktop.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=HoloHomes
+Name=$MENU_NAME
 GenericName=Decentralised Accommodation Marketplace
-Comment=Peer-to-peer accommodation marketplace powered by Holochain and Unyt
+Comment=$MENU_COMMENT
 Exec=/usr/bin/holohomes-desktop %U
 Icon=holohomes-desktop
 Terminal=false
