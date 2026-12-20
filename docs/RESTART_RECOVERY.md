@@ -148,10 +148,10 @@ Individual trials are in the JSON reports. Target: participant restart recovery 
 
 | Metric | Before | After (runs `sb-2`, `sm-1`) |
 |---|---|---|
-| Booking suite: first message after both launchers restarted | 65.2–90.0 s (**failed** the 90 s bound) | **8.6 s** (passed) |
+| Booking suite: first message after both launchers restarted | 65.2–90.0 s (**failed** the 90 s bound) | **8.6 s / 1.0 s** (passed, sb-2 / sb-3) |
 | Booking suite: returning wallet ready after reloading the page | 62.6 s | 2.5 s |
 | Booking suite: stop both launchers, start both | 7.8 s | 45.3 s |
-| Media suite: both launchers restarted → wallet ready | 24.9 s / 76.8 s (runs 12 / 11) | 60.5 s |
+| Media suite: both launchers restarted → wallet ready | 24.9 s / 76.8 s (runs 12 / 11) | 60.5 s / 65.8 s / 64.0 s (sm-1 / sm-2 / sm-3) |
 
 **The trade-off.** The launcher runs the warm-up inside its start-up, before it serves the page.
 So the page opens later (about 22–30 s after the launcher starts) but then works at once, instead

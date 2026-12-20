@@ -89,7 +89,8 @@ holds**. Nothing is stored as "the" state. This has consequences:
   integrity validation. Enforcing it in validation needs an integrity change and so a new DNA hash.
 - **A participant returning from offline: seconds to about a minute, and longer with Holochain's defaults.**
   Measured with live test 18 on HoloHomes test-network settings ([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md)):
-  after a 45 s drop-out a participant is caught up in 3–7 s; after a 150 s outage in 23–47 s; after restarting their
+  after a 45 s drop-out a participant is caught up in 3–7 s in most trials, but in 1 of 5 on the stabilisation
+  source it took 152 s (a message sent meanwhile arrived only with the next gossip round; not traced); after a 150 s outage in 23–47 s; after restarting their
   conductor, two-way messaging works again 26–27 s after the last participant started (5 of 5 trials; it was about
   65 s, see [RESTART_RECOVERY.md](RESTART_RECOVERY.md)). About 22 s of that is a bounded warm-up the launcher runs
   before it reports the wallet ready: a restarted node's early network requests can be lost (Holochain 0.7.1 /

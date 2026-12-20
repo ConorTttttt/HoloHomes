@@ -126,8 +126,8 @@ What each change did:
 
 | Target | Result | Met |
 |---|---|---|
-| Online delivery under 3 s | median 0.6–3.3 s across runs; worst 2.4–4.0 s | median yes; worst not always (up to 4.0 s, on a loaded machine) |
-| Normal reconnection under 30 s (45 s interruption) | 3.0–6.6 s, 6 of 6 | yes |
+| Online delivery under 3 s | median 0.6–3.3 s across runs; worst 2.4–4.0 s. Stabilisation source: 1.5 s median, 3.2 s worst, 12 of 13 under 3 s | median yes; worst not always (up to 4.0 s, on a loaded machine) |
+| Normal reconnection under 30 s (45 s interruption) | 3.0–6.6 s, 6 of 6. **Stabilisation source (run recon-1):** 3.4–5.6 s in 4 of 5, **152 s in 1** (transport back at once; the message was readable only after 148 s, consistent with a lost publish recovered by the 120 s gossip round; not traced) | **no** on the stabilisation run (4 of 5) |
 | Degraded reconnection under 60 s (150 s interruption) | 22.6–46.6 s, 3 of 3 | yes |
 | Degraded reconnection under 60 s (conductor restart) | before: 65–68 s from launch in 6 of 6 trials with these settings. **Alpha 1.2 stabilisation:** 26.2–27.3 s from the last participant's start to two-way messaging, 5 of 5 (RESTART_RECOVERY.md) | **yes** (was no) |
 
