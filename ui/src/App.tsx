@@ -68,6 +68,7 @@ import { useWalletConnection } from './features/wallet/useWalletConnection';
 import { AccountDashboard } from './features/account/AccountDashboard';
 import {
   detectDesktopBridge,
+  DESKTOP_STARTUP_STAGES,
   type DesktopInfo,
   type DesktopLifecycleSnapshot,
 } from './features/desktop/desktopBridge';
@@ -1376,12 +1377,7 @@ export default function App() {
       runtimeVersion: null,
       runtimeSource: null,
       mediaStatusLabel: 'Checking…',
-      stages: [
-        { id: 'app', label: 'Starting application', status: 'active' },
-        { id: 'components', label: 'Checking application components', status: 'pending' },
-        { id: 'account', label: 'Unlocking local account', status: 'pending' },
-        { id: 'runtime', label: 'Starting local network services', status: 'pending' },
-      ],
+      stages: DESKTOP_STARTUP_STAGES.map((st, i) => ({ ...st, status: i === 0 ? 'active' : 'pending' })),
       canRetry: false,
       canRestartService: false,
       updatedAt: Date.now(),

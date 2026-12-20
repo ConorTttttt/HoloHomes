@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  MinusCircle,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -44,6 +45,8 @@ export function DesktopStartupScreen({
 
   const isKeyringPrompt = lifecycle.phase === 'keyring_action_required';
   const isError = lifecycle.phase === 'error' || lifecycle.phase === 'degraded';
+  const activeStage = lifecycle.stages.find(st => st.status === 'active');
+  const failedStage = lifecycle.stages.find(st => st.status === 'error');
 
   const handleRetry = async () => {
     setBusy(true);
@@ -114,9 +117,13 @@ export function DesktopStartupScreen({
                     ? 'Attention needed'
                     : lifecycle.phase === 'downloading_dependencies'
                       ? 'Preparing wallet component'
-                      : 'Preparing HoloHomes'}
+                      : lifecycle.phase === 'shutting_down'
+                        ? 'Closing HoloHomes'
+                        : `${activeStage?.label ?? 'Starting HoloHomes'}…`}
             </h1>
-            <p className="mt-1 text-sm text-[#6B625C]">{lifecycle.message}</p>
+            <p className="mt-1 text-sm text-[#6B625C]" aria-live="polite" data-testid="desktop-startup-message">
+              {failedStage?.detail ?? activeStage?.detail ?? lifecycle.message}
+            </p>
           </div>
         </div>
 
@@ -148,11 +155,19 @@ export function DesktopStartupScreen({
         )}
 
         {/* Live stage list */}
-        <ul className="space-y-2" aria-label="Startup progress">
+        <ul className="space-y-2" aria-label="Startup progress" data-testid="desktop-startup-stages">
           {lifecycle.stages.map(stage => (
             <li
               key={stage.id}
-              className="flex items-start gap-3 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6]/70 px-3.5 py-2.5 text-xs"
+              data-stage={stage.id}
+              data-status={stage.status}
+              className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                stage.status === 'active'
+                  ? 'border-[#B86B21]/40 bg-[#FFF8EF]'
+                  : stage.status === 'error'
+                    ? 'border-[#C83E37]/30 bg-[#FDF2F1]'
+                    : 'border-[#E8E2D9] bg-[#FAF9F6]/70'
+              }`}
             >
               <span className="mt-0.5 shrink-0">
                 {stage.status === 'done' && (
@@ -167,17 +182,30 @@ export function DesktopStartupScreen({
                 {stage.status === 'degraded' && (
                   <ShieldAlert className="h-4 w-4 text-[#9A5718]" aria-hidden="true" />
                 )}
+                {stage.status === 'skipped' && (
+                  <MinusCircle className="h-4 w-4 text-[#B5ABA1]" aria-hidden="true" />
+                )}
                 {stage.status === 'pending' && (
                   <span className="block h-3.5 w-3.5 rounded-full border-2 border-[#D4CBC0]" aria-hidden="true" />
                 )}
               </span>
               <div className="min-w-0">
-                <div className="font-semibold text-[#231D1A]">{stage.label}</div>
+                <div className={`font-semibold ${stage.status === 'pending' || stage.status === 'skipped' ? 'text-[#8A8079]' : 'text-[#231D1A]'}`}>
+                  {stage.label}
+                  <span className="sr-only">
+                    {' '}
+                    ({stage.status === 'done' ? 'done' : stage.status === 'active' ? 'in progress' : stage.status === 'error' ? 'failed' : stage.status === 'degraded' ? 'continuing with limits' : stage.status === 'skipped' ? 'not needed yet' : 'waiting'})
+                  </span>
+                </div>
                 {stage.detail && <div className="mt-0.5 text-[11px] text-[#6B625C]">{stage.detail}</div>}
               </div>
             </li>
           ))}
         </ul>
+
+        <p className="text-[11px] leading-relaxed text-[#8A8079]" data-testid="desktop-startup-media">
+          Shared photos (optional): {lifecycle.mediaStatusLabel}. Test network only: HHT test credits have no monetary value.
+        </p>
 
         {/* Error banner */}
         {(lifecycle.error || formError) && (

@@ -32,9 +32,20 @@ export interface DesktopDependencyStatus {
 export interface DesktopLifecycleStage {
   id: string;
   label: string;
-  status: 'pending' | 'active' | 'done' | 'degraded' | 'error';
+  status: 'pending' | 'active' | 'done' | 'degraded' | 'error' | 'skipped';
   detail?: string;
 }
+
+/** The startup steps in order (desktop/src/main/lifecycle-manager.ts STARTUP_STAGES). */
+export const DESKTOP_STARTUP_STAGES: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'app', label: 'Starting HoloHomes' },
+  { id: 'identity', label: 'Opening your identity' },
+  { id: 'node', label: 'Starting your local node' },
+  { id: 'community', label: 'Connecting to your community' },
+  { id: 'sync', label: 'Synchronising listings' },
+  { id: 'wallet', label: 'Connecting your wallet' },
+  { id: 'ready', label: 'Ready' },
+];
 
 export type DesktopLifecyclePhase =
   | 'starting_app'
