@@ -84,7 +84,7 @@ Two independent isolated profiles (`desktop-host`, `desktop-guest`) launched fro
 | Idle Electron shell memory (no conductor) | **923 MB RSS** (6 processes) | Main + renderer + GPU + zygote/utility (key optimisation target for future Tauri evaluation) |
 | Active host memory (with conductor) | **2,129 MB total** | Electron **890 MB** + Holochain conductor **1,238 MB** (7 processes) |
 | Active guest gallery memory (with conductor) | **2,240 MB total** | Electron **986 MB** + Holochain conductor **1,254 MB** (7 processes) |
-| Clean shutdown duration | **167–777 ms** (with conductor); **118–559 ms** (shell only) | Bounded graceful `SIGTERM` on owned PID only |
+| Clean shutdown duration | **167–777 ms** (with conductor); **118–559 ms** (shell only) | Measured before Alpha 1.3, with `SIGTERM`. Alpha 1.3 stops the owned conductor with `SIGINT` (see `ALPHA_1_3_INTEGRATION_REPORT.md`) |
 
 ---
 

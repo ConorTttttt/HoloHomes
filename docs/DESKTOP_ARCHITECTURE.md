@@ -84,7 +84,7 @@ flowchart LR
 3. **No hardcoded dev passphrase in desktop mode:** `DesktopCredentialStore` strictly rejects Electron's `basic_text` fallback and pipes the OS-keyring-protected CSPRNG passphrase to `holochain --piped` over `stdin` only.
 4. **No arbitrary command execution from invitations:** Community invitation files are read as pure UTF-8 text (capped at 256 KB) and validated strictly through `standalone/lib/invite.ts`.
 5. **Single-instance isolation:** Both Electron's `app.requestSingleInstanceLock()` (scoped per profile `userData`) and an atomic `O_CREAT|O_EXCL` lockfile (`holohomes-desktop.lock`) prevent two conductors from competing for the same data directory.
-6. **Owned-process shutdown only:** Closing the app stops only the conductor child PID spawned by that instance (`SIGTERM` with 10 s bounded wait, then `SIGKILL` on that PID only). Broad `pkill`/`killall` commands are never used.
+6. **Owned-process shutdown only:** Closing the app stops only the conductor child PID spawned by that instance (`SIGINT`, the only signal on which holochain 0.7.1 shuts down cleanly, with a 15 s bounded wait, then `SIGKILL` on that PID only; see `docs/RESTART_RECOVERY.md`. Alpha 1.3 replaced the earlier `SIGTERM` stop, which left peers' unresponsive marks and stalled reads for 48–116 s after a restart). Broad `pkill`/`killall` commands are never used.
 
 ---
 
