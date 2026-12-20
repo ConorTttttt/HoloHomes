@@ -11,30 +11,42 @@
  */
 import { createRequire } from 'node:module';
 import { execSync, spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const require = createRequire(import.meta.url);
-const { _electron: electron, expect } = require('/mnt/holochain/hh-work/holohomes-alpha-1.2/e2e/node_modules/@playwright/test');
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const require = createRequire(path.join(REPO, 'e2e/package.json'));
+const { _electron: electron, expect } = require('@playwright/test');
 
-const WORKTREE = '/mnt/holochain/hh-work/holohomes-desktop';
-const ALPHA12_DIST = '/mnt/holochain/hh-work/holohomes-alpha-1.2/dist';
-const UNYT_FILE = '/mnt/holochain/hh-work/holohomes-alpha-1.2/unyt/vendor/unyt.happ';
-const APP_BIN = '/mnt/holochain/hh-tmp/clean-desktop-verify/root/opt/holohomes-desktop/holohomes-desktop-bin';
-const E2E_ROOT = '/mnt/holochain/hh-tmp/desktop-e2e';
-const SCREENSHOT_DIR = path.join(WORKTREE, 'docs/screenshots/desktop');
-const PHOTO_1 = path.join(WORKTREE, 'ui/src/assets/images/cornwall_coastal_cottage_1796428409674.jpg');
-const PHOTO_2 = path.join(WORKTREE, 'ui/src/assets/images/edinburgh_georgian_bedroom_1796428411875.jpg');
-const OPERATOR_CWD = '/mnt/holochain/hh-work/holohomes-alpha-1.2';
-
-if (!existsSync(APP_BIN)) {
-  throw new Error(`Extracted desktop binary not found at ${APP_BIN}. Run verify-clean-desktop.mjs first.`);
+function cliArg(name) {
+  const i = process.argv.indexOf(name);
+  return i > 0 ? process.argv[i + 1] : undefined;
 }
 
+// Usage: node desktop/scripts/e2e-packaged-desktop.mjs --app <extracted>/opt/holohomes-desktop/holohomes-desktop-bin --root <new dir>
+// (verify-clean-desktop.mjs prints an extracted root). The root must not exist: nothing is deleted.
+const WORKTREE = REPO;
+const ALPHA12_DIST = path.join(REPO, 'dist');
+const UNYT_FILE = path.join(REPO, 'unyt/vendor/unyt.happ');
+const APP_BIN = path.resolve(cliArg('--app') ?? process.env.HOLOHOMES_DESKTOP_BIN ?? '');
+const E2E_ROOT = path.resolve(cliArg('--root') ?? `/mnt/holochain/hh-tmp/desktop-e2e-${Date.now()}`);
+const SCREENSHOT_DIR = path.resolve(cliArg('--screenshots') ?? path.join(E2E_ROOT, 'screenshots'));
+const PHOTO_1 = path.join(WORKTREE, 'ui/src/assets/images/cornwall_coastal_cottage_1796428409674.jpg');
+const PHOTO_2 = path.join(WORKTREE, 'ui/src/assets/images/edinburgh_georgian_bedroom_1796428411875.jpg');
+const OPERATOR_CWD = REPO;
+
+if (!cliArg('--app') && !process.env.HOLOHOMES_DESKTOP_BIN) {
+  throw new Error('Pass --app <extracted .deb>/opt/holohomes-desktop/holohomes-desktop-bin');
+}
+if (!existsSync(APP_BIN)) {
+  throw new Error(`Extracted desktop binary not found at ${APP_BIN}.`);
+}
+if (existsSync(E2E_ROOT)) throw new Error(`${E2E_ROOT} already exists: pass a new --root (this script never deletes).`);
+
 mkdirSync(SCREENSHOT_DIR, { recursive: true });
-rmSync(E2E_ROOT, { recursive: true, force: true });
 mkdirSync(E2E_ROOT, { recursive: true });
 
 const results = { startedAt: new Date().toISOString(), steps: [], metrics: {}, failures: [] };
