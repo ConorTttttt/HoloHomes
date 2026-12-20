@@ -369,6 +369,12 @@ export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, Priva
   markPhotosPublished?(contentHashes: readonly string[]): Promise<void>;
   cleanupTemporaryPhotos?(contentHashes: readonly string[]): Promise<number>;
   resolvePhotoUrl(storageUrl: string, variant?: PhotoVariantName): Promise<string | null>;
+  /**
+   * Like resolvePhotoUrl, also saying where the verified bytes came from (`cache`, `network`,
+   * `local`). `force`: a person asked to try again, so a recent "not found" is not trusted.
+   * Optional: adapters without shared media fall back to resolvePhotoUrl.
+   */
+  resolvePhoto?(storageUrl: string, variant?: PhotoVariantName, opts?: { force?: boolean }): Promise<{ url: string; source: 'cache' | 'network' | 'local' } | null>;
   /** Publishes a locally stored, already-sanitised photograph to the shared media network (host action). */
   publishPhoto?(contentHash: string, onProgress?: (p: PublishProgress) => void): Promise<{ storageUrl: string; availability: MediaAvailability }>;
   /** Honest availability of a photograph reference, from what this participant can verify now. */

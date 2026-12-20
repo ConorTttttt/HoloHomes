@@ -584,11 +584,12 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
         }
         await gracaHeading.click();
         await expect(p2.getByTestId('property-gallery')).toBeVisible();
-        // Shared photographs (hhmedia://) held only by Context A: Context B shows an honest state, first
-        // "Finding this photo on the network" (bounded retries), later "Photo unavailable", never an image.
+        // Shared photographs (hhmedia://) held only by Context A: Context B shows an honest state by time,
+        // "Retrieving this photo from the network" (from 2 s), "Taking longer than expected" (10 s), later
+        // "Photo temporarily unavailable" with Try again (45 s), never an image.
         await expect(p2.locator('[data-testid="property-gallery"] :is([data-testid="photo-unavailable"], [data-testid="photo-fetching"]):visible').first()).toBeVisible({ timeout: 10_000 });
         await expect(p2.locator('[data-testid="property-gallery"] img:visible')).toHaveCount(0);
-        await expect(p2.getByTestId('property-gallery')).toContainText('Finding this photo on the network');
+        await expect(p2.getByTestId('property-gallery')).toContainText(/Retrieving this photo from the network|Taking longer than expected/);
         await p2.evaluate(() => window.scrollTo(0, 0));
         await p2.waitForTimeout(200);
         await p2.screenshot({ path: path.join(SHOT_DIR, '12-after-missing-image.png') });

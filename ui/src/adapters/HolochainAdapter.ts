@@ -943,6 +943,16 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     return getMediaStorage().deleteTemporary(contentHashes);
   }
 
+  async resolvePhoto(
+    storageUrl: string,
+    variant: PhotoVariantName = 'card',
+    opts: { force?: boolean } = {},
+  ): Promise<{ url: string; source: 'cache' | 'network' | 'local' } | null> {
+    if (storageUrl.startsWith('hhmedia://')) return this.sharedMedia.resolvePhotoUrl(storageUrl, variant, opts);
+    const url = await this.resolvePhotoUrl(storageUrl, variant);
+    return url ? { url, source: 'local' } : null;
+  }
+
   async resolvePhotoUrl(
     storageUrl: string,
     variant: PhotoVariantName = 'card',

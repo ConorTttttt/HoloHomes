@@ -48,7 +48,15 @@ export type DistributedMediaOptions = {
   cache: VariantCache;
   transport: MediaTransport | null;
   limits?: Partial<SharedMediaLimits>;
+  /** Clock (tests). */
+  now?: () => number;
 };
+
+/** `force`: a person asked to try again, so a recent "not found" is not trusted. */
+export type ResolveOptions = { signal?: AbortSignal; force?: boolean };
+
+/** A resolved photograph for display, and where its verified bytes came from. */
+export type ResolvedPhotoUrl = { url: string; source: ResolvedVariant['source'] };
 
 /** Order to try when the exact variant is absent: nearest at-or-above first, then smaller. */
 export function variantFallbackOrder(wanted: PhotoVariantName): PhotoVariantName[] {
@@ -59,15 +67,22 @@ export function variantFallbackOrder(wanted: PhotoVariantName): PhotoVariantName
 export class DistributedMediaStorage {
   readonly limits: SharedMediaLimits;
   readonly scheduler: TransferScheduler;
+  /** Manifest reads: their own bounded lane (see `maxConcurrentManifestReads`). */
+  readonly manifestScheduler: TransferScheduler;
   private readonly local: MediaStorage;
   private readonly cache: VariantCache;
   private transport: MediaTransport | null;
   private readonly manifests = new Map<string, MediaManifest>();
   private readonly inflight = new Map<string, Promise<ResolvedVariant | null>>();
+  /** One manifest read per asset at a time, shared by every variant and every tile. */
+  private readonly manifestInflight = new Map<string, Promise<MediaManifest | null>>();
+  /** Asset id -> time until which a recent "not found" answers automatic reads (negative cache). */
+  private readonly unavailableUntil = new Map<string, number>();
+  private readonly now: () => number;
   private readonly published = new Set<string>();
   private readonly publishing = new Set<string>();
   private readonly failed = new Map<string, string>();
-  stats = { chunkFetches: 0, bytesFetched: 0, cacheHits: 0, corruptCacheEntries: 0, verifyFailures: 0 };
+  stats = { chunkFetches: 0, bytesFetched: 0, cacheHits: 0, corruptCacheEntries: 0, verifyFailures: 0, manifestReads: 0, negativeCacheHits: 0 };
 
   constructor(opts: DistributedMediaOptions) {
     this.local = opts.local;
@@ -75,6 +90,8 @@ export class DistributedMediaStorage {
     this.transport = opts.transport;
     this.limits = { ...DEFAULT_SHARED_MEDIA_LIMITS, ...opts.limits };
     this.scheduler = new TransferScheduler(this.limits.maxConcurrentTransfers);
+    this.manifestScheduler = new TransferScheduler(this.limits.maxConcurrentManifestReads);
+    this.now = opts.now ?? Date.now;
   }
 
   get hasTransport() {
@@ -144,8 +161,14 @@ export class DistributedMediaStorage {
     }
   }
 
-  /** The verified bytes of one variant (cache, then network), or null when currently unavailable. */
-  async resolveVariant(ref: string, wanted: PhotoVariantName = 'card', signal?: AbortSignal): Promise<ResolvedVariant | null> {
+  /**
+   * The verified bytes of one variant (cache, then network), or null when currently unavailable.
+   * Concurrent reads of the same variant share one read. After a miss, automatic reads of that
+   * photograph answer null at once for `negativeCacheMs` (no repeated requests to unreachable
+   * peers); `force` (a person's Try again) asks the network again, still sharing an in-flight read.
+   */
+  async resolveVariant(ref: string, wanted: PhotoVariantName = 'card', signalOrOpts?: AbortSignal | ResolveOptions): Promise<ResolvedVariant | null> {
+    const opts: ResolveOptions = signalOrOpts instanceof AbortSignal || signalOrOpts === undefined ? { signal: signalOrOpts } : signalOrOpts;
     if (isLocalRef(ref)) {
       const bytes = await this.local.getVariantBytes(ref.slice('local://'.length), wanted);
       if (!bytes) return null;
@@ -157,40 +180,76 @@ export class DistributedMediaStorage {
     const key = `${assetId}:${wanted}`;
     const existing = this.inflight.get(key);
     if (existing) return existing;
-    const p = this.resolveRemote(assetId, wanted, signal).finally(() => this.inflight.delete(key));
+    const p = this.resolveRemote(assetId, wanted, opts).finally(() => this.inflight.delete(key));
     this.inflight.set(key, p);
     return p;
   }
 
-  private async resolveRemote(assetId: string, wanted: PhotoVariantName, signal?: AbortSignal): Promise<ResolvedVariant | null> {
+  /** True while a recent miss for `ref` is still trusted (automatic reads skip the network). */
+  recentlyUnavailable(ref: string): boolean {
+    const id = parseMediaRef(ref);
+    return !!id && (this.unavailableUntil.get(id) ?? 0) > this.now();
+  }
+
+  private markUnavailable(assetId: string) {
+    this.unavailableUntil.set(assetId, this.now() + this.limits.negativeCacheMs);
+  }
+
+  private async resolveRemote(assetId: string, wanted: PhotoVariantName, opts: ResolveOptions): Promise<ResolvedVariant | null> {
+    const { signal } = opts;
     // A verified cached copy of the requested variant (or, offline, any variant of this asset).
     const fromCache = await this.readCache(assetId, wanted);
     if (fromCache) return fromCache;
     if (!this.transport) return null;
     let manifest = this.manifests.get(assetId) ?? null;
-    if (!manifest) {
-      manifest = await this.scheduledGetManifest(assetId, signal);
-      if (!manifest) return null;
-      await verifyManifest(manifest, assetId);
-      this.manifests.set(assetId, manifest);
+    if (!manifest && !opts.force && (this.unavailableUntil.get(assetId) ?? 0) > this.now()) {
+      this.stats.negativeCacheHits++;
+      return null;
     }
-    const names = variantFallbackOrder(wanted);
-    for (const name of names) {
-      const v = manifest.variants.find((x) => x.name === name);
-      if (!v) continue;
-      const cached = name === wanted ? null : await this.readCache(assetId, name, true);
-      if (cached) return cached;
-      const bytes = await this.fetchVariant(v, signal);
-      if (bytes) {
-        await this.cache.put(`${assetId}:${name}`, { bytes, mimeType: v.mime_type, sha256: v.sha256 });
-        return { bytes, mimeType: v.mime_type, variant: name, source: 'network' };
+    try {
+      if (!manifest) {
+        manifest = await this.sharedGetManifest(assetId, signal);
+        if (!manifest) {
+          this.markUnavailable(assetId);
+          return null;
+        }
       }
+      const names = variantFallbackOrder(wanted);
+      for (const name of names) {
+        const v = manifest.variants.find((x) => x.name === name);
+        if (!v) continue;
+        const cached = name === wanted ? null : await this.readCache(assetId, name, true);
+        if (cached) return cached;
+        const bytes = await this.fetchVariant(v, signal);
+        if (bytes) {
+          await this.cache.put(`${assetId}:${name}`, { bytes, mimeType: v.mime_type, sha256: v.sha256 });
+          this.unavailableUntil.delete(assetId);
+          return { bytes, mimeType: v.mime_type, variant: name, source: 'network' };
+        }
+      }
+      this.markUnavailable(assetId);
+      return null;
+    } catch (e) {
+      // A read that timed out or failed: unavailable for now, and the error still reaches the caller.
+      this.markUnavailable(assetId);
+      throw e;
     }
-    return null;
   }
 
-  private async scheduledGetManifest(assetId: string, signal?: AbortSignal) {
-    return this.scheduler.run(() => this.transport!.getManifest(assetId, signal));
+  /** One verified manifest read per asset, on the manifest lane; concurrent callers share it. */
+  private sharedGetManifest(assetId: string, signal?: AbortSignal): Promise<MediaManifest | null> {
+    const existing = this.manifestInflight.get(assetId);
+    if (existing) return existing;
+    const p = (async () => {
+      this.stats.manifestReads++;
+      const m = await this.manifestScheduler.run(() => this.transport!.getManifest(assetId, signal));
+      if (!m) return null;
+      await verifyManifest(m, assetId);
+      this.manifests.set(assetId, m);
+      return m;
+    })().finally(() => this.manifestInflight.delete(assetId));
+    this.manifestInflight.set(assetId, p);
+    return p;
   }
 
   private async fetchVariant(v: MediaVariantRecord, signal?: AbortSignal): Promise<Uint8Array | null> {
@@ -238,11 +297,16 @@ export class DistributedMediaStorage {
   }
 
   async resolveVariantUrl(ref: string, wanted: PhotoVariantName = 'card', signal?: AbortSignal): Promise<string | null> {
-    const r = await this.resolveVariant(ref, wanted, signal);
+    return (await this.resolvePhotoUrl(ref, wanted, { signal }))?.url ?? null;
+  }
+
+  /** A blob URL of the verified bytes and their source (cache, network, this device), or null. */
+  async resolvePhotoUrl(ref: string, wanted: PhotoVariantName = 'card', opts: ResolveOptions = {}): Promise<ResolvedPhotoUrl | null> {
+    const r = await this.resolveVariant(ref, wanted, opts);
     if (!r) return null;
     const copy = new Uint8Array(r.bytes.byteLength);
     copy.set(r.bytes);
-    return URL.createObjectURL(new Blob([copy.buffer], { type: r.mimeType }));
+    return { url: URL.createObjectURL(new Blob([copy.buffer], { type: r.mimeType })), source: r.source };
   }
 
   /** Honest availability for a reference, from what this participant can actually verify now. */
@@ -281,6 +345,7 @@ export class DistributedMediaStorage {
   }
   async clearCache() {
     this.manifests.clear();
+    this.unavailableUntil.clear();
     await this.cache.clear();
   }
   /** Drops one cached asset (e.g. after a listing removed its reference). Source photos are untouched. */

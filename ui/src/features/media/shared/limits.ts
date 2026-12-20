@@ -6,11 +6,24 @@ export type SharedMediaLimits = {
   maxConcurrentTransfers: number;
   /** Photographs per listing (same as the existing UI limit). */
   maxPhotosPerListing: number;
+  /**
+   * Simultaneous manifest reads, on their own lane: a manifest is about 1 KB, but with no holder
+   * reachable each read waits for the whole read bound (30 s). Sharing the 2-transfer lane queued
+   * them, so the tenth photograph of a page was first asked for ~2 minutes in (docs/MEDIA_BENCHMARKS.md).
+   */
+  maxConcurrentManifestReads: number;
+  /**
+   * After a photograph could not be found, further automatic reads of it within this many ms return
+   * "unavailable" at once instead of asking unreachable peers again. A person's Try again bypasses it.
+   */
+  negativeCacheMs: number;
 };
 export const DEFAULT_SHARED_MEDIA_LIMITS: SharedMediaLimits = {
   maxCacheBytes: 64 * 1024 * 1024,
   maxConcurrentTransfers: 2,
   maxPhotosPerListing: 10,
+  maxConcurrentManifestReads: 4,
+  negativeCacheMs: 10_000,
 };
 
 /** Runs async jobs with a concurrency cap; `background` jobs yield to `interactive` ones. */
