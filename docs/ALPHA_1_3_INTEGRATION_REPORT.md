@@ -294,21 +294,44 @@ Reading the kitsune2 0.5.1 and holochain_p2p 0.7.1 source:
 - A mark is removed (by the prune task, every 10 s) only when a newer agent info for that URL
   arrives, or when it expires with the agent info.
 
-**Assessment.** After a long freeze, the guest's existing QUIC/relay connections were
-half-open in both directions. Gossip and fetches failed until the sessions were replaced. Publishing
-was very likely also suppressed by an unresponsive mark set while the guest was frozen, until a
-fresh agent info superseded it. This needs no application bug to explain it. It is the transport's
-recovery from a long, silent outage, and it matches what a **laptop suspend** would do to a desktop
-participant.
+**New probe.** Setting `RECON_PEER_META=1` makes test 18 sample, every 2 s, the peer meta that
+the host's and executor's conductors hold for the guest's address (admin `peerMetaInfo`). This only
+observes; no timeout or setting changes. Run recon-meta-1 on this branch, with 6 freezes of 45 s
+and 1 restart, all with the Alpha 1.2 network defaults:
 
-The publish suppression is a hypothesis: the logs were WARN-only and do not show the marks. Confirm
-it by repeating test 18 with `RUST_LOG=kitsune2_core::factories::core_publish=debug,holochain_p2p=debug`
-on the guest's peers, not by raising timeouts.
+| Trial | Publish after resume | Convergence | Receipt | Peer meta for the guest at the host and executor |
+|---|---|---|---|---|
+| f0 | 24.4 s | 27.4 s | 27.7 s | `root:unresponsive` set at both about 5 s after resume, cleared 18 s later; publishing resumed straight after |
+| f1 | 3.3 s | 3.3 s | 3.4 s | executor: `root:unresponsive` (short) |
+| f2 | 4.2 s | 4.2 s | 7.5 s | executor: `root:unresponsive` (short) |
+| f3 | 3.4 s | 0.4 s | 3.8 s | `gossip:peer_timeouts`, `gossip:peer_behavior_errors` |
+| **f4** | **118.9 s** | 5.4 s | **119.0 s** | no `unresponsive` mark seen; executor `gossip:peer_terminated` at 53 s after resume |
+| f5 | 4.3 s | 1.6 s | 4.5 s | — |
+| r0 (restart) | 3.3 s | 0.1 s | 4.8 s; **27.2 s from launch** | the old address marked `unresponsive`, as expected |
 
-**Mitigation, recommended for Alpha 1.4.** On `powerMonitor` `resume` after a suspend longer than
-about 30 s, the desktop could restart its local service (a clean `SIGINT` stop and start). Measured
-warm-up is about 22 s, against up to about 150 s. The startup screen already reports that restart
-honestly.
+**Assessment.**
+
+1. **The quarantine described in `NETWORK_RELIABILITY.md` happens, but briefly** (f0, f1, f2): a
+   node marks the returning guest's address unresponsive and skips publishing to it until a fresh
+   agent info clears the mark. With Alpha 1.2's 15 s agent-info refresh, the mark lasted 18 s at
+   most.
+2. **The slow case is different** (f4 here; f0 in recon-1). Data written while the guest was away
+   converged by gossip in 5 s. Messages the host published *after* the resume took about 2 minutes
+   to arrive, despite the 20 s republish interval and with no unresponsive mark visible. Together
+   with recon-1's `Session id mismatch` / `Unsolicited Accept` at 141 s, this points to a half-open
+   transport connection to the resumed node. Publishes and fetches sent over it are lost until the
+   connection is replaced, after which the next gossip round (kitsune2's initiation interval is
+   120 s) delivers them. This is a hypothesis about the iroh/kitsune2 connection lifecycle and needs
+   transport-level tracing. It is not an application defect. A shorter gossip interval is not the
+   fix: `gossip10` in `NETWORK_RELIABILITY.md` failed outright.
+3. **Frequency.** 1 of 6 freezes here, and 1 of 5 in Alpha 1.2. A **laptop suspend** is the same
+   situation for a desktop participant.
+
+**Mitigation, recommended for Alpha 1.4.** After a system resume (Electron `powerMonitor` `resume`)
+following a suspend longer than about 30 s, the desktop restarts its local service: a clean `SIGINT`
+stop and start. A restart replaces every connection and measured **27 s from launch to receipt**
+(r0), against up to 119–152 s, and the startup screen already reports it honestly. Also worth
+raising upstream with the f4 evidence, once a transport trace confirms it.
 
 ## 10. Remaining defects and limitations
 
