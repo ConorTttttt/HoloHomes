@@ -89,13 +89,22 @@ holds**. Nothing is stored as "the" state. This has consequences:
   integrity validation. Enforcing it in validation needs an integrity change and so a new DNA hash.
 - **A participant returning from offline: seconds to about a minute, and longer with Holochain's defaults.**
   Measured with live test 18 on HoloHomes test-network settings ([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md)):
-  after a 45 s drop-out a participant is caught up in 3–7 s; after a 150 s outage in 23–47 s; after restarting their
-  conductor in about 65 s (requests sent before the restarted node knows its relay address wait out Holochain's
-  60 s request timeout). With Holochain's own defaults (the launcher, hc-spin), an outage long enough to break the
-  connection can leave the participant excluded as an *unresponsive peer* for up to about 15 minutes; the 300 s+
-  catch-up seen in Alpha 1.1 messaging tests was this. Until it catches up, the returning participant shows its
+  after a 45 s drop-out a participant is caught up in 3–7 s in most trials, but in 1 of 5 on the stabilisation
+  source it took 152 s (a message sent meanwhile arrived only with the next gossip round; not traced); after a 150 s outage in 23–47 s; after restarting their
+  conductor, two-way messaging works again 26–27 s after the last participant started (5 of 5 trials; it was about
+  65 s, see [RESTART_RECOVERY.md](RESTART_RECOVERY.md)). About 22 s of that is a bounded warm-up the launcher runs
+  before it reports the wallet ready: a restarted node's early network requests can be lost (Holochain 0.7.1 /
+  kitsune2 0.5.1), so it waits until its own address is known and its full arc is declared again. The launcher and
+  every Node-started conductor carry the test-network settings; hc-spin (development only) does not, and with
+  Holochain's own defaults an outage long enough to break the connection can leave the participant excluded as an
+  *unresponsive peer* for up to about 15 minutes; the 300 s+ catch-up seen in Alpha 1.1 messaging tests was this. Until it catches up, the returning participant shows its
   last known state (the inbox says when it last checked and that it is catching up), never a state that offers a
   wrong money action. See also [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts).
+- **A write that builds on a record still arriving** (a listing just found, a request or acceptance still
+  propagating) is refused by the coordinator before it writes anything. Both clients now retry it for up to 30 s
+  (`holoHomesRetryPolicy`; RESTART_RECOVERY.md, section 6), then show the original error. A full-arc node reads
+  only what it holds, so "found by search" does not mean "readable here" yet; past 30 s the person has to try
+  again. Reads are not retried for missing records.
 - **A record written just before its author goes offline** may not have been published yet. Nobody else can read it
   until the author is back online (suite 14, INT 2: a host's acceptance reached the guest 6 s after the host's
   conductor restarted, and not at all while it was offline).
@@ -172,7 +181,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
 |---|---|---|
 | Executor offline or partitioned | `AwaitingExecution`, then `ExecutorUnavailable` after 2 minutes | Nothing moves. Parked payments stay parked; locks stay locked. On return, the executor reconciles from the records before running anything. |
 | Executor crashes mid-run | `Synchronising` (Unyt shows an execution HoloHomes has not recorded) | The outcome already exists on Unyt; the next pass records it and does not run again. |
-| Executor's conductor restarted | As "offline" for about a minute on HoloHomes test networks (68 s measured), several minutes with Holochain's default bootstrap polling | Nothing moves until then; then it reconciles and runs what is due, once. |
+| Executor's conductor restarted | As "offline" until it is back and warmed up: about a minute measured before the restart fixes (68 s); participant restarts now take 26–27 s (RESTART_RECOVERY.md), executor restarts were not re-measured. Several minutes with Holochain's default bootstrap polling | Nothing moves until then; then it reconciles and runs what is due, once. |
 | Receiver offline at settlement | `ReceiptPending` for that receiver | The payout exists on Unyt; only the receiver's own client can collect it, once. |
 | Guest's client stops after paying | Executor finds the parked payment by agreement title | Locked under the script; the guest's next session backfills `PaymentAuthorised`. |
 | Executor never returns | `ExecutorUnavailable`, with "requires its original executor" | **Locked funds stay locked.** No participant path exists. |
@@ -262,3 +271,26 @@ holds**. Nothing is stored as "the" state. This has consequences:
   agreement RAVEs fill in what it does not say.
 - **Browser suites** run on one machine, one devnet conductor, Chromium only. `scripts/e2e.sh` needs Node 24, a
   Playwright-compatible Chromium (`PLAYWRIGHT_CHROMIUM_BIN`) and holochain 0.7.1; they are not yet run in CI.
+
+## Shared media (Alpha 1.2, `integration/alpha-1.2`)
+* Durable availability needs at least one always-on participant (docs/MEDIA_PROVIDER_GUIDE.md); there is no
+  hosted fallback, no replica-count enforcement and no retention proof.
+* After a provider restarts with **no other holder online**, a brand-new participant waits until the provider
+  re-declares its storage arc: 96–168 s measured (Holochain 0.7.1 / kitsune2 behaviour;
+  docs/STANDALONE_MEDIA_VERIFICATION.md, section 3). With a second provider online it is immediate (5 of 5
+  trials, docs/MULTI_PROVIDER_AVAILABILITY.md). Replication across providers is observed, not enforceable; an
+  attestation-based design for an enforced replica count is proposed there and needs a media DNA change.
+* While a photograph is being fetched the UI shows "Retrieving this photo from the network…" after 2 s and
+  "Taking longer than expected" after 10 s; with no holder answering, "Photo temporarily unavailable" with
+  *Try again* after 45 s (or once the attempts run out), and it re-checks quietly every 60 s (at most 10 times).
+  A request to a holder that just went offline can block one read for the 30 s media read bound; a 10 s
+  negative cache and a separate manifest lane keep it from delaying other photographs. Photos never block
+  property details, messaging, booking, payment or arrival information.
+* Gallery edits (cover, order, caption, removal) persist without a DNA change (Option C,
+  docs/GALLERY_MUTATION_ARCHITECTURE.md), but they are not atomic, have no stale-update protection, and room
+  categories stay on the host's device. Removing a photograph from a listing does **not** delete it from the
+  network.
+* The media DNA is experimental and has its own identity. The browser live (Unyt) suites still run the
+  rentals-only hApp; the combined hApp is covered by the standalone media acceptance suite and
+  `e2e/media-live/media-payment-concurrency.test.ts` (escrow under media load: no measurable degradation on one
+  machine, not a precise overhead figure).

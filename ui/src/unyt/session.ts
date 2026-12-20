@@ -6,11 +6,14 @@
  * that hc-spin launches does not include Unyt, and nothing here is available in production builds.
  */
 import { AppWebsocket, decodeHashFromBase64, setSigningCredentials, type AppClient } from '@holochain/client';
+import { setExpectedMediaDnaHash } from '../features/media/shared/mediaRole';
 import { HoloHomesClient, type EscrowService, type EscrowServiceView } from '../../../unyt/lib/escrow.ts';
-import { UnytClient, b64 } from '../../../unyt/lib/transactor.ts';
+import { UnytClient, b64, raw } from '../../../unyt/lib/transactor.ts';
 import { sharedWriteLanes } from '../../../unyt/lib/writeLane.ts';
 import { latestPriceSheet, parsePrice } from '../../../unyt/lib/price-oracle.ts';
 import { setLiveHfRate } from '../lib/currency.ts';
+import { detectLauncherBridge } from '../features/wallet/launcherBridge.ts';
+import type { StandaloneRuntimeSession } from '../features/wallet/walletConnectionTypes.ts';
 
 export type DevnetCell = {
   role: string;
@@ -51,11 +54,62 @@ export type EscrowSession = {
 };
 
 let devnetAgent: { name: string; info: DevnetInfo } | null = null;
+let standaloneRuntime: StandaloneRuntimeSession | null = null;
 let session: Promise<EscrowSession | null> | null = null;
 let activeClients: AppClient[] = [];
 
 /** The devnet agent this dev session runs as, if any. */
 export const currentDevnet = () => devnetAgent;
+
+/** The standalone participant runtime session active in memory, if any. */
+export const currentStandaloneSession = () => standaloneRuntime;
+
+export type EscrowSessionOrigin = 'devnet' | 'standalone' | 'none';
+
+export function getSessionOrigin(): EscrowSessionOrigin {
+  if (devnetAgent) return 'devnet';
+  if (standaloneRuntime) return 'standalone';
+  return 'none';
+}
+
+export function getSessionNetworkMeta(): {
+  origin: EscrowSessionOrigin;
+  agentName: string | null;
+  me: string | null;
+  networkName: string | null;
+  currencies: DevnetInfo['network']['currencies'];
+  testNetwork: boolean;
+} {
+  if (devnetAgent) {
+    const agent = devnetAgent.info.agents[devnetAgent.name];
+    return {
+      origin: 'devnet',
+      agentName: devnetAgent.name,
+      me: agent?.pubKey ?? null,
+      networkName: devnetAgent.info.network.name,
+      currencies: devnetAgent.info.network.currencies,
+      testNetwork: devnetAgent.info.network.currencies.some(c => c.testOnly),
+    };
+  }
+  if (standaloneRuntime) {
+    return {
+      origin: 'standalone',
+      agentName: standaloneRuntime.agentName,
+      me: standaloneRuntime.me,
+      networkName: standaloneRuntime.network.name,
+      currencies: standaloneRuntime.network.currencies,
+      testNetwork: standaloneRuntime.network.currencies.some(c => c.testOnly),
+    };
+  }
+  return {
+    origin: 'none',
+    agentName: null,
+    me: null,
+    networkName: null,
+    currencies: [],
+    testNetwork: false,
+  };
+}
 
 /** Clears cached escrow WebSocket clients so the next read re-establishes fresh connections. */
 export function resetEscrowSession(): void {
@@ -87,6 +141,64 @@ function authorise(app: DevnetApp) {
 }
 
 /**
+ * Authorises ephemeral zome-call credentials strictly in browser JS memory (never localStorage).
+ * Exported so optional service connectors (e.g. a future Holochain-cell media service) can
+ * reuse the same in-memory credential boundary.
+ */
+export function authoriseRuntimeAppPayload(app: DevnetApp): void {
+  authorise(app);
+}
+
+/**
+ * Activates a provisioned standalone participant session strictly in memory (never persisted
+ * in browser storage) and configures `window.__HC_LAUNCHER_ENV__` for `HolochainAdapter`.
+ */
+export function activateStandaloneSession(runtime: StandaloneRuntimeSession): void {
+  resetEscrowSession();
+  authorise(runtime.holohomes);
+  authorise(runtime.unyt);
+  // Authorise any optional Holochain-cell services independently so an optional service error
+  // can never prevent HoloHomes or Unyt wallet session activation.
+  for (const svc of runtime.services ?? []) {
+    if (!svc.holochainApp) continue;
+    try {
+      authorise(svc.holochainApp);
+    } catch (err) {
+      console.warn(`Optional service "${svc.serviceId}" credential setup skipped:`, err);
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.__HC_LAUNCHER_ENV__ = {
+      APP_INTERFACE_PORT: runtime.appPort,
+      INSTALLED_APP_ID: runtime.holohomes.appId,
+      APP_INTERFACE_TOKEN: runtime.holohomes.token,
+    };
+  }
+  // The media cell this community expects: a different one (another version or seed) is never used.
+  setExpectedMediaDnaHash(runtime.network.media?.dnaHash ?? null);
+  standaloneRuntime = runtime;
+}
+
+export function clearStandaloneSession(): void {
+  resetEscrowSession();
+  standaloneRuntime = null;
+}
+
+/**
+ * Restores an already-provisioned standalone session from the local launcher bridge on app
+ * startup / reload so persisted participants retain their identity with zero URL parameters.
+ */
+export async function restorePersistedStandaloneSession(): Promise<boolean> {
+  const bridge = detectLauncherBridge();
+  if (!bridge) return false;
+  const status = await bridge.getStatus();
+  if (!status.hasProvisionedWallet) return false;
+  const runtime = await bridge.issueRuntimeSession();
+  activateStandaloneSession(runtime);
+  return true;
+}
+
+/**
  * Dev builds only: with `?devnet=<agent>` in the URL, run the app as that devnet agent by
  * providing the launcher environment the existing adapter already understands. Returns false
  * (and changes nothing) otherwise.
@@ -112,7 +224,7 @@ export async function bootstrapDevnet(): Promise<boolean> {
 }
 
 async function connect(port: number, token: number[]): Promise<AppClient> {
-  return AppWebsocket.connect({ url: new URL(`ws://localhost:${port}`), token, defaultTimeout: 120_000 });
+  return AppWebsocket.connect({ url: new URL(`ws://127.0.0.1:${port}`), token, defaultTimeout: 120_000 });
 }
 
 /** The escrow session, or null when no Unyt connection is configured. */
@@ -124,32 +236,105 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
   session = (async () => {
     if (opts?.forceReconnect && import.meta.env.DEV && devnetAgent) {
       await bootstrapDevnet();
+    } else if (opts?.forceReconnect && standaloneRuntime) {
+      await restorePersistedStandaloneSession().catch(() => false);
     }
+
     const dn = devnetAgent;
-    if (!dn) return null;
-    const agent = dn.info.agents[dn.name];
-    if (!agent.holohomes || !agent.unyt) return null;
-    const hhClient = await connect(dn.info.appPort, agent.holohomes.token);
-    const unytClient = await connect(dn.info.appPort, agent.unyt.token);
+    if (dn) {
+      const agent = dn.info.agents[dn.name];
+      if (!agent.holohomes || !agent.unyt) return null;
+      const hhClient = await connect(dn.info.appPort, agent.holohomes.token);
+      const unytClient = await connect(dn.info.appPort, agent.unyt.token);
+      activeClients = [hhClient, unytClient];
+      const hh = new HoloHomesClient(hhClient);
+      const unyt = new UnytClient(unytClient);
+      // This page's writes to each chain go one at a time, the person's before background work.
+      hh.writeLanes = sharedWriteLanes;
+      unyt.writeLanes = sharedWriteLanes;
+      const services = (await hh.getEscrowServices()).filter(
+        s => s.service.code_template === dn.info.network.codeTemplate && b64(s.executor) === dn.info.network.executor,
+      );
+      const view = services[0];
+      if (!view) return null;
+      return {
+        agentName: dn.name,
+        me: agent.pubKey,
+        hh,
+        unyt,
+        service: view.service,
+        services,
+        devnet: dn.info,
+      };
+    }
+
+    const st = standaloneRuntime;
+    if (!st) return null;
+    const hhClient = await connect(st.appPort, st.holohomes.token);
+    const unytClient = await connect(st.appPort, st.unyt.token);
     activeClients = [hhClient, unytClient];
     const hh = new HoloHomesClient(hhClient);
     const unyt = new UnytClient(unytClient);
-    // This page's writes to each chain go one at a time, the person's before background work.
+    // Preserve Alpha 1.1 per-cell write serialisation across standalone wallet and booking writes.
     hh.writeLanes = sharedWriteLanes;
     unyt.writeLanes = sharedWriteLanes;
-    const services = (await hh.getEscrowServices()).filter(
-      s => s.service.code_template === dn.info.network.codeTemplate && b64(s.executor) === dn.info.network.executor,
-    );
+
+    let services: EscrowServiceView[] = [];
+    try {
+      const liveServices = await Promise.race([
+        hh.getEscrowServices(),
+        new Promise<null>(resolve => setTimeout(() => resolve(null), 10_000)),
+      ]);
+      if (liveServices) {
+        services = liveServices.filter(
+          s => s.service.code_template === st.network.codeTemplate && b64(s.executor) === st.network.executor,
+        );
+      }
+    } catch {
+      services = [];
+    }
+    if (services.length === 0) {
+      // Confirm the local Unyt cell is actually running before falling back to persisted network metadata
+      // while kitsune2 finishes re-discovering peers after a node restart.
+      await unyt.whoami();
+      const executorBytes = raw(st.network.executor);
+      services = st.network.currencies
+        .filter(c => Boolean(st.network.escrowServices[c.fiat]))
+        .map(c => ({
+          service_hash: raw(st.network.escrowServices[c.fiat]),
+          executor: executorBytes,
+          service: {
+            name: `HoloHomes Test escrow in ${c.symbol} (trusted test executor)`,
+            unyt_dna_hash: st.network.unytDnaHash,
+            code_template: st.network.codeTemplate,
+            global_definition: st.network.globalDefinition,
+            currency: c.symbol,
+            unit_index: Number(c.index),
+            fee_receiver: executorBytes,
+            service_fee: '5',
+            deposit_nights: 1,
+            test_network: Boolean(c.testOnly),
+          },
+        }));
+    }
     const view = services[0];
     if (!view) return null;
+    const networkMeta: DevnetInfo = {
+      appPort: st.appPort,
+      network: {
+        ...st.network,
+        exampleListing: '',
+      },
+      agents: {},
+    };
     return {
-      agentName: dn.name,
-      me: agent.pubKey,
+      agentName: st.agentName,
+      me: st.me,
       hh,
       unyt,
       service: view.service,
       services,
-      devnet: dn.info,
+      devnet: networkMeta,
     };
   })().catch(err => {
     console.warn('HoloHomes escrow unavailable:', err);

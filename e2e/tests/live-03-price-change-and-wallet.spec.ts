@@ -125,7 +125,11 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       await navigateView(gPage, 'Trips');
       await selectTripsTab(gPage, 'Upcoming');
       await panel.getByRole('button', { name: "I've arrived" }).click();
-      await expect(panel).toContainText('Check-in noted', { timeout: 20_000 });
+      // Recorded: the transient "Check-in noted" notice may already have been replaced by the refreshed
+      // panel, which then offers only Check out. Settlement amounts are verified below.
+      await expect
+        .poll(async () => (await panel.innerText()).includes('Check-in noted') || ((await panel.getByRole('button', { name: "I've arrived" }).count()) === 0 && (await panel.getByRole('button', { name: 'Check out' }).count()) > 0), { timeout: 30_000 })
+        .toBe(true);
       await panel.getByRole('button', { name: 'Check out' }).click();
       await confirmEscrowAction(panel, 'checkout');
       await waitForBookingInTripsTab(gPage, 'Past', reqHash, /Stay complete/i, 60_000);
@@ -199,7 +203,7 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       await link!.drop();
       // Nudge a refresh if the wallet has not already noticed: once it has, Refresh is replaced by
       // Retry (checked below), so the button may be gone.
-      const nudge = gPage.getByRole('button', { name: /Refresh wallet/i });
+      const nudge = gPage.getByRole('button', { name: 'Refresh wallet balances and activity' });
       if ((await nudge.count()) > 0) await nudge.click({ timeout: 5_000 }).catch(() => {});
       await expect(gPage.getByText(/offline|could not|unavailable|not reachable|failed/i).first()).toBeVisible({ timeout: 45_000 });
       await expect(gPage.getByText('Wallet connected')).toHaveCount(0);

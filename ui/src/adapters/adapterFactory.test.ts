@@ -75,3 +75,21 @@ test('Holochain v1 domain types enforce microsecond timestamps, Active/Archived,
     assert.ok(view.record.signed_action.hashed.content.timestamp > 1e15);
   }
 });
+
+test('a Standalone Launcher page before its session gets an empty placeholder: no demo listings or stock photos', async () => {
+  setActiveHoloHomesAdapter(null);
+  registerHolochainAdapterConnector(null);
+  const g = globalThis as unknown as { document?: unknown };
+  const previous = g.document;
+  g.document = { querySelector: (s: string) => (s === 'meta[name="hh-launcher-nonce"]' ? { getAttribute: () => 'nonce-1' } : null) };
+  try {
+    const adapter = await createHoloHomesAdapter({ launcherEnv: null });
+    assert.ok(adapter instanceof MockHolochainAdapter);
+    const out = await adapter.searchListings({ center: { lat: 38.71, lng: -9.14 }, radius_km: 20000, method: 'Both' });
+    assert.equal(out.matches.length, 0, 'no sample listings');
+    assert.deepEqual(await adapter.getMyBookings(), []);
+  } finally {
+    g.document = previous;
+    setActiveHoloHomesAdapter(null);
+  }
+});

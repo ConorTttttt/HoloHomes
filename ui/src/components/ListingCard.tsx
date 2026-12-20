@@ -143,12 +143,15 @@ export function ListingCard({
             <PhotoImg
               storageUrl={activePhoto.storage_url}
               alt={activePhoto.caption || match.listing.title}
+              variant="card"
+              loading="lazy"
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
           ) : (
             <PhotoImg
               storageUrl=""
               alt={match.listing.title}
+              variant="card"
               className="h-full w-full object-cover"
             />
           )}
@@ -208,8 +211,8 @@ export function ListingCard({
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
 
-            {/* Slide dots */}
-            <div className="pointer-events-none absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/35 px-2 py-1 backdrop-blur-[2px]">
+            {/* Slide dots + accessible position counter */}
+            <div className="pointer-events-none absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/40 px-2.5 py-1 backdrop-blur-[2px]">
               {safePhotos.slice(0, 5).map((_, idx) => (
                 <span
                   key={idx}
@@ -220,6 +223,12 @@ export function ListingCard({
                   }`}
                 />
               ))}
+              <span
+                data-testid={`card-photo-position-${match.listing_hash}`}
+                className="ml-1 text-[10px] font-semibold text-white/95 tabular-nums"
+              >
+                {(slideIdx % safePhotos.length) + 1}/{safePhotos.length}
+              </span>
             </div>
           </>
         )}

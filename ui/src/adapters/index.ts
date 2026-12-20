@@ -1,4 +1,5 @@
 import { MockHolochainAdapter } from './MockHolochainAdapter';
+import { buildEmptyMockState } from './seedData';
 import type { HoloHomesAdapter } from './HoloHomesAdapter';
 
 export * from './HoloHomesAdapter';
@@ -88,11 +89,22 @@ export async function createHoloHomesAdapter(
     }
   }
 
+  // A real standalone launcher page before its participant session exists: an empty, unpersisted
+  // placeholder (never the demo seed listings or their stock photographs).
+  if (standaloneLauncherPage()) {
+    activeAdapter = new MockHolochainAdapter({ persist: false, initialState: buildEmptyMockState() });
+    return activeAdapter;
+  }
   const mockAdapter = new MockHolochainAdapter({
     persist: options?.persistMockState,
   });
   activeAdapter = mockAdapter;
   return mockAdapter;
+}
+
+/** True on a page served by the HoloHomes Standalone Launcher (`<meta name="hh-launcher-nonce">`). */
+function standaloneLauncherPage(): boolean {
+  return typeof document !== 'undefined' && Boolean(document.querySelector('meta[name="hh-launcher-nonce"]')?.getAttribute('content'));
 }
 
 /**
@@ -101,7 +113,9 @@ export async function createHoloHomesAdapter(
  */
 export function getHoloHomesAdapter(): HoloHomesAdapter {
   if (!activeAdapter) {
-    activeAdapter = new MockHolochainAdapter();
+    activeAdapter = standaloneLauncherPage()
+      ? new MockHolochainAdapter({ persist: false, initialState: buildEmptyMockState() })
+      : new MockHolochainAdapter();
   }
   return activeAdapter;
 }

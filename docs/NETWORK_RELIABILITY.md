@@ -126,14 +126,14 @@ What each change did:
 
 | Target | Result | Met |
 |---|---|---|
-| Online delivery under 3 s | median 0.6–3.3 s across runs; worst 2.4–4.0 s | median yes; worst not always (up to 4.0 s, on a loaded machine) |
-| Normal reconnection under 30 s (45 s interruption) | 3.0–6.6 s, 6 of 6 | yes |
+| Online delivery under 3 s | median 0.6–3.3 s across runs; worst 2.4–4.0 s. Stabilisation source: 1.5 s median, 3.2 s worst, 12 of 13 under 3 s | median yes; worst not always (up to 4.0 s, on a loaded machine) |
+| Normal reconnection under 30 s (45 s interruption) | 3.0–6.6 s, 6 of 6. **Stabilisation source (run recon-1):** 3.4–5.6 s in 4 of 5, **152 s in 1** (transport back at once; the message was readable only after 148 s, consistent with a lost publish recovered by the 120 s gossip round; not traced) | **no** on the stabilisation run (4 of 5) |
 | Degraded reconnection under 60 s (150 s interruption) | 22.6–46.6 s, 3 of 3 | yes |
-| Degraded reconnection under 60 s (conductor restart) | 65–68 s from launch in 6 of 6 trials with these settings (5 of all 25 restart trials, in any configuration, caught up in 6–9 s) | **no**: about 5–8 s over, bounded by the 60 s request timeout |
+| Degraded reconnection under 60 s (conductor restart) | before: 65–68 s from launch in 6 of 6 trials with these settings. **Alpha 1.2 stabilisation:** 26.2–27.3 s from the last participant's start to two-way messaging, 5 of 5 (RESTART_RECOVERY.md) | **yes** (was no) |
 
 Representative times: a message to an online participant is readable in about 1.5–2.5 s and shows Delivered to
 the sender about 1 s later; after a short drop-out the participant is caught up within 4 s; after a long one
-within 30–50 s; after restarting their conductor, about a minute.
+within 30–50 s; after restarting their conductor, about 27 s (was about a minute; RESTART_RECOVERY.md).
 
 ### Test defect found and fixed
 
@@ -145,8 +145,12 @@ as the interruption trials already did.
 
 ## Remaining limits
 
-- **Restart catch-up is about 65 s.** Fixing it needs either a transport that keeps its identity across restarts
-  or holochain_p2p failing requests fast before the relay address is known, both upstream of HoloHomes.
+- **Restart catch-up was about 65 s; it is now about 27 s** (docs/RESTART_RECOVERY.md). The causes were a
+  conductor stopped with SIGTERM instead of SIGINT, and requests lost while a restarted node's transport is
+  settling. HoloHomes now stops conductors cleanly, holds the first reads until the node's own address is
+  known, overlaps warm-up probes and waits (bounded) for the node's full arc. The remaining ~22 s full-arc wait
+  is upstream: a transport that kept its identity across restarts, or holochain_p2p failing early requests
+  fast instead of losing them, would remove it.
 - **The quarantine still exists**; the refresh only shortens it. Its trigger is a failed connection, so a node on a
   flaky link can be skipped for up to about 50 s at a time.
 - **One machine, one relay.** These are loopback measurements. On the internet every stage adds relay round trips;
@@ -154,9 +158,14 @@ as the interruption trials already did.
 - **Zero-arc participants were not measured.** A zero-arc node holds no DHT data and asks the network on every read,
   which would remove the dependence on publish and gossip for what it reads, at the cost of every read depending on a
   reachable authority. `HOLOHOMES_ZERO_ARC_NODES` exists for that experiment.
-- **Production settings.** The launcher and hc-spin use Holochain's defaults, not these. A participant there sees the
-  default-settings behaviour: brief drop-outs are fine, but an outage long enough to break the connection can leave
-  them excluded for up to about 15 minutes, and a restart costs about a minute.
+- **Where these settings apply.** Every conductor HoloHomes starts from Node writes its configuration through
+  one function (`startLocalConductor`, unyt/lib/conductor.ts): the standalone launcher, the devnet and operator
+  (`unyt/devnet/network-node.ts`), media providers, and every live and e2e test. They all carry the settings above
+  (checked in the launcher's and the provider's `conductor-config.yaml`; an earlier statement here that the
+  launcher used Holochain's defaults was out of date). Two paths do not: **hc-spin** (`npm run network`, a
+  development launcher with its own sandbox configuration and no hook for these keys) and the **Sweettests**,
+  which run on Holochain's in-process test network and wait with `await_consistency`, so network tuning does
+  not apply to them.
 
 ## Accurate UI states
 

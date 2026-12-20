@@ -6,9 +6,10 @@ import {
   type Record as HcRecord,
 } from '@holochain/client';
 import { decode } from '@msgpack/msgpack';
+import { mediaRoleCondition, type MediaRoleCondition } from './features/media/shared/mediaRole';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
-import { holoHomesLaneCall, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
-import { HOLOHOMES_BACKGROUND_WRITES, sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
+import { holoHomesLaneCall, holoHomesRetryPolicy, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
 
 const ROLE = 'rentals';
 
@@ -201,6 +202,11 @@ export function decodeEntry<T>(record: HcRecord): T {
 }
 
 export class Api {
+  /** True when the installed hApp has a usable optional `media` role (shared photographs). */
+  hasMediaRole = false;
+  /** Present, absent, or another media DNA than the community expects (then never used). */
+  mediaRole: MediaRoleCondition = 'absent';
+
   private constructor(private readonly client: AppWebsocket) {}
 
   static async connect(): Promise<Api> {
@@ -217,7 +223,15 @@ export class Api {
       token: launcher.APP_INTERFACE_TOKEN,
     });
 
-    return new Api(client);
+    const api = new Api(client);
+    try {
+      const info = await client.appInfo();
+      api.mediaRole = mediaRoleCondition(info?.cell_info as never).condition;
+    } catch {
+      api.mediaRole = 'absent';
+    }
+    api.hasMediaRole = api.mediaRole === 'present';
+    return api;
   }
 
   get myAgent(): AgentPubKey {
@@ -228,8 +242,9 @@ export class Api {
    * A write that depends on a record still arriving over the network (a listing just found, a
    * request just received) can be refused with "could not be completed but may be retried"
    * (`DepMissingFromDht`). Such a call wrote nothing, and neither coordinator acts before its
-   * commit (signals come from `post_commit`), so it is retried for up to 30 s. Other errors are
-   * returned at once.
+   * commit (signals come from `post_commit`), so it is retried for up to 30 s; so is a write
+   * refused because a record it needs has not reached this node yet (`holoHomesRetryPolicy`).
+   * Other errors are returned at once.
    */
   private async call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
     const run = async () => {
@@ -237,13 +252,18 @@ export class Api {
         () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
         // A moved chain head wrote nothing: a write this page does not control (the conductor's
         // scheduled arrival deliveries, another tab) may have committed at the same moment.
-        { timeoutMs: HOLOHOMES_BACKGROUND_WRITES.has(fn) ? 5_000 : 30_000, isTransient: isRetryableHoloHomesWrite },
+        zome === 'rentals' ? holoHomesRetryPolicy(fn) : { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite },
       );
       return value;
     };
     // This page's own writes to the HoloHomes chain take turns (the person's first), shared
     // with the escrow session's client: background syncs no longer race the person's actions.
     return zome === 'rentals' ? holoHomesLaneCall(sharedWriteLanes, this.client.myPubKey, fn, payload, run) : run();
+  }
+
+  /** Calls the `media` zome of the optional media DNA. Media transfers never share the booking write lanes. */
+  callMedia<T>(fn: string, payload: unknown = null): Promise<T> {
+    return this.client.callZome({ role_name: 'media', zome_name: 'media', fn_name: fn, payload }) as Promise<T>;
   }
 
   // Listings and search
@@ -292,6 +312,21 @@ export class Api {
   }) {
     return this.call<HcRecord>('rentals', 'add_listing_photo', input);
   }
+  /**
+   * Replaces a listing's gallery in one validated revision (docs/GALLERY_MUTATION_ARCHITECTURE.md,
+   * Option C): references that changed are removed and new ones written. Images are not deleted.
+   */
+  replaceListingGallery(input: {
+    listing_hash: ActionHash;
+    photos: { storage_url: string; content_hash: string; caption: string; is_cover: boolean }[];
+  }) {
+    return this.call<{ gallery: { photo: ListingPhoto }[]; kept: number; created: number; references_removed: number }>(
+      'rentals',
+      'replace_listing_gallery',
+      input,
+    );
+  }
+
   getListingPhotos(listingHash: ActionHash) {
     return this.call<ListingPhoto[]>('rentals', 'get_listing_photos', listingHash);
   }

@@ -3,13 +3,25 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
+import { identityFile, identityLabel, isExperimental, readIdentity } from '../scripts/dna-identity.mjs';
 
 const ROOT_DIR = import.meta.dirname;
+const activeIdentityFile = identityFile();
+const activeIdentity = readIdentity(activeIdentityFile);
+const EXPECTED_DNA_IDENTITY = {
+  dnaHash: String(activeIdentity.dnaHash ?? ''),
+  dnaVersion: String(activeIdentity.dnaVersion ?? 'unknown'),
+  experimental: isExperimental(activeIdentityFile),
+  sourceLabel: identityLabel(activeIdentityFile),
+};
 
 // hc-spin sets UI_PORT and opens one Electron window per agent pointed at this dev
 // server, injecting each window's own conductor connection info — nothing to wire
 // up here for that. See ../README.md.
 export default defineConfig({
+  define: {
+    __HH_EXPECTED_DNA_IDENTITY__: JSON.stringify(EXPECTED_DNA_IDENTITY),
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -255,14 +255,15 @@ export class HoloHomesClient {
     this.client = client;
   }
   /**
-   * A zome call; one refused only because the chain head moved (nothing written) is retried.
+   * A zome call; one refused for a reason that wrote nothing and may pass shortly (a moved chain
+   * head, a dependency still propagating) is retried, see `holoHomesRetryPolicy`.
    * With write lanes, a write waits for this client's other writes to the same chain first.
    */
   async call<T>(fn_name: string, payload: unknown = null): Promise<T> {
     return holoHomesLaneCall(this.writeLanes, this.client.myPubKey, fn_name, payload, async () => {
       const { value } = await retryTransientCommit(
         () => this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>,
-        { timeoutMs: HOLOHOMES_BACKGROUND_WRITES.has(fn_name) ? 5_000 : 30_000, isTransient: isHeadMovedError },
+        holoHomesRetryPolicy(fn_name),
       );
       return value;
     });
@@ -277,19 +278,13 @@ export class HoloHomesClient {
   /**
    * A host who accepts as soon as a request arrives can be refused with `DepMissingFromDht`: the
    * request is readable but not yet validated on the host's conductor. Such a call wrote nothing,
-   * so it is retried for up to 30 s (see `retryTransientCommit`).
+   * so `call` retries it for up to 30 s (`holoHomesRetryPolicy`).
    */
-  acceptWithEscrow = async (input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string; price?: PriceInput | null }) =>
-    (
-      await retryTransientCommit(
-        () =>
-          this.call<{ response_hash: ActionHash; terms_hash: ActionHash; terms: PaymentTerms }>('accept_booking_with_escrow', {
-            note: '',
-            ...input,
-          }),
-        { timeoutMs: 30_000 },
-      )
-    ).value;
+  acceptWithEscrow = (input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string; price?: PriceInput | null }) =>
+    this.call<{ response_hash: ActionHash; terms_hash: ActionHash; terms: PaymentTerms }>('accept_booking_with_escrow', {
+      note: '',
+      ...input,
+    });
   /** The listing currency a booking is priced in (GBP, EUR, USD or HF). */
   getBookingCurrency = (request_hash: ActionHash) => this.call<string>('get_booking_currency', request_hash);
   getBookingPayment = (request_hash: ActionHash) => this.call<BookingPaymentView | null>('get_booking_payment', request_hash);
@@ -790,6 +785,38 @@ export const isRetryableUnytWrite = (e: unknown) => isTransientCommitError(e) ||
  * the head moved and is retried.
  */
 export const isRetryableHoloHomesWrite = isRetryableUnytWrite;
+
+/**
+ * True for a HoloHomes write the coordinator refused because a record it builds on has not
+ * reached this conductor yet: the listing a guest just found ("Listing not found"), a booking
+ * request or the host's acceptance still propagating. The coordinator returns these before it
+ * writes anything, and a zome call that returns an error commits nothing, so repeating the call
+ * cannot write twice. A transport timeout is never matched: its outcome is unknown.
+ *
+ * "Listing not found" is also what a listing that does not exist gives; the retry is bounded
+ * (`holoHomesRetryPolicy`) and the original error is returned when it runs out.
+ */
+export function isMissingDependencyError(e: unknown): boolean {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/timed? ?out|timeout/i.test(m)) return false;
+  return /not found \(it may not have reached this node yet\)|Listing not found|not visible yet; try again shortly|still synchronising; try again shortly/i.test(m);
+}
+
+/**
+ * How a HoloHomes zome call is retried (UI and Node clients alike). Every policy only repeats a
+ * call that committed nothing:
+ *   - a background write (syncing, scheduled deliveries): a moved chain head or a missing
+ *     validation dependency, for 5 s; the next poll tries again anyway;
+ *   - a write the person made: the same, or a record it needs that has not arrived yet
+ *     (`isMissingDependencyError`), for 30 s;
+ *   - a read: a moved head or missing validation dependency only, for 30 s, so that a page's
+ *     poll never waits on a record that is simply not there.
+ */
+export function holoHomesRetryPolicy(fn: string): { timeoutMs: number; isTransient: (e: unknown) => boolean } {
+  if (HOLOHOMES_BACKGROUND_WRITES.has(fn)) return { timeoutMs: 5_000, isTransient: isRetryableHoloHomesWrite };
+  if (HOLOHOMES_WRITES.has(fn)) return { timeoutMs: 30_000, isTransient: e => isRetryableHoloHomesWrite(e) || isMissingDependencyError(e) };
+  return { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite };
+}
 
 /**
  * Runs a commit, retrying it while it fails with a transient missing dependency, for up to

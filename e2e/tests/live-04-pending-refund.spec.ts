@@ -60,7 +60,7 @@ test.describe('Live (manual executor): pending refunds in the wallet', () => {
       await runSingleExecutorPass();
       await navigateView(gPage, 'Wallet');
       await expect(async () => {
-        await gPage.getByRole('button', { name: /Refresh wallet/i }).click();
+        await gPage.getByRole('button', { name: 'Refresh wallet balances and activity' }).click();
         const w = (await readWalletBalances(gPage))['HHT-GBP'];
         expect(amountOf(w.pendingRefunds), 'no longer pending once executed').toBe('0');
         expect(amountOf(w.ledgerBalance), 'not in the ledger until collected').toBe(amountOf(parked.ledgerBalance));

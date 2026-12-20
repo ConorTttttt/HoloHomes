@@ -108,7 +108,7 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
           await collectBtn.click();
           await expect(hPage.getByTestId('payout-collection-result')).toBeVisible({ timeout: 25_000 });
         } else {
-          const refreshBtn = hPage.getByRole('button', { name: /Refresh wallet/i });
+          const refreshBtn = hPage.getByRole('button', { name: 'Refresh wallet balances and activity' });
           if (await refreshBtn.isEnabled()) {
             await refreshBtn.click();
             await expect(refreshBtn).toBeEnabled({ timeout: 10_000 });
@@ -204,7 +204,7 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
           await gCollect1.click();
           await expect(gPage.getByTestId('payout-collection-result')).toBeVisible({ timeout: 25_000 });
         } else {
-          const refreshBtn = gPage.getByRole('button', { name: /Refresh wallet/i });
+          const refreshBtn = gPage.getByRole('button', { name: 'Refresh wallet balances and activity' });
           if (await refreshBtn.isEnabled()) {
             await refreshBtn.click();
             await expect(refreshBtn).toBeEnabled({ timeout: 10_000 });
@@ -247,7 +247,7 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
           await gCollect2.click();
           await expect(gPage.getByTestId('payout-collection-result')).toBeVisible({ timeout: 25_000 });
         } else {
-          const refreshBtn = gPage.getByRole('button', { name: /Refresh wallet/i });
+          const refreshBtn = gPage.getByRole('button', { name: 'Refresh wallet balances and activity' });
           if (await refreshBtn.isEnabled()) {
             await refreshBtn.click();
             await expect(refreshBtn).toBeEnabled({ timeout: 10_000 });
@@ -328,7 +328,7 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
           await gCollect.click();
           await expect(gPage.getByTestId('payout-collection-result')).toBeVisible({ timeout: 25_000 });
         } else {
-          const refreshBtn = gPage.getByRole('button', { name: /Refresh wallet/i });
+          const refreshBtn = gPage.getByRole('button', { name: 'Refresh wallet balances and activity' });
           if (await refreshBtn.isEnabled()) {
             await refreshBtn.click();
             await expect(refreshBtn).toBeEnabled({ timeout: 10_000 });
@@ -355,7 +355,7 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
               timeout: 25_000,
             });
           } else {
-            const refreshBtn = hostSession.page.getByRole('button', { name: /Refresh wallet/i });
+            const refreshBtn = hostSession.page.getByRole('button', { name: 'Refresh wallet balances and activity' });
             if (await refreshBtn.isEnabled()) {
               await refreshBtn.click();
               await expect(refreshBtn).toBeEnabled({ timeout: 10_000 });

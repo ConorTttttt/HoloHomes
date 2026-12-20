@@ -18,6 +18,10 @@ on:
       - 'release/**'
       - 'package*.json'
       - 'scripts/**'
+      - 'e2e/media-live/**'
+      - 'standalone/**'
+      - 'workdir-media-provider/**'
+      - 'ui/src/features/media/shared/**'
       - '.github/workflows/integration.yml'
   schedule:
     - cron: '30 3 * * *'
@@ -29,6 +33,10 @@ on:
         default: true
       network:
         description: Run the multi-conductor network suites (independent guest, host and executor conductors, about 35 minutes)
+        type: boolean
+        default: true
+      media:
+        description: Run the shared-media suite live-08 (independent host, guest and provider conductors, about 15 minutes)
         type: boolean
         default: true
 
@@ -75,6 +83,13 @@ jobs:
         run: |
           nix develop -c npm run verify:dna -- --dist dist 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
+      # The optional media DNA and the combined rentals+media hApp: a rentals match says nothing about them.
+      - name: Media DNA identity and combined hApp roles (experimental)
+        run: |
+          nix develop -c node scripts/media-release.mjs verify --dist dist 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: Media Sweettests (independent conductors) and media integrity unit tests
+        run: nix develop -c cargo test -p media -p media_integrity -- --test-threads=1
       - name: Sweettests and unit tests
         run: nix develop -c cargo test --workspace -- --test-threads=2
       # The canonical artefacts, for supervised Alpha 1 distribution (docs/RELEASE_PROCESS.md).
@@ -89,6 +104,11 @@ jobs:
             dist/holohomes-manifest.json
             dist/build-info.json
             dist/SHA256SUMS
+            dist/holo_airbnb_media.happ
+            dist/holo_airbnb_media_provider.happ
+            dist/media.dna
+            dist/media-manifest.json
+            dist/MEDIA_SHA256SUMS
           retention-days: 30
 
   live-unyt:
@@ -130,8 +150,21 @@ jobs:
         run: |
           nix develop -c npm run build:canonical
           nix develop -c node scripts/release.mjs compare dist ci-artefacts
+          nix develop -c node scripts/media-release.mjs compare dist ci-artefacts
       - name: Build the pre-acceptance-tag hApp for the legacy compatibility tests
-        run: nix develop -c bash scripts/build-legacy-happ.sh
+        # On an experimental DNA (release/experimental/ACTIVE) no pre-tag coordinator shares the DNA: the
+        # build refuses with "DNA hash differs" and suite 11 reports SYNC 6 as SKIPPED with that reason.
+        # Any other build failure still fails the job.
+        run: |
+          set +e
+          nix develop -c bash scripts/build-legacy-happ.sh 2> "$RUNNER_TEMP/legacy.err"
+          code=$?
+          cat "$RUNNER_TEMP/legacy.err" >&2
+          if [ $code -ne 0 ] && grep -q "DNA hash differs" "$RUNNER_TEMP/legacy.err"; then
+            echo "::notice::Legacy compatibility hApp not applicable to this experimental DNA; SYNC 6 will be skipped (not passed)."
+            exit 0
+          fi
+          exit $code
       - name: Live suites 01-08 and 10-12 (escrow, currencies, lifecycle, alpha journeys, booking sync, pricing)
         env:
           HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
@@ -199,3 +232,49 @@ jobs:
           name: network-conductor-logs
           path: .hc-tmp/**/conductor.log
           retention-days: 7
+
+  # The shared-media suite: host, guest and an independent media provider on their own conductor
+  # processes, the shipped client layer over real app websockets, the combined hApp as distributed.
+  media-live:
+    name: Shared media suite (live-08)
+    needs: happ-and-sweettests
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.media)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p "$HC_TMP"
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v15
+        with:
+          name: holochain-ci
+      - name: Install
+        run: nix develop -c npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: holohomes-canonical-${{ github.sha }}
+          path: dist
+      - name: Verify the media artefacts before running them
+        run: nix develop -c node scripts/media-release.mjs verify --dist dist
+      # Pillow is not in the Nix shell: generate the decodable photograph fixtures outside it.
+      - name: Photograph fixtures (synthetic, with sensitive metadata to strip)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pyenv"
+          "$RUNNER_TEMP/pyenv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/pyenv/bin/python" e2e/media-live/make-fixtures.py "$HC_TMP/media-fixtures" 16
+      - name: live-08 shared media
+        env:
+          HH_MEDIA_HAPP: ${{ github.workspace }}/dist/holo_airbnb_media.happ
+          HH_MEDIA_FIXTURES: ${{ github.workspace }}/.hc-tmp/media-fixtures
+          HOLOHOMES_MEDIA_LIVE_DIR: ${{ github.workspace }}/.hc-tmp/media-live
+        # The suite's privacy scan runs python3 with Pillow: use the venv made for the fixtures.
+        run: nix develop -c bash -c 'PATH="$RUNNER_TEMP/pyenv/bin:$PATH" node --import tsx e2e/media-live/live-08-shared-media.ts'
+      - name: Media results and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-live-results
+          path: |
+            .hc-tmp/media-live/results.json
+            .hc-tmp/media-live/**/conductor.log
+          retention-days: 14

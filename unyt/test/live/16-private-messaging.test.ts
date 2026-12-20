@@ -111,11 +111,19 @@ const page = (who: Participant, target: Target, limit = 100) =>
 const bodies = async (who: Participant, target: Target) =>
   (await page(who, target)).messages.map(m => (m.content.state === 'Readable' ? m.content.body : `<${m.content.state}>`));
 const sync = (who: Participant) => who.hh.call<Sync>('sync_private_messages');
+/** Sync failures the polling helpers tolerate (a later poll retries, as the app's own polling does). Reported per test. */
+const syncErrors: { who: string; ms: number; error: string }[] = [];
+const t0Suite = Date.now();
+const trySync = (who: Participant) =>
+  sync(who).catch(e => {
+    syncErrors.push({ who: who.name, ms: Date.now() - t0Suite, error: String(e instanceof Error ? e.message : e).slice(0, 240) });
+    return null;
+  });
 
 /** Waits until `who` reads `body` in `target`; returns that message's view. */
 async function arrives(t: TestContext, who: Participant, target: Target, body: string, timeoutMs = 180_000) {
   return waitFor(t, net, `"${body.slice(0, 32)}" reaches ${who.name}`, async () => {
-    await sync(who).catch(() => null);
+    await trySync(who);
     return (await page(who, target)).messages.find(m => m.content.state === 'Readable' && m.content.body === body) ?? null;
   }, timeoutMs);
 }
@@ -230,6 +238,7 @@ test('MSG 2: the enquiry continues into a paid booking; messages flow through th
 // ── MSG 3 ──────────────────────────────────────────────────────────────────────────────────
 
 test('MSG 3: offline host, then offline guest; delivery evidence only from the recipient; retries and concurrent sends neither lose nor duplicate', async t => {
+  t.after(() => { for (const e of syncErrors.splice(0)) t.diagnostic(`sync error (${e.who}, +${e.ms} ms): ${e.error}`); });
   await net.stopNode('host');
   const sent = await send(net.guest, booking(req), 'Sent while you were offline');
   assert.deepEqual(sent.delivery, { status: 'Sent' }, 'publishing is not delivery');
@@ -244,6 +253,9 @@ test('MSG 3: offline host, then offline guest; delivery evidence only from the r
   listen(net.host);
   await arrives(t, net.host, booking(req), 'Sent while you were offline', 300_000);
   const { value: delivered } = await waitFor(t, net, 'delivery receipt reaches the guest', async () => {
+    // The host's app keeps polling sync_private_messages (it writes the Delivered receipt). A sync that
+    // failed while the message was already readable would otherwise never be retried by this test.
+    await trySync(net.host);
     const m = (await page(net.guest, booking(req))).messages.find(x => b64(x.message_hash) === b64(sent.message_hash));
     return m?.delivery?.status === 'Delivered' || m?.delivery?.status === 'Read' ? m : null;
   }, 240_000);
@@ -460,7 +472,11 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
 
   // A paid booking: the address and code are delivered, sealed, to the guest only.
   const checkIn = (Math.floor(nowMicros() / DAY) + 9) * DAY;
-  const r = hashOf(await retry('request (privacy scan)', () => net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }), 60, 500));
+  // The stranger seeing the listing says nothing about the guest's node: a full-arc node reads
+  // only what it holds itself (RESTART_RECOVERY.md, section 3.5), so wait on the guest's.
+  // request_booking then retries "Listing not found" on its own, bounded (holoHomesRetryPolicy).
+  await waitFor(t, net, 'the private listing reaches the guest', async () => (await net.guest.hh.call('get_listing', privateListing)) ?? null);
+  const r = hashOf(await net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }));
   await waitFor(t, net, 'privacy-scan request reaches the host', async () => (await net.host.hh.getBooking(r))?.lifecycle);
   await retry('accept (privacy scan)', () => net.host.hh.acceptWithEscrow({ request_hash: r, escrow_service_hash: raw(eur.hash) }), 60, 500);
   const v = (await paymentSeen(t, net, net.guest, r, 'privacy-scan terms reach the guest')).value as BookingPaymentView;

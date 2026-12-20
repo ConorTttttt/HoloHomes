@@ -19,10 +19,23 @@ import type {
   PrivateMessagingAdapter,
   SyncOutcome,
 } from './privateMessaging';
+import { DistributedMediaStorage } from '../features/media/shared/distributedMediaStorage';
+import type { PublishProgress } from '../features/media/shared/distributedMediaStorage';
+import { preferNetworkReferences, sharedMediaCapabilities } from '../features/media/shared/adapterGlue';
+import { MemoryMediaNetwork } from '../features/media/shared/memoryMediaNetwork';
+import { MemoryVariantCache } from '../features/media/shared/variantCache';
+import type { MediaAvailability } from '../features/media/shared/mediaTransport';
 import {
+  getMediaStorage,
   resolvePhotoUrl as resolveLocalPhotoUrl,
   storePhoto as storeLocalPhoto,
 } from '../lib/photo-storage';
+import type {
+  MediaStorageCapabilities,
+  PhotoCategory,
+  PhotoVariantName,
+  ProcessedPhotoResult,
+} from '../features/media/types';
 import type {
   ActionHash,
   AgentPubKey,
@@ -108,6 +121,8 @@ function makeRecord<T>(hash: ActionHash, author: AgentPubKey, entry: T): HcRecor
     },
   };
 }
+
+export const mockMediaNetwork = new MemoryMediaNetwork();
 
 export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
   private _myAgent: AgentPubKey = MY_AGENT_PUBKEY;
@@ -355,6 +370,9 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     caption: string;
     sort_order: number;
     is_cover: boolean;
+    category?: PhotoCategory;
+    width?: number;
+    height?: number;
   }): Promise<HcRecord<ListingPhoto>> {
     await this.maybeDelay();
     const existing = this.state.photos[input.listing_hash] ?? [];
@@ -368,10 +386,28 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     return makeRecord(randomHash('uhCkk'), this.myAgent, photo);
   }
 
+  async replaceListingPhotos(
+    listingHash: ActionHash,
+    photos: Omit<ListingPhoto, 'listing_hash'>[],
+  ): Promise<ListingPhoto[]> {
+    await this.maybeDelay();
+    const hasExplicitCover = photos.some((p) => p.is_cover);
+    const firstCoverIdx = hasExplicitCover ? photos.findIndex((p) => p.is_cover) : 0;
+    const cleaned: ListingPhoto[] = photos.map((p, idx) => ({
+      ...p,
+      listing_hash: listingHash,
+      sort_order: idx,
+      is_cover: photos.length > 0 && idx === firstCoverIdx,
+    }));
+    this.state.photos[listingHash] = cleaned;
+    this.saveState();
+    return [...cleaned];
+  }
+
   async getListingPhotos(listingHash: ActionHash): Promise<ListingPhoto[]> {
     await this.maybeDelay();
     const photos = this.state.photos[listingHash] ?? [];
-    return [...photos].sort((a, b) => Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order);
+    return preferNetworkReferences([...photos]).sort((a, b) => Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order);
   }
 
   async searchListings(
@@ -960,8 +996,66 @@ export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAd
     return storeLocalPhoto(file);
   }
 
-  async resolvePhotoUrl(storageUrl: string): Promise<string | null> {
-    return resolveLocalPhotoUrl(storageUrl);
+  async storeProcessedPhoto(
+    processed: ProcessedPhotoResult,
+    options?: { temporary?: boolean },
+  ): Promise<StoredPhotoResult> {
+    await this.maybeDelay();
+    const rec = await getMediaStorage().storeProcessedPhoto(processed, options);
+    return { storageUrl: rec.storageUrl, contentHash: rec.contentHash };
+  }
+
+  async markPhotosPublished(contentHashes: readonly string[]): Promise<void> {
+    await getMediaStorage().markPublished(contentHashes);
+  }
+
+  async cleanupTemporaryPhotos(contentHashes: readonly string[]): Promise<number> {
+    return getMediaStorage().deleteTemporary(contentHashes);
+  }
+
+  async resolvePhoto(
+    storageUrl: string,
+    variant: PhotoVariantName = 'card',
+    opts: { force?: boolean } = {},
+  ): Promise<{ url: string; source: 'cache' | 'network' | 'local' } | null> {
+    if (storageUrl.startsWith('hhmedia://')) return this.media().resolvePhotoUrl(storageUrl, variant, opts);
+    const url = await this.resolvePhotoUrl(storageUrl, variant);
+    return url ? { url, source: 'local' } : null;
+  }
+
+  async resolvePhotoUrl(
+    storageUrl: string,
+    variant: PhotoVariantName = 'card',
+  ): Promise<string | null> {
+    if (storageUrl.startsWith('hhmedia://')) return this.media().resolveVariantUrl(storageUrl, variant);
+    return resolveLocalPhotoUrl(storageUrl, variant);
+  }
+
+  /**
+   * Mock-only shared network (in-process). Every MockHolochainAdapter in this page shares it, which
+   * models several participants; it proves UI behaviour, not real replication (see the live suite).
+   */
+  private sharedMedia?: DistributedMediaStorage;
+  private media(): DistributedMediaStorage {
+    this.sharedMedia ??= new DistributedMediaStorage({
+      local: getMediaStorage(),
+      cache: new MemoryVariantCache(64 * 1024 * 1024),
+      transport: mockMediaNetwork.connect(),
+    });
+    return this.sharedMedia;
+  }
+
+  async publishPhoto(contentHash: string, onProgress?: (p: PublishProgress) => void) {
+    const r = await this.media().publish(contentHash, onProgress);
+    return { storageUrl: r.storageUrl, availability: r.availability };
+  }
+
+  async getPhotoAvailability(storageUrl: string): Promise<MediaAvailability> {
+    return this.media().availability(storageUrl);
+  }
+
+  getMediaStorageCapabilities(): MediaStorageCapabilities {
+    return sharedMediaCapabilities(true);
   }
 
   async getPreferredCurrency(): Promise<CurrencyCode> {
