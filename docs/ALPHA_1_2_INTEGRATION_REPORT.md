@@ -217,6 +217,13 @@ consulted the negative cache (0 hits), so the change cannot have affected it. **
 * **Failed runs kept as evidence.** sb-1 did not start (Playwright 1.66 wants a Chromium build that is not
   installed; rerun with the installed one: sb-2). mpc-1 failed 1 of 3 because of a regression in the new media
   negative cache, fixed before mpc-2 (MEDIA_BENCHMARKS.md). Neither counts as a pass.
+* **Intermittent Sweettest failure on the final head.** The pull-request Integration run 50633906006 at
+  `01407b0` failed `offline_delivery_restarts_and_cancellation_keep_history` (private_messaging.rs, unchanged
+  since Alpha 1.1). After a conductor restart, `get_conversation_messages` failed with "get response channel
+  dropped: likely response timeout". This is the restart behaviour of RESTART_RECOVERY.md: the Sweettest
+  retries only the "home relay URL" error and does not wait for the warm-up. The same commit passed this test
+  in the push run 50633902832, the dispatched run 50623201000 passed it at `c4685ec`, and rerunning the failed
+  job passed. Counted as passed above, with this failure noted; the test was not changed.
 
 ### Integration validation history (before the stabilisation)
 
@@ -266,7 +273,8 @@ about 27 s, 5 of 5 trials under 60 s; the standalone booking suite passes within
 2. **Restart warm-up is waited out, not removed.** After a conductor starts, requests are unreliable until it
    knows its own relay address and has declared its full arc, about 22 s on this machine. The clients now wait
    for that, bounded. The upstream cause (Holochain 0.7.1 / kitsune2 0.5.1) is not fixed, the MRE does not
-   reproduce it on two nodes, and nothing was reported upstream (RESTART_RECOVERY.md).
+   reproduce it on two nodes, and nothing was reported upstream (RESTART_RECOVERY.md). Code that does not
+   wait for it still hits it: one Sweettest failed once this way (section 10).
 3. **A short interruption can still take minutes.** In 1 of 5 trials of a 45 s freeze, a message sent during
    the freeze reached the returning participant only after 148 s, apparently by the next gossip round (target
    30 s; section 12.5). The other four took 3.4–5.6 s. The cause has not been traced.
