@@ -52,7 +52,7 @@ Before creating any archive, `package-linux.sh` fails if it finds:
 - `unyt.happ` (excluded for licence compliance — fetched on first run)
 - `devnet.json`, `network.json`, `*.sqlite*`, `lair*`, `*.key`, `*.pem`
 - Sourcemaps (`*.map`)
-- Personal home directory paths (`/home/sf`, `/Users/...`) in `resources/app`, `app-meta.json`, or `ui/dist`
+- Personal home directory paths (`/home/<user>/`, `/Users/...`, the builder's `$HOME` and the repository path) in `resources/app`, `app-meta.json`, or `ui/dist`
 
 ---
 

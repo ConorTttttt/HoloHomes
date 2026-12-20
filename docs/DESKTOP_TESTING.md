@@ -17,7 +17,7 @@ All tests below ran on branch `feat/desktop-application` (`/mnt/holochain/hh-wor
 | Unyt TypeScript check | `npm run typecheck -w unyt` | **0 errors** |
 | Frontend UI unit tests | `npm test -w ui` | **200 / 200 pass** (0 fail) |
 | Frontend production build | `npm run build -w ui` (`tsc && vite build`) | **Built** (577 ms on final rebuild) |
-| Linux packaging & hygiene gate | `bash desktop/scripts/package-linux.sh --experimental-local` | **Passed** (refused without `--experimental-local`; zero `unyt.happ`/sourcemaps/secrets/`/home/sf`) |
+| Linux packaging & hygiene gate | `bash desktop/scripts/package-linux.sh --experimental-local` | **Passed** (refused without `--experimental-local`; zero `unyt.happ`/sourcemaps/secrets/home-directory paths) |
 
 ---
 
