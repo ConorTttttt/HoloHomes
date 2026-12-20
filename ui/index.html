@@ -17,13 +17,27 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Not render-blocking: without internet access the page (and the desktop window) must still paint at once. -->
     <link
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
   </head>
   <body class="bg-[#FAF9F6] text-[#231D1A] antialiased selection:bg-[#B86B21]/18 selection:text-[#231D1A]">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app mounts and replaces it (no progress is implied here). -->
+      <div
+        id="hh-boot"
+        style="display:flex;min-height:100vh;align-items:center;justify-content:center;background:#FAF9F6;color:#231D1A;font-family:system-ui,sans-serif"
+      >
+        <div style="text-align:center">
+          <div style="font-size:22px;font-weight:600">HoloHomes</div>
+          <div style="margin-top:6px;font-size:13px;color:#6B625C">Starting HoloHomes…</div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -102,8 +102,11 @@ export async function createHoloHomesAdapter(
   return mockAdapter;
 }
 
-/** True on a page served by the HoloHomes Standalone Launcher (`<meta name="hh-launcher-nonce">`). */
+/** True on a page served by the HoloHomes Standalone Launcher or Desktop Shell (`__HH_LAUNCHER_BRIDGE__`). */
 function standaloneLauncherPage(): boolean {
+  if (typeof window !== 'undefined' && (window as unknown as { __HH_LAUNCHER_BRIDGE__?: unknown }).__HH_LAUNCHER_BRIDGE__) {
+    return true;
+  }
   return typeof document !== 'undefined' && Boolean(document.querySelector('meta[name="hh-launcher-nonce"]')?.getAttribute('content'));
 }
 

@@ -34,7 +34,13 @@ test.describe('Live (manual executor): pending refunds in the wallet', () => {
       // Paid, not yet locked: the parked payment counts once, as held.
       await reviewBreakdownAndAuthorisePayment(gPage, undefined, req);
       await waitForEscrowPanelText(gPage, 'guest', /Payment sent|waiting for the escrow/i, 30_000, req);
-      const parked = (await readWalletBalances(gPage))['HHT-GBP'];
+      // The escrow panel can say "Payment sent" a moment before the ledger read includes the
+      // transfer, so read until the payment shows (a fresh refresh each time).
+      let parked = (await readWalletBalances(gPage))['HHT-GBP'];
+      await expect(async () => {
+        parked = (await readWalletBalances(gPage))['HHT-GBP'];
+        expect(Number(subAmounts(amountOf(walletBefore.ledgerBalance), amountOf(parked.ledgerBalance)))).toBeGreaterThan(0);
+      }).toPass({ timeout: 30_000, intervals: [2000] });
       const total = subAmounts(amountOf(walletBefore.ledgerBalance), amountOf(parked.ledgerBalance));
       expect(Number(total)).toBeGreaterThan(0);
       expect(amountOf(parked.heldInEscrow)).toBe(total);

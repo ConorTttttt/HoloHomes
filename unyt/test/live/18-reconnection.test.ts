@@ -25,6 +25,9 @@
  *   HOLOHOMES_AGENT_INFO_REFRESH_MS                              agent info re-sign interval
  *   HOLOHOMES_ZERO_ARC_NODES                                     conductors run with arc 0
  *   RECON_TRIALS (freezes), RECON_RESTARTS, RECON_FREEZE_MS
+ *   RECON_PEER_META=1   observation only: every 2 s from the interruption until the receipt, record
+ *                       the host's and executor's peer meta for the guest's transport address
+ *                       (e.g. kitsune2's "unresponsive" mark, which suppresses publishing to it)
  */
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -131,6 +134,7 @@ async function interruption(t: TestContext, kind: 'freeze' | 'restart', label: s
   const urls = async (p: Participant) => peerUrls(await net.nodeOf(p).conductor.admin.agentInfo({ dna_hashes: null }));
   // Every transport address the host knows before the guest goes away (the guest's old one included).
   const knownBefore = await urls(net.host);
+  const peerMeta = process.env.RECON_PEER_META === '1' ? samplePeerMeta(await urls(net.guest)) : null;
   if (kind === 'freeze') net.pauseNode('guest');
   else await net.stopNode('guest');
   const away = Date.now();
@@ -187,6 +191,7 @@ async function interruption(t: TestContext, kind: 'freeze' | 'restart', label: s
   } finally {
     stopProbes = true;
     await prober;
+    if (peerMeta) trial.peer_meta = await peerMeta.stop(away);
   }
   // A restart's stages are timed from when its cells answer; the conductor's own start-up (which
   // has taken over a minute) is part of the participant's wait, so report the total as well.
@@ -196,6 +201,43 @@ async function interruption(t: TestContext, kind: 'freeze' | 'restart', label: s
     if (typeof trial[k] === 'number') measured(t, net, `recon ${kind} ${label}: ${k}`, trial[k] as number);
   }
   t.diagnostic(`recon ${JSON.stringify(trial)}`);
+}
+
+/**
+ * Observation only (RECON_PEER_META=1): the peer meta the host's and executor's conductors hold for
+ * the guest's address(es), sampled every 2 s; returns each change of the meta keys with its time
+ * relative to the interruption.
+ */
+function samplePeerMeta(guestUrls: Set<string>) {
+  const changes: { at_ms: number; who: string; url: string; keys: string[] }[] = [];
+  const last = new Map<string, string>();
+  let stopped = false;
+  let t0 = Date.now();
+  const loop = (async () => {
+    while (!stopped) {
+      for (const [who, p] of [['host', net.host], ['executor', net.ops]] as const) {
+        for (const url of guestUrls) {
+          const info = await net.nodeOf(p).conductor.admin.peerMetaInfo({ url }).catch(() => null);
+          const keys = info ? [...new Set(Object.values(info).flatMap(m => Object.keys(m)))].sort() : ['<error>'];
+          const k = `${who} ${url}`;
+          if (last.get(k) !== keys.join(',')) {
+            last.set(k, keys.join(','));
+            changes.push({ at_ms: Date.now() - t0, who, url: url.slice(-12), keys });
+          }
+        }
+      }
+      await sleep(2000);
+    }
+  })();
+  return {
+    async stop(away: number) {
+      stopped = true;
+      await loop;
+      const shift = away - t0;
+      t0 = away;
+      return changes.map(c => ({ ...c, at_ms: c.at_ms - shift }));
+    },
+  };
 }
 
 function stats(xs: number[]) {
