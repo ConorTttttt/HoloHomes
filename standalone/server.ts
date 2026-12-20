@@ -137,6 +137,10 @@ async function main() {
           sendJson(res, 200, controller.getStatus());
           return;
         }
+        if (req.method === 'GET' && url.pathname === '/__hh_launcher/network') {
+          sendJson(res, 200, await controller.getNetworkHealth(url.searchParams.get('ws') !== '0'));
+          return;
+        }
         if (req.method === 'POST' && url.pathname === '/__hh_launcher/identity') {
           const body = await readJsonBody<{ handle?: string; displayName?: string }>(req);
           const status = await controller.setIdentity({

@@ -1,6 +1,7 @@
 import type {
   CreditCheckOutcome,
   InviteValidationReport,
+  LauncherNetworkHealth,
   LauncherStatusSnapshot,
   ServiceConnectionDescriptor,
   ServiceStatusRecord,
@@ -80,5 +81,6 @@ export function detectLauncherBridge(): StandaloneLauncherBridge | null {
     listServices: () => getBridge<ServiceStatusRecord[]>(nonce, 'services'),
     refreshServices: () => postBridge<ServiceStatusRecord[]>(nonce, 'services/refresh'),
     connectService: serviceId => postBridge<ServiceConnectionDescriptor>(nonce, 'services/connect', { serviceId }),
+    getNetworkHealth: websocketConnected => getBridge<LauncherNetworkHealth>(nonce, `network?ws=${websocketConnected ? 1 : 0}`),
   };
 }

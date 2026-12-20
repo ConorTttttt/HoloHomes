@@ -26,7 +26,7 @@ export interface LocalConductor {
   admin: AdminWebsocket;
   /** The conductor process id (for resource monitoring in tests). */
   pid: number | undefined;
-  /** Graceful stop (SIGTERM, then SIGKILL), waiting until every process has exited. */
+  /** Graceful stop (SIGINT by default, see `conductorStopSignal`; SIGKILL after 15 s), waiting until every process has exited. */
   stop(): Promise<void>;
   /** Fault injection: kills the conductor with SIGKILL (no shutdown), as a crash or power loss would. */
   crash(): Promise<void>;
@@ -37,6 +37,205 @@ export interface LocalConductor {
    */
   pause(): void;
   resume(): void;
+  /**
+   * Start-up stages in ms from spawning the conductor process (docs/RESTART_RECOVERY.md):
+   * `ready` = "Conductor ready." (databases and in-process keystore open), `admin` = admin
+   * websocket connected, `appInterface` = app interface attached or restored.
+   */
+  startup: { ready: number; admin: number; appInterface: number };
+  /** Date.now() just before the conductor process was spawned. */
+  spawnedAt: number;
+  /**
+   * Waits (bounded) until this conductor's transport knows its own relay address, which
+   * `ownTransportUrl` reports. Network requests sent before then are dropped by the transport
+   * without an error and only fail at the request timeout (docs/RESTART_RECOVERY.md,
+   * section 3.1), so a caller holds its first network reads until this resolves.
+   */
+  awaitOwnTransportUrl(opts?: { timeoutMs?: number; intervalMs?: number }): Promise<OwnTransportWait>;
+  /**
+   * Waits (bounded) until every local agent declares its full storage arc again in an agent info
+   * signed since this start (`ownFullArc`). Until then the node is no authority and all its reads
+   * go to the network, where a restarted node's early requests can be lost (RESTART_RECOVERY.md,
+   * section 3.2). Returns null on timeout: with no other holder online the arc may stay empty.
+   */
+  awaitOwnFullArc(opts?: { timeoutMs?: number; intervalMs?: number }): Promise<number | null>;
+}
+
+export interface OwnTransportWait {
+  /** The node's own URL, or null if it was not known within the bound. */
+  url: string | null;
+  /** How long the wait took, in ms. */
+  ms: number;
+}
+
+/** kitsune2's agent id for a Holochain agent key: its 32 core bytes, base64url, no padding. */
+export function kitsuneAgentIdOf(agentPubKey: Uint8Array): string {
+  return Buffer.from(agentPubKey.slice(3, 35)).toString('base64url');
+}
+
+/** One agent info as `AdminWebsocket.agentInfo` returns it (a JSON string), the parts used here. */
+export interface ParsedAgentInfo {
+  agent: string;
+  url: string | null;
+  createdAtMs: number;
+  tombstone: boolean;
+  storageArc: unknown;
+}
+
+export function parseAgentInfo(raw: string): ParsedAgentInfo | null {
+  try {
+    const outer = JSON.parse(raw) as { agentInfo: string };
+    const i = JSON.parse(outer.agentInfo) as {
+      agent: string;
+      url?: string | null;
+      createdAt?: string | number;
+      isTombstone?: boolean;
+      storageArc?: unknown;
+    };
+    return {
+      agent: i.agent,
+      url: i.url ?? null,
+      // kitsune2 serialises timestamps as a string of microseconds.
+      createdAtMs: Math.floor(Number(i.createdAt ?? 0) / 1000),
+      tombstone: !!i.isTombstone,
+      storageArc: i.storageArc ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The URL a local agent currently publishes, counting only agent infos signed since `sinceMs`:
+ * the conductor's peer store keeps the agent infos of its previous run, whose address died with
+ * that process (the iroh transport takes a new key, so a new URL, on every start).
+ */
+export function ownTransportUrl(infos: ParsedAgentInfo[], localAgents: Set<string>, sinceMs: number): string | null {
+  // One second of slack for timestamp rounding; a previous run's infos are older than its stop.
+  const fresh = infos.filter(i => localAgents.has(i.agent) && !i.tombstone && i.url && i.createdAtMs >= sinceMs - 1_000);
+  fresh.sort((a, b) => b.createdAtMs - a.createdAtMs);
+  return fresh[0]?.url ?? null;
+}
+
+export interface FirstAnswer<T> {
+  /** True if a probe answered within the bound. */
+  answered: boolean;
+  value: T | undefined;
+  /** ms until the first probe answered (or until the bound). */
+  ms: number;
+  /** Probes started. */
+  attempts: number;
+  /** Probes still unanswered when one answered: requests the network lost or delayed. */
+  unanswered: number;
+}
+
+/**
+ * Network warm-up after a conductor start (docs/RESTART_RECOVERY.md, "Warm-up"). On the three-node
+ * test network a restarted node's first request can be lost even after its own address is known:
+ * it then blocks for the whole 60 s request timeout while the peer is healthy. So a cheap read is
+ * started every `everyMs` WITHOUT waiting for the last one, and the first that answers ends the
+ * warm-up; a probe that fails fast (a cell still starting) is retried after `retryAfterErrorMs`.
+ * Only for reads: an abandoned probe finishes (or times out) on its own and is ignored.
+ */
+export async function firstAnswer<T>(
+  probe: () => Promise<T>,
+  { everyMs = 3_000, maxMs = 45_000, retryAfterErrorMs = 250 }: { everyMs?: number; maxMs?: number; retryAfterErrorMs?: number } = {},
+): Promise<FirstAnswer<T>> {
+  const t0 = Date.now();
+  let attempts = 0;
+  let failed = 0;
+  return new Promise(resolve => {
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (answered: boolean, value: T | undefined) => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      // Pending = started, not failed, and not the one that answered.
+      resolve({ answered, value, ms: Date.now() - t0, attempts, unanswered: attempts - failed - (answered ? 1 : 0) });
+    };
+    const schedule = (ms: number) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fire, Math.max(0, Math.min(ms, maxMs - (Date.now() - t0))));
+    };
+    const fire = () => {
+      if (done) return;
+      if (Date.now() - t0 >= maxMs) return finish(false, undefined);
+      attempts++;
+      probe().then(
+        v => finish(true, v),
+        () => {
+          if (done) return;
+          failed++;
+          schedule(retryAfterErrorMs);
+        },
+      );
+      schedule(everyMs);
+    };
+    fire();
+  });
+}
+
+/** kitsune2 serialises a full arc as [0, u32::MAX] (and an empty one as null). */
+export const isFullArc = (arc: unknown) => Array.isArray(arc) && arc.length === 2 && arc[0] === 0 && arc[1] === 0xffffffff;
+
+/** True when every local agent's newest agent info since `sinceMs` declares a full arc. */
+export function ownFullArc(infos: ParsedAgentInfo[], localAgents: Set<string>, sinceMs: number): boolean {
+  if (localAgents.size === 0) return false;
+  for (const agent of localAgents) {
+    // An agent joins every space (DNA) it has a cell in: all of its fresh infos must be full.
+    const fresh = infos.filter(i => i.agent === agent && !i.tombstone && i.createdAtMs >= sinceMs - 1_000);
+    if (fresh.length === 0 || !fresh.every(i => isFullArc(i.storageArc))) return false;
+  }
+  return true;
+}
+
+/** Polls until `ownFullArc`; returns the ms it took, or null after `timeoutMs`. */
+export async function awaitOwnFullArc(
+  admin: Pick<AdminWebsocket, 'agentInfo' | 'listApps'>,
+  sinceMs: number,
+  { timeoutMs = 30_000, intervalMs = 250 }: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<number | null> {
+  const t0 = Date.now();
+  for (;;) {
+    try {
+      const apps = await admin.listApps({});
+      if (apps.length === 0) return null;
+      const local = new Set(apps.map(a => kitsuneAgentIdOf(a.agent_pub_key)));
+      const infos = (await admin.agentInfo({ dna_hashes: null })).map(parseAgentInfo).filter((x): x is ParsedAgentInfo => !!x);
+      if (ownFullArc(infos, local, sinceMs)) return Date.now() - t0;
+    } catch {
+      /* try again */
+    }
+    if (Date.now() - t0 >= timeoutMs) return null;
+    await new Promise(r => setTimeout(r, intervalMs));
+  }
+}
+
+/** Polls the admin API until a local agent publishes a URL signed since `sinceMs` (bounded). */
+export async function awaitOwnTransportUrl(
+  admin: Pick<AdminWebsocket, 'agentInfo' | 'listApps'>,
+  sinceMs: number,
+  { timeoutMs = 15_000, intervalMs = 200 }: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<OwnTransportWait> {
+  const t0 = Date.now();
+  for (;;) {
+    try {
+      const apps = await admin.listApps({});
+      // A conductor with no agents has no network to wait for.
+      if (apps.length === 0) return { url: null, ms: Date.now() - t0 };
+      const local = new Set(apps.map(a => kitsuneAgentIdOf(a.agent_pub_key)));
+      const infos = (await admin.agentInfo({ dna_hashes: null }))
+        .map(parseAgentInfo)
+        .filter((x): x is ParsedAgentInfo => !!x);
+      const url = ownTransportUrl(infos, local, sinceMs);
+      if (url) return { url, ms: Date.now() - t0 };
+    } catch {
+      /* admin interface still starting: try again */
+    }
+    if (Date.now() - t0 >= timeoutMs) return { url: null, ms: Date.now() - t0 };
+    await new Promise(r => setTimeout(r, intervalMs));
+  }
 }
 
 /**
@@ -267,15 +466,32 @@ function exited(child: ChildProcess, ms: number): Promise<boolean> {
       });
 }
 
-/** Stops processes in reverse start order: SIGTERM, then SIGKILL, waiting for each to exit. */
-async function stopAll(children: ChildProcess[], graceful = true) {
+/**
+ * The signal that stops a conductor gracefully (docs/RESTART_RECOVERY.md, "Stop signal"). The
+ * holochain 0.7.1 binary shuts down cleanly only on SIGINT (`tokio::signal::ctrl_c`); SIGTERM ends
+ * the process at once. Measured on the three-node test network (5 restarts each): after SIGTERM
+ * stops, peers marked the dead addresses unresponsive (5 marks) and the restarted host's first
+ * reads stalled 48-116 s in every trial; after SIGINT stops, no marks. A tombstone for the old
+ * address was NOT observed at the peers within 2-3 s of either kind of stop, so the difference is
+ * not a tombstone. `HOLOHOMES_CONDUCTOR_STOP_SIGNAL=SIGTERM` restores the old behaviour.
+ */
+export function conductorStopSignal(): NodeJS.Signals {
+  const raw = process.env.HOLOHOMES_CONDUCTOR_STOP_SIGNAL;
+  if (raw === undefined || raw === '' || raw === 'SIGINT') return 'SIGINT';
+  if (raw === 'SIGTERM') return 'SIGTERM';
+  throw new Error(`HOLOHOMES_CONDUCTOR_STOP_SIGNAL must be SIGINT or SIGTERM (got ${raw})`);
+}
+
+/** Stops processes in reverse start order (SIGTERM, or the signal mapped for one), then SIGKILL, waiting for each to exit. */
+async function stopAll(children: ChildProcess[], graceful = true, signals: Map<ChildProcess, NodeJS.Signals> = new Map()) {
   for (const child of [...children].reverse()) {
     if (child.exitCode !== null || child.signalCode !== null) continue;
-    // A frozen process cannot act on SIGTERM; thaw it first.
+    // A frozen process cannot act on a stop signal; thaw it first.
     child.kill('SIGCONT');
     if (graceful) {
-      child.kill('SIGTERM');
-      if (await exited(child, 10_000)) continue;
+      child.kill(signals.get(child) ?? 'SIGTERM');
+      // A clean conductor shutdown broadcasts its cells' tombstones first: allow it a little longer.
+      if (await exited(child, signals.has(child) ? 15_000 : 10_000)) continue;
     }
     child.kill('SIGKILL');
     if (!(await exited(child, 10_000))) throw new Error(`process ${child.pid} did not exit after SIGKILL`);
@@ -363,6 +579,7 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
     ].join('\n'),
   );
 
+  const spawnedAt = Date.now();
   const conductor = spawn(bin, ['--piped', '-c', configPath], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
@@ -385,11 +602,15 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
     conductor.stderr?.pipe(log);
   }
   await waitForLine(conductor, /Conductor ready\./, 'holochain');
+  const readyMs = Date.now() - spawnedAt;
 
   const admin = await connectAdmin(adminPort);
+  const adminMs = Date.now() - spawnedAt;
   // A restarted conductor restores the app interfaces it had; reuse the one on the wanted port.
   const restored = opts.appPort ? (await admin.listAppInterfaces()).find(i => i.port === opts.appPort) : undefined;
   const appPort = restored?.port ?? (await admin.attachAppInterface({ allowed_origins: '*', ...(opts.appPort ? { port: opts.appPort } : {}) })).port;
+
+  const appInterfaceMs = Date.now() - spawnedAt;
 
   let adminClosed = false;
   const closeAdmin = async () => {
@@ -408,11 +629,17 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
     bootstrapUrl,
     admin,
     pid: conductor.pid,
+    startup: { ready: readyMs, admin: adminMs, appInterface: appInterfaceMs },
+    spawnedAt,
+    // HOLOHOMES_AWAIT_OWN_URL=0 skips the wait (to measure what it saves).
+    awaitOwnTransportUrl: async opts =>
+      process.env.HOLOHOMES_AWAIT_OWN_URL === '0' ? { url: null, ms: 0 } : awaitOwnTransportUrl(admin, spawnedAt, opts),
+    awaitOwnFullArc: opts => awaitOwnFullArc(admin, spawnedAt, opts),
     // Wait for each process to really exit: a restart on the same data directory must not open
     // the databases while the old conductor still holds them ("database is locked").
     async stop() {
       await closeAdmin();
-      await stopAll(children);
+      await stopAll(children, true, new Map([[conductor, conductorStopSignal()]]));
     },
     async crash() {
       await stopAll([conductor], false);

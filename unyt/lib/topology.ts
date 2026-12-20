@@ -28,6 +28,7 @@ import { encodeHashToBase64, getSigningCredentials, type AgentPubKey, type CellI
 import {
   cellIdForRole,
   connectApp,
+  firstAnswer,
   installApp,
   rssMb,
   startBootstrap,
@@ -52,6 +53,13 @@ export interface NetNode {
   /** Agents with only a Unyt cell here (the progenitor). */
   unytOnly: UnytOnly[];
   state: 'online' | 'stopped' | 'paused';
+  /**
+   * The last `startNode`'s stages in ms from its launch (docs/RESTART_RECOVERY.md): the
+   * conductor's own start-up, then `apps` (installed apps listed), `appSockets` (every app
+   * websocket reconnected), `ownUrl` (the transport knows its own address), `cells` (every
+   * cell answers a zome call) and `fullArc` (every local agent declares its full arc again).
+   */
+  lastStart?: { launchedAt: number; ready: number; admin: number; appInterface: number; apps: number; appSockets: number; ownUrl: number; cells: number; unanswered: number; fullArc: number };
 }
 
 export interface Measurement {
@@ -312,19 +320,43 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
     }
     log(`escrow template ${codeTemplate}; services ${HHT_UNITS.map(u => `${u.currency} ${services[u.fiat].hash}`).join(', ')}`);
 
-    const reconnect = async (node: NetNode) => {
+    const reconnect = async (node: NetNode, t0 = Date.now()) => {
       const { admin, appPort } = node.conductor;
+      await admin.listApps({});
+      const apps = Date.now() - t0;
       for (const u of node.unytOnly) u.unyt = new UnytClient(await connectApp(admin, appPort, u.name === 'unyt-admin' ? 'unyt-admin' : `unyt-${u.name}`));
       for (const p of node.participants) {
         p.unyt = new UnytClient(await connectApp(admin, appPort, `unyt-${p.name}`));
         p.hh = new HoloHomesClient(await connectApp(admin, appPort, `holohomes-${p.name}`));
       }
+      const appSockets = Date.now() - t0;
+      // Hold the first network reads until the transport knows its own address: requests sent
+      // before then are dropped and only fail at the 60 s request timeout (RESTART_RECOVERY.md).
+      const own = await node.conductor.awaitOwnTransportUrl();
+      const ownUrl = Date.now() - t0;
+      if (!own.url) log(`${node.name}: own transport URL not known after ${own.ms} ms; reading anyway`);
       // The conductor accepts connections before every cell has started: wait until each answers.
-      for (const u of node.unytOnly) await retry(`${u.name} Unyt cell ready`, () => u.unyt.getLedger(), 120, 250);
+      // Overlapping probes (firstAnswer): one lost request must not hold the start-up for 60 s.
+      const lost: string[] = [];
+      const ready = async (label: string, probe: () => Promise<unknown>) => {
+        const r = process.env.HOLOHOMES_WARMUP === '0'
+          ? { ...(await retry(label, probe, 120, 250).then(() => ({ answered: true }))), unanswered: 0 }
+          : await firstAnswer(probe, { everyMs: 3_000, maxMs: 120_000 });
+        if (!r.answered) throw new Error(`${label}: no answer in 120 s`);
+        if (r.unanswered > 0) lost.push(`${label} (${r.unanswered})`);
+      };
+      for (const u of node.unytOnly) await ready(`${u.name} Unyt cell ready`, () => u.unyt.getLedger());
       for (const p of node.participants) {
-        await retry(`${p.name} Unyt cell ready`, () => p.unyt.getLedger(), 120, 250);
-        await retry(`${p.name} HoloHomes cell ready`, () => p.hh.getEscrowServices(), 120, 250);
+        await ready(`${p.name} Unyt cell ready`, () => p.unyt.getLedger());
+        await ready(`${p.name} HoloHomes cell ready`, () => p.hh.getEscrowServices());
       }
+      if (lost.length) log(`${node.name}: readiness probes still unanswered when another answered: ${lost.join(', ')}`);
+      const cells = Date.now() - t0;
+      // Then, bounded, until the node is an authority again: its reads no longer go out over the
+      // network while early requests can still be lost (RESTART_RECOVERY.md, section 3.2).
+      const arc = process.env.HOLOHOMES_WARMUP === '0' ? null : await node.conductor.awaitOwnFullArc({ timeoutMs: 30_000 });
+      if (process.env.HOLOHOMES_WARMUP !== '0' && arc === null) log(`${node.name}: full arc not declared within 30 s; continuing`);
+      return { apps, appSockets, ownUrl, cells, unanswered: lost.length, fullArc: Date.now() - t0 };
     };
     const get = (name: string) => {
       const n = nodes.get(name);
@@ -382,7 +414,8 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
         if (node.state !== 'stopped') throw new Error(`conductor ${nodeName} is ${node.state}`);
         const t = Date.now();
         node.conductor = await launch(nodeName, { adminPort: node.conductor.adminPort, appPort: node.conductor.appPort });
-        await reconnect(node);
+        const stages = await reconnect(node, t);
+        node.lastStart = { launchedAt: t, ...node.conductor.startup, ...stages };
         node.state = 'online';
         const ms = Date.now() - t;
         measurements.push({ what: `conductor ${nodeName} restart until its cells answer`, ms, at: new Date().toISOString() });

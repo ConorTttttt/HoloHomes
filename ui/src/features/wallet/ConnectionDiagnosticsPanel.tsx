@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -12,6 +12,8 @@ import {
   WifiOff,
 } from 'lucide-react';
 import type { ConnectionDiagnosticsSnapshot } from './walletConnectionTypes';
+import { detectLauncherBridge } from './launcherBridge';
+import { useLauncherNetworkHealth } from './useLauncherNetworkHealth';
 
 export interface ConnectionDiagnosticsPanelProps {
   diagnostics: ConnectionDiagnosticsSnapshot;
@@ -62,6 +64,9 @@ export function ConnectionDiagnosticsPanel({
   onResumeOnboarding,
 }: ConnectionDiagnosticsPanelProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The distributed network, as the launcher sees it: a connected local websocket is not enough.
+  const bridge = useMemo(() => detectLauncherBridge(), []);
+  const networkHealth = useLauncherNetworkHealth(bridge, diagnostics.holohomesStatus === 'connected');
 
   const walletTone: 'ok' | 'warn' | 'error' | 'neutral' =
     diagnostics.walletState === 'Connected'
@@ -194,6 +199,15 @@ export function ConnectionDiagnosticsPanel({
             }
           />
         </div>
+        {networkHealth && (
+          <div data-testid="network-health" data-network-phase={networkHealth.phase}>
+            <StatusRow
+              label="Distributed network"
+              value={`${networkHealth.label}${networkHealth.peersKnown ? ` · ${networkHealth.peersKnown} other participant${networkHealth.peersKnown === 1 ? '' : 's'} known` : ''}${networkHealth.unresponsivePeers ? ` · ${networkHealth.unresponsivePeers} not reachable` : ''}`}
+              tone={networkHealth.phase === 'operational' ? 'ok' : networkHealth.phase === 'offline' ? 'error' : 'warn'}
+            />
+          </div>
+        )}
         <StatusRow
           label="Synchronisation state"
           value={`${diagnostics.syncLabel} · Last refresh: ${lastRefreshText}`}

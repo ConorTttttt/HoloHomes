@@ -40,12 +40,10 @@ function startManaged(cmd: string, args: string[], ready: RegExp, url: string, e
   let logs = '';
   const stop = async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
-    // The whole group: node, its holochain conductor and lair keystore.
-    try {
-      process.kill(-child.pid!, 'SIGTERM');
-    } catch {
-      child.kill('SIGTERM');
-    }
+    // The launcher only: it stops its conductor cleanly (SIGINT), so the cells leave the network and
+    // peers drop the old address at once (docs/RESTART_RECOVERY.md). Signalling the whole group
+    // would kill the conductor directly, without that. The group is killed only if this hangs.
+    child.kill('SIGTERM');
     await new Promise<void>(resolve => {
       const t = setTimeout(() => {
         try {

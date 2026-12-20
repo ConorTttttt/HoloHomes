@@ -81,10 +81,11 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
       if (child.exitCode !== null || child.signalCode !== null) return;
       child.kill('SIGTERM');
       await new Promise<void>(resolve => {
+        // The launcher stops its conductor cleanly first (up to 15 s, docs/RESTART_RECOVERY.md).
         const t = setTimeout(() => {
           child.kill('SIGKILL');
           resolve();
-        }, 15_000);
+        }, 30_000);
         child.once('exit', () => {
           clearTimeout(t);
           resolve();

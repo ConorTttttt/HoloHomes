@@ -828,9 +828,21 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
+    // Back online, or the network interface changed (Wi-Fi to mobile, a VPN): reconcile now
+    // rather than at the next tick. pollLiveActivity is single-flight, so a burst of events
+    // never stacks refreshes; the conductor re-establishes its own peer connections.
+    const handleNetworkChange = () => {
+      if (document.visibilityState === 'visible') void pollLiveActivity();
+    };
+    window.addEventListener('online', handleNetworkChange);
+    const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
+    connection?.addEventListener?.('change', handleNetworkChange);
+
     return () => {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleNetworkChange);
+      connection?.removeEventListener?.('change', handleNetworkChange);
     };
   }, [adapter, pollLiveActivity]);
 

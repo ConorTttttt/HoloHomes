@@ -14,6 +14,7 @@ import {
   bootstrapPollMaxMs,
   cellIdForRole,
   connectApp,
+  firstAnswer,
   installApp,
   minPublishIntervalMs,
   requestTimeoutS,
@@ -61,6 +62,7 @@ import {
   type ServiceDiscoveryContext,
   type ServiceStatusRecord,
 } from './service-registry.ts';
+import { collectNetworkFacts, describeNetworkHealth, NetworkHealthMonitor, type NetworkHealth } from './network-health.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..');
@@ -368,6 +370,8 @@ export class StandaloneBridgeController {
   private preloadedInvite: { rawJson: string; validation: InviteValidationResult } | null = null;
   private operationLock: Promise<unknown> = Promise.resolve();
   private creditRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Network readiness checks: one at a time, reused for 3 s (see network-health.ts). */
+  private readonly networkHealthMonitor = new NetworkHealthMonitor(() => this.checkNetworkHealth());
 
   constructor(opts: BridgeControllerOptions) {
     this.dataDir = path.resolve(opts.dataDir);
@@ -642,12 +646,41 @@ export class StandaloneBridgeController {
       });
       this.profile = persisted.profile;
 
+      await this.warmUpNetwork(conductor, hhAppId);
       this.state = 'WalletAvailable';
       this.log(`detected persisted wallet for ${handle} (${hhKey.slice(0, 10)}…) on ${inspection.network.name}`);
       this.scheduleCreditSnapshotRefresh(conductor, unytAppId);
     } catch (err) {
       this.state = 'Disconnected';
       this.errorMessage = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /**
+   * Bounded network warm-up before the page's first reads (docs/RESTART_RECOVERY.md, "Warm-up"):
+   * a cheap HoloHomes read, repeated every 3 s without waiting for a lost one, until one answers,
+   * then until this node declares its full arc again; at most 30 s in all. Read-only; on timeout
+   * the launcher carries on and the network status says so.
+   */
+  private async warmUpNetwork(conductor: LocalConductor, hhAppId: string): Promise<void> {
+    let ws: Awaited<ReturnType<typeof connectApp>> | null = null;
+    try {
+      ws = await connectApp(conductor.admin, conductor.appPort, hhAppId);
+      const hh = new HoloHomesClient(ws);
+      const t0 = Date.now();
+      const r = await firstAnswer(() => hh.getEscrowServices(), { everyMs: 3_000, maxMs: 30_000 });
+      // Then until this node is an authority again (its reads stay local), within the same 30 s.
+      const arc = await conductor.awaitOwnFullArc({ timeoutMs: Math.max(0, 30_000 - (Date.now() - t0)) });
+      this.log(
+        (r.answered
+          ? `network warm-up: first answer after ${r.ms} ms (${r.attempts} probe(s), ${r.unanswered} unanswered)`
+          : `network warm-up: no answer within ${r.ms} ms`) +
+          (arc !== null ? `; full arc after ${Date.now() - t0} ms` : '; full arc not declared yet; continuing'),
+      );
+    } catch (err) {
+      this.log(`network warm-up skipped: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      if (ws) await closeWs(ws);
     }
   }
 
@@ -689,6 +722,12 @@ export class StandaloneBridgeController {
       logFile: path.join(this.dataDir, 'conductor.log'),
     });
     this.conductor = conductor;
+    // The first network reads (credit snapshot, the UI's first page) wait until the transport
+    // knows its own address; earlier requests are dropped and stall for the 60 s request timeout
+    // (docs/RESTART_RECOVERY.md). Bounded: after 15 s the launcher carries on and the network
+    // status shows "Joining the network".
+    const own = await conductor.awaitOwnTransportUrl({ timeoutMs: 15_000 });
+    this.log(own.url ? `network address known ${own.ms} ms after start-up` : `network address not known after ${own.ms} ms; continuing`);
     return conductor;
   }
 
@@ -1366,6 +1405,32 @@ export class StandaloneBridgeController {
         await closeWs(unytWs);
       }
     });
+  }
+
+  /**
+   * Distributed-network readiness (docs/RESTART_RECOVERY.md): joined, peers discovered, own arc
+   * synchronised, unresponsive peers. Read-only and outside the operation queue, so it answers
+   * while provisioning or a reconnect is running. `websocketConnected` is the page's own view.
+   */
+  async getNetworkHealth(websocketConnected: boolean): Promise<NetworkHealth> {
+    const h = await this.networkHealthMonitor.get();
+    if (!h.conductorRunning || !h.cellsReady) return h;
+    return describeNetworkHealth({ ...h, websocketConnected }, h.checkedAt);
+  }
+
+  private async checkNetworkHealth(): Promise<NetworkHealth> {
+    const conductor = this.conductor;
+    const cellsReady = this.state === 'Connected' || this.state === 'WalletAvailable' || this.state === 'Synchronising';
+    const base = { conductorRunning: !!conductor, cellsReady: !!conductor && cellsReady, websocketConnected: true };
+    if (!conductor || !this.profile || !base.cellsReady) {
+      return describeNetworkHealth({ ...base, ownUrl: null, peersKnown: 0, fullArc: false, unresponsivePeers: 0 });
+    }
+    try {
+      return describeNetworkHealth(await collectNetworkFacts(conductor.admin, this.profile.agentPubKey, base, conductor.spawnedAt));
+    } catch {
+      // The admin interface did not answer: the conductor is not usable right now.
+      return describeNetworkHealth({ ...base, cellsReady: false, ownUrl: null, peersKnown: 0, fullArc: false, unresponsivePeers: 0 });
+    }
   }
 
   async reconnect(): Promise<BridgeStatusResponse> {

@@ -215,6 +215,34 @@ export interface CreditCheckOutcome {
  * (either `standalone/server.ts` over loopback nonce-authenticated HTTP or a future
  * Holochain Launcher preload hook `window.__HH_LAUNCHER_BRIDGE__`).
  */
+/**
+ * Distributed-network readiness reported by the standalone launcher (`GET /__hh_launcher/network`,
+ * standalone/lib/network-health.ts). A connected local websocket alone is never "network ready".
+ */
+export type LauncherNetworkPhase =
+  | 'offline'
+  | 'process_running'
+  | 'cell_ready'
+  | 'websocket_connected'
+  | 'joining'
+  | 'discovering_peers'
+  | 'synchronising'
+  | 'operational'
+  | 'degraded';
+export interface LauncherNetworkHealth {
+  phase: LauncherNetworkPhase;
+  label: string;
+  networkReady: boolean;
+  conductorRunning: boolean;
+  cellsReady: boolean;
+  websocketConnected: boolean;
+  ownUrl: string | null;
+  peersKnown: number;
+  fullArc: boolean;
+  unresponsivePeers: number;
+  checkedAt: number;
+}
+
 export interface StandaloneLauncherBridge {
   getStatus(): Promise<LauncherStatusSnapshot>;
   setIdentity(input: { handle: string; displayName?: string }): Promise<LauncherStatusSnapshot>;
@@ -230,6 +258,7 @@ export interface StandaloneLauncherBridge {
   listServices?(): Promise<ServiceStatusRecord[]>;
   refreshServices?(): Promise<ServiceStatusRecord[]>;
   connectService?(serviceId: string): Promise<ServiceConnectionDescriptor>;
+  getNetworkHealth?(websocketConnected: boolean): Promise<LauncherNetworkHealth>;
 }
 
 export interface ExpectedDnaIdentityInfo {
