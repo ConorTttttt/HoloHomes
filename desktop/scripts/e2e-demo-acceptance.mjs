@@ -203,13 +203,17 @@ try {
   await card.getByRole('button', { name: /Manage pricing & offers/ }).click();
   const mgr = host.page.getByTestId('pricing-offers-manager');
   await expect(mgr).toBeVisible({ timeout: 15_000 });
-  await mgr.getByRole('button', { name: 'Add Weekly discount' }).click();
-  await mgr.getByLabel('Weekly discount (%)').fill('10');
+  // New listings start with the default weekly/monthly offers; change the weekly one so a
+  // real pricing update is signed and published (or add it if the defaults ever change).
+  const editWeekly = mgr.getByRole('button', { name: 'Edit Weekly discount' });
+  const weeklyExisted = await editWeekly.isVisible();
+  await (weeklyExisted ? editWeekly : mgr.getByRole('button', { name: 'Add Weekly discount' })).click();
+  await mgr.getByLabel('Weekly discount (%)').fill('15');
   await mgr.getByRole('button', { name: 'Apply' }).click();
   await shot(host.page, '10-host-offers');
   await mgr.getByTestId('save-pricing-offers').click();
   await expect(mgr).toBeHidden({ timeout: 30_000 });
-  step('7. Pricing and a weekly-discount offer saved (3-night stays keep the base price)');
+  step('7. Pricing and a weekly-discount offer (15%) saved (3-night stays keep the base price)', { weeklyExisted });
 
   // Private arrival information (released 720 h before check-in, so it is available for this stay).
   await card.getByRole('button', { name: /Check-in & arrival/ }).click();
@@ -381,7 +385,7 @@ try {
   await expect(locked).toBeVisible({ timeout: 30_000 });
   results.metrics.reviewLockedNote = (await locked.innerText()).trim();
   await shot(guest.page, '20-review-opens-after-checkout');
-  step('20. Review is offered after the check-out date; before it the trip says so', { note: results.metrics.reviewLockedNote });
+  step('20. Review: before the check-out date the trip explains reviews open after check-out (the review itself needs the real date)', { note: results.metrics.reviewLockedNote });
 
   // ── Stop, resume, persistence ─────────────────────────────────────────────────────
   const conductorsBefore = conductorPidsFor(DEMO_DIR);
@@ -431,10 +435,10 @@ try {
   await selectTripsTab(guest.page, 'Past');
   await expect(escrowPanelLocator(guest.page, 'guest', reqHash)).toContainText(/Stay complete/i, { timeout: 90_000 });
   await navigateView(guest.page, 'Messages');
-  await expect(guest.page.getByTestId('conversation-row').first()).toBeVisible({ timeout: 90_000 });
-  await guest.page.getByTestId('conversation-row').first().click();
-  const showEnq = guest.page.getByRole('button', { name: /Show the enquiry before this booking/i });
-  if (await showEnq.isVisible({ timeout: 30_000 }).catch(() => false)) await showEnq.click();
+  // The host's reply belongs to the enquiry conversation (the booking has its own thread).
+  const enquiryRow = guest.page.getByTestId('conversation-row').filter({ hasText: /Enquiry/ }).first();
+  await expect(enquiryRow).toBeVisible({ timeout: 90_000 });
+  await enquiryRow.click();
   await expect(guest.page.getByTestId('private-conversation')).toContainText(reply, { timeout: 90_000 });
   await guest.page.getByRole('button', { name: 'Close messages drawer' }).click();
   const tPhotoBack = Date.now();
