@@ -67,6 +67,13 @@ import { useWallet } from './features/wallet/useWallet';
 import { useWalletConnection } from './features/wallet/useWalletConnection';
 import { AccountDashboard } from './features/account/AccountDashboard';
 import {
+  detectDesktopBridge,
+  type DesktopInfo,
+  type DesktopLifecycleSnapshot,
+} from './features/desktop/desktopBridge';
+import { DesktopStartupScreen } from './features/desktop/DesktopStartupScreen';
+import { AboutHoloHomesModal } from './features/desktop/AboutHoloHomesModal';
+import {
   applyMockArrivalScenario,
   type MockArrivalScenarioId,
 } from './features/privateArrival/mockArrivalFixtures';
@@ -106,6 +113,11 @@ type ToastItem = { id: number; text: string; isError: boolean };
 
 export default function App() {
   const inLauncherEnv = isHolochainLauncherEnv();
+  const desktopBridge = useMemo(() => detectDesktopBridge(), []);
+  const [desktopLifecycle, setDesktopLifecycle] = useState<DesktopLifecycleSnapshot | null>(null);
+  const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
+  const [allowDegradedDesktop, setAllowDegradedDesktop] = useState(false);
+  const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(() =>
     inLauncherEnv ? null : getHoloHomesAdapter(),
   );
@@ -250,9 +262,12 @@ export default function App() {
     const hasScenarioParam = Boolean(
       searchParams && (searchParams.has('walletScenario') || searchParams.has('arrivalScenario')),
     );
-    setOnboardingOpen((currentlyOpen) =>
-      currentlyOpen || (!hasScenarioParam && shouldShowOnboarding(loadedOnboarding)),
-    );
+    setOnboardingOpen((currentlyOpen) => {
+      if (desktopBridge && (loadedOnboarding.completed || loadedOnboarding.skipped)) {
+        return false;
+      }
+      return currentlyOpen || (!hasScenarioParam && shouldShowOnboarding(loadedOnboarding));
+    });
   }, [adapter, adapterAgentVersion]);
 
   const handleDismissCancellation = useCallback(
@@ -1145,6 +1160,76 @@ export default function App() {
     },
   });
 
+  // Subscribe to Electron desktop shell lifecycle and menu events when running packaged.
+  useEffect(() => {
+    if (!desktopBridge) return;
+    let active = true;
+    void desktopBridge.getLifecycle().then((snap) => {
+      if (active) setDesktopLifecycle(snap);
+    });
+    void desktopBridge.getInfo().then((info) => {
+      if (active) setDesktopInfo(info);
+    });
+    const offLifecycle = desktopBridge.onLifecycleChange((snap) => {
+      if (!active) return;
+      setDesktopLifecycle(snap);
+      if (snap.phase === 'ready') {
+        void walletConnection.detect();
+        void desktopBridge.getInfo().then((info) => {
+          if (active) setDesktopInfo(info);
+        });
+      }
+    });
+    const offMenu = desktopBridge.onMenuAction((action) => {
+      if (action === 'open-settings') {
+        setSelectedListingHash(null);
+        setActiveView('account');
+      } else if (action === 'open-diagnostics') {
+        setSelectedListingHash(null);
+        setActiveView('wallet');
+      } else if (action === 'open-about') {
+        setAboutModalOpen(true);
+      } else if (action === 'import-invite') {
+        setOnboardingProgress((prev) => ({
+          ...prev,
+          currentStep: 3,
+          interrupted: true,
+          updatedAt: Date.now(),
+        }));
+        setOnboardingOpen(true);
+      }
+    });
+    return () => {
+      active = false;
+      offLifecycle();
+      offMenu();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desktopBridge]);
+
+  // If a returning desktop participant already has a connected live wallet on initial load
+  // (e.g. if a fallback port changed origin), don't re-open Step 1 of the onboarding wizard.
+  // Never dismiss while a new participant is actively on Steps 2–6.
+  const returningWalletDismissedRef = useRef(false);
+  useEffect(() => {
+    if (!desktopBridge || returningWalletDismissedRef.current) return;
+    if (
+      walletConnection.connection.state === 'Connected' &&
+      walletConnection.connection.agentPubKey &&
+      onboardingProgress.currentStep === 1 &&
+      !onboardingProgress.interrupted
+    ) {
+      returningWalletDismissedRef.current = true;
+      setOnboardingOpen(false);
+    }
+  }, [
+    desktopBridge,
+    walletConnection.connection.state,
+    walletConnection.connection.agentPubKey,
+    onboardingProgress.currentStep,
+    onboardingProgress.interrupted,
+  ]);
+
   const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', _bookingHash: string) => {
     setSelectedListingHash(null);
     setActiveView(role === 'host' ? 'host' : 'trips');
@@ -1251,6 +1336,71 @@ export default function App() {
       allListingsLookup[saveModalListingHash]?.title ??
       'Selected Stay'
     : '';
+
+  const desktopBlocked =
+    desktopBridge !== null &&
+    (!desktopLifecycle ||
+      (desktopLifecycle.phase !== 'ready' &&
+        !(desktopLifecycle.phase === 'degraded' && allowDegradedDesktop)));
+
+  if (desktopBlocked) {
+    const waitingSnap: DesktopLifecycleSnapshot = desktopLifecycle ?? {
+      phase: 'starting_app',
+      message: 'Starting HoloHomes…',
+      error: null,
+      dependencyProgress: null,
+      dependencyStatus: null,
+      credentials: {
+        state: 'unavailable',
+        backend: 'unknown',
+        backendLabel: 'Checking…',
+        osKeyringAvailable: false,
+        hasStoredPassphrase: false,
+        hasExistingKeystore: false,
+        reason: null,
+        backupSupported: false,
+        recoveryNotice: '',
+      },
+      runtimeVersion: null,
+      runtimeSource: null,
+      mediaStatusLabel: 'Checking…',
+      stages: [
+        { id: 'app', label: 'Starting application', status: 'active' },
+        { id: 'components', label: 'Checking application components', status: 'pending' },
+        { id: 'account', label: 'Unlocking local account', status: 'pending' },
+        { id: 'runtime', label: 'Starting local network services', status: 'pending' },
+      ],
+      canRetry: false,
+      canRestartService: false,
+      updatedAt: Date.now(),
+    };
+    return (
+      <DesktopStartupScreen
+        lifecycle={waitingSnap}
+        onRetry={async () => {
+          const snap = await desktopBridge.retryStartup();
+          setDesktopLifecycle(snap);
+        }}
+        onUnlockManual={async (passphrase) => {
+          const snap = await desktopBridge.unlockManualPassphrase(passphrase);
+          setDesktopLifecycle(snap);
+        }}
+        onRestartService={async () => {
+          const snap = await desktopBridge.restartLocalService();
+          setDesktopLifecycle(snap);
+        }}
+        onOpenDiagnostics={
+          desktopLifecycle?.phase === 'degraded'
+            ? () => {
+                setAllowDegradedDesktop(true);
+                setActiveView('wallet');
+              }
+            : undefined
+        }
+        onContinueDegraded={() => setAllowDegradedDesktop(true)}
+      />
+    );
+  }
 
   if (!adapter) {
     return (
@@ -1794,6 +1944,9 @@ export default function App() {
               setLatencyMs(next);
               showToast(`Simulated network latency set to ${next}ms.`);
             }}
+            desktopBridge={desktopBridge}
+            onOpenAbout={() => setAboutModalOpen(true)}
+            onNotify={showToast}
             onToggleDrawIndexCells={() => {
               setDrawIndexCells((prev) => !prev);
               setSelectedListingHash(null);
@@ -1959,6 +2112,12 @@ export default function App() {
         onStepChange={handleOnboardingStepChange}
         onComplete={handleCompleteOnboarding}
         onSkip={handleSkipOnboarding}
+      />
+
+      <AboutHoloHomesModal
+        open={aboutModalOpen}
+        info={desktopInfo}
+        onClose={() => setAboutModalOpen(false)}
       />
 
       {/* Toast Stack */}

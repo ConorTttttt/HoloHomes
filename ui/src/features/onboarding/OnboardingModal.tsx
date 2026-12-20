@@ -23,6 +23,7 @@ import type { IdentityLink } from '../../adapters/HoloHomesAdapter';
 import { vaultStatusText } from '../../identity';
 import { TestCreditOnboardingCard } from '../wallet/TestCreditOnboardingCard';
 import { formatUserConnectionState } from '../runtime/readinessAndDiagnostics';
+import { detectDesktopBridge } from '../desktop/desktopBridge';
 import {
   decodeQrFromImageFile,
   validateParticipantHandleClient,
@@ -262,6 +263,24 @@ export function OnboardingModal({
     const text = await file.text();
     await runInviteValidation(text);
     e.target.value = '';
+  };
+
+  const desktopBridge = detectDesktopBridge();
+
+  const handleDesktopPickInvite = async () => {
+    if (!desktopBridge) return;
+    try {
+      const picked = await desktopBridge.pickInviteFile();
+      if (!picked.selected) return;
+      await runInviteValidation(picked.rawContent);
+    } catch (err) {
+      setInviteReport({
+        valid: false,
+        code: 'INVALID_FORMAT',
+        message: err instanceof Error ? err.message : 'Could not read invitation file.',
+        canonicalVerified: false,
+      });
+    }
   };
 
   const handleInviteDrop = async (e: DragEvent<HTMLDivElement>) => {
@@ -515,6 +534,11 @@ export function OnboardingModal({
                     {identitySaveError}
                   </p>
                 )}
+
+                <p className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-2 text-[11px] leading-relaxed text-[#6B625C]">
+                  Your account key is stored locally on this device. Automatic key backup and
+                  cross-device account recovery are not yet available in this alpha release.
+                </p>
               </div>
 
               {/* Part B: Optional Flowsta Vault verification */}
@@ -621,17 +645,29 @@ export function OnboardingModal({
                         <span>Community invitation (network.json or QR invite)</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer">
-                          <Upload className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
-                          <span>Upload network.json</span>
-                          <input
-                            type="file"
-                            accept=".json,application/json"
-                            onChange={handleInviteFileChange}
-                            data-testid="invite-file-input"
-                            className="sr-only"
-                          />
-                        </label>
+                        {desktopBridge ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleDesktopPickInvite()}
+                            data-testid="invite-native-picker-button"
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
+                          >
+                            <Upload className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+                            <span>Choose invitation file…</span>
+                          </button>
+                        ) : (
+                          <label className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer">
+                            <Upload className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
+                            <span>Upload network.json</span>
+                            <input
+                              type="file"
+                              accept=".json,application/json"
+                              onChange={handleInviteFileChange}
+                              data-testid="invite-file-input"
+                              className="sr-only"
+                            />
+                          </label>
+                        )}
                         <label className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer">
                           <QrCode className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
                           <span>Scan QR image</span>
