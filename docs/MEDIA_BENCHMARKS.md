@@ -42,3 +42,48 @@ reconciliation, one receipt per receiver.
 Each conductor data directory was ≈ 200 MB after the run, dominated by baseline conductor databases; the media
 delta was not isolated. Retained bytes per photo per full-arc participant are ≈ 616 KB plus DHT metadata;
 amplification equals the number of full-arc participants on the media DNA.
+
+## Alpha 1.2 stabilisation: availability and failure experience
+
+### Multiple providers (run `mp-1`, 5 trials)
+
+Two independent media-only providers, provider A lost abruptly, then restarted; full results in
+[MULTI_PROVIDER_AVAILABILITY.md](MULTI_PROVIDER_AVAILABILITY.md). Median (min–max):
+
+| Measure | Result |
+|---|---|
+| New guest, start → 3 photographs (card + gallery) verified, host offline | 12.6 s (11.6–15.3); reading 0.06 s |
+| Same after provider A was lost (SIGKILL), through provider B | 11.9 s (10.3–15.5); reading 0.09 s (0.06–0.09) |
+| Provider A restart: start-up, own address, full arc after that | 4.3 s, 3.0 s, 0 ms (5 of 5) |
+| Only the restarted A online: new guest, start → verified | 10.9 s (10.6–42.7); one read blocked 31 s once |
+| Peak memory, all conductors | 1145 MB |
+
+A new reader's time is its own start-up (conductor, hApp installation, address); once online, reads
+of a reachable holder's photographs take under 0.1 s.
+
+### Failure experience
+
+What a guest sees for a shared photograph, by time since it started loading (`photoState.ts`,
+`PhotoImg.tsx`). Verified cached copies are shown at once (`data-photo-source="cache"`, titled
+"Shown from this device's verified copy"); a host photograph is never replaced by a stock image.
+
+| Time | State (`data-photo-state`) | Shown |
+|---|---|---|
+| 0–2 s | `loading` | placeholder |
+| from 2 s | `retrieving` | "Retrieving this photo from the network…", attempt n of 7 |
+| from 10 s | `slow` | "Taking longer than expected"; still looking for someone online who holds it |
+| from 45 s, or when attempts run out | `unavailable` | "Photo temporarily unavailable"; booking and messaging still work; **Try again** (bypasses the negative cache); quiet re-check every 60 s, at most 10 times |
+
+Read scheduling when holders are unreachable (`distributedMediaStorage.ts`, unit-tested in
+`availability.test.ts`):
+
+* **Manifest reads have their own lane** (4 concurrent) apart from chunk reads (2). Before, both
+  shared two slots and each blocked up to the 30 s read bound, so a listing with unreachable photos
+  timed out one pair at a time.
+* **One manifest read per asset** is shared by all variants requested at once.
+* **Negative cache:** an asset whose manifest was not found is not asked for again for 10 s, unless
+  the person presses Try again.
+* The **30 s media read bound** is kept: the one 31 s stall measured (a request to a provider that
+  had just stopped) is bounded by it, and the guest sees "Taking longer than expected" at 10 s.
+  Shortening it was not measured to help and would cut off slow but successful reads of large
+  variants.

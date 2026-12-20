@@ -46,7 +46,28 @@ ExecStart=/usr/bin/node /opt/holohomes/unyt/devnet/network-node.ts media-provide
 Environment=HOLOCHAIN_BIN=/opt/holochain-0.7.1/bin/holochain
 Restart=on-failure
 MemoryMax=2G
+# Signal only node, which stops its conductor cleanly (SIGINT); see "Stopping".
+KillMode=mixed
+TimeoutStopSec=30
 ```
+
+### Stopping
+
+Stop the provider by signalling the `network-node.ts` process (SIGINT or SIGTERM), not the
+`holochain` process. It stops its conductor with SIGINT, the only signal on which Holochain 0.7.1
+shuts down cleanly, and waits up to 15 s. A conductor killed with SIGTERM or SIGKILL leaves its
+peers holding a dead address, and they spend connect (22 s) and request (60 s) timeouts on it
+(docs/RESTART_RECOVERY.md, "Stop signal"). systemd's default `KillMode=control-group` sends SIGTERM to
+every process in the unit at once, the conductor included; `KillMode=mixed` signals only the main
+process and kills the rest only after `TimeoutStopSec`.
+
+### After a restart
+
+A restarted provider joins under a **new address** and at an **empty storage arc**: until a gossip
+round with another holder widens its arc again it is not asked for photographs. With a second
+provider online it was an authority again as soon as its address was known (about 3 s after
+start, 5 of 5); with a single provider and nobody else online, 96–168 s were measured earlier
+(docs/MULTI_PROVIDER_AVAILABILITY.md). `ready` in the status file does not yet report the arc.
 
 ## Readiness and storage reporting
 
@@ -93,8 +114,11 @@ machine. Running a separate provider machine (above) keeps them fully separate.
   full-arc holder (docs/MEDIA_BENCHMARKS.md). When a host removes a photograph from a listing, its
   chunks are **not** deleted from the media DNA or from providers
   (docs/GALLERY_MUTATION_ARCHITECTURE.md).
-* **Cold start after a restart** takes time to be found again; see docs/STANDALONE_MEDIA_VERIFICATION.md
-  ("Provider restart delay") for the measured stages.
+* **Cold start after a restart** takes time to be found again unless another holder is online; see
+  "After a restart" above and docs/STANDALONE_MEDIA_VERIFICATION.md ("Provider restart delay").
+* **Run two providers.** With two independent providers, losing one abruptly did not interrupt
+  retrieval for new participants in 5 of 5 trials (docs/MULTI_PROVIDER_AVAILABILITY.md). It is still
+  not a guarantee: nothing enforces that either keeps its copy.
 * **Public content.** Providers serve to anyone on the network. Only publish what may be public; the
   browser pipeline strips metadata, but the image itself is public.
 * **Experimental DNA.** The media DNA is experimental (`release/experimental/shared-media-dna-identity.json`)
