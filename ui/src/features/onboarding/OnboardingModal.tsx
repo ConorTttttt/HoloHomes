@@ -147,6 +147,8 @@ export function OnboardingModal({
   const [refreshingLedger, setRefreshingLedger] = useState(false);
 
   const prevOpenRef = useRef(false);
+  /** Whether this opening of the wizard has already offered the launcher's preloaded invitation. */
+  const preloadAppliedRef = useRef(false);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const stepRef = useRef<OnboardingStepNumber>(step);
   stepRef.current = step;
@@ -172,11 +174,15 @@ export function OnboardingModal({
       if (connection.displayName) {
         setDisplayNameInput(connection.displayName);
       }
-      if (connection.preloadedInvite && !rawInvite) {
-        setRawInvite(connection.preloadedInvite.rawJson);
-        setInviteReport(connection.preloadedInvite.validation);
-      }
+      preloadAppliedRef.current = false;
       closeBtnRef.current?.focus();
+    }
+    // An invitation the launcher preloaded (desktop --invite) is offered once per opening, also when
+    // the launcher's status arrives after the wizard opened (it did for the second demo window).
+    if (connection.preloadedInvite && !preloadAppliedRef.current && !rawInvite) {
+      preloadAppliedRef.current = true;
+      setRawInvite(connection.preloadedInvite.rawJson);
+      setInviteReport(connection.preloadedInvite.validation);
     }
   }, [
     open,
