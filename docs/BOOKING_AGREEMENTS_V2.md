@@ -57,10 +57,11 @@ version would become part of the DNA), so it checks a **band**: the instant must
 `[date 00:00 UTC − 14 h, date 00:00 UTC + 36 h)`, which contains every local time of that date in
 every zone (UTC−12 to UTC+14). Every honest coordinator recomputes the exact instant from the
 policy (`stay_instants` in `policy.rs`) when it requests. The host's terms must use the guest's
-signed instants, so a host cannot shorten the guest's window. *(Not implemented: a reader-side
-flag when a request's signed instants disagree with the policy. A guest using a modified
+signed instants, so a host cannot shorten the guest's window. A reader whose instants disagree
+with the policy revision the request names sees it in the projection's `problems` ("the request's
+arrival or departure instant differs from its policy's local times"). A guest using a modified
 coordinator can only sign instants inside the band, and only shortens or lengthens their own
-window.)*
+window.
 
 Daylight saving: a local time that does not exist (spring forward) moves forward by the gap; an
 ambiguous local time (fall back) takes the earlier instant. Both are unit-tested
