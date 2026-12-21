@@ -52,7 +52,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { encodeHashToBase64, getSigningCredentials, type AgentPubKey, type AppInfo, type CellId } from '@holochain/client';
 import { cellIdForRole, connectApp, installApp, startBootstrap, startLocalConductor, type BootstrapServer, type LocalConductor } from '../lib/conductor.ts';
-import { HH_ROLE, HoloHomesClient, type EscrowService } from '../lib/escrow.ts';
+import { ESCROW_TEMPLATE_V2_TITLE, HH_ROLE, HoloHomesClient, type EscrowService } from '../lib/escrow.ts';
 import { executorLoop } from '../lib/executor-loop.ts';
 import { holohomesTemplate, UNYT_DIR, UNYT_HAPP } from '../lib/library.ts';
 import { HHT_UNITS, setupTestNetwork } from '../lib/network.ts';
@@ -276,7 +276,7 @@ async function operator() {
     await retry('executor credit check', () => opsUnyt.initiateCreditCheck(), 120, 500);
     const hhInfo = await installApp(admin, { appId: 'holohomes-holohomes-ops', happPath: release.happ, agentKey: ops.key, networkSeed, seedRoles: [HH_ROLE] });
     const opsHh = new HoloHomesClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
-    const codeTemplate = b64(await retry('publish escrow template', () => opsUnyt.createCodeTemplate(holohomesTemplate('holohomes_booking_escrow').codeTemplate), 60, 1000));
+    const codeTemplate = b64(await retry('publish escrow template', () => opsUnyt.createCodeTemplate(holohomesTemplate(ESCROW_TEMPLATE_V2_TITLE).codeTemplate), 60, 1000));
     const unytDnaHash = b64(cellIdForRole(unytInfo, UNYT_ROLE)[0]);
     const escrowServices: Record<string, B64> = {};
     for (const unit of HHT_UNITS) {
@@ -291,6 +291,8 @@ async function operator() {
         service_fee: SERVICE_FEE,
         deposit_nights: DEPOSIT_NIGHTS,
         test_network: true,
+        // Booking agreements v2: this DNA only accepts v2 terms, which need a v2 service.
+        escrow_version: 2,
       };
       const record = (await opsHh.publishEscrowService(service)) as { signed_action: { hashed: { hash: Uint8Array } } };
       escrowServices[unit.fiat] = b64(record.signed_action.hashed.hash);

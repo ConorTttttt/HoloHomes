@@ -11,6 +11,7 @@ import { BOOKING_STATUSES, ESCROW_OUTCOMES, PAYMENT_STATUSES } from '../../lib/e
 const repo = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
 const PAYMENT_RS = repo('dnas/rentals/zomes/coordinator/rentals/src/payment.rs');
 const RHAI = repo('unyt/templates/holohomes_booking_escrow/execution_code.rhai');
+const RHAI_V2 = repo('unyt/templates/holohomes_booking_escrow_v2/execution_code.rhai');
 const INTEGRITY_PAYMENT_RS = repo('dnas/rentals/zomes/integrity/rentals/src/payment.rs');
 
 /** The variant names of `pub enum <name> { ... }` in Rust source (unit variants, doc comments skipped). */
@@ -31,12 +32,20 @@ test('PaymentStatus and BookingStatus mirror the coordinator enums exactly', () 
   assert.deepEqual([...BOOKING_STATUSES], rustEnumVariants(PAYMENT_RS, 'BookingStatus'));
 });
 
-test('EscrowOutcome lists exactly the outcomes the escrow script can report', () => {
+const scriptOutcomes = (script: string) => {
   const fromScript = new Set<string>();
-  for (const m of RHAI.matchAll(/outcome = (?:if [^{]+\{ "([a-z_]+)" \} else \{ "([a-z_]+)" \}|"([a-z_]+)")/g)) {
+  for (const m of script.matchAll(/outcome = (?:if [^{]+\{ "([a-z_]+)" \} else \{ "([a-z_]+)" \}|"([a-z_]+)")/g)) {
     for (const o of m.slice(1)) if (o) fromScript.add(o);
   }
-  assert.deepEqual([...fromScript].sort(), [...ESCROW_OUTCOMES].sort());
+  return fromScript;
+};
+
+test('EscrowOutcome lists exactly the outcomes the escrow scripts (v1 and v2) can report', () => {
+  const v1 = scriptOutcomes(RHAI);
+  const v2 = scriptOutcomes(RHAI_V2);
+  assert.deepEqual([...new Set([...v1, ...v2])].sort(), [...ESCROW_OUTCOMES].sort());
+  // The v1 script's outcomes are exactly Alpha 1.3's; v2 adds the deposit-inspection ones.
+  assert.deepEqual([...v1].sort(), [...ESCROW_OUTCOMES].slice(0, 11).sort());
 });
 
 test('integrity validation accepts exactly the outcomes the escrow script reports', () => {

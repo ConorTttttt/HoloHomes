@@ -130,7 +130,8 @@ export interface QuoteV2 {
   /** Exact arrival/departure instants in the property's zone; null without a policy. */
   check_in_at: number | null;
   check_out_at: number | null;
-  money: MoneyBreakdownV2;
+  /** Null when the stay cannot be priced (see `problems`, e.g. POLICY_REQUIRED or ESCROW_TEMPLATE). */
+  money: MoneyBreakdownV2 | null;
   /** The full refund deadline if accepted now. Already passed → `free_cancellation_available` false. */
   free_cancellation_until: number | null;
   free_cancellation_available: boolean;
@@ -344,13 +345,23 @@ export interface ZomeFunctionsV2 {
   get_booking_projection: { input: string /* request_hash */; output: BookingProjectionV2 | null };
   list_booking_projections: { input: { role: 'Guest' | 'Host' }; output: BookingProjectionV2[] };
   /** Host: accept now (escrow chosen from the policy). Refused with an ErrorCode when impossible. */
-  accept_booking_v2: { input: { request_hash: string; escrow_service_hash: string | null }; output: { response_hash: string; terms_hash: string | null } };
+  accept_booking_v2: {
+    input: { request_hash: string; escrow_service_hash: string | null; note?: string };
+    /** `terms` is the signed PaymentTerms (with `v2`); null for a NoEscrow policy. */
+    output: { response_hash: string; terms_hash: string | null; terms: unknown | null };
+  };
   /** Guest: sign changed terms the host proposed. */
   reconfirm_terms: { input: { request_hash: string; policy_revision: string; accepted_total: string }; output: string };
   publish_promotion: { input: OfferTerms; output: string };
   /** Host: sign a private offer for one guest and send it through the encrypted conversation. */
   send_private_offer: { input: { terms: OfferTerms; request_hash: string | null }; output: { terms: OfferTerms; signature: string } };
-  list_my_private_offers: { input: null; output: { terms: OfferTerms; signature: string; from: string }[] };
+  /** Public promotions linked from a listing: `[promotion_hash, terms]`. */
+  get_listing_promotions: { input: string /* listing_hash */; output: [string, OfferTerms][] };
+  /**
+   * Guest: the private offers sent to me in my encrypted conversations, signature-checked and
+   * addressed to my agent key, newest first. Pass one as `OfferRef.Private` to quote/request.
+   */
+  list_my_private_offers: { input: null; output: { terms: OfferTerms; signature: string; from: string; offer_id: string; received_at: number }[] };
   /** Host: auto-accept and deliver due arrival info. Call on every poll while online. */
   process_host_duties: { input: null; output: { accepted: string[]; left_for_host: string[]; arrival_delivered: string[] } };
 }
@@ -386,6 +397,9 @@ export const ERROR_CODES = {
   NOT_CONFIRMED: 'Check-in and check-out need a confirmed booking.',
   CANCEL_AFTER_ARRIVAL: 'The stay has started; use checkout (or a dispute) instead of cancelling.',
   CANCEL_DURING_DISPUTE: 'A dispute is open; the executor\'s resolution decides the money.',
+  ARRIVAL_BAND: 'An arrival or departure time must be a local time on its calendar date.',
+  ESCROW_TEMPLATE: 'This escrow service runs a different escrow template than these terms (v2 terms need a version-2 service).',
+  QUOTE_INCONSISTENT: 'The price breakdown contradicts the signed terms; nothing can be paid against it.',
   CLAIM_TOO_LARGE: 'A claim cannot exceed the security deposit.',
   INSPECTION_OVER: 'The inspection period has ended; the deposit is returned to the guest.',
   ALREADY_DONE: 'This has already been done.',

@@ -36,7 +36,7 @@ import {
   type BootstrapServer,
   type LocalConductor,
 } from './conductor.ts';
-import { HH_ROLE, HoloHomesClient, type EscrowService } from './escrow.ts';
+import { ESCROW_TEMPLATE_V2_TITLE, HH_ROLE, HoloHomesClient, type EscrowService } from './escrow.ts';
 import { holohomesTemplate, UNYT_DIR, UNYT_HAPP } from './library.ts';
 import { HHT_UNITS, setupTestNetwork, type EscrowFiat, type NetworkSetup } from './network.ts';
 import { DEPOSIT_NIGHTS, HOLOHOMES_HAPP, retry, SERVICE_FEE, sleep, type Participant } from './stack.ts';
@@ -288,7 +288,7 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
     const guest = await addParticipantOn(guestNode, 'guest');
 
     // The executor authors the escrow template (Unyt) and its services (HoloHomes).
-    const template = holohomesTemplate('holohomes_booking_escrow');
+    const template = holohomesTemplate(ESCROW_TEMPLATE_V2_TITLE);
     const codeTemplate = b64(await retry('publish escrow template', () => ops.unyt.createCodeTemplate(template.codeTemplate), 60, 1000));
     const services = {} as Topology['services'];
     for (const unit of HHT_UNITS) {
@@ -303,6 +303,8 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
         service_fee: SERVICE_FEE,
         deposit_nights: DEPOSIT_NIGHTS,
         test_network: true,
+        // Booking agreements v2: this DNA only accepts v2 terms, which need a v2 service.
+        escrow_version: 2,
       };
       const record = (await retry(`publish ${unit.currency} escrow service`, () => ops.hh.publishEscrowService(service), 60, 1000)) as {
         signed_action: { hashed: { hash: Uint8Array } };
