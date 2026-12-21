@@ -5,25 +5,42 @@ import { useEffect, useRef, useState } from 'react';
 import { CompareGallery } from './CompareGallery';
 import { PropertyNote } from './PropertyNote';
 import { useEscrowQuote } from '../unyt/EscrowQuote';
-import type {
-  ActionHash,
-  ListingMatch,
-  ListingPhoto,
-  ListingReviews,
-} from '../adapters/HoloHomesAdapter';
+import type { ActionHash, ListingMatch, ListingPhoto, ListingReviews } from '../adapters/HoloHomesAdapter';
 
 type Stay = { checkIn: number | null; checkOut: number | null; guests: number };
 
-function EscrowCost({item, stay}: {item: ListingMatch; stay: Stay}) {
-  const { state } = useEscrowQuote(item.listing_hash, item.listing.extras?.price_currency ?? 'GBP', stay.checkIn, stay.checkOut, stay.guests);
-  if (state.kind !== 'ready') return <p>{!stay.checkIn ? 'Select exact dates to check escrow and deposit.' :
-    state.kind === 'loading' ? 'Checking escrow…' : 'Escrow and deposit unconfirmed. Check the accepted terms.'}</p>;
+function EscrowCost({ item, stay }: { item: ListingMatch; stay: Stay }) {
+  const { state } = useEscrowQuote(
+    item.listing_hash,
+    item.listing.extras?.price_currency ?? 'GBP',
+    stay.checkIn,
+    stay.checkOut,
+    stay.guests,
+  );
+  if (state.kind !== 'ready')
+    return (
+      <p>
+        {!stay.checkIn
+          ? 'Select exact dates to check escrow and deposit.'
+          : state.kind === 'loading'
+            ? 'Checking escrow…'
+            : 'Escrow and deposit unconfirmed. Check the accepted terms.'}
+      </p>
+    );
   const q = state.quote;
-  return <div className="space-y-1 tabular-nums">
-    <strong>Total if escrow applies · {q.total} {q.currency}</strong>
-    <p>Stay {q.accommodation} · fee {q.service_fee}</p>
-    <p>Refundable deposit {q.deposit} {q.currency}</p>
-  </div>;
+  return (
+    <div className="space-y-1 tabular-nums">
+      <strong>
+        Total if escrow applies · {q.total} {q.currency}
+      </strong>
+      <p>
+        Stay {q.accommodation} · fee {q.service_fee}
+      </p>
+      <p>
+        Refundable deposit {q.deposit} {q.currency}
+      </p>
+    </div>
+  );
 }
 
 type CompareModalProps = Stay & {
@@ -41,7 +58,10 @@ type CompareModalProps = Stay & {
 };
 
 export function CompareModal({
-  agent, checkIn, checkOut, guests,
+  agent,
+  checkIn,
+  checkOut,
+  guests,
   open,
   items,
   photosByHash,
@@ -62,12 +82,15 @@ export function CompareModal({
   }, [visible]);
   if (!visible) return null;
 
-  const allAmenities = Array.from(
-    new Set(items.flatMap((item) => item.listing.extras?.amenities ?? [])),
-  ).sort();
+  const allAmenities = Array.from(new Set(items.flatMap((item) => item.listing.extras?.amenities ?? []))).sort();
 
   return (
-    <dialog ref={dialog} onCancel={e => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="compare-modal-title"
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      aria-labelledby="compare-modal-title"
       className="fixed inset-0 m-auto w-full max-w-5xl bg-transparent p-3 backdrop:bg-[#2B2320]/50"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -84,7 +107,8 @@ export function CompareModal({
               Compare Stays Side by Side
             </h2>
             <p className="mt-0.5 text-xs text-[#6B625C] tabular-nums">
-              {nights} {nights === 1 ? 'night' : 'nights'} · Stay estimates include cleaning. Hosts confirm escrow at acceptance.
+              {nights} {nights === 1 ? 'night' : 'nights'} · Stay estimates include cleaning. Hosts confirm escrow
+              at acceptance.
             </p>
           </div>
           <button
@@ -103,19 +127,18 @@ export function CompareModal({
             <table className="w-full min-w-[540px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[#E8E2D9] align-top">
-                  <th className="w-36 pb-4 pr-3 text-xs font-semibold text-[#6B625C]">
-                    Property
-                  </th>
+                  <th className="w-36 pb-4 pr-3 text-xs font-semibold text-[#6B625C]">Property</th>
                   {items.map((item) => {
                     const hash = item.listing_hash;
                     return (
-                      <th
-                        key={item.listing_hash}
-                        className="min-w-[165px] pb-4 px-2.5 font-normal"
-                      >
+                      <th key={item.listing_hash} className="min-w-[165px] pb-4 px-2.5 font-normal">
                         <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#EFECE5]">
-                          <CompareGallery title={item.listing.title} photos={photosByHash[hash] ?? []}
-                            index={indices[hash] ?? 0} select={next => setIndices(prev => ({...prev, [hash]: next}))} />
+                          <CompareGallery
+                            title={item.listing.title}
+                            photos={photosByHash[hash] ?? []}
+                            index={indices[hash] ?? 0}
+                            select={(next) => setIndices((prev) => ({ ...prev, [hash]: next }))}
+                          />
                           <button
                             type="button"
                             onClick={() => onRemove(item.listing_hash)}
@@ -165,7 +188,11 @@ export function CompareModal({
                         </div>
                         {(isHf || effCurr !== pricing.currency) && (
                           <div className="text-[11px] text-[#6B625C]">
-                            ≈ {isHf ? formatHfAmount(pricing.totalHf!, {isEstimate:true}) : formatMoney(pricing.total, pricing.currency, effCurr)} estimate
+                            ≈{' '}
+                            {isHf
+                              ? formatHfAmount(pricing.totalHf!, { isEstimate: true })
+                              : formatMoney(pricing.total, pricing.currency, effCurr)}{' '}
+                            estimate
                           </div>
                         )}
                         {pricing.discountLabel && (
@@ -180,15 +207,19 @@ export function CompareModal({
 
                 <tr>
                   <th scope="row">Escrow &amp; deposit</th>
-                  {items.map(item => <td key={item.listing_hash} className="px-2.5 py-3">
-                    <EscrowCost item={item} stay={{checkIn, checkOut, guests}} />
-                  </td>)}
+                  {items.map((item) => (
+                    <td key={item.listing_hash} className="px-2.5 py-3">
+                      <EscrowCost item={item} stay={{ checkIn, checkOut, guests }} />
+                    </td>
+                  ))}
                 </tr>
                 <tr>
                   <th scope="row">Private notes</th>
-                  {items.map(item => <td key={item.listing_hash} className="max-w-56 px-2.5 py-3">
-                    <PropertyNote agent={agent} listing={item.listing_hash} readOnly />
-                  </td>)}
+                  {items.map((item) => (
+                    <td key={item.listing_hash} className="max-w-56 px-2.5 py-3">
+                      <PropertyNote agent={agent} listing={item.listing_hash} readOnly />
+                    </td>
+                  ))}
                 </tr>
                 {/* Payment Options */}
                 <tr>
@@ -213,24 +244,15 @@ export function CompareModal({
                   <td className="py-3.5 pr-3 font-semibold text-[#231D1A]">Rating & Trust</td>
                   {items.map((item) => {
                     const revSummary = reviewsByHash[item.listing_hash]?.summary;
-                    const hostVerified = Boolean(
-                      hostVerifiedMap[item.record.signed_action.hashed.content.author],
-                    );
+                    const hostVerified = Boolean(hostVerifiedMap[item.record.signed_action.hashed.content.author]);
                     return (
                       <td key={item.listing_hash} className="px-2.5 py-3.5 tabular-nums">
                         <div className="inline-flex items-center gap-1 font-semibold text-[#231D1A]">
-                          <Star
-                            className="h-3.5 w-3.5 fill-[#D97706] text-[#D97706]"
-                            aria-hidden="true"
-                          />
+                          <Star className="h-3.5 w-3.5 fill-[#D97706] text-[#D97706]" aria-hidden="true" />
                           <span>
-                            {item.rating.average_rating !== null
-                              ? item.rating.average_rating.toFixed(1)
-                              : 'New'}
+                            {item.rating.average_rating !== null ? item.rating.average_rating.toFixed(1) : 'New'}
                           </span>
-                          <span className="font-normal text-[#6B625C]">
-                            ({item.rating.review_count})
-                          </span>
+                          <span className="font-normal text-[#6B625C]">({item.rating.review_count})</span>
                         </div>
                         <div className="mt-1 text-[11px] text-[#1F6E4A]">
                           {revSummary?.verified_review_count ?? 0} verified{' '}
