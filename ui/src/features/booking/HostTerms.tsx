@@ -292,12 +292,14 @@ export function Preferences({ adapter, listing, currency }: Props & { currency: 
                   let draft = policy;
                   if (draft.payment === 'NoEscrow')
                     draft = { ...policy, security_deposit: '0', escrow_service: null };
-                  else if (!draft.escrow_service && draft.acceptance !== 'Manual') {
+                  else if (!draft.escrow_service) {
                     const session = await getEscrowSession();
                     const service = session && escrowServiceFor(session.services, currency);
-                    if (!service)
+                    if (service) {
+                      draft = { ...policy, escrow_service: b64(service.service_hash) };
+                    } else if (draft.acceptance !== 'Manual') {
                       return setResult('Connect a compatible escrow service to enable automatic acceptance.');
-                    draft = { ...policy, escrow_service: b64(service.service_hash) };
+                    }
                   }
                   const next = await api.set_booking_policy(draft);
                   setPolicy(next.policy);

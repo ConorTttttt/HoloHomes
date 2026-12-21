@@ -98,6 +98,30 @@ function headline(
   if (lc?.status === 'CancellationPending') {
     return { tone: 'wait', title: 'Cancellation pending', body: statusExplanation(lc, viewer) };
   }
+  if (lc?.status === 'PaymentReconciling') {
+    return { tone: 'wait', title: 'Checking payment window', body: statusExplanation(lc, viewer) };
+  }
+  if (lc?.status === 'InspectionPending') {
+    return {
+      tone: 'wait',
+      title: viewer === 'guest' ? 'Stay complete: deposit in inspection' : 'Inspect deposit',
+      body: statusExplanation(lc, viewer),
+    };
+  }
+  if (lc?.status === 'DepositClaimed') {
+    return {
+      tone: 'action',
+      title: viewer === 'guest' ? 'Deposit claim awaiting response' : 'Deposit claim pending',
+      body: statusExplanation(lc, viewer),
+    };
+  }
+  if (lc?.status === 'DepositDisputed') {
+    return {
+      tone: 'bad',
+      title: 'Deposit claim disputed',
+      body: statusExplanation(lc, viewer),
+    };
+  }
   if (lc?.status === 'AwaitingPayment' && lc.awaiting_executor && s.payment_status === 'PaymentFailed') {
     return { tone: 'wait', title: 'Payment deadline passed', body: statusExplanation(lc, viewer) };
   }
@@ -134,8 +158,20 @@ function headline(
         : { tone: 'bad', title: "The guest's payment could not be locked", body: failure ?? 'The escrow refused it.' };
     case 'FundsLocked':
       return viewer === 'guest'
-        ? { tone: 'good', title: 'Payment confirmed: your payment is locked', body: `After your stay, press Check out. The host then receives ${HHT(t.accommodation)} and your ${HHT(t.deposit)} deposit comes back to you.` }
-        : { tone: 'good', title: `Confirmed: ${HHT(t.total)} is locked for this stay`, body: `You receive ${HHT(t.accommodation)} when the guest checks out, or once ${when(t.host_settle_after)} has passed after you check them out.` };
+        ? {
+            tone: 'good',
+            title: 'Payment confirmed: your payment is locked',
+            body: isV2Terms(t)
+              ? `After your stay, press Check out. The host then receives ${HHT(t.v2.host_payout)} (${HHT(t.service_fee)} service fee from host earnings) and your ${HHT(t.deposit)} deposit remains held for the 24 h inspection window.`
+              : `After your stay, press Check out. The host then receives ${HHT(t.accommodation)} and your ${HHT(t.deposit)} deposit comes back to you.`,
+          }
+        : {
+            tone: 'good',
+            title: `Confirmed: ${HHT(t.total)} is locked for this stay`,
+            body: isV2Terms(t)
+              ? `You receive ${HHT(t.v2.host_payout)} net (${HHT(t.accommodation)} stay minus ${HHT(t.service_fee)} service fee) when the guest checks out, or once ${when(t.host_settle_after)} has passed after you check them out.`
+              : `You receive ${HHT(t.accommodation)} when the guest checks out, or once ${when(t.host_settle_after)} has passed after you check them out.`,
+          };
     case 'SettlementPending':
       return { tone: 'wait', title: 'Settlement in progress', body: 'The escrow executor is paying everyone out.' };
     case 'Disputed':
@@ -592,7 +628,13 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         <details className="mt-2 rounded-lg border border-[#E8E2D9] bg-white px-3 py-2 tabular-nums" data-testid="agreed-breakdown">
           <summary className="cursor-pointer font-semibold">Agreed price breakdown (fixed when the host accepted)</summary>
           <div className="mt-1.5">
-            <PriceBreakdownLines b={view.agreed_quote.breakdown} currency={t.currency} viewer={viewer} />
+            <PriceBreakdownLines
+              b={view.agreed_quote.breakdown}
+              currency={t.currency}
+              viewer={viewer}
+              feePayer={v2 ? 'Host' : 'Guest'}
+              hostPayout={v2 ? t.v2!.host_payout : undefined}
+            />
           </div>
         </details>
       ) : null}
