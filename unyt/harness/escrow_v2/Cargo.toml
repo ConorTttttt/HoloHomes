@@ -1,0 +1,21 @@
+# Runs the HoloHomes escrow templates through the real Unyt Rhai engine (rave_engine), natively.
+# Its own workspace so it never joins the DNA build. `cargo test` here; see README.md.
+[package]
+name = "holohomes_escrow_harness"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+
+[dev-dependencies]
+rave_engine = "=0.13.0"
+hdi = "=0.8.1"
+serde_json = "1"
+rmp-serde = "1.3"
+# The same versions as the DNA's Cargo.lock (hdk 0.7.1 / hdi 0.8.1), so one holochain_wasmer_common.
+holo_hash = "=0.7.1"
+holochain_integrity_types = "=0.7.1"
+holochain_zome_types = "=0.7.1"

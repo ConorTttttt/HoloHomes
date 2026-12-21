@@ -1,11 +1,17 @@
+#[cfg(test)]
+mod agreement_vectors;
 pub mod arrival;
 pub mod booking;
+pub mod bookings_v2;
 pub mod lifecycle;
 pub mod listing;
 pub mod message;
+pub mod offers;
 pub mod payment;
 pub mod photo;
+pub mod policy;
 pub mod pricing;
+pub mod projection;
 pub mod review;
 pub mod search;
 
@@ -20,6 +26,8 @@ pub fn init() -> ExternResult<InitCallbackResult> {
     // Lets the other participant of a private conversation hint this conductor to sync. The
     // hint carries hashes only; messages are fetched and verified from the DHT.
     message::grant_remote_signals()?;
+    // v2: lets a guest's conductor ask this one to apply its own automatic-acceptance policy.
+    bookings_v2::grant_auto_accept()?;
     Ok(InitCallbackResult::Pass)
 }
 

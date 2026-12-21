@@ -406,6 +406,108 @@ pub struct AgreedQuote {
     /// The listing revision (create or update action) the price was read from.
     pub listing_revision: ActionHash,
     pub breakdown: PriceBreakdown,
+    /// v2 terms (booking agreements v2): the offer applied after the automatic discount, the
+    /// policy revision the deposit came from, and the host-side fee split. `None` on v1 quotes.
+    #[serde(default)]
+    pub v2: Option<QuoteV2Part>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfferKind {
+    Promotion,
+    Private,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct AppliedOffer {
+    /// The promotion's hash, or the hex hash of a private offer's signed terms.
+    pub offer_id: String,
+    pub kind: OfferKind,
+    pub title: String,
+    pub discount: OfferDiscount,
+    pub amount: String,
+}
+
+/// The v2 part of an agreed quote.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct QuoteV2Part {
+    pub policy_revision: ActionHash,
+    pub automatic_discount: String,
+    pub offer: Option<AppliedOffer>,
+    /// accommodation + deposit: what the guest pays.
+    pub guest_total: String,
+    /// accommodation − service fee: what the host receives on a completed stay.
+    pub host_payout: String,
+}
+
+/// The offer to apply to a v2 quote.
+pub struct OfferInput<'a> {
+    pub terms: &'a OfferTerms,
+    pub offer_id: String,
+    pub kind: OfferKind,
+}
+
+/// The v2 price: `price_stay` for the nights, cleaning fee and the one automatic discount; then
+/// the offer on the discounted accommodation (percent half-up to the cent, fixed capped so the
+/// accommodation stays above the fee); the policy's deposit; the fee paid by the host.
+/// Stacking: at most one automatic discount and one offer.
+pub fn price_stay_v2(
+    rules: &PriceRules,
+    check_in: Timestamp,
+    check_out: Timestamp,
+    service_fee: &str,
+    late_cancel_host_bps: i128,
+    deposit: i128,
+    policy_revision: &ActionHash,
+    offer: Option<OfferInput>,
+) -> Result<(PriceBreakdown, QuoteV2Part), String> {
+    let (mut b, a) = price_stay(rules, check_in, check_out, 0, "0", late_cancel_host_bps)?;
+    let fee = parse_amount(service_fee)?;
+    let automatic = b.discount.as_ref().map_or(Ok(0), |d| parse_amount(&d.amount))?;
+    let applied = match offer {
+        None => None,
+        Some(o) => {
+            let amount = match &o.terms.discount {
+                OfferDiscount::Percent(p) => percent_of(a.discounted_accommodation, *p)?,
+                OfferDiscount::Fixed(x) => parse_amount(x)?,
+            };
+            // Never below the fee the host pays from it.
+            let room = a.discounted_accommodation + a.cleaning_fee - fee - 1;
+            let amount = amount.min(a.discounted_accommodation).min(room.max(0));
+            Some((amount, o))
+        }
+    };
+    let offer_amount = applied.as_ref().map_or(0, |(x, _)| *x);
+    let discounted = a.discounted_accommodation - offer_amount;
+    let accommodation = discounted + a.cleaning_fee;
+    if accommodation <= fee {
+        return Err("This stay's accommodation does not cover the HoloHomes service fee".into());
+    }
+    let total = accommodation + deposit;
+    let late = discounted * late_cancel_host_bps / 10_000;
+    b.discounted_accommodation = format_amount(discounted);
+    b.host_accommodation = format_amount(accommodation);
+    b.deposit = format_amount(deposit);
+    b.service_fee = format_amount(fee);
+    b.total = format_amount(total);
+    b.fee_receiver_payout = format_amount(fee);
+    b.late_cancel_host_payout = format_amount(late);
+    Ok((
+        b,
+        QuoteV2Part {
+            policy_revision: policy_revision.clone(),
+            automatic_discount: format_amount(automatic),
+            offer: applied.map(|(amount, o)| AppliedOffer {
+                offer_id: o.offer_id,
+                kind: o.kind,
+                title: o.terms.title.clone(),
+                discount: o.terms.discount.clone(),
+                amount: format_amount(amount),
+            }),
+            guest_total: format_amount(total),
+            host_payout: format_amount(accommodation - fee),
+        },
+    ))
 }
 
 pub fn encode_quote_tag(quote: &AgreedQuote) -> ExternResult<LinkTag> {
@@ -464,7 +566,25 @@ pub fn agreed_quote_problems(
     }
     let amt = |s: &str| parse_amount(s).unwrap_or(-1);
     let parts = amt(&b.standard_amount) + amt(&b.weekend_amount) + amt(&b.custom_amount);
-    let discount = b.discount.as_ref().map_or(0, |d| amt(&d.amount));
+    let discount = b.discount.as_ref().map_or(0, |d| amt(&d.amount))
+        + quote.v2.as_ref().and_then(|v| v.offer.as_ref()).map_or(0, |o| amt(&o.amount));
+    match (&terms.v2, &quote.v2) {
+        (Some(t2), Some(q2)) => {
+            if t2.policy_revision != q2.policy_revision {
+                problems.push("the quote's policy revision differs from the terms'".into());
+            }
+            if amt(&q2.guest_total) != amt(&terms.total) || amt(&q2.host_payout) != amt(&t2.host_payout) {
+                problems.push("the quote's guest total or host payout differs from the signed terms".into());
+            }
+            if amt(&q2.guest_total) != amt(&b.host_accommodation) + amt(&b.deposit)
+                || amt(&q2.host_payout) != amt(&b.host_accommodation) - amt(&b.service_fee)
+            {
+                problems.push("the v2 quote does not put the fee on the host".into());
+            }
+        }
+        (None, None) => {}
+        _ => problems.push("the quote and the terms follow different agreement versions".into()),
+    }
     if parts != amt(&b.accommodation_subtotal)
         || amt(&b.accommodation_subtotal) - discount != amt(&b.discounted_accommodation)
         || amt(&b.discounted_accommodation) + amt(&b.cleaning_fee) != amt(&b.host_accommodation)
@@ -586,6 +706,7 @@ mod tests {
             listing_hash: hash.clone(),
             listing_revision: hash,
             breakdown,
+            v2: None,
         };
         let tag = encode_quote_tag(&quote).unwrap();
         assert!(tag.0.len() < 1000, "quote tag is {} bytes", tag.0.len());

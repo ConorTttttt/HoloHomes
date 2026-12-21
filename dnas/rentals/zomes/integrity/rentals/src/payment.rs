@@ -175,6 +175,11 @@ pub struct EscrowService {
     pub deposit_nights: u32,
     /// True for a test network whose credits have no real monetary value.
     pub test_network: bool,
+    /// Which escrow template `code_template` is: 0 or 1 = `holohomes_booking_escrow` (v1 terms),
+    /// 2 = `holohomes_booking_escrow_v2` (booking agreements v2). Absent in services written
+    /// before v2, which read as 0. v2 terms are only valid against a version-2 service.
+    #[serde(default)]
+    pub escrow_version: u8,
 }
 
 /// The host's financial terms for an accepted booking. Immutable once written.
@@ -205,6 +210,18 @@ pub struct PaymentTerms {
     /// available. See [`PriceReference`].
     #[serde(default)]
     pub price_reference: Option<PriceReference>,
+    /// v2 terms (docs/BOOKING_AGREEMENTS_V2.md): the host pays the fee, the deadlines follow the
+    /// guest-signed arrival instant, the deposit is held through an inspection period. `None`
+    /// marks v1 terms (Alpha 1.3 and earlier), which keep their meaning but are refused on this DNA.
+    #[serde(default)]
+    pub v2: Option<crate::TermsV2>,
+}
+
+impl PaymentTerms {
+    /// 1 for Alpha 1.3 terms (the guest pays the fee), 2 for booking agreements v2.
+    pub fn terms_version(&self) -> u8 {
+        if self.v2.is_some() { 2 } else { 1 }
+    }
 }
 
 /// DEMO PRICING: what the booking total was worth in HoloFuel terms when the host accepted,
@@ -263,9 +280,17 @@ pub enum BookingEventKind {
     },
     /// Executor: an execution it attempted was refused or failed; nothing moved.
     ExecutionFailed { reason: String },
+    /// v2, guest or host: checkout, naming the check-in it follows.
+    CheckedOutV2 { checked_in: ActionHash },
+    /// v2, host: returns the whole deposit now (inspection done). Signalled to the escrow too.
+    DepositReleased,
+    /// v2, host: claims part or all of the deposit before the inspection ends.
+    DepositClaimed { amount: String, category: String },
+    /// v2, guest: accepts the host's deposit claim.
+    DepositClaimAccepted,
 }
 
-pub const ESCROW_OUTCOMES: [&str; 11] = [
+pub const ESCROW_OUTCOMES: [&str; 17] = [
     "locked",
     "expired",
     "cancelled_before_confirmation",
@@ -277,6 +302,12 @@ pub const ESCROW_OUTCOMES: [&str; 11] = [
     "dispute_resolved",
     "held",
     "late_payment_returned",
+    "accommodation_settled",
+    "deposit_released",
+    "deposit_claimed",
+    "deposit_claim_settled",
+    "deposit_disputed",
+    "deposit_dispute_resolved",
 ];
 
 #[hdk_entry_helper]
@@ -347,6 +378,7 @@ pub fn validate_escrow_service(service: &EscrowService) -> ExternResult<Validate
     );
     check!(parse_amount(&service.service_fee));
     reject_if!(service.deposit_nights > 30, "deposit_nights can be at most 30");
+    reject_if!(service.escrow_version > 2, "Unknown escrow template version");
     Ok(ValidateCallbackResult::Valid)
 }
 
@@ -387,6 +419,10 @@ pub fn validate_payment_terms(
         terms.currency != service.currency || terms.unit_index != service.unit_index,
         "Terms must use the escrow service's currency and unit"
     );
+    reject_if!(
+        terms.v2.is_some() != (service.escrow_version == 2),
+        "[ESCROW_TEMPLATE] v2 terms need a version-2 escrow service, and v1 terms a v1 one"
+    );
     if let Some(price) = &terms.price_reference {
         reject_if!(
             fiat_for_escrow_currency(&terms.currency) != Some(price.display_currency.as_str()),
@@ -401,24 +437,44 @@ pub fn validate_payment_terms(
     let late = check!(parse_amount(&terms.late_cancel_host_amount));
     reject_if!(accommodation <= 0, "The accommodation amount must be positive");
     reject_if!(
-        total != accommodation + deposit + service_fee,
-        "total must equal accommodation + deposit + service_fee"
-    );
-    reject_if!(
         service_fee != check!(parse_amount(&service.service_fee)),
         "The service fee must be the escrow service's fee"
     );
+    // This DNA (booking agreements v2) accepts v2 terms only; v1 terms keep their meaning on the
+    // Alpha 1.3 network and in every reader, but are never written here.
+    let Some(v2) = &terms.v2 else {
+        return Ok(ValidateCallbackResult::Invalid(
+            "[POLICY_REQUIRED] This network accepts booking agreements v2 terms only".into(),
+        ));
+    };
+    let _ = (deposit, total, late);
+    crate::validate_terms_v2(terms, v2, &request_record, &request, response_record.action().timestamp(), service_fee)
+}
+
+/// The v1 checks of `PaymentTerms` (Alpha 1.3), kept for reference and tests: the guest pays the
+/// fee and the deadlines follow `derive_terms`.
+pub fn validate_payment_terms_v1_amounts(
+    terms: &PaymentTerms,
+    request: &crate::BookingRequest,
+    accepted_at: Timestamp,
+    service_fee_of_service: i128,
+) -> ExternResult<ValidateCallbackResult> {
+    let accommodation = check!(parse_amount(&terms.accommodation));
+    let deposit = check!(parse_amount(&terms.deposit));
+    let service_fee = check!(parse_amount(&terms.service_fee));
+    let total = check!(parse_amount(&terms.total));
+    let late = check!(parse_amount(&terms.late_cancel_host_amount));
+    reject_if!(accommodation <= 0, "The accommodation amount must be positive");
+    reject_if!(
+        total != accommodation + deposit + service_fee,
+        "total must equal accommodation + deposit + service_fee"
+    );
+    reject_if!(service_fee != service_fee_of_service, "The service fee must be the escrow service's fee");
 
     let Some(policy) = escrow_policy(&terms.policy) else {
         return Ok(ValidateCallbackResult::Invalid(format!("Unknown escrow policy {:?}", terms.policy)));
     };
-    let derived = derive_terms(
-        policy,
-        request.check_in,
-        request.check_out,
-        response_record.action().timestamp(),
-        accommodation,
-    );
+    let derived = derive_terms(policy, request.check_in, request.check_out, accepted_at, accommodation);
     reject_if!(late != derived.late_cancel_host_amount, "late_cancel_host_amount does not follow {}", policy.id);
     reject_if!(
         terms.cancel_deadline != derived.cancel_deadline
@@ -442,6 +498,66 @@ pub fn validate_booking_event(
     let is_guest = request_record.action().author() == author;
     let is_host = terms_record.action().author() == author;
     let is_executor = &terms.executor == author;
+    let at = action.timestamp();
+
+    if let Some(v2) = &terms.v2 {
+        match &event.kind {
+            BookingEventKind::CheckedOut => {
+                return Ok(ValidateCallbackResult::Invalid(
+                    "[CHECK_OUT_BEFORE_CHECK_IN] v2 checkout names its check-in (CheckedOutV2)".into(),
+                ));
+            }
+            BookingEventKind::CheckedIn => {
+                reject_if!(
+                    at.as_micros() < v2.check_in_at.as_micros() - crate::EARLY_CHECK_IN_MICROS,
+                    "[CHECK_IN_TOO_EARLY] Check-in opens 12 hours before the arrival time"
+                );
+                reject_if!(at > v2.check_out_at, "The stay has ended; check-in is no longer possible");
+            }
+            BookingEventKind::CheckedOutV2 { checked_in } => {
+                reject_if!(!is_guest && !is_host, "Only the guest or the host can confirm check-out");
+                let (ci_record, ci) = check!(crate::must_get_booking_event(checked_in)?);
+                reject_if!(
+                    ci.request_hash != event.request_hash || ci.kind != BookingEventKind::CheckedIn,
+                    "[CHECK_OUT_BEFORE_CHECK_IN] A checkout names a check-in of the same booking"
+                );
+                reject_if!(ci_record.action().timestamp() > at, "[CHECK_OUT_BEFORE_CHECK_IN] Check in before checking out");
+                return Ok(ValidateCallbackResult::Valid);
+            }
+            BookingEventKind::DepositReleased => {
+                reject_if!(!is_host, "Only the host can release the deposit");
+                return Ok(ValidateCallbackResult::Valid);
+            }
+            BookingEventKind::DepositClaimed { amount, category } => {
+                reject_if!(!is_host, "Only the host can claim from the deposit");
+                let claim = check!(parse_amount(amount));
+                reject_if!(
+                    claim == 0 || claim > check!(parse_amount(&terms.deposit)),
+                    "[CLAIM_TOO_LARGE] A claim is more than 0 and at most the security deposit"
+                );
+                reject_if!(
+                    !crate::DEPOSIT_CLAIM_CATEGORIES.contains(&category.as_str()),
+                    "A claim's public category is one of {:?}; send the details privately",
+                    crate::DEPOSIT_CLAIM_CATEGORIES
+                );
+                reject_if!(at > v2.inspection_ends, "[INSPECTION_OVER] The inspection period has ended");
+                return Ok(ValidateCallbackResult::Valid);
+            }
+            BookingEventKind::DepositClaimAccepted => {
+                reject_if!(!is_guest, "Only the guest can accept a deposit claim");
+                return Ok(ValidateCallbackResult::Valid);
+            }
+            _ => {}
+        }
+    } else if matches!(
+        event.kind,
+        BookingEventKind::CheckedOutV2 { .. }
+            | BookingEventKind::DepositReleased
+            | BookingEventKind::DepositClaimed { .. }
+            | BookingEventKind::DepositClaimAccepted
+    ) {
+        return Ok(ValidateCallbackResult::Invalid("Deposit inspection events need v2 terms".into()));
+    }
 
     match &event.kind {
         BookingEventKind::PaymentAuthorised { unyt_agreement, unyt_spend } => {
@@ -480,6 +596,11 @@ pub fn validate_booking_event(
             reject_if!(!is_executor, "Only the booking's escrow executor can record a failed execution");
             reject_if!(reason.chars().count() > MAX_NOTE_CHARS, "Reasons are limited to {MAX_NOTE_CHARS} characters");
         }
+        // Handled above for v2 terms.
+        BookingEventKind::CheckedOutV2 { .. }
+        | BookingEventKind::DepositReleased
+        | BookingEventKind::DepositClaimed { .. }
+        | BookingEventKind::DepositClaimAccepted => {}
     }
     Ok(ValidateCallbackResult::Valid)
 }

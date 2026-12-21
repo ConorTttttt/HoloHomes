@@ -1,0 +1,25 @@
+{
+  "schema": "holohomes-dna-identity/1",
+  "experimental": true,
+  "comment": "EXPERIMENTAL DNA of branch feat/booking-agreements-v2 (Alpha 1.4 work): booking agreements v2, i.e. dynamic payment windows, host-paid service fee, disclosed booking policies, deposit inspection, signed private offers and automatic acceptance (docs/BOOKING_AGREEMENTS_V2.md), on top of the Alpha 1.3 private-messaging DNA. Not a release identity: it does not replace release/dna-identity.json, is never packaged (scripts/package-alpha.sh refuses it) and no network is migrated to it. Recorded by hand from a build with the canonical toolchain and configuration (scripts/build-happ.sh; scripts/release.mjs verify-dna reported no toolchain or configuration drift). The two-build reproducibility check (scripts/verify-reproducible.sh) was not run for this identity. Change it by hand only, for an intended integrity change on this branch.",
+  "dna": "rentals",
+  "dnaHash": "uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690",
+  "dnaVersion": "experimental-booking-agreements-v2-1",
+  "integrityZomes": {
+    "rentals_integrity": { "sha256": "ff7dbec8ae201305913084e24483e89a78c2e6a682771172822cc1df980e2973", "bytes": 3901637 },
+    "agent_linking_integrity": { "sha256": "084e4508996e628af1b154ed5b6d1ff1e22589c91a54035f8cc539689d888bc1", "bytes": 2280336 }
+  },
+  "toolchain": {
+    "rustc": "1.99.0 (b940084d7 2026-09-28)",
+    "rustcCommit": "b940084d7eb6a299eb4bfeb8e34901bc051e7ac4",
+    "target": "wasm32-unknown-unknown",
+    "hc": "0.7.0"
+  },
+  "buildConfig": "hh-canonical-1-b0b52d7c6854",
+  "supportedConductor": { "holochain": "0.7.1" },
+  "basedOn": {
+    "dnaVersion": "experimental-private-messaging-1",
+    "dnaHash": "uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy",
+    "note": "agent_linking_integrity is byte-identical to Alpha 1.3; rentals_integrity changed (BookingPolicy, Promotion, TermsReconfirmation and their links; BookingRequest.v2, PaymentTerms.v2, EscrowService.escrow_version; v2 event kinds and validation; v1 payment terms refused)."
+  }
+}

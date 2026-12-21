@@ -29,9 +29,14 @@ import { latestPriceSheet, priceInputFor } from './price-oracle.ts';
 import type { PriceBreakdown } from './pricing.ts';
 export type { PriceBreakdown } from './pricing.ts';
 import { classifyError, RetryTracker, type ErrorClass } from './retry.ts';
+import { PAYMENT_START_MARGIN_MICROS, payoutV2, toMicros as micros, type TermsAmountsV2 } from './agreementsV2.ts';
 import { HOLOHOMES_BACKGROUND_WRITES, HOLOHOMES_WRITES, laneCall, type WriteLanes } from './writeLane.ts';
 
 export const ESCROW_TEMPLATE_TITLE = 'holohomes_booking_escrow';
+/** Booking agreements v2 (docs/BOOKING_AGREEMENTS_V2.md): the template for terms with `v2`. */
+export const ESCROW_TEMPLATE_V2_TITLE = 'holohomes_booking_escrow_v2';
+/** The template a service's `escrow_version` names (0 or 1: v1; 2: v2). */
+export const escrowTemplateTitle = (escrowVersion: number | undefined) => (escrowVersion === 2 ? ESCROW_TEMPLATE_V2_TITLE : ESCROW_TEMPLATE_TITLE);
 export const HH_ROLE = 'rentals';
 export const HH_ZOME = 'rentals';
 
@@ -50,6 +55,8 @@ export interface EscrowService {
   service_fee: string;
   deposit_nights: number;
   test_network: boolean;
+  /** 0/absent or 1: `code_template` is the v1 escrow; 2: the v2 escrow. Validation pairs v2 terms with a v2 service. */
+  escrow_version?: number;
 }
 
 export interface EscrowServiceView {
@@ -77,7 +84,25 @@ export interface PaymentTerms {
   host_settle_after: number;
   /** DEMO pricing, fixed at acceptance; see lib/price-oracle.ts. TODO(release): actual HoloFuel pricing. */
   price_reference?: PriceReference | null;
+  /** Booking agreements v2: present on every term written by the v2 coordinator. */
+  v2?: PaymentTermsV2 | null;
 }
+
+/** Mirrors `TermsV2` in the rentals integrity zome (agreement_v2.rs). Times are UTC microseconds. */
+export interface PaymentTermsV2 {
+  policy_revision: ActionHash;
+  reconfirmation: ActionHash | null;
+  check_in_at: number;
+  check_out_at: number;
+  /** payment_deadline + 10 min: a payment parked by then still locks. */
+  lock_deadline: number;
+  inspection_ends: number;
+  claim_response_until: number;
+  /** accommodation − service_fee. */
+  host_payout: string;
+}
+
+export const isV2Terms = (t: PaymentTerms): t is PaymentTerms & { v2: PaymentTermsV2 } => !!t.v2;
 
 /** Mirrors `PriceReference` in the rentals integrity zome. */
 export interface PriceReference {
@@ -96,6 +121,10 @@ export type BookingEventKind =
   | { PaymentAuthorised: { unyt_agreement: string; unyt_spend: string } }
   | 'CheckedIn'
   | 'CheckedOut'
+  | { CheckedOutV2: { checked_in: ActionHash } }
+  | 'DepositReleased'
+  | { DepositClaimed: { amount: string; category: string } }
+  | 'DepositClaimAccepted'
   | { DisputeOpened: { reason: string } }
   | {
       EscrowExecuted: {
@@ -125,6 +154,13 @@ export const ESCROW_OUTCOMES = [
   'dispute_resolved',
   'held',
   'late_payment_returned',
+  // v2 template only (templates/holohomes_booking_escrow_v2):
+  'accommodation_settled',
+  'deposit_released',
+  'deposit_claimed',
+  'deposit_claim_settled',
+  'deposit_disputed',
+  'deposit_dispute_resolved',
 ] as const;
 export type EscrowOutcome = (typeof ESCROW_OUTCOMES)[number];
 
@@ -139,6 +175,9 @@ export const BOOKING_STATUSES = [
   'Cancelled',
   'Expired',
   'Disputed',
+  'Inspection',
+  'DepositClaimed',
+  'DepositDisputed',
 ] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
@@ -152,6 +191,7 @@ export const PAYMENT_STATUSES = [
   'FundsLocked',
   'PaymentFailed',
   'SettlementPending',
+  'DepositHeld',
   'Settled',
   'PartiallyRefunded',
   'Refunded',
@@ -410,6 +450,14 @@ export interface EscrowTermsInput {
   pricing_version?: string;
   cleaning_fee?: string;
   signed_late_cancel_host_amount?: string;
+  /** v2 terms only (the v2 template reads all of these). */
+  terms_version?: '2';
+  host_payout?: string;
+  lock_deadline?: string;
+  check_in_at?: string;
+  check_out_at?: string;
+  inspection_ends?: string;
+  claim_response_until?: string;
 }
 
 /** The pricing rules of a view's terms; coordinators older than hh-pricing-v2 only write legacy terms. */
@@ -444,6 +492,34 @@ export function escrowLateCancelHostAmount(view: BookingPaymentView): string {
  */
 export function escrowTerms(view: BookingPaymentView): EscrowTermsInput {
   const t = view.terms;
+  if (isV2Terms(t)) {
+    // v2: the signed late amount is exact (the policy's share of the discounted nights, checked by
+    // the coordinator and capped by validation), so the agreement uses it as signed.
+    return {
+      booking_ref: b64(view.request_hash),
+      terms_hash: b64(view.terms_hash),
+      terms_version: '2',
+      host: b64(view.host),
+      guest: b64(view.guest),
+      fee_receiver: b64(t.fee_receiver),
+      accommodation: t.accommodation,
+      deposit: t.deposit,
+      service_fee: t.service_fee,
+      total: t.total,
+      host_payout: t.v2.host_payout,
+      late_cancel_host_amount: t.late_cancel_host_amount,
+      payment_deadline: utc19(t.payment_deadline),
+      lock_deadline: utc19(t.v2.lock_deadline),
+      cancel_deadline: utc19(t.cancel_deadline),
+      check_in_at: utc19(t.v2.check_in_at),
+      check_out_at: utc19(t.v2.check_out_at),
+      host_settle_after: utc19(t.host_settle_after),
+      inspection_ends: utc19(t.v2.inspection_ends),
+      claim_response_until: utc19(t.v2.claim_response_until),
+      policy: t.policy,
+      unit: String(t.unit_index),
+    };
+  }
   const late = escrowLateCancelHostAmount(view);
   const itemised = pricingOf(view) === 'Itemised' && view.agreed_quote;
   return {
@@ -492,14 +568,15 @@ export const escrowAgreementTitle = (view: BookingPaymentView) => `HoloHomes boo
 export function buildEscrowAgreement(view: BookingPaymentView, codeTemplate: B64): SmartAgreementInput {
   const guest = b64(view.guest);
   const host = b64(view.host);
+  const v2 = isV2Terms(view.terms);
   return {
     title: escrowAgreementTitle(view),
     code_template_id: codeTemplate,
     executor_rules: { AuthorizedExecutor: b64(view.terms.executor) },
     roles: [
       { ct_role_id: 'guest_spender', display_name: 'Guest payment', description: 'Commits the booking total.', qualification: { Authorized: [guest] } },
-      { ct_role_id: 'guest_signal', display_name: 'Guest instructions', description: 'Checkout, cancel or dispute.', qualification: { Authorized: [guest] } },
-      { ct_role_id: 'host_signal', display_name: 'Host instructions', description: 'Checkout, cancel or dispute.', qualification: { Authorized: [host] } },
+      { ct_role_id: 'guest_signal', display_name: 'Guest instructions', description: v2 ? 'Checkout, cancel, dispute or accept a deposit claim.' : 'Checkout, cancel or dispute.', qualification: { Authorized: [guest] } },
+      { ct_role_id: 'host_signal', display_name: 'Host instructions', description: v2 ? 'Checkout, cancel, dispute, release or claim the deposit.' : 'Checkout, cancel or dispute.', qualification: { Authorized: [host] } },
     ],
     input_rules: [
       { name: 'guest_spender_allocations', instruction: { ProvidedBy: 'guest_spender' } },
@@ -608,6 +685,19 @@ export function paidTo(output: RaveOutput, receiver: AgentPubKey | B64, unit: st
 /** Checks that a RAVE's allocations agree with the outcome it reports and the booking terms. */
 /** The outcomes on which the escrow script pays the HoloHomes service fee (once). */
 export const FEE_OUTCOMES: ReadonlySet<EscrowOutcome> = new Set<EscrowOutcome>(['settled', 'guest_cancelled_late', 'dispute_resolved']);
+/**
+ * v2: the outcomes that pay the fee receiver. The fee comes out of the host's earnings: the full
+ * fee at checkout, `min(fee, host gross)` on a late cancellation or a stay award. Deposit
+ * outcomes never pay a fee.
+ */
+export const FEE_OUTCOMES_V2: ReadonlySet<EscrowOutcome> = new Set<EscrowOutcome>(['accommodation_settled', 'settled', 'guest_cancelled_late', 'dispute_resolved']);
+
+const amountsV2 = (t: PaymentTerms): TermsAmountsV2 => ({
+  accommodation: micros(t.accommodation),
+  deposit: micros(t.deposit),
+  service_fee: micros(t.service_fee),
+  late_host_gross: micros(t.late_cancel_host_amount),
+});
 
 /**
  * What the escrow script pays the guest *out of the lock* for an outcome, per the terms. A run
@@ -621,7 +711,10 @@ export function guestShareOfLock(
   outcome: EscrowOutcome,
   paidHost: string,
   lateCancelHostAmount: string = terms.late_cancel_host_amount,
+  /** v2 only: the fee the run paid, to recover a stay award from the host's net share. */
+  paidFee?: string,
 ): string | null {
+  if (isV2Terms(terms)) return guestShareOfLockV2(terms, outcome, paidHost, paidFee);
   switch (outcome) {
     case 'settled':
       return terms.deposit;
@@ -645,6 +738,40 @@ export function guestShareOfLock(
   }
 }
 
+/** `guestShareOfLock` for v2 terms (templates/holohomes_booking_escrow_v2). */
+function guestShareOfLockV2(terms: PaymentTerms, outcome: EscrowOutcome, paidHost: string, paidFee?: string): string | null {
+  const t = amountsV2(terms);
+  const fmt = (x: bigint) => fromMicros(x);
+  switch (outcome) {
+    case 'guest_cancelled_full_refund':
+    case 'host_cancelled_full_refund':
+    case 'guest_cancelled_late':
+    case 'deposit_released':
+      return fmt(payoutV2(t, outcome).guest);
+    case 'accommodation_settled':
+    case 'settled':
+    case 'disputed':
+    case 'held':
+    case 'deposit_claimed':
+    case 'deposit_disputed':
+    case 'expired':
+    case 'cancelled_before_confirmation':
+    case 'late_payment_returned':
+      return '0';
+    case 'deposit_claim_settled':
+    case 'deposit_dispute_resolved':
+      return fmt(t.deposit - micros(paidHost));
+    case 'dispute_resolved': {
+      const fee = paidFee !== undefined ? micros(paidFee) : t.service_fee;
+      return fmt(t.accommodation + t.deposit - micros(paidHost) - fee);
+    }
+    case 'locked':
+      return fmt(-(t.accommodation + t.deposit));
+    default:
+      return null;
+  }
+}
+
 /** `escrowLateCancelHostAmount`, or null when the booking's pricing rules are not known. */
 export const lateHostOrNull = (view: BookingPaymentView): string | null => {
   try {
@@ -655,6 +782,7 @@ export const lateHostOrNull = (view: BookingPaymentView): string | null => {
 };
 
 export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): string[] {
+  if (isV2Terms(view.terms)) return verifyExecutionV2(view, ex);
   const problems: string[] = [];
   const t = view.terms;
   const unit = String(t.unit_index);
@@ -688,6 +816,93 @@ export function verifyExecution(view: BookingPaymentView, ex: EscrowExecution): 
   }
   if (ex.outcome === 'locked' && !amountEq(unitAmount(ex.output.locked, unit), t.total)) {
     problems.push(`lock holds ${unitAmount(ex.output.locked, unit)} ${t.currency}, terms say ${t.total}`);
+  }
+  return problems;
+}
+
+/**
+ * `verifyExecution` for v2 terms: every payout the script can make is fixed by the terms, except a
+ * deposit claim (bounded by the deposit, and the one in the escrow's own carried state) and an
+ * executor award (bounded by the template). The checks mirror `payoutV2`.
+ */
+export function verifyExecutionV2(view: BookingPaymentView, ex: EscrowExecution): string[] {
+  const problems: string[] = [];
+  const t = view.terms;
+  const unit = String(t.unit_index);
+  const a = amountsV2(t);
+  for (const al of ex.output.unyt_allocation ?? []) {
+    const other = Object.keys(al.amounts ?? {}).filter(k => k !== unit);
+    if (other.length) problems.push(`RAVE pays in unit ${other.join(', ')}, terms are in unit ${unit} (${t.currency})`);
+  }
+  const cv = (ex.output.computed_values ?? {}) as Record<string, string>;
+  if (cv.terms_version !== '2') problems.push('RAVE was not produced by the v2 escrow template');
+  const host = micros(paidTo(ex.output, view.host, unit));
+  const fee = micros(paidTo(ex.output, t.fee_receiver, unit));
+  if (host !== micros(ex.paid_host)) problems.push(`RAVE pays the host ${fromMicros(host)}, reports ${ex.paid_host}`);
+  if (fee !== micros(ex.paid_fee)) problems.push(`RAVE pays the fee receiver ${fromMicros(fee)}, reports ${ex.paid_fee}`);
+  const locked = micros(unitAmount(ex.output.locked, unit));
+  const want = (h: bigint, f: bigint, l: bigint) => {
+    if (host !== h) problems.push(`outcome ${ex.outcome} should pay the host ${fromMicros(h)}, not ${fromMicros(host)}`);
+    if (fee !== f) problems.push(`outcome ${ex.outcome} should pay the fee receiver ${fromMicros(f)}, not ${fromMicros(fee)}`);
+    if (locked !== l) problems.push(`outcome ${ex.outcome} should leave ${fromMicros(l)} locked, not ${fromMicros(locked)}`);
+  };
+  const total = a.accommodation + a.deposit;
+  switch (ex.outcome) {
+    case 'locked':
+      want(0n, 0n, total);
+      break;
+    case 'expired':
+    case 'cancelled_before_confirmation':
+    case 'late_payment_returned':
+    case 'host_cancelled_full_refund':
+    case 'guest_cancelled_full_refund':
+    case 'deposit_released':
+      want(0n, 0n, 0n);
+      break;
+    case 'guest_cancelled_late': {
+      const p = payoutV2(a, 'guest_cancelled_late');
+      want(p.host, p.fee, 0n);
+      break;
+    }
+    case 'accommodation_settled':
+    case 'settled': {
+      const p = payoutV2(a, 'accommodation_settled');
+      if ((ex.outcome === 'settled') !== (a.deposit === 0n)) problems.push(`outcome ${ex.outcome} does not match a deposit of ${t.deposit}`);
+      want(p.host, p.fee, p.locked);
+      break;
+    }
+    case 'disputed':
+      want(0n, 0n, total);
+      break;
+    case 'deposit_claimed':
+    case 'deposit_disputed':
+      want(0n, 0n, a.deposit);
+      break;
+    case 'deposit_claim_settled':
+    case 'deposit_dispute_resolved': {
+      const claim = micros(String((ex.output.carryover as Record<string, unknown> | undefined)?.claim ?? '0'));
+      if (host > a.deposit) problems.push(`a deposit payout of ${fromMicros(host)} exceeds the deposit ${t.deposit}`);
+      if (ex.outcome === 'deposit_claim_settled' && host !== claim) problems.push(`a settled claim pays the host the claim ${fromMicros(claim)}, not ${fromMicros(host)}`);
+      if (ex.outcome === 'deposit_dispute_resolved' && host > claim) problems.push(`a deposit award of ${fromMicros(host)} exceeds the claim ${fromMicros(claim)}`);
+      want(host, 0n, 0n);
+      break;
+    }
+    case 'dispute_resolved': {
+      const award = host + fee;
+      if (award > total) problems.push(`dispute award ${fromMicros(award)} exceeds accommodation + deposit (${fromMicros(total)})`);
+      else {
+        const p = payoutV2(a, 'dispute_resolved', award);
+        want(p.host, p.fee, 0n);
+      }
+      break;
+    }
+    case 'held': {
+      // Nothing leaves the lock; anything paid back is a payment consumed by this run.
+      if (host !== 0n || fee !== 0n) problems.push('a held run must not pay the host or the fee receiver');
+      break;
+    }
+    default:
+      problems.push(`unknown v2 outcome ${ex.outcome}`);
   }
   return problems;
 }
@@ -901,7 +1116,13 @@ export async function authorisePayment(
   if (view.state.payment_status !== 'Unpaid' && view.state.payment_status !== 'PaymentFailed') {
     throw new Error(`This booking's payment is already ${view.state.payment_status}`);
   }
-  if (Date.now() * 1000 > view.terms.payment_deadline) throw new Error('The payment deadline has passed; this reservation expired');
+  if (isV2Terms(view.terms) !== (service.escrow_version === 2)) {
+    throw new Error('Refusing to pay: this escrow service runs a different escrow template than these terms');
+  }
+  // v2: a payment must start at least 2 minutes before the deadline, so it can lock before
+  // lock_deadline (the 10-minute grace absorbs propagation, not a late start).
+  const startBy = view.terms.payment_deadline - (isV2Terms(view.terms) ? PAYMENT_START_MARGIN_MICROS : 0);
+  if (Date.now() * 1000 > startBy) throw new Error('[PAYMENT_TOO_LATE_TO_START] The payment deadline has passed; this reservation expired');
   let agreement = await findOwnAgreement(ctx, view);
   if (!agreement) agreement = await ctx.unyt.createSmartAgreement(buildEscrowAgreement(view, service.code_template));
   const sa = await ctx.unyt.getSmartAgreement(agreement);
@@ -936,6 +1157,11 @@ export async function authorisePayment(
 }
 
 export type SignalKind = 'checkout' | 'cancel' | 'dispute';
+/** v2 template only: deposit inspection (docs/BOOKING_AGREEMENTS_V2.md §6). */
+export type SignalKindV2 = SignalKind | 'release_deposit' | 'claim_deposit' | 'accept_claim';
+/** Mirrors `DEPOSIT_CLAIM_CATEGORIES` in agreement_v2.rs. */
+export const DEPOSIT_CLAIM_CATEGORIES = ['damage', 'missing_items', 'extra_cleaning', 'rule_breach', 'other'] as const;
+export type DepositClaimCategory = (typeof DEPOSIT_CLAIM_CATEGORIES)[number];
 
 /**
  * Guest or host: parks a signed instruction on the escrow agreement for the executor to act on,
@@ -950,13 +1176,31 @@ export type SignalKind = 'checkout' | 'cancel' | 'dispute';
 export async function sendEscrowSignal(
   ctx: EscrowContext,
   view: BookingPaymentView,
-  kind: SignalKind,
+  kind: SignalKindV2,
   reason = '',
   category?: string,
+  /** claim_deposit only: the amount claimed, at most the deposit. */
+  claimAmount?: string,
 ) {
   const me = b64(ctx.hh.myPubKey);
   const role = me === b64(view.guest) ? 'guest' : me === b64(view.host) ? 'host' : null;
   if (!role) throw new Error('Only the guest or the host can instruct this escrow');
+  const v2Kinds: SignalKindV2[] = ['release_deposit', 'claim_deposit', 'accept_claim'];
+  if (v2Kinds.includes(kind)) {
+    if (!isV2Terms(view.terms)) throw new Error('This booking has no deposit inspection (v1 terms)');
+    const hostOnly = kind !== 'accept_claim';
+    if ((role === 'host') !== hostOnly) throw new Error(hostOnly ? 'Only the host can release or claim the deposit' : 'Only the guest can accept a deposit claim');
+  }
+  let claim: { amount: string; category: DepositClaimCategory } | null = null;
+  if (kind === 'claim_deposit') {
+    const c = (category ?? 'other') as DepositClaimCategory;
+    if (!DEPOSIT_CLAIM_CATEGORIES.includes(c)) throw new Error(`Unknown deposit claim category ${category}`);
+    if (!claimAmount || toMicros(claimAmount) <= 0n || toMicros(claimAmount) > toMicros(view.terms.deposit)) {
+      throw new Error(`[CLAIM_TOO_LARGE] A deposit claim must be more than 0 and at most the deposit (${view.terms.deposit})`);
+    }
+    if (Date.now() * 1000 > view.terms.v2!.inspection_ends) throw new Error('[INSPECTION_OVER] The inspection window has ended; the deposit is returned to the guest');
+    claim = { amount: fromMicros(toMicros(claimAmount)), category: c };
+  }
   const agreement = view.state.unyt_agreement;
   if (!agreement) throw new Error('This booking has no escrow agreement yet');
   await retryTransientCommit(
@@ -968,7 +1212,7 @@ export async function sendEscrowSignal(
         // Unyt reads a ProvidedBy data input from the payload key named like the input. The free
         // text reason is never put here: parked data and the agreement's state are public on the
         // Unyt network. HoloHomes seals it into the booking's private conversation below.
-        data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash) } },
+        data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(claim ?? {}) } },
       }),
     { timeoutMs: 30_000, isTransient: isRetryableUnytWrite },
   );
@@ -987,6 +1231,9 @@ export async function sendEscrowSignal(
       await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, disputed, category ? reason : ''), opts);
     }
     if (kind === 'cancel') await retryTransientCommit(() => ctx.hh.recordEscrowCancellation(view.request_hash, reason || null), opts);
+    if (kind === 'release_deposit') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, 'DepositReleased'), opts);
+    if (kind === 'claim_deposit') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, { DepositClaimed: claim! }, reason), opts);
+    if (kind === 'accept_claim') await retryTransientCommit(() => ctx.hh.recordEvent(view.request_hash, 'DepositClaimAccepted'), opts);
   } catch {
     mirrored = false;
   }
@@ -1110,6 +1357,11 @@ export async function escrowHistory(
 
 export interface ExecutorContext extends EscrowContext {
   service: EscrowService;
+  /**
+   * Every service this executor runs, by base64 service hash (e.g. its v1 and v2 services). A
+   * booking is checked against the service its terms name; `service` is the fallback.
+   */
+  services?: Map<B64, EscrowService>;
   log?: (msg: string) => void;
 }
 
@@ -1126,6 +1378,9 @@ export const CLOSED_OUTCOMES: ReadonlySet<string> = new Set([
   'expired',
   'cancelled_before_confirmation',
   'late_payment_returned',
+  'deposit_released',
+  'deposit_claim_settled',
+  'deposit_dispute_resolved',
 ]);
 
 /** What one executor pass did for one booking. `outcome` is set for each RAVE it recorded. */
@@ -1217,7 +1472,8 @@ export async function runExecutorPass(ctx: ExecutorContext, opts: ExecutorPassOp
     );
     try {
       const sa = await ctx.unyt.getSmartAgreement(agreement);
-      const problems = verifyEscrowAgreement(view, sa, ctx.service.code_template);
+      const service = ctx.services?.get(b64(view.terms.escrow_service_hash)) ?? ctx.service;
+      const problems = verifyEscrowAgreement(view, sa, service.code_template);
       if (problems.length) {
         if (!failureRecorded(view, problems.join('; '))) await ctx.hh.recordEvent(view.request_hash, { ExecutionFailed: { reason: problems.join('; ') } });
         results.push({ booking, agreement, action: 'verification_failed', error: problems.join('; '), error_class: 'terminal' });
@@ -1235,7 +1491,7 @@ export async function runExecutorPass(ctx: ExecutorContext, opts: ExecutorPassOp
         try {
           const [rave, hash] = await ctx.unyt.executeRave({
             ea_id: agreement,
-            global_definition: ctx.service.global_definition,
+            global_definition: service.global_definition,
             executor_inputs: award !== undefined ? { resolution_host_amount: award } : {},
           });
           const cv = (rave.output.computed_values ?? {}) as Record<string, string>;

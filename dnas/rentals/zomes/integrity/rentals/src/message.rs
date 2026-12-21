@@ -94,6 +94,12 @@ pub enum MessageKind {
     CancellationReason,
     /// The details behind a dispute (its public record holds only a category).
     DisputeDetails,
+    /// v2: a host's private offer, signed for this guest (body: `hh.offer.v1:` + base64 msgpack).
+    SpecialOffer,
+    /// v2: the details behind a deposit claim (its public record holds only a category).
+    DepositClaimDetails,
+    /// v2: the host proposes changed terms; the guest reconfirms or not.
+    TermsProposal,
 }
 
 /// The plaintext of a message. Every field is checked by the reader after decrypting.

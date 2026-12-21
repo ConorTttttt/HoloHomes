@@ -255,6 +255,28 @@ export function describeEscrowState(
         lockedAmount: locked,
       };
 
+    // Booking agreements v2: the accommodation is settled; the deposit stays locked for inspection.
+    case 'DepositHeld':
+      return {
+        plainExplanation:
+          role === 'guest'
+            ? `Stay settled. Your ${payment.terms.deposit} ${currency} deposit is held for the host's inspection and comes back automatically unless the host claims part of it.`
+            : `Accommodation paid out. The guest's ${payment.terms.deposit} ${currency} deposit is held for your inspection: release it, or claim up to the deposit before the inspection ends.`,
+        expectedNextAction:
+          lc.status === 'DepositClaimed'
+            ? role === 'guest'
+              ? 'Accept or dispute the host’s deposit claim'
+              : 'Waiting for the guest to answer your deposit claim'
+            : lc.status === 'DepositDisputed'
+              ? 'Awaiting the escrow executor’s decision on the deposit claim'
+              : role === 'guest'
+                ? 'Nothing to do: the deposit returns when the inspection ends'
+                : 'Release the deposit or make a claim before the inspection ends',
+        bucket: role === 'guest' ? 'held_in_escrow' : 'pending_payout',
+        isOutstanding: true,
+        lockedAmount: record?.executed ? record.stillLocked : payment.terms.deposit,
+      };
+
     case 'Settled':
       return {
         plainExplanation:
@@ -671,6 +693,54 @@ function outcomeToTxMeta(
         amount: ex.locked,
         direction: 'locked',
         status: 'disputed',
+      };
+    // Booking agreements v2 (holohomes_booking_escrow_v2).
+    case 'accommodation_settled':
+      return role === 'host'
+        ? {
+            type: 'accommodation_payout',
+            title: 'Accommodation payout released',
+            description: 'Accommodation paid out after the HoloHomes fee; the deposit stays locked for inspection.',
+            amount: ex.paid_host,
+            direction: 'in',
+            status: 'completed',
+          }
+        : {
+            type: 'escrow_lock',
+            title: 'Stay settled · deposit held for inspection',
+            description: 'The host was paid; your refundable deposit stays locked until the inspection ends.',
+            amount: ex.locked,
+            direction: 'locked',
+            status: 'locked',
+          };
+    case 'deposit_released':
+      return {
+        type: 'deposit_return',
+        title: 'Deposit returned',
+        description: 'The refundable security deposit was returned to the guest.',
+        amount: ex.paid_guest,
+        direction: role === 'guest' ? 'in' : 'neutral',
+        status: 'completed',
+      };
+    case 'deposit_claimed':
+    case 'deposit_disputed':
+      return {
+        type: 'escrow_lock',
+        title: outcome === 'deposit_claimed' ? 'Deposit claim made' : 'Deposit claim disputed',
+        description: 'The deposit stays locked until the claim is accepted, answered or resolved.',
+        amount: ex.locked,
+        direction: 'locked',
+        status: outcome === 'deposit_disputed' ? 'disputed' : 'locked',
+      };
+    case 'deposit_claim_settled':
+    case 'deposit_dispute_resolved':
+      return {
+        type: role === 'host' ? 'dispute_settlement' : 'deposit_return',
+        title: outcome === 'deposit_claim_settled' ? 'Deposit claim settled' : 'Deposit dispute resolved',
+        description: 'The claimed part of the deposit went to the host and the rest back to the guest.',
+        amount: role === 'host' ? ex.paid_host : ex.paid_guest,
+        direction: role === 'other' ? 'neutral' : 'in',
+        status: 'completed',
       };
     case 'expired':
       return {
