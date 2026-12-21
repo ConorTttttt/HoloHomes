@@ -377,3 +377,18 @@ suite against a real Unyt network for v2 is **not** delivered (see the report).
 - The host's `Accepted` timestamp is host-attested; a host that backdates it shortens the guest's
   window (bounded by the chain's monotonic time).
 - Automatic acceptance needs the host's conductor online.
+
+## 14. Alpha 1.4 Live Integration & Validation
+
+On `integration/alpha-1.4`, booking agreements v2 and marketplace UX v2 are fully integrated and
+validated on real Holochain 0.7.1 + pinned Unyt conductors across `HHT-GBP`, `HHT-EUR`, and
+`HHT-USD`. See:
+
+- [ALPHA_1_4_FINANCIAL_VALIDATION.md](ALPHA_1_4_FINANCIAL_VALIDATION.md) — 13/13 live escrow
+  reconciliation tables (`conservation_sum_micros = 0`), partial unlock, deposit claims/arbitration,
+  12-stage recovery results, and host-attested timestamp risk analysis.
+- [ALPHA_1_4_MIGRATION.md](ALPHA_1_4_MIGRATION.md) — version compatibility matrix, Sweettest
+  versioning (25/25 active v2 passed; 8 Alpha 1.3 tests preserved behind `legacy-alpha-1-3-tests`),
+  and multi-test stall root cause.
+- [ALPHA_1_4_USER_TESTING.md](ALPHA_1_4_USER_TESTING.md) — supervised tester walkthrough, sample
+  listings, and experimental Linux package checksums.

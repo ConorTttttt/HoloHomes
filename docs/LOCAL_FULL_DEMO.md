@@ -1,12 +1,12 @@
-# Local full demo (Alpha 1.3)
+# Local full demo (Alpha 1.4)
 
 One command starts a complete, isolated HoloHomes test community on this computer and opens two
 copies of the production desktop app, one for a host and one for a guest, so one person can try
 HoloHomes from beginning to end.
 
 **TEST NETWORK ONLY.** HHT test credits have no monetary value. The demo uses the experimental
-Alpha 1.3 network identity and never connects to, reads or changes any other HoloHomes network,
-identity or keystore.
+Alpha 1.4 v2 network identity (`uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`) and never
+connects to, reads or changes any Alpha 1.3 or other HoloHomes network, identity or keystore.
 
 For a step-by-step walkthrough written for non-specialists, see
 [DESKTOP_USER_TESTING.md](DESKTOP_USER_TESTING.md).
@@ -18,7 +18,7 @@ Run from the repository root:
 | Command | What it does |
 |---|---|
 | `npm run demo:full` | Creates the community the first time, or resumes it, then opens both windows. |
-| `npm run demo:full -- --sample-listings` | The same, plus a third independent host with an example listing. |
+| `npm run demo:full -- --sample-listings` | The same, plus a third independent host seeding 7 v2 sample listings (escrow, no escrow, refundable deposit, flexible, strict/late, auto-accept, public promo `WELCOME15`, EUR offer-ready). |
 | `npm run demo:status` | Shows what is running, the community, both participants, memory and disk use, and today's test dates. |
 | `npm run demo:stop` | Stops everything cleanly, desktops first and the operator last. All data is kept. |
 | `npm run demo:resume` | Starts a stopped demo again on the same data. |
@@ -34,7 +34,8 @@ Other options:
 - `--no-desktops` starts only the network services (operator, executor, photo provider), with no
   windows.
 
-The demo keeps its data in `.demo/full/` by default. Set `HOLOHOMES_DEMO_DIR=/some/dedicated/dir`
+The demo keeps its data in `.demo/alpha-1.4/` by default (leaving any existing Alpha 1.3
+`.demo/full/` directory untouched). Set `HOLOHOMES_DEMO_DIR=/some/dedicated/dir`
 to keep it elsewhere; directories that are too broad, such as `/` or your home folder, are refused.
 Every command acts only on the demo in that directory.
 

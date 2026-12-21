@@ -1,4 +1,4 @@
-# Trying HoloHomes on your own computer (Alpha 1.3)
+# Trying HoloHomes on your own computer (Alpha 1.4)
 
 This guide walks you through HoloHomes from start to finish. You play both sides: a **host** who
 lists a home, and a **guest** who books it. You need no knowledge of Holochain, Unyt or
@@ -26,8 +26,8 @@ session, 16 GB of memory or more, and 10 GB of free disk space.
 1. **Install the HoloHomes desktop app.** From the folder containing the installer:
 
    ```bash
-   sha256sum -c holohomes-desktop_0.1.0~alpha.3+experimental_amd64.deb.sha256
-   sudo apt install ./holohomes-desktop_0.1.0~alpha.3+experimental_amd64.deb
+   sha256sum -c holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb.sha256
+   sudo apt install ./holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb
    ```
 
    The first command must print `OK`. The app is installed as **HoloHomes (Experimental)**. It brings
@@ -36,7 +36,7 @@ session, 16 GB of memory or more, and 10 GB of free disk space.
    If you can't use `apt`, unpack the portable archive instead:
 
    ```bash
-   tar xzf holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz
+   tar xzf holohomes-desktop-0.1.0-alpha.4-experimental-linux-x64.tar.gz
    ```
 
    Then pass the unpacked `holohomes-desktop` launcher with `--app` in step 3.
@@ -47,7 +47,7 @@ session, 16 GB of memory or more, and 10 GB of free disk space.
 
    ```bash
    git clone <repository> holohomes && cd holohomes
-   git checkout integration/alpha-1.3
+   git checkout integration/alpha-1.4
    npm ci
    npm run fetch -w unyt          # the pinned Unyt bundle, checked against its SHA-256
    npm run build:canonical        # the community's application bundles (reproducible)
@@ -71,8 +71,12 @@ From the `holohomes` folder:
 npm run demo:full -- --sample-listings
 ```
 
-`--sample-listings` adds a third, independent host with an example home, so the search is not
-empty. When it finishes, two windows open:
+`--sample-listings` adds a third, independent host with 7 v2 sample homes covering escrow, no
+escrow, refundable deposit, flexible, strict/late cancellation, instant booking (auto-accept),
+public promotion `WELCOME15`, and personalised EUR private offers. Alpha 1.4 stores demo state in
+`.demo/alpha-1.4/` so any existing Alpha 1.3 `.demo/full/` directory is preserved. For the full
+Alpha 1.4 testing walkthrough, see [ALPHA_1_4_USER_TESTING.md](ALPHA_1_4_USER_TESTING.md). When it
+finishes, two windows open:
 
 - **HoloHomes — Demo host**, where you are the host;
 - **HoloHomes — Demo guest**, where you are the guest.
