@@ -12,6 +12,7 @@ const quote: QuoteV2 = JSON.parse(
   readFileSync(new URL('../../contracts/fixtures/quote.gbp.json', import.meta.url), 'utf8'),
 );
 test('the two roles see exact coordinator amounts, including the fee payer and separate deposit', () => {
+  assert.ok(quote.money, 'quote fixture must include money breakdown');
   const host = renderToStaticMarkup(createElement(HostEarnings, { money: quote.money }));
   assert.match(host, /295.47 HHT-GBP/);
   assert.match(host, /Service fee \(host\)/);

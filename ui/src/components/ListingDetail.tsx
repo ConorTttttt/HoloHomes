@@ -277,7 +277,7 @@ export function ListingDetail({
         message: message.trim() || formatDefaultBookingMessage(nights, guests),
       };
       let requestHash: string | void;
-      if (agreements && terms.quote) {
+      if (agreements && terms.quote && terms.quote.money) {
         const result = await agreements.request_booking_v2({...payload,
           policy_revision:terms.quote.policy?.revision ?? null, max_guest_total:terms.quote.money.guest_total,offer:terms.offer});
         requestHash = result.request_hash;
@@ -724,7 +724,7 @@ export function ListingDetail({
                 <span className="text-sm text-[#6B625C]">/ night avg</span>
               </div>
               <span className="text-xs font-semibold text-[#6B625C]" data-testid="listing-price-currency">
-                {terms.quote && !terms.quote.money.currency ? pricing.currency : settlementUnit(pricing.currency) + ' escrow'}
+                {terms.quote?.money && !terms.quote.money.currency ? pricing.currency : settlementUnit(pricing.currency) + ' escrow'}
               </span>
             </div>
 
