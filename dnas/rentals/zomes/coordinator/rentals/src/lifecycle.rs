@@ -140,6 +140,14 @@ pub enum LifecycleStatus {
     Expired,
     /// A dispute is open and the funds are held until the executor resolves it.
     Disputed,
+    /// v2: the payment window closed; a payment in flight is still locked until `lock_deadline`.
+    PaymentReconciling,
+    /// v2: the accommodation is settled; the deposit is held until `inspection_ends`.
+    InspectionPending,
+    /// v2: the host claimed from the deposit; the guest may accept or dispute.
+    DepositClaimed,
+    /// v2: the guest disputed a deposit claim; the executor decides, at most the claim.
+    DepositDisputed,
 }
 
 /// Whether the booking's money runs through escrow.
@@ -181,6 +189,18 @@ pub struct LifecycleDeadlines {
     pub host_settle_after: Option<Timestamp>,
     /// When a review becomes possible, if the stay can ever be reviewed.
     pub review_opens_at: Option<Timestamp>,
+    /// v2: the exact arrival and departure instants (property time zone).
+    #[serde(default)]
+    pub check_in_at: Option<Timestamp>,
+    #[serde(default)]
+    pub check_out_at: Option<Timestamp>,
+    /// v2: a payment in flight is locked until this; the booking expires after it.
+    #[serde(default)]
+    pub lock_deadline: Option<Timestamp>,
+    #[serde(default)]
+    pub inspection_ends: Option<Timestamp>,
+    #[serde(default)]
+    pub claim_response_until: Option<Timestamp>,
 }
 
 /// What the viewer may do now. At most one route to cancel is ever offered.
@@ -197,6 +217,20 @@ pub struct LifecycleActions {
     pub can_check_out: bool,
     pub can_dispute: bool,
     pub can_review: bool,
+    /// v2, host, inspection: return the deposit now.
+    #[serde(default)]
+    pub can_release_deposit: bool,
+    /// v2, host, inspection: claim up to the deposit.
+    #[serde(default)]
+    pub can_claim_deposit: bool,
+    /// v2, guest, after a claim.
+    #[serde(default)]
+    pub can_accept_claim: bool,
+    #[serde(default)]
+    pub can_dispute_claim: bool,
+    /// v2, guest: sign changed terms the host proposed.
+    #[serde(default)]
+    pub can_reconfirm: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,6 +260,9 @@ pub struct CancellationEstimate {
     pub requires_executor: bool,
     /// Whether any escrowed money moves at all.
     pub money_moves: bool,
+    /// The escrow outcome this cancellation is expected to produce.
+    #[serde(default)]
+    pub expected_outcome: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -363,6 +400,11 @@ pub fn derive_lifecycle(input: &LifecycleInput, now: Timestamp) -> BookingLifecy
             free_cancellation_until: terms.map(|t| t.cancel_deadline),
             host_settle_after: terms.map(|t| t.host_settle_after),
             review_opens_at: None,
+            check_in_at: request.v2.as_ref().map(|v| v.check_in_at),
+            check_out_at: request.v2.as_ref().map(|v| v.check_out_at),
+            lock_deadline: terms.and_then(|t| t.v2.as_ref()).map(|v| v.lock_deadline),
+            inspection_ends: terms.and_then(|t| t.v2.as_ref()).map(|v| v.inspection_ends),
+            claim_response_until: None,
         },
         actions: LifecycleActions::default(),
         review: ReviewEligibility {
@@ -451,7 +493,15 @@ pub fn derive_lifecycle(input: &LifecycleInput, now: Timestamp) -> BookingLifecy
                         late: false,
                         requires_executor: false,
                         money_moves: false,
+                        expected_outcome: None,
                     });
+                }
+            }
+            // v2: no ordinary cancellation once the stay has begun.
+            if let Some(at) = lc.deadlines.check_in_at {
+                if now >= at && lc.actions.can_cancel {
+                    lc.actions.can_cancel = false;
+                    lc.cancellation = None;
                 }
             }
             if lc.stay_confirmed {
@@ -485,8 +535,19 @@ fn escrow_lifecycle(
         ViewerRole::Host => Some(Party::Host),
         _ => None,
     };
-    let before_check_out = now < request.check_out;
+    let v2 = t.v2.as_ref();
+    // v2: cancelling ends at arrival; v1 at the check-out date.
+    let before_check_out = match v2 {
+        Some(v) => now < v.check_in_at,
+        None => now < request.check_out,
+    };
     let deadline_passed = now > t.payment_deadline;
+    // v2: payable while at least the start margin remains, so a payment is never started that
+    // cannot lock in time.
+    let payable = match v2 {
+        Some(_) => now.as_micros() + crate::bookings_v2::PAYMENT_START_MARGIN_MICROS <= t.payment_deadline.as_micros(),
+        None => !deadline_passed,
+    };
     let latest = |pred: &dyn Fn(&BookingEventKind) -> bool| {
         view.events
             .iter()
@@ -505,6 +566,7 @@ fn escrow_lifecycle(
             (PaymentStatus::AuthorisationPending | PaymentStatus::PaymentFailed, Some(_)) => {
                 L::CancellationPending
             }
+            _ if v2.is_some() && deadline_passed => L::PaymentReconciling,
             _ => L::AwaitingPayment,
         },
         BookingStatus::Expired => {
@@ -531,8 +593,14 @@ fn escrow_lifecycle(
         BookingStatus::Completed => L::Completed,
         BookingStatus::Cancelled => L::Cancelled,
         BookingStatus::Disputed => L::Disputed,
+        BookingStatus::Inspection => L::InspectionPending,
+        BookingStatus::DepositClaimed => L::DepositClaimed,
+        BookingStatus::DepositDisputed => L::DepositDisputed,
     };
     lc.status = status;
+    if let (Some(v), Some(_)) = (v2, &s.deposit_claim) {
+        lc.deadlines.claim_response_until = Some(v.claim_response_until);
+    }
 
     // Dates: held from acceptance until the escrow path ends without a stay. A pending
     // financial step never releases them early.
@@ -564,8 +632,13 @@ fn escrow_lifecycle(
             | L::SettlementPending
             | L::Completed
             | L::Disputed
+            | L::InspectionPending
+            | L::DepositClaimed
+            | L::DepositDisputed
     );
     lc.stay_completed = match status {
+        // v2: the accommodation settled at checkout; only the deposit is still open.
+        L::InspectionPending | L::DepositClaimed | L::DepositDisputed => true,
         L::Completed if s.last_outcome.as_deref() == Some("dispute_resolved") => {
             // An award does not say whether anyone stayed. The evidence does: a recorded
             // check-in/out, or a dispute that was only opened once the stay had begun.
@@ -581,7 +654,7 @@ fn escrow_lifecycle(
             s.payment_status,
             PaymentStatus::Unpaid | PaymentStatus::PaymentFailed
         )
-        && !deadline_passed;
+        && payable;
     if lc.stay_confirmed || lc.stay_completed {
         lc.deadlines.review_opens_at = Some(request.check_out);
     }
@@ -614,6 +687,21 @@ fn escrow_lifecycle(
         }
         L::CancellationPending => (true, cancelled.map(|(_, at)| at)),
         L::Disputed => (true, dispute_at),
+        // v2: a payment parked before the window closed is locked by the executor.
+        L::PaymentReconciling => (
+            s.payment_status != PaymentStatus::Unpaid,
+            Some(t.payment_deadline),
+        ),
+        L::InspectionPending => match v2 {
+            Some(v) if now > v.inspection_ends || s.deposit_release_requested => (true, Some(v.inspection_ends.min(now))),
+            Some(_) if s.deposit_claim.is_some() => (true, s.deposit_claim.as_ref().map(|c| c.2)),
+            _ => (false, None),
+        },
+        L::DepositClaimed => match v2 {
+            Some(v) if now > v.claim_response_until || s.claim_accepted => (true, Some(v.claim_response_until.min(now))),
+            _ => (false, None),
+        },
+        L::DepositDisputed => (true, dispute_at),
         _ => (false, None),
     };
     lc.awaiting_executor = awaiting;
@@ -643,8 +731,12 @@ fn escrow_lifecycle(
         && s.payment_status == PaymentStatus::Unpaid
         && !deadline_passed
         && before_check_out;
+    let any_checked_in = s.guest_checked_in || s.host_checked_in;
     a.can_escrow_cancel = has_agreement
         && match status {
+            // v2: no cancellation once the stay has started (arrival time or a check-in).
+            L::CheckedIn if v2.is_some() => false,
+            L::Confirmed if v2.is_some() && any_checked_in => false,
             L::Confirmed | L::CheckedIn => {
                 s.payment_status == PaymentStatus::FundsLocked && before_check_out
             }
@@ -664,15 +756,30 @@ fn escrow_lifecycle(
         s.payment_status,
         PaymentStatus::FundsLocked | PaymentStatus::SettlementPending
     );
+    let stay_window_open = v2.is_none_or(|v| {
+        now.as_micros() >= v.check_in_at.as_micros() - EARLY_CHECK_IN_MICROS && now <= v.check_out_at
+    });
     a.can_check_in = s.payment_status == PaymentStatus::FundsLocked
         && matches!(status, L::Confirmed | L::CheckedIn)
-        && !my_checked_in;
+        && !my_checked_in
+        && stay_window_open;
     a.can_check_out =
         open && matches!(
             status,
             L::Confirmed | L::CheckedIn | L::CheckedOut | L::SettlementPending
-        ) && !my_checked_out;
+        ) && !my_checked_out
+            // v2: check in first (either party's check-in counts).
+            && (v2.is_none() || any_checked_in);
     a.can_dispute = open && !matches!(status, L::CancellationPending | L::Disputed);
+    if let Some(v) = v2 {
+        let in_inspection = status == L::InspectionPending && now <= v.inspection_ends;
+        let no_claim = s.deposit_claim.is_none() && !s.deposit_release_requested;
+        a.can_release_deposit = me == Party::Host && in_inspection && no_claim;
+        a.can_claim_deposit = me == Party::Host && in_inspection && no_claim;
+        let answering = status == L::DepositClaimed && now <= v.claim_response_until && !s.claim_accepted;
+        a.can_accept_claim = me == Party::Guest && answering;
+        a.can_dispute_claim = me == Party::Guest && answering;
+    }
 
     if a.can_cancel {
         lc.cancellation = Some(CancellationEstimate {
@@ -686,6 +793,7 @@ fn escrow_lifecycle(
             late: false,
             requires_executor: false,
             money_moves: false,
+            expected_outcome: None,
         });
     } else if a.can_escrow_cancel {
         lc.cancellation = Some(escrow_cancellation_estimate(view, me, lc.cancelled_by, now));
@@ -718,9 +826,41 @@ fn escrow_cancellation_estimate(
             late: false,
             requires_executor: true,
             money_moves: true,
+            expected_outcome: Some("cancelled_before_confirmation".into()),
         };
     }
     let amount = |s: &str| parse_amount(s).unwrap_or(0);
+    if t.v2.is_some() {
+        // v2: the fee comes out of what the host earns, never from a refund.
+        let total = amount(&t.total);
+        let late = by == Party::Guest && now > t.cancel_deadline;
+        let gross = if late {
+            amount(view.late_cancel_host_payout.as_deref().unwrap_or(&t.late_cancel_host_amount))
+        } else {
+            0
+        };
+        let fee = gross.min(amount(&t.service_fee));
+        return CancellationEstimate {
+            route: CancellationRoute::Escrow,
+            cancelled_by: by,
+            currency: Some(t.currency.clone()),
+            held: Some(t.total.clone()),
+            guest_refund: Some(format_amount(total - gross)),
+            host_amount: Some(format_amount(gross - fee)),
+            fee_amount: Some(format_amount(fee)),
+            late,
+            requires_executor: true,
+            money_moves: true,
+            expected_outcome: Some(
+                match (by, late) {
+                    (Party::Host, _) => "host_cancelled_full_refund",
+                    (Party::Guest, false) => "guest_cancelled_full_refund",
+                    (Party::Guest, true) => "guest_cancelled_late",
+                }
+                .into(),
+            ),
+        };
+    }
     let total = amount(&t.total);
     let late = by == Party::Guest && now > t.cancel_deadline;
     // The escrow pays the host the agreed late-cancellation payout (never the cleaning fee);
@@ -745,6 +885,14 @@ fn escrow_cancellation_estimate(
         late,
         requires_executor: true,
         money_moves: true,
+        expected_outcome: Some(
+            match (by, late) {
+                (Party::Host, _) => "host_cancelled_full_refund",
+                (Party::Guest, false) => "guest_cancelled_full_refund",
+                (Party::Guest, true) => "guest_cancelled_late",
+            }
+            .into(),
+        ),
     }
 }
 
@@ -789,6 +937,7 @@ fn review_eligibility(
         }
         L::CancellationPending => no("This booking is being cancelled"),
         L::Disputed => no("Reviews open once the dispute on this booking is resolved"),
+        L::PaymentReconciling => no("This booking was never confirmed, so there is no stay to review"),
         _ if now < input.request.check_out => {
             no("You can only leave a review after your stay has checked out.")
         }
@@ -802,7 +951,8 @@ fn review_eligibility(
             // A resolved dispute with no evidence the stay began.
             no("This booking's dispute was resolved without a stay taking place")
         }
-        L::Completed | L::Cancelled | L::AcceptedNoEscrow => ReviewEligibility {
+        // v2: the stay settled at checkout; the deposit inspection does not hold reviews back.
+        L::Completed | L::Cancelled | L::AcceptedNoEscrow | L::InspectionPending | L::DepositClaimed | L::DepositDisputed => ReviewEligibility {
             eligible: true,
             reason: None,
             already_reviewed: false,
@@ -960,6 +1110,7 @@ mod tests {
             check_out: at(check_in_days + 3.0),
             guests: 2,
             message: String::new(),
+            v2: None,
         }
     }
 
@@ -991,6 +1142,7 @@ mod tests {
             cancel_deadline: d.cancel_deadline,
             host_settle_after: d.host_settle_after,
             price_reference: None,
+            v2: None,
         }
     }
 
@@ -1041,6 +1193,7 @@ mod tests {
             events.iter().map(|e| EventFact {
                 author: &e.author,
                 kind: &e.event.kind,
+                at: e.timestamp,
             }),
             now,
         );
@@ -1597,14 +1750,14 @@ mod tests {
             Ev(executor(), 0.2, executed("locked")),
             Ev(guest(), 0.3, authorised()),
         ];
-        let facts: Vec<(AgentPubKey, BookingEventKind)> = events
+        let facts: Vec<(AgentPubKey, Timestamp, BookingEventKind)> = events
             .iter()
-            .map(|Ev(a, _, k)| (a.clone(), k.clone()))
+            .map(|Ev(a, d, k)| (a.clone(), at(*d), k.clone()))
             .collect();
         let s = derive_state_from(
             &t,
             &host(),
-            facts.iter().map(|(a, k)| EventFact { author: a, kind: k }),
+            facts.iter().map(|(a, t, k)| EventFact { author: a, kind: k, at: *t }),
             at(0.4),
         );
         assert_eq!(
@@ -1636,7 +1789,7 @@ mod tests {
         let s = derive_state_from(
             &t,
             &host(),
-            facts.iter().map(|(a, k)| EventFact { author: a, kind: k }),
+            facts.iter().map(|(a, k)| EventFact { author: a, kind: k, at: at(0.1) }),
             at(0.4),
         );
         assert_eq!(s.unyt_agreement.as_deref(), Some("a"));
@@ -1696,6 +1849,7 @@ mod tests {
             check_out: at(10.0 + s.nights as f64),
             guests: 2,
             message: String::new(),
+            v2: None,
         };
         let accommodation = parse_amount(&s.quote.accommodation).unwrap();
         let d = derive_terms(
@@ -1723,6 +1877,7 @@ mod tests {
             cancel_deadline: d.cancel_deadline,
             host_settle_after: d.host_settle_after,
             price_reference: None,
+            v2: None,
         };
         (req, terms)
     }

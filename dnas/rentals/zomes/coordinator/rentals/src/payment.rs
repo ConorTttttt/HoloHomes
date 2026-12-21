@@ -280,6 +280,28 @@ pub struct AcceptWithEscrowOutput {
 pub fn accept_booking_with_escrow(
     input: AcceptWithEscrowInput,
 ) -> ExternResult<AcceptWithEscrowOutput> {
+    // This network accepts v2 terms only (docs/BOOKING_AGREEMENTS_V2.md §11).
+    let output = crate::bookings_v2::accept_booking_v2(crate::bookings_v2::AcceptV2Input {
+        request_hash: input.request_hash.clone(),
+        escrow_service_hash: Some(input.escrow_service_hash.clone()),
+        note: input.note,
+    })?;
+    let _ = input.price;
+    match (output.terms_hash, output.terms) {
+        (Some(terms_hash), Some(terms)) => Ok(AcceptWithEscrowOutput { response_hash: output.response_hash, terms_hash, terms }),
+        _ => Err(crate::policy::coded(
+            "POLICY_REQUIRED",
+            "This request was made without escrow terms; it was accepted without escrow",
+        )),
+    }
+}
+
+/// The v1 acceptance with terms (Alpha 1.3), kept for reference: its terms are refused by this
+/// network's validation.
+#[allow(dead_code)]
+fn accept_booking_with_escrow_v1(
+    input: AcceptWithEscrowInput,
+) -> ExternResult<AcceptWithEscrowOutput> {
     let response_record = respond(
         RespondToBookingInput {
             request_hash: input.request_hash.clone(),
@@ -319,6 +341,13 @@ pub fn set_payment_terms(input: SetPaymentTermsInput) -> ExternResult<AcceptWith
             terms,
         });
     }
+    // v2: adding escrow after a plain acceptance cannot be told apart from "terms not seen yet"
+    // by a reader, so it is refused (docs/BOOKING_AGREEMENTS_V2.md §4, optional escrow).
+    return Err(crate::policy::coded(
+        "ESCROW_NOT_DISCLOSED",
+        "Escrow cannot be added after a booking was accepted without it",
+    ));
+    #[allow(unreachable_code)]
     let response_record = booking_response_record(&input.request_hash)?
         .ok_or_else(|| guest_error("This request has not been accepted"))?;
     let (terms_hash, terms) = create_terms(
@@ -404,6 +433,7 @@ fn create_terms(
         cancel_deadline: derived.cancel_deadline,
         host_settle_after: derived.host_settle_after,
         price_reference,
+        v2: None,
     };
     let terms_hash = create_entry(&EntryTypes::PaymentTerms(terms.clone()))?;
     // The itemised quote the terms were written from travels in the tag of the host's link to
@@ -412,6 +442,7 @@ fn create_terms(
         listing_hash: request.listing_hash.clone(),
         listing_revision: quote.listing_revision.clone(),
         breakdown: quote.breakdown.clone(),
+        v2: None,
     };
     create_link(
         request_hash.clone(),
@@ -484,10 +515,21 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
     let note = std::mem::take(&mut input.note);
     let note_kind = match input.kind {
         BookingEventKind::DisputeOpened { .. } => MessageKind::DisputeDetails,
+        BookingEventKind::DepositClaimed { .. } => MessageKind::DepositClaimDetails,
         _ => MessageKind::Text,
     };
     private_notes.push((note_kind, note));
     let events = booking_events(&input.request_hash)?;
+    // v2: a checkout names the check-in it follows. Clients may send the plain `CheckedOut`;
+    // it becomes `CheckedOutV2` citing the earliest recorded check-in, or is refused.
+    if terms.v2.is_some() && input.kind == BookingEventKind::CheckedOut {
+        let checked_in = events
+            .iter()
+            .find(|(_, e)| e.kind == BookingEventKind::CheckedIn)
+            .map(|(r, _)| r.action_address().clone())
+            .ok_or_else(|| crate::policy::coded("CHECK_OUT_BEFORE_CHECK_IN", "Check in before checking out"))?;
+        input.kind = BookingEventKind::CheckedOutV2 { checked_in };
+    }
     for (record, existing) in &events {
         let duplicate = match (&existing.kind, &input.kind) {
             (
@@ -503,7 +545,11 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
                 },
             ) => a == b,
             (BookingEventKind::CheckedIn, BookingEventKind::CheckedIn)
-            | (BookingEventKind::CheckedOut, BookingEventKind::CheckedOut) => {
+            | (BookingEventKind::CheckedOut, BookingEventKind::CheckedOut)
+            | (BookingEventKind::CheckedOutV2 { .. }, BookingEventKind::CheckedOutV2 { .. })
+            | (BookingEventKind::DepositReleased, BookingEventKind::DepositReleased)
+            | (BookingEventKind::DepositClaimed { .. }, BookingEventKind::DepositClaimed { .. })
+            | (BookingEventKind::DepositClaimAccepted, BookingEventKind::DepositClaimAccepted) => {
                 record.action().author() == &agent_info()?.agent_initial_pubkey
             }
             _ => false,
@@ -542,9 +588,33 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
             if !matches!(
                 state.payment_status,
                 PaymentStatus::FundsLocked | PaymentStatus::SettlementPending
-            ) =>
+            ) && state.booking_status != BookingStatus::DepositClaimed =>
         {
             return Err(guest_error("A dispute needs funds held in escrow"));
+        }
+        BookingEventKind::CheckedOutV2 { .. }
+            if !matches!(state.booking_status, BookingStatus::Confirmed | BookingStatus::CheckedIn | BookingStatus::SettlementPending) =>
+        {
+            return Err(crate::policy::coded("NOT_CONFIRMED", "Check-out needs a confirmed, checked-in booking"));
+        }
+        BookingEventKind::DepositReleased | BookingEventKind::DepositClaimed { .. }
+            if state.booking_status != BookingStatus::Inspection =>
+        {
+            return Err(guest_error("The deposit is not under inspection"));
+        }
+        BookingEventKind::DepositClaimed { .. }
+            if terms.v2.as_ref().is_some_and(|v| sys_time().is_ok_and(|n| n > v.inspection_ends)) =>
+        {
+            return Err(crate::policy::coded("INSPECTION_OVER", "The inspection period has ended; the deposit is returned to the guest"));
+        }
+        BookingEventKind::DepositClaimAccepted if state.booking_status != BookingStatus::DepositClaimed => {
+            return Err(guest_error("There is no deposit claim to accept"));
+        }
+        BookingEventKind::CheckedIn if terms.v2.as_ref().is_some_and(|v| {
+            sys_time().is_ok_and(|n| n.as_micros() < v.check_in_at.as_micros() - EARLY_CHECK_IN_MICROS)
+        }) =>
+        {
+            return Err(crate::policy::coded("CHECK_IN_TOO_EARLY", "Check-in opens 12 hours before the arrival time"));
         }
         _ => {}
     }
@@ -598,6 +668,12 @@ pub enum BookingStatus {
     Cancelled,
     Expired,
     Disputed,
+    /// v2: accommodation settled, deposit held for inspection.
+    Inspection,
+    /// v2: the host claimed from the deposit.
+    DepositClaimed,
+    /// v2: the guest disputed the claim.
+    DepositDisputed,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -607,6 +683,8 @@ pub enum PaymentStatus {
     FundsLocked,
     PaymentFailed,
     SettlementPending,
+    /// v2: the host and fee are paid; the deposit is still locked.
+    DepositHeld,
     Settled,
     PartiallyRefunded,
     Refunded,
@@ -626,6 +704,15 @@ pub struct DerivedState {
     pub host_checked_out: bool,
     /// The dates no longer need holding (expired, cancelled or refunded).
     pub releases_dates: bool,
+    /// v2: the host's deposit claim, once recorded (amount, category, when).
+    #[serde(default)]
+    pub deposit_claim: Option<(String, String, Timestamp)>,
+    /// v2: the host released the deposit (the executor's run follows).
+    #[serde(default)]
+    pub deposit_release_requested: bool,
+    /// v2: the guest accepted the host's claim (the executor's run follows).
+    #[serde(default)]
+    pub claim_accepted: bool,
 }
 
 /// Folds the signed events, in commit order, into one booking/payment state. Executor events
@@ -642,6 +729,7 @@ pub fn derive_state(
         events.iter().map(|(record, event)| EventFact {
             author: record.action().author(),
             kind: &event.kind,
+            at: record.action().timestamp(),
         }),
         now,
     )
@@ -651,6 +739,7 @@ pub fn derive_state(
 pub struct EventFact<'a> {
     pub author: &'a AgentPubKey,
     pub kind: &'a BookingEventKind,
+    pub at: Timestamp,
 }
 
 /// [`derive_state`] over events already in commit order, from whatever records hold them.
@@ -670,6 +759,9 @@ pub fn derive_state_from<'a>(
         guest_checked_out: false,
         host_checked_out: false,
         releases_dates: false,
+        deposit_claim: None,
+        deposit_release_requested: false,
+        claim_accepted: false,
     };
     for event in events {
         let by_executor = event.author == &terms.executor;
@@ -699,7 +791,7 @@ pub fn derive_state_from<'a>(
                     s.booking_status = BookingStatus::CheckedIn;
                 }
             }
-            BookingEventKind::CheckedOut => {
+            BookingEventKind::CheckedOut | BookingEventKind::CheckedOutV2 { .. } => {
                 if by_host {
                     s.host_checked_out = true
                 } else {
@@ -720,6 +812,24 @@ pub fn derive_state_from<'a>(
                 ) {
                     s.booking_status = BookingStatus::Disputed;
                     s.payment_status = PaymentStatus::Disputed;
+                } else if s.booking_status == BookingStatus::DepositClaimed && !by_host {
+                    s.booking_status = BookingStatus::DepositDisputed;
+                    s.payment_status = PaymentStatus::Disputed;
+                }
+            }
+            BookingEventKind::DepositReleased if by_host => {
+                if s.booking_status == BookingStatus::Inspection {
+                    s.deposit_release_requested = true;
+                }
+            }
+            BookingEventKind::DepositClaimed { amount, category } if by_host => {
+                if s.booking_status == BookingStatus::Inspection && s.deposit_claim.is_none() {
+                    s.deposit_claim = Some((amount.clone(), category.clone(), event.at));
+                }
+            }
+            BookingEventKind::DepositClaimAccepted if !by_host && !by_executor => {
+                if s.booking_status == BookingStatus::DepositClaimed {
+                    s.claim_accepted = true;
                 }
             }
             BookingEventKind::ExecutionFailed { .. } if by_executor => {
@@ -760,14 +870,32 @@ pub fn derive_state_from<'a>(
                         s.payment_status = PaymentStatus::Refunded;
                         s.booking_status = BookingStatus::Expired;
                     }
+                    "accommodation_settled" => {
+                        s.payment_status = PaymentStatus::DepositHeld;
+                        s.booking_status = BookingStatus::Inspection;
+                    }
+                    "deposit_claimed" => {
+                        s.payment_status = PaymentStatus::DepositHeld;
+                        s.booking_status = BookingStatus::DepositClaimed;
+                    }
+                    "deposit_disputed" => {
+                        s.payment_status = PaymentStatus::Disputed;
+                        s.booking_status = BookingStatus::DepositDisputed;
+                    }
+                    "deposit_released" | "deposit_claim_settled" | "deposit_dispute_resolved" => {
+                        s.payment_status = PaymentStatus::Settled;
+                        s.booking_status = BookingStatus::Completed;
+                    }
                     _ => {} // "held", "late_payment_returned": no change of state
                 }
             }
             _ => {}
         }
     }
-    // An unpaid reservation lapses at its payment deadline without anyone having to act.
-    if s.payment_status == PaymentStatus::Unpaid && now > terms.payment_deadline {
+    // An unpaid reservation lapses at its payment deadline without anyone having to act. v2
+    // terms wait for the lock deadline, so a payment still in flight is not shown as expired.
+    let lapses_at = terms.v2.as_ref().map_or(terms.payment_deadline, |v| v.lock_deadline);
+    if s.payment_status == PaymentStatus::Unpaid && now > lapses_at {
         s.booking_status = BookingStatus::Expired;
     }
     s.releases_dates = matches!(

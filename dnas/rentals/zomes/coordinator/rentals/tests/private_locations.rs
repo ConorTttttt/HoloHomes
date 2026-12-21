@@ -193,6 +193,7 @@ async fn publish_service(w: &World) -> ActionHash {
                 service_fee: "5".into(),
                 deposit_nights: 1,
                 test_network: true,
+                escrow_version: 0,
             },
         )
         .await;

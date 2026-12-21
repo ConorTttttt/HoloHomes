@@ -117,6 +117,7 @@ async fn publish_service(w: &World, currency: &str, unit_index: u8) -> ActionHas
                 service_fee: "5".into(),
                 deposit_nights: 1,
                 test_network: true,
+                escrow_version: 0,
             },
         )
         .await;

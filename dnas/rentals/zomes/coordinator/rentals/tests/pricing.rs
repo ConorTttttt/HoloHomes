@@ -155,6 +155,7 @@ async fn itemised_terms_are_fixed_at_acceptance_and_verifiable() {
                 service_fee: "15".into(),
                 deposit_nights: 1,
                 test_network: true,
+                escrow_version: 0,
             },
         )
         .await;

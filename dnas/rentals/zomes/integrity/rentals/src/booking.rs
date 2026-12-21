@@ -17,6 +17,11 @@ pub struct BookingRequest {
     pub check_out: Timestamp,
     pub guests: u32,
     pub message: String,
+    /// v2 (docs/BOOKING_AGREEMENTS_V2.md): the disclosed policy revision, arrival and departure
+    /// instants, the most the guest agrees to pay, and an offer. `None` for a listing without a
+    /// booking policy, which can then only be accepted without escrow.
+    #[serde(default)]
+    pub v2: Option<crate::RequestV2>,
 }
 
 impl BookingRequest {
@@ -98,6 +103,9 @@ pub fn validate_booking_request(
         listing_record.action().author() == action.author(),
         "Hosts cannot book their own listing"
     );
+    if let Some(v2) = &request.v2 {
+        return crate::validate_request_v2(action, request, v2);
+    }
     Ok(ValidateCallbackResult::Valid)
 }
 

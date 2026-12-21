@@ -15,6 +15,8 @@ geo_utils = { workspace = true }
 identity_attestation = { workspace = true }
 
 rentals_integrity = { workspace = true }
+chrono-tz = { version = "0.10", default-features = false }
+chrono = { version = "0.4.45", default-features = false }
 
 [dev-dependencies]
 holochain = { workspace = true, features = ["wasmer-sys-cranelift", "test_utils"] }
