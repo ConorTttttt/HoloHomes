@@ -192,7 +192,7 @@ export async function selectTripsTab(
   tab: 'Upcoming' | 'Requests' | 'Past' | 'Cancelled',
 ): Promise<void> {
   const labelMap = {
-    Upcoming: /Upcoming & active/i,
+    Upcoming: /^Upcoming\b/i,
     Requests: /^Requests/i,
     Past: /^Past/i,
     Cancelled: /Cancelled & expired/i,

@@ -329,7 +329,7 @@ async function confirmEscrowAction(panel, label) {
 
 async function selectTripsTab(page, tab) {
   const labelMap = {
-    Upcoming: /Upcoming & active/i,
+    Upcoming: /^Upcoming\b/i,
     Requests: /^Requests/i,
     Past: /^Past/i,
     Cancelled: /Cancelled & expired/i,

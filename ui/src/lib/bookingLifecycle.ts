@@ -433,3 +433,23 @@ export const TONE_PILL: Record<Tone, string> = {
   bad: 'border-[#C83E37]/30 bg-[#FDF2F1] text-[#C83E37]',
   muted: 'border-[#E8E2D9] bg-[#FAF9F6] text-[#6B625C]',
 };
+
+
+/** Split the in-flight group for navigation without changing wallet lifecycle semantics. */
+export type StaySection = TripGroup | 'Active';
+export function staySection(lc: BookingLifecycle, now = Date.now() * 1000): StaySection {
+  const group = tripGroup(lc);
+  if (group !== 'Upcoming') return group;
+  if (lc.status === 'Expired') return 'Cancelled';
+  if (['CheckedIn', 'CheckedOut', 'SettlementPending', 'CancellationPending', 'Disputed'].includes(lc.status)
+    || (lc.stay_confirmed && now >= lc.deadlines.check_in)) return 'Active';
+  return group;
+}
+
+export function hostAttention(bookings: BookingView[], unseen: ReadonlySet<string>) {
+  return bookings.filter(b => {
+    const status = lifecycleOf(b).status;
+    return status === 'Requested' ||
+      (unseen.has(b.request_hash) && (status === 'Cancelled' || status === 'CancellationPending'));
+  });
+}

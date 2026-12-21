@@ -13,7 +13,7 @@ type HeaderProps = {
   currency: CurrencyCode;
   onChangeCurrency: (currency: CurrencyCode) => void;
   savedCount: number;
-  pendingHostCount: number;
+
   upcomingTripsCount: number;
   tripsUnreadCount?: number;
   hostUnreadCount?: number;
@@ -34,7 +34,7 @@ export function Header({
   currency,
   onChangeCurrency,
   savedCount,
-  pendingHostCount,
+
   upcomingTripsCount,
   tripsUnreadCount = 0,
   hostUnreadCount = 0,
@@ -134,12 +134,11 @@ export function Header({
               }`}
             >
               <span>
-                <span className="hidden lg:inline">Switch to </span>Hosting
-                {pendingHostCount > 0 ? ` (${pendingHostCount})` : ''}
+                Hosting
               </span>
               {hostUnreadCount > 0 && (
                 <span
-                  aria-label={`${hostUnreadCount} unread host notifications`}
+                  aria-label={`${hostUnreadCount} reservations need attention`}
                   className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[10px] font-bold text-white tabular-nums"
                 >
                   {hostUnreadCount}

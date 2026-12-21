@@ -269,6 +269,7 @@ export type StoredPhotoResult = {
  * Private messaging is required: there is no plaintext messaging path (docs/PRIVATE_MESSAGING.md).
  */
 export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, PrivateMessagingAdapter {
+  onActivityHint?(refresh: () => void): () => void;
   readonly myAgent: AgentPubKey;
 
   // Listings and search (mirrors Holochain v1 rentals zome)

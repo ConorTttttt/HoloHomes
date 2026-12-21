@@ -21,7 +21,7 @@ import {
   type SearchOutput,
 } from './adapters';
 import { countNights, formatRangeShort } from './lib/dates';
-import { executorDelayMessage, lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
+import { hostAttention, executorDelayMessage, lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
 import {
   detectBookingStatusTransitions,
   emptyNotificationState,
@@ -168,6 +168,7 @@ export default function App() {
   const [hostVerifiedMap, setHostVerifiedMap] = useState<Record<string, string | null>>({});
 
   // Detail & User state
+  const [tripTarget, setTripTarget] = useState<string>();
   const [myBookings, setMyBookings] = useState<BookingView[]>([]);
   const [myListings, setMyListings] = useState<ListingView[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<BookingView[]>([]);
@@ -850,11 +851,21 @@ export default function App() {
     const handleNetworkChange = () => {
       if (document.visibilityState === 'visible') void pollLiveActivity();
     };
+    let scheduled: number | undefined;
+    const unsubscribe = adapter.onActivityHint?.(() => {
+      if (scheduled !== undefined) return;
+      scheduled = window.setTimeout(() => {
+        scheduled = undefined;
+        handleNetworkChange();
+      }, 400);
+    });
     window.addEventListener('online', handleNetworkChange);
     const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
     connection?.addEventListener?.('change', handleNetworkChange);
 
     return () => {
+      unsubscribe?.();
+      window.clearTimeout(scheduled);
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', handleNetworkChange);
@@ -870,13 +881,10 @@ export default function App() {
     [notifState.unseenHostCancellations],
   );
 
-  const hostUnreadCount = useMemo(() => {
-    const unreadHostMsgs = incomingRequests.reduce(
-      (sum, r) => sum + (unreadMessagesByThread[r.request_hash] ?? 0),
-      0,
-    );
-    return unreadHostMsgs + notifState.unseenHostCancellations.length;
-  }, [incomingRequests, unreadMessagesByThread, notifState.unseenHostCancellations.length]);
+  const attention = hostAttention(incomingRequests, unseenCancelledSet);
+  useEffect(() => {
+    if (activeView !== 'trips') setTripTarget(undefined);
+  }, [activeView]);
 
   const tripsUnreadCount = useMemo(() => {
     const unreadGuestMsgs = myBookings.reduce(
@@ -1243,7 +1251,8 @@ export default function App() {
     onboardingProgress.interrupted,
   ]);
 
-  const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', _bookingHash: string) => {
+  const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', bookingHash: string) => {
+    if (role === 'guest') setTripTarget(bookingHash);
     setSelectedListingHash(null);
     setActiveView(role === 'host' ? 'host' : 'trips');
   }, []);
@@ -1457,12 +1466,15 @@ export default function App() {
         currency={currency}
         onChangeCurrency={handleChangeCurrency}
         savedCount={savedHashes.length}
-        pendingHostCount={pendingHostCount}
         upcomingTripsCount={upcomingTripsCount}
         tripsUnreadCount={tripsUnreadCount}
-        hostUnreadCount={hostUnreadCount}
+        hostUnreadCount={attention.length}
         messagesUnreadCount={messagesUnreadCount}
       />
+
+      <div className="bg-[#F4EDE4] py-1 text-center text-xs text-[#604B37]">
+        Test network · HHT credits have no monetary value
+      </div>
 
       {/* EXPLORE VIEW */}
       {activeView === 'explore' && !selectedDetailMatch && (
@@ -1733,7 +1745,8 @@ export default function App() {
               showToast('Booking request sent to host.');
               return record.signed_action.hashed.hash;
             }}
-            onGoToTrips={() => {
+            onGoToTrips={(hash) => {
+              setTripTarget(hash);
               setSelectedListingHash(null);
               setDetailPrefillWindow(null);
               setActiveView('trips');
@@ -1775,7 +1788,7 @@ export default function App() {
       {/* TRIPS VIEW */}
       {activeView === 'trips' && (
         <main className="flex-1">
-          <TripsView
+          <TripsView target={tripTarget}
             key={`${adapter.myAgent}:${adapterAgentVersion}`}
             adapter={adapter}
             bookings={myBookings}
@@ -1804,7 +1817,7 @@ export default function App() {
               </div>
             }
           >
-            <HostDashboard
+            <HostDashboard attention={attention}
               key={`${adapter.myAgent}:${adapterAgentVersion}`}
               adapter={adapter}
               myListings={myListings}

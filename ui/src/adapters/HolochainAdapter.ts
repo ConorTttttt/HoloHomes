@@ -1170,6 +1170,10 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
     });
   }
 
+  onActivityHint(refresh: () => void) {
+    return this.api.onAppSignal(refresh);
+  }
+
   onPrivateMessageHint(callback: (conversationId: string) => void): () => void {
     return this.api.onAppSignal((payload) => {
       const p = payload as { type?: string; conversation_id?: Uint8Array } | null;

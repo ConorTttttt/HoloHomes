@@ -82,7 +82,7 @@ type ListingDetailProps = {
     guests: number;
     message: string;
   }) => Promise<string | void>;
-  onGoToTrips: () => void;
+  onGoToTrips: (hash?: string) => void;
   /** Opens this guest's private enquiry with the host. Absent: no Contact Host button. */
   onContactHost?: () => void;
   previewMode?: boolean;
@@ -134,6 +134,7 @@ export function ListingDetail({
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submittedHash, setSubmittedHash] = useState<string>();
   const [bookingSubmitted, setBookingSubmitted] = useState(false);
 
   const [calMonth, setCalMonth] = useState(() => {
@@ -261,6 +262,7 @@ export function ListingDetail({
       });
       // Remember the escrow price shown, so payment can point out any change in the signed terms.
       if (shown && requestHash && escrowQuote.me) rememberShownQuote(escrowQuote.me, requestHash, shown);
+      setSubmittedHash(requestHash || undefined);
       setBookingSubmitted(true);
       setMessage('');
     } catch (err) {
@@ -716,7 +718,7 @@ export function ListingDetail({
                   </p>
                   <button
                     type="button"
-                    onClick={onGoToTrips}
+                    onClick={() => onGoToTrips(overlappingPendingRequest.request_hash)}
                     className="font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
                   >
                     Manage or withdraw in My Trips
@@ -739,7 +741,7 @@ export function ListingDetail({
                 </span>
                 <button
                   type="button"
-                  onClick={onGoToTrips}
+                  onClick={() => onGoToTrips(pendingRequestsForListing[0].request_hash)}
                   className="shrink-0 font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
                 >
                   View trip
@@ -765,17 +767,10 @@ export function ListingDetail({
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={onGoToTrips}
+                    onClick={() => onGoToTrips(submittedHash)}
                     className="flex-1 rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
                   >
                     View in My Trips
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingSubmitted(false)}
-                    className="rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                  >
-                    Book again
                   </button>
                 </div>
               </div>
@@ -958,7 +953,7 @@ export function ListingDetail({
                 </label>
 
                 {/* Compact Estimate Summary (before dates chosen) OR Full Itemised Breakdown */}
-                {!showFullBreakdown ? (
+                {escrowQuote.state.kind === 'ready' ? null : !showFullBreakdown ? (
                   <div
                     data-testid="compact-price-summary"
                     className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-xs tabular-nums"
@@ -1066,7 +1061,7 @@ export function ListingDetail({
                   </div>
                 )}
 
-                <SettlementNotice currency={pricing.currency} escrowAvailable={escrowQuote.me !== null} compact />
+                {escrowQuote.state.kind !== 'ready' && <SettlementNotice currency={pricing.currency} escrowAvailable={escrowQuote.me !== null} compact />}
 
                 <EscrowQuoteSummary state={escrowQuote.state} />
 
