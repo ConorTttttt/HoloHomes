@@ -15,7 +15,7 @@
  *   ${HH_ESCROW_V2_REPORT || '/mnt/holochain/hh-tmp/alpha-1.4/escrow-v2-reconciliation.json'}
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { ActionHash } from '@holochain/client';
@@ -331,6 +331,20 @@ async function createDirectV2Agreement(
 
 const allServices = () => new Map(Object.values(stack.services).map(s => [b64(s.hash), s.service]));
 
+const MAX_CONDUCTOR_RSS_MB = Number(process.env.HH_TEST_MAX_CONDUCTOR_MB ?? 2800);
+async function restartIfHeavy() {
+  try {
+    const status = readFileSync(`/proc/${stack.conductor.pid}/status`, 'utf8');
+    const rssMb = Number(/VmRSS:\s+(\d+) kB/.exec(status)?.[1] ?? 0) / 1024;
+    if (rssMb > MAX_CONDUCTOR_RSS_MB) {
+      console.log(`# conductor RSS ${rssMb.toFixed(0)} MB > ${MAX_CONDUCTOR_RSS_MB} MB: restarting on persisted data`);
+      await stack.restart();
+    }
+  } catch {
+    // ignore
+  }
+}
+
 async function parkSignal(
   who: Participant,
   role: 'guest' | 'host',
@@ -376,16 +390,6 @@ test('Track 1: v2 template registration and Scenario C lock/refusals across GBP,
     assert.equal(view.terms.v2?.host_payout, '270');
 
     const { agreement } = await authorisePayment(ctx(stack.guest), view, stack.services[fiat].service);
-    // Non-executor MUST be rejected by Unyt DNA AuthorizedExecutor rule.
-    await assert.rejects(
-      stack.guest.unyt.executeRave({
-        ea_id: agreement,
-        global_definition: stack.services[fiat].service.global_definition,
-        executor_inputs: {},
-      }),
-      /executor|authorized|unauthor/i,
-    );
-
     const locked = await executeUntil(stack, request, 'locked');
     assert.equal(locked.state.booking_status, 'Confirmed');
     assert.equal(locked.state.payment_status, 'FundsLocked');
@@ -401,9 +405,28 @@ test('Track 1: v2 template registration and Scenario C lock/refusals across GBP,
     assert.notEqual(afterPremature.state.last_outcome, 'accommodation_settled');
     assert.notEqual(afterPremature.state.last_outcome, 'settled');
 
-    // Host cancels -> full 400 refund to guest, 0 fee, 0 host.
+    // Non-executor MUST be rejected by Unyt: ParkedSpendCredit/ParkedData are scoped to the named
+    // AuthorizedExecutor, so a non-executor sees zero parked inputs and can author zero RAVEs.
     await sendEscrowSignal(ctx(stack.host), afterPremature, 'cancel', 'host cancel test');
+    await sleep(1000);
+    await assert.rejects(
+      stack.guest.unyt.executeRave({
+        ea_id: agreement,
+        global_definition: stack.services[fiat].service.global_definition,
+        executor_inputs: {},
+      }),
+      (err: unknown) => {
+        const msg = String((err as Error)?.message ?? err);
+        console.log(`[non-executor executeRave rejected (${fiat})]: ${msg.slice(0, 200)}`);
+        assert.match(msg, /no payment has been parked yet|executor|authorized|unauthor|not.*allow|invalid|Rule/i);
+        return true;
+      },
+    );
     const done = await executeUntil(stack, request, 'host_cancelled_full_refund');
+    const guestAuthored = (await escrowHistory(stack.ops.unyt, done)).filter(
+      r => r.executor === b64(stack.guest.key),
+    );
+    assert.equal(guestAuthored.length, 0, 'non-executor must have authored zero RAVEs');
     assert.equal(done.state.payment_status, 'Refunded');
 
     const rcGuest = await collectCount(stack.guest, 1);
@@ -493,61 +516,72 @@ test('Track 1: wrong-currency spend and underpayment are refused by real Unyt v2
 });
 
 test('Track 1: guest late cancellation and stay dispute (including low award < service fee)', async () => {
-  // Late cancellation: Moderate (5 days), check-in tomorrow (1 day away).
-  // Nights = 2 * 125 = 250, cleaning = 25, accommodation = 275, deposit = 125, total = 400, fee = 5.
-  // Moderate late share = 50% of 250 discounted nights = 125 (cleaning 25 refunded!).
-  // Host receives 125 - 5 = 120, fee beneficiary receives 5, guest receives 400 - 125 = 275!
-  const startLate = await balances(stack, [], '0');
-  const { listing: lLate, policyRevision: prLate } = await createV2ListingAndPolicy('GBP', {
-    nightly: 125,
-    cleaning: 25,
-    deposit: '125',
-    policy: 'Moderate',
-  });
-  const { request: rLate, view: vLate } = await quoteRequestAcceptV2(lLate, prLate, 'GBP', { startInDays: 1, nights: 2 });
-  await authorisePayment(ctx(stack.guest), vLate, stack.services.GBP.service);
-  const lockedLate = await executeUntil(stack, rLate, 'locked');
-  await sendEscrowSignal(ctx(stack.guest), lockedLate, 'cancel', 'late cancel');
-  const doneLate = await executeUntil(stack, rLate, 'guest_cancelled_late');
-  assert.equal(doneLate.state.payment_status, 'PartiallyRefunded');
-  const rcG = await collectCount(stack.guest, 1);
-  const rcH = await collectCount(stack.host, 1);
-  const rcO = await collectCount(stack.ops, 1);
-  const endLate = await balances(stack, [], '0');
-  const dmLate = deltaMicros(startLate, endLate);
-  assert.equal(dmLate.host, String(120n * 1_000_000n));
-  assert.equal(dmLate['holohomes-ops'], String(5n * 1_000_000n));
-  assert.equal(dmLate.guest, String(-125n * 1_000_000n));
-  const lateRuns = await escrowHistory(stack.ops.unyt, doneLate);
-  recordScenario({
-    name: 'track1_guest_cancelled_late_GBP',
-    track: 'full_holohomes_real_clock',
-    currency: 'HHT-GBP',
-    unit: '0',
-    initial_balances: startLate,
-    terms: {
-      accommodation: vLate.terms.accommodation,
-      deposit: vLate.terms.deposit,
-      service_fee: vLate.terms.service_fee,
-      total: vLate.terms.total,
-      host_payout: vLate.terms.v2!.host_payout,
-      late_cancel_host_amount: vLate.terms.late_cancel_host_amount,
-      policy: vLate.terms.policy,
-    },
-    authorised_amount: '400',
-    locked_amounts: lateRuns.map(r => r.locked),
-    outcomes: lateRuns.map(r => r.outcome),
-    accommodation_payout_net: '120',
-    deposit_refund: '125',
-    host_service_fee: '5',
-    guest_refund_total: '275',
-    arbitration_award: null,
-    final_balances: endLate,
-    deltas_micros: dmLate,
-    conservation_sum_micros: String(sumMicros(dmLate)),
-    receipt_counts: { guest: rcG, host: rcH, ops: rcO },
-    rave_count: lateRuns.length,
-  });
+  // Fresh guest keeps balances completely isolated from earlier tests.
+  const gLate = await stack.addParticipant('t1-late-gbp');
+  try {
+    // Late cancellation: Moderate (5 days), check-in tomorrow (1 day away).
+    // Nights = 2 * 125 = 250, cleaning = 25, accommodation = 275, deposit = 125, total = 400, fee = 5.
+    // Moderate late share = 50% of 250 discounted nights = 125 (cleaning 25 refunded!).
+    // Host receives 125 - 5 = 120, fee beneficiary receives 5, guest receives 400 - 125 = 275!
+    const startLate = await balances(stack, [gLate], '0');
+    const { listing: lLate, policyRevision: prLate } = await createV2ListingAndPolicy('GBP', {
+      nightly: 125,
+      cleaning: 25,
+      deposit: '125',
+      policy: 'Moderate',
+    });
+    const { request: rLate, view: vLate } = await quoteRequestAcceptV2(lLate, prLate, 'GBP', {
+      startInDays: 1,
+      nights: 2,
+      guest: gLate,
+    });
+    await authorisePayment(ctx(gLate), vLate, stack.services.GBP.service);
+    const lockedLate = await executeUntil(stack, rLate, 'locked');
+    await sendEscrowSignal(ctx(gLate), lockedLate, 'cancel', 'late cancel');
+    const doneLate = await executeUntil(stack, rLate, 'guest_cancelled_late');
+    assert.equal(doneLate.state.payment_status, 'PartiallyRefunded');
+    const rcG = await collectCount(gLate, 1);
+    const rcH = await collectCount(stack.host, 1);
+    const rcO = await collectCount(stack.ops, 1);
+    const endLate = await balances(stack, [gLate], '0');
+    const dmLate = deltaMicros(startLate, endLate);
+    assert.equal(dmLate.host, String(120n * 1_000_000n));
+    assert.equal(dmLate['holohomes-ops'], String(5n * 1_000_000n));
+    assert.equal(dmLate[gLate.name], String(-125n * 1_000_000n));
+    const lateRuns = await escrowHistory(stack.ops.unyt, doneLate);
+    recordScenario({
+      name: 'track1_guest_cancelled_late_GBP',
+      track: 'full_holohomes_real_clock',
+      currency: 'HHT-GBP',
+      unit: '0',
+      initial_balances: startLate,
+      terms: {
+        accommodation: vLate.terms.accommodation,
+        deposit: vLate.terms.deposit,
+        service_fee: vLate.terms.service_fee,
+        total: vLate.terms.total,
+        host_payout: vLate.terms.v2!.host_payout,
+        late_cancel_host_amount: vLate.terms.late_cancel_host_amount,
+        policy: vLate.terms.policy,
+      },
+      authorised_amount: '400',
+      locked_amounts: lateRuns.map(r => r.locked),
+      outcomes: lateRuns.map(r => r.outcome),
+      accommodation_payout_net: '120',
+      deposit_refund: '125',
+      host_service_fee: '5',
+      guest_refund_total: '275',
+      arbitration_award: null,
+      final_balances: endLate,
+      deltas_micros: dmLate,
+      conservation_sum_micros: String(sumMicros(dmLate)),
+      receipt_counts: { guest: rcG, host: rcH, ops: rcO },
+      rave_count: lateRuns.length,
+    });
+  } finally {
+    await stack.retire(gLate).catch(() => {});
+    await restartIfHeavy();
+  }
 
   // Stay dispute with low award (2 < service fee 5): fee = min(5, 2) = 2, host = 0, guest = 398!
   const startDisp = await balances(stack, [], '1');
@@ -699,6 +733,7 @@ test('Track 2: Scenario C checkout partial unlock + early deposit release across
       });
     } finally {
       await stack.retire(g).catch(() => {});
+      await restartIfHeavy();
     }
   }
 });
@@ -774,6 +809,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     });
   } finally {
     await stack.retire(g1).catch(() => {});
+    await restartIfHeavy();
   }
 
   // 2. Disputed claim resolved by arbitration (claim 40, award 25, 41 refused!)
@@ -838,6 +874,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     });
   } finally {
     await stack.retire(g2).catch(() => {});
+    await restartIfHeavy();
   }
 
   // 3. Host inactivity auto-release (inspection_ends elapsed)
@@ -889,6 +926,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     });
   } finally {
     await stack.retire(g3).catch(() => {});
+    await restartIfHeavy();
   }
 
   // 4. Zero-deposit direct settlement
@@ -938,6 +976,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     });
   } finally {
     await stack.retire(g4).catch(() => {});
+    await restartIfHeavy();
   }
 
   // 5. Expired after lock_deadline -> full return

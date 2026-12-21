@@ -20,6 +20,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { identityFile as activeRentalsIdentityFile, readIdentity as readRentalsIdentity } from './dna-identity.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WASM_DIR = path.join(ROOT, 'target', 'wasm32-unknown-unknown', 'release');
@@ -123,7 +124,14 @@ const commands = {
     const { roles, dnaFiles } = happRoles(happFile);
     const names = roles.map((r) => r.role);
     if (names.join(',') !== ROLES.join(',') || dnaFiles !== ROLES.length) problems.push(`combined hApp roles are [${names.join(', ')}] with ${dnaFiles} DNA files, expected [${ROLES.join(', ')}]`);
-    const want = { rentals: identity.rentalsDnaHash, media: identity.dnaHash };
+    const activeRentalsHash = (() => {
+      try {
+        return readRentalsIdentity(activeRentalsIdentityFile()).dnaHash;
+      } catch {
+        return identity.rentalsDnaHash;
+      }
+    })();
+    const want = { rentals: activeRentalsHash, media: identity.dnaHash };
     for (const r of roles) if (want[r.role] && r.dnaHash !== want[r.role]) problems.push(`role ${r.role} has DNA ${r.dnaHash}, expected ${want[r.role]}`);
     const providerFile = path.join(dist, 'holo_airbnb_media_provider.happ');
     const providerSha = fileInfo(providerFile).sha256;

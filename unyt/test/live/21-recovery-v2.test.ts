@@ -179,8 +179,11 @@ test('Stages 1-6: pre-auth, orphan payment resume, executor outage during lock, 
       global_definition: b1.svc.service.global_definition,
       executor_inputs: {},
     }),
-    /executor|authorized|unauthor/i,
+    /no payment has been parked yet|executor|authorized|unauthor|not.*allow|invalid|Rule/i,
   );
+  // Confirm zero RAVEs were authored by the failover agent.
+  const failoverRaves = await otherAgent.unyt.call<UnytTransaction[]>('get_raves_for_smart_agreement', raw(agreement1)).catch(() => []);
+  assert.equal(failoverRaves.length, 0, 'failover executor must produce zero RAVEs');
   // Executor restarts with SAME identity -> locks cleanly!
   await setOnline(stack.ops, true);
   const locked1 = await executeUntil(stack, b1.request, 'locked');

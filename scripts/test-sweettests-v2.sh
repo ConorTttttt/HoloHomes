@@ -24,6 +24,7 @@ declare -a SUITES=(
   "private_locations"
   "private_messaging"
   "agreements_v2"
+  "agreements_v2_compat"
 )
 
 if [ "$#" -gt 0 ]; then
