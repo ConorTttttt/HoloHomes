@@ -1,3 +1,6 @@
+import { GuestTerms, useGuestTerms } from '../features/booking/GuestTerms';
+import { feedback, type Agreements } from '../features/booking/agreements';
+import type {RequestBookingV2Output} from '../contracts/bookingAgreementsV2';
 import { orders, visibleReviews, type ReviewOrder } from '../lib/reviews';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -61,6 +64,8 @@ import type {
 } from '../adapters/HoloHomesAdapter';
 
 type ListingDetailProps = {
+  agreements?: Agreements;
+  onRequested: () => Promise<void>;
   match: ListingMatch;
   photos: ListingPhoto[];
   reviews: ListingReviews;
@@ -106,6 +111,7 @@ function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
 }
 
 export function ListingDetail({
+  agreements, onRequested,
   match,
   photos,
   reviews,
@@ -132,6 +138,8 @@ export function ListingDetail({
   const [guests, setGuests] = useState<number>(
     Math.min(Math.max(1, initialGuests), match.listing.max_guests),
   );
+  const terms = useGuestTerms(agreements, {listing_hash:match.listing_hash,check_in:checkInUs,check_out:checkOutUs,guests});
+  const [outcome,setOutcome] = useState<RequestBookingV2Output>();
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,7 +180,7 @@ export function ListingDetail({
   );
 
   // The authoritative escrow price for the selected stay (devnet only), refetched on any change.
-  const escrowQuote = useEscrowQuote(match.listing_hash, pricing.currency, checkInUs, checkOutUs, guests);
+  const escrowQuote = useEscrowQuote(match.listing_hash, pricing.currency, agreements ? null : checkInUs, checkOutUs, guests);
 
   const isHfMode = currency === 'HF';
   const showHfPrices = isHfMode && pricing.acceptsHolofuel && pricing.totalHf !== null;
@@ -180,13 +188,15 @@ export function ListingDetail({
   const effectiveFiatCurrency: CurrencyCode = isFiatOnlyInHfMode ? pricing.currency : currency;
 
   /** `amount` is in the listing's currency; shown in the viewer's. */
-  const fmtAmount = (amount: number, hf: number | null, compact = false) => {
+  const converted = (amount: number, hf: number | null, compact = false) => {
     if (showHfPrices && hf !== null) {
       return formatHfAmount(hf, { isEstimate: pricing.isHfEstimate, compact });
     }
     return formatMoney(amount, pricing.currency, effectiveFiatCurrency);
   };
 
+  const fmtAmount = (amount: number) =>
+    formatMoney(amount, pricing.currency, pricing.currency);
   const checkInIso = checkInUs ? unixUsToIsoDate(checkInUs) : null;
   const checkOutIso = checkOutUs ? unixUsToIsoDate(checkOutUs) : null;
 
@@ -255,23 +265,32 @@ export function ListingDetail({
       setError('Selected dates overlap an existing accepted booking.');
       return;
     }
+    if (submitting || terms.blocked) return;
     setSubmitting(true);
     try {
       const shown = escrowQuote.state.kind === 'ready' ? escrowQuote.state.quote : null;
-      const requestHash = await onRequestBooking({
+      const payload = {
         listing_hash: match.listing_hash,
         check_in: checkInUs,
         check_out: checkOutUs,
         guests,
         message: message.trim() || formatDefaultBookingMessage(nights, guests),
-      });
+      };
+      let requestHash: string | void;
+      if (agreements && terms.quote) {
+        const result = await agreements.request_booking_v2({...payload,
+          policy_revision:terms.quote.policy?.revision ?? null, max_guest_total:terms.quote.money.guest_total,offer:terms.offer});
+        requestHash = result.request_hash;
+        setOutcome(result);
+        void onRequested();
+      } else requestHash = await onRequestBooking(payload);
       // Remember the escrow price shown, so payment can point out any change in the signed terms.
       if (shown && requestHash && escrowQuote.me) rememberShownQuote(escrowQuote.me, requestHash, shown);
       setSubmittedHash(requestHash || undefined);
       setBookingSubmitted(true);
       setMessage('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit booking request');
+      setError(agreements ? feedback(err) : err instanceof Error ? err.message : 'Unable to submit booking request');
     } finally {
       setSubmitting(false);
     }
@@ -696,16 +715,16 @@ export function ListingDetail({
               <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
                 {pricing.discountAmount > 0 && (
                   <span className="text-sm font-medium text-[#6B625C] line-through">
-                    {fmtAmount(pricing.originalNightlyAvg, pricing.originalNightlyAvgHf, true)}
+                    {fmtAmount(pricing.originalNightlyAvg)}
                   </span>
                 )}
                 <span className="text-2xl font-bold text-[#231D1A]">
-                  {fmtAmount(pricing.nightlyAvg, pricing.nightlyAvgHf)}
+                  {fmtAmount(pricing.nightlyAvg)}
                 </span>
                 <span className="text-sm text-[#6B625C]">/ night avg</span>
               </div>
               <span className="text-xs font-semibold text-[#6B625C]" data-testid="listing-price-currency">
-                Prices in {pricing.currency}
+                {terms.quote && !terms.quote.money.currency ? pricing.currency : settlementUnit(pricing.currency) + ' escrow'}
               </span>
             </div>
 
@@ -782,12 +801,12 @@ export function ListingDetail({
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
                   <div>
                     <h3 className="text-sm font-semibold text-[#231D1A]">
-                      Booking request sent to host
+                      {outcome?.auto_accept === 'Accepted' ? 'Request accepted' : 'Booking request sent to host'}
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-[#6B625C]">
-                      Your request is now Pending. Your host will confirm{' '}
-                      <strong className="text-[#231D1A]">Accepted</strong> or{' '}
-                      <strong className="text-[#231D1A]">Declined</strong> directly from their calendar.
+                      {outcome?.auto_accept_reason || (outcome?.auto_accept === 'Accepted'
+                        ? 'Check your trip for payment and arrival details.'
+                        : outcome?.auto_accept === 'HostOffline' ? 'Your host is offline. Check Trips for updates.' : 'Waiting for a decision from your host.')}
                     </p>
                   </div>
                 </div>
@@ -980,6 +999,8 @@ export function ListingDetail({
                 </label>
 
                 {/* Compact Estimate Summary (before dates chosen) OR Full Itemised Breakdown */}
+                <GuestTerms enabled={!!agreements} terms={terms} />
+                {!agreements && <>
                 {escrowQuote.state.kind === 'ready' ? null : !showFullBreakdown ? (
                   <div
                     data-testid="compact-price-summary"
@@ -996,7 +1017,7 @@ export function ListingDetail({
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-bold text-[#231D1A]">
-                          {fmtAmount(pricing.total, pricing.totalHf)}
+                          {fmtAmount(pricing.total)}
                         </span>
                         <button
                           type="button"
@@ -1040,43 +1061,39 @@ export function ListingDetail({
                       <span>
                         {pricing.nights} {pricing.nights === 1 ? 'night' : 'nights'} (per-day rates)
                       </span>
-                      <span>{fmtAmount(pricing.originalSubtotal, pricing.subtotalHf)}</span>
+                      <span>{fmtAmount(pricing.originalSubtotal)}</span>
                     </div>
 
                     {pricing.discountAmount > 0 && pricing.discountLabel && (
                       <div className="flex justify-between font-semibold text-[#B86B21]">
                         <span>{pricing.discountLabel}</span>
-                        <span>−{fmtAmount(pricing.discountAmount, pricing.discountAmountHf, true)}</span>
+                        <span>−{fmtAmount(pricing.discountAmount)}</span>
                       </div>
                     )}
 
                     <div className="flex justify-between text-[#231D1A]">
                       <span>Cleaning fee</span>
-                      <span>{fmtAmount(pricing.cleaningFee, pricing.cleaningFeeHf)}</span>
+                      <span>{fmtAmount(pricing.cleaningFee)}</span>
                     </div>
 
                     <div
                       data-testid="estimate-stay-price"
                       className="flex items-baseline justify-between border-t border-[#E8E2D9] pt-2 text-sm font-bold text-[#231D1A]"
                     >
-                      <span>Stay price ({showHfPrices ? 'HF estimate' : effectiveFiatCurrency})</span>
+                      <span>Stay price ({pricing.currency})</span>
                       <div className="flex items-baseline gap-1.5">
                         {pricing.discountAmount > 0 && (
                           <span className="text-xs font-medium text-[#6B625C] line-through">
-                            {fmtAmount(pricing.originalTotal, pricing.originalTotalHf, true)}
+                            {fmtAmount(pricing.originalTotal)}
                           </span>
                         )}
-                        <span>{fmtAmount(pricing.total, pricing.totalHf)}</span>
+                        <span>{fmtAmount(pricing.total)}</span>
                       </div>
                     </div>
 
-                    {!showHfPrices && effectiveFiatCurrency !== pricing.currency && (
-                      <p data-testid="charged-in-listing-currency" className="text-[11px] leading-snug text-[#6B625C]">
-                        Priced in {pricing.currency}: this estimate is{' '}
-                        <span className="font-semibold text-[#231D1A]">
-                          {formatMoney(pricing.total, pricing.currency, pricing.currency)}
-                        </span>{' '}
-                        in the listing's currency. The {effectiveFiatCurrency} amounts are converted at today's indicative rate.
+                    {(showHfPrices || effectiveFiatCurrency !== pricing.currency) && (
+                      <p data-testid="charged-in-listing-currency" className="text-[11px] text-[#6B625C]">
+                        Indicative estimate ≈ {converted(pricing.total, pricing.totalHf)}. Priced in {pricing.currency}.
                       </p>
                     )}
 
@@ -1092,7 +1109,7 @@ export function ListingDetail({
 
                 <EscrowQuoteSummary state={escrowQuote.state} />
 
-                {/* Checkout Cancellation Summary + Compact 3-Stage Bar */}
+                {escrowQuote.state.kind !== 'ready' && (
                 <div
                   data-testid="checkout-cancellation-summary"
                   className="rounded-xl border border-[#E8E2D9] bg-white p-3 text-xs"
@@ -1129,6 +1146,8 @@ export function ListingDetail({
                   </div>
                 </div>
 
+                )}
+                </>}
                 {error && (
                   <p role="alert" className="text-xs font-semibold text-[#C83E37]">
                     {error}
@@ -1139,7 +1158,7 @@ export function ListingDetail({
                   type="submit"
                   data-testid="request-booking-submit-btn"
                   disabled={
-                    Boolean(bookingDisabledReason) ||
+                    terms.blocked || Boolean(bookingDisabledReason) ||
                     submitting ||
                     !checkInUs ||
                     !checkOutUs ||
@@ -1157,9 +1176,7 @@ export function ListingDetail({
                 </button>
 
                 <p className="text-center text-[11px] leading-relaxed text-[#6B625C]">
-                  {bookingDisabledReason
-                    ? bookingDisabledReason
-                    : 'No double-bookings: your host confirms directly against their live calendar.'}
+                  {bookingDisabledReason ?? 'Check Trips for confirmation before travelling.'}
                 </p>
               </form>
             )}

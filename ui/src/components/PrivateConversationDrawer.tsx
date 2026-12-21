@@ -1,3 +1,4 @@
+import { OfferForm } from '../features/booking/HostTerms';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, Lock, RotateCcw, Send, X } from 'lucide-react';
 import type { HoloHomesAdapter } from '../adapters/HoloHomesAdapter';
@@ -200,6 +201,10 @@ export function PrivateConversationDrawer({
             <Lock className="h-3.5 w-3.5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
             <span>Private · end-to-end encrypted between you and the {counterpart}</span>
           </div>
+          {meta?.my_role === 'Host' && canSend && <div className="max-h-[35vh] overflow-auto">
+            <OfferForm adapter={adapter} listing={meta.listing_hash} guest={meta.guest}
+              request={target.type === 'Booking' ? target.request_hash : undefined}/>
+          </div>}
           {meta?.related_enquiry && (
             <button
               type="button"

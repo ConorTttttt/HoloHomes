@@ -3,7 +3,6 @@ import { List, Map as MapIcon } from 'lucide-react';
 import {
   MockHolochainAdapter,
   createHoloHomesAdapter,
-  getHoloHomesAdapter,
   isHolochainLauncherEnv,
   type ActionHash,
   type BookingView,
@@ -119,9 +118,9 @@ export default function App() {
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
   const [allowDegradedDesktop, setAllowDegradedDesktop] = useState(false);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
-  const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(() =>
-    inLauncherEnv ? null : getHoloHomesAdapter(),
-  );
+  // Poll only the resolved identity. A placeholder's first poll can overwrite
+  // persisted transitions before the real adapter has loaded its bookings.
+  const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(null);
   const [adapterAgentVersion, setAdapterAgentVersion] = useState(0);
   const [adapterError, setAdapterError] = useState<string | null>(null);
   const [adapterRetryCount, setAdapterRetryCount] = useState(0);
@@ -310,6 +309,10 @@ export default function App() {
           // Mock-only test hook for Playwright identity-switching & offline tests (never defined in live mode).
           (window as unknown as Record<string, unknown>).__HOLOHOMES_MOCK_TEST__ = {
             switchAgent: (agent: string) => {
+              ++bookingsGenRef.current;
+              setTripTarget(undefined);
+              setCompareHashes([]);
+              setCompareModalOpen(false);
               resolved.switchMockAgent(agent);
               setMyBookings([]);
               setMyListings([]);
@@ -379,7 +382,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [adapter, showToast]);
+  }, [adapter, adapterAgentVersion, showToast]);
 
   const savedHashes = useMemo(
     () => Array.from(new Set(savedTripLists.flatMap((l) => l.listingHashes))),
@@ -752,10 +755,16 @@ export default function App() {
       // counted as unread but not toasted.
       await refreshConversations(new Set(hostReqs.map((r) => r.request_hash)), isPostBoot);
 
+      if (gen !== bookingsGenRef.current) return;
       const prevNotif = notifStateRef.current;
       const hostDiff = detectBookingStatusTransitions(prevNotif.hostBookingStatuses, hostReqs);
       const guestDiff = detectBookingStatusTransitions(prevNotif.guestBookingStatuses, trips);
 
+      // A partial DHT result can temporarily omit a known confirmed stay.
+      // Keep its last status so a later cancellation remains a transition.
+      for (const [hash, status] of Object.entries(prevNotif.hostBookingStatuses)) {
+        if (status !== 'Requested') hostDiff.nextStatuses[hash] ??= status;
+      }
       const nextUnseenHostCancels = new Set(prevNotif.unseenHostCancellations);
       const nextUnseenGuestUpdates = new Set(prevNotif.unseenGuestUpdates);
 
@@ -1700,6 +1709,9 @@ export default function App() {
       {activeView === 'explore' && selectedDetailMatch && (
         <main className="flex-1">
           <ListingDetail
+            key={adapter.myAgent + selectedDetailMatch.listing_hash}
+            agreements={adapter.agreements}
+            onRequested={refreshAll}
             match={selectedDetailMatch}
             photos={photosByHash[selectedDetailMatch.listing_hash] ?? []}
             reviews={
@@ -1829,7 +1841,6 @@ export default function App() {
               currency={currency}
               showDevDetails={drawIndexCells}
               unreadMessagesByThread={unreadMessagesByThread}
-              unseenCancelledHashes={unseenCancelledSet}
               onOpenConversation={openBookingConversation}
               onDismissCancellation={handleDismissCancellation}
               onRefresh={refreshAll}

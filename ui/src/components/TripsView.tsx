@@ -1,3 +1,4 @@
+import { navigateTabs } from '../lib/tabNavigation';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -10,11 +11,10 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { countNights, formatRangeShort, formatUnixUsDate } from '../lib/dates';
+import { countNights, formatUnixUsDate } from '../lib/dates';
 import { type CurrencyCode } from '../lib/currency';
 import { calculateDetailedStayPricing, formatListingPrice } from '../lib/pricing';
 import {
-
   lifecycleOf,
   statusExplanation,
   staySection,
@@ -212,7 +212,8 @@ export function TripsView({
   const activeTab = focused ? staySection(lifecycleOf(focused)) : selected ??
     (bookings.some(b => lifecycleOf(b).actions.can_pay) ? 'Upcoming' :
     (['Active', 'Upcoming', 'Requests', 'Past', 'Cancelled'] as const).find(tab => grouped[tab].length) ?? 'Requests');
-  const visibleBookings = grouped[activeTab];
+  const visibleBookings = grouped[activeTab].sort((a,b) =>
+    Number(lifecycleOf(b).actions.can_pay) - Number(lifecycleOf(a).actions.can_pay));
   useEffect(() => {
     if (!following) return;
     const card = document.getElementById('trip-' + following);
@@ -229,9 +230,8 @@ export function TripsView({
           </h1>
         </div>
 
-        {/* 2x2 grid on phones so tab labels never clip or cause horizontal overflow */}
         <div
-          role="tablist"
+          role="tablist" onKeyDown={navigateTabs}
           aria-label="Booking status tabs"
           className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
         >
@@ -279,7 +279,7 @@ export function TripsView({
             // Once the host has signed terms, their total is the price: never today's listing prices.
             const signedTerms = booking.payment?.terms ?? null;
             const alreadyReviewed =
-              lc.review.already_reviewed || reviewedBookingHashes.has(booking.request_hash);
+              !!booking.review_hash || lc.review.already_reviewed || reviewedBookingHashes.has(booking.request_hash);
             // Why a review is not open yet, for stays that will (or may) become reviewable.
             const reviewNote =
               !alreadyReviewed && !lc.actions.can_review && lc.stay_confirmed && lc.review.reason
@@ -311,7 +311,7 @@ export function TripsView({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <LifecycleBadge lifecycle={lc} viewer="guest" />
                       <span className="font-mono text-xs text-[#6B625C]">
-                        {formatRangeShort(booking.request.check_in, booking.request.check_out)}
+                        {formatUnixUsDate(booking.request.check_in)} – {formatUnixUsDate(booking.request.check_out)}
                       </span>
                     </div>
 
@@ -329,7 +329,9 @@ export function TripsView({
                       {nights}{' '}
                       {nights === 1 ? 'night' : 'nights'} · {booking.request.guests}{' '}
                       {booking.request.guests === 1 ? 'guest' : 'guests'} ·{' '}
-                      {signedTerms ? (
+                      {booking.projection?.money ? (
+                        <span>Total {booking.projection.money.guest_total} {booking.projection.money.currency ?? booking.projection.money.listing_currency}</span>
+                      ) : signedTerms ? (
                         <span data-testid="trip-signed-total">
                           Total {signedTerms.total} {signedTerms.currency} (signed terms)
                         </span>
@@ -348,7 +350,7 @@ export function TripsView({
                       {statusExplanation(lc, 'guest')}
                     </p>
 
-                    {correctionByHash[booking.request_hash] && (
+                    {activeTab !== 'Past' && correctionByHash[booking.request_hash] && (
                       <div
                         data-testid={`trip-correction-alert-${booking.request_hash}`}
                         className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#F59E0B]/50 bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]"

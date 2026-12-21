@@ -200,6 +200,7 @@ export type BookingResponse = {
 };
 
 export type BookingView = {
+  projection?: import('../contracts/bookingAgreementsV2').BookingProjectionV2;
   request_hash: ActionHash;
   request_record: HcRecord<BookingRequest>;
   request: BookingRequest;
@@ -270,6 +271,7 @@ export type StoredPhotoResult = {
  */
 export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, PrivateMessagingAdapter {
   onActivityHint?(refresh: () => void): () => void;
+  agreements?: import("../features/booking/agreements").Agreements;
   readonly myAgent: AgentPubKey;
 
   // Listings and search (mirrors Holochain v1 rentals zome)

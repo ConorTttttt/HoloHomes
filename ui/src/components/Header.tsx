@@ -13,7 +13,6 @@ type HeaderProps = {
   currency: CurrencyCode;
   onChangeCurrency: (currency: CurrencyCode) => void;
   savedCount: number;
-
   upcomingTripsCount: number;
   tripsUnreadCount?: number;
   hostUnreadCount?: number;
@@ -34,7 +33,6 @@ export function Header({
   currency,
   onChangeCurrency,
   savedCount,
-
   upcomingTripsCount,
   tripsUnreadCount = 0,
   hostUnreadCount = 0,
