@@ -243,6 +243,9 @@ test.describe('Private property locations & encrypted guest arrival UI (mock)', 
       await expect(page.getByTestId('host-address-status-pill-uhCkkHostSharingUnpaid00000000000000000003')).toHaveText('Waiting for payment');
 
       // Cancelled booking: access withdrawn + irrevocability explanation
+      const history = page.locator('details').filter({hasText:'Cancelled & expired'}).first();
+      await expect(history).not.toHaveAttribute('open', '');
+      await history.locator('summary').first().click();
       const cancelPanel = page.getByTestId('host-sharing-status-uhCkkHostSharingCancelled00000000000000004');
       await expect(page.getByTestId('host-address-status-pill-uhCkkHostSharingCancelled00000000000000004')).toHaveText('Access withdrawn');
       await expect(cancelPanel).toContainText('cannot be withdrawn from a guest’s possession');

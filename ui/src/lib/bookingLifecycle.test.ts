@@ -6,6 +6,7 @@ import { mockNonEscrowLifecycle } from '../adapters/mockLifecycle';
 import {
   LIFECYCLE_STATUSES,
   hostGroup,
+  hostAttention, staySection,
   lifecycleOf,
   paymentLabel,
   statusBadge,
@@ -210,4 +211,22 @@ test('the lifecycle object has exactly the fields the coordinator serialises', (
   assert.deepEqual(sorted(Object.keys(lc.actions)), sorted(rustItemNames('struct', 'LifecycleActions')));
   assert.deepEqual(sorted(Object.keys(lc.deadlines)), sorted(rustItemNames('struct', 'LifecycleDeadlines')));
   assert.deepEqual(sorted(Object.keys(lc.review)), sorted(rustItemNames('struct', 'ReviewEligibility')));
+});
+
+test('marketplace separates active, pending and historical bookings', () => {
+  const confirmed = escrow('Confirmed','FundsLocked');
+  assert.equal(staySection(confirmed, NOW),'Upcoming');
+  assert.equal(staySection(confirmed, confirmed.deadlines.check_in),'Active');
+  assert.equal(staySection(escrow('CheckedIn','FundsLocked'), NOW),'Active');
+  assert.equal(staySection(escrow('PaymentReconciling','AuthorisationPending'), NOW),'Upcoming');
+  assert.equal(staySection(escrow('InspectionPending','DepositHeld'), NOW),'Active');
+  assert.equal(staySection(escrow('DepositClaimed','DepositHeld'), NOW),'Active');
+  assert.equal(staySection(escrow('DepositDisputed','DepositHeld'), NOW),'Active');
+  assert.equal(staySection(escrow('Completed','Settled'), NOW),'Past');
+  assert.equal(staySection(escrow('Requested',null), NOW),'Requests');
+  assert.equal(staySection(escrow('Expired',null), NOW),'Cancelled');
+  const request = booking(null);
+  const cancelled = {...booking('Cancelled'),request_hash:'cancel'};
+  assert.deepEqual(hostAttention([request,cancelled],new Set(['cancel',request.request_hash,'stale'])),[request,cancelled]);
+  assert.deepEqual(hostAttention([request,cancelled],new Set()),[request]);
 });

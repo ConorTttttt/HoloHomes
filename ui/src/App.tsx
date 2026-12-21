@@ -3,7 +3,6 @@ import { List, Map as MapIcon } from 'lucide-react';
 import {
   MockHolochainAdapter,
   createHoloHomesAdapter,
-  getHoloHomesAdapter,
   isHolochainLauncherEnv,
   type ActionHash,
   type BookingView,
@@ -21,7 +20,7 @@ import {
   type SearchOutput,
 } from './adapters';
 import { countNights, formatRangeShort } from './lib/dates';
-import { executorDelayMessage, lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
+import { hostAttention, executorDelayMessage, lifecycleOf, transitionMessage, tripGroup } from './lib/bookingLifecycle';
 import {
   detectBookingStatusTransitions,
   emptyNotificationState,
@@ -119,9 +118,9 @@ export default function App() {
   const [desktopInfo, setDesktopInfo] = useState<DesktopInfo | null>(null);
   const [allowDegradedDesktop, setAllowDegradedDesktop] = useState(false);
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
-  const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(() =>
-    inLauncherEnv ? null : getHoloHomesAdapter(),
-  );
+  // Poll only the resolved identity. A placeholder's first poll can overwrite
+  // persisted transitions before the real adapter has loaded its bookings.
+  const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(null);
   const [adapterAgentVersion, setAdapterAgentVersion] = useState(0);
   const [adapterError, setAdapterError] = useState<string | null>(null);
   const [adapterRetryCount, setAdapterRetryCount] = useState(0);
@@ -168,6 +167,7 @@ export default function App() {
   const [hostVerifiedMap, setHostVerifiedMap] = useState<Record<string, string | null>>({});
 
   // Detail & User state
+  const [tripTarget, setTripTarget] = useState<string>();
   const [myBookings, setMyBookings] = useState<BookingView[]>([]);
   const [myListings, setMyListings] = useState<ListingView[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<BookingView[]>([]);
@@ -309,6 +309,10 @@ export default function App() {
           // Mock-only test hook for Playwright identity-switching & offline tests (never defined in live mode).
           (window as unknown as Record<string, unknown>).__HOLOHOMES_MOCK_TEST__ = {
             switchAgent: (agent: string) => {
+              ++bookingsGenRef.current;
+              setTripTarget(undefined);
+              setCompareHashes([]);
+              setCompareModalOpen(false);
               resolved.switchMockAgent(agent);
               setMyBookings([]);
               setMyListings([]);
@@ -378,7 +382,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [adapter, showToast]);
+  }, [adapter, adapterAgentVersion, showToast]);
 
   const savedHashes = useMemo(
     () => Array.from(new Set(savedTripLists.flatMap((l) => l.listingHashes))),
@@ -751,10 +755,16 @@ export default function App() {
       // counted as unread but not toasted.
       await refreshConversations(new Set(hostReqs.map((r) => r.request_hash)), isPostBoot);
 
+      if (gen !== bookingsGenRef.current) return;
       const prevNotif = notifStateRef.current;
       const hostDiff = detectBookingStatusTransitions(prevNotif.hostBookingStatuses, hostReqs);
       const guestDiff = detectBookingStatusTransitions(prevNotif.guestBookingStatuses, trips);
 
+      // A partial DHT result can temporarily omit a known confirmed stay.
+      // Keep its last status so a later cancellation remains a transition.
+      for (const [hash, status] of Object.entries(prevNotif.hostBookingStatuses)) {
+        if (status !== 'Requested') hostDiff.nextStatuses[hash] ??= status;
+      }
       const nextUnseenHostCancels = new Set(prevNotif.unseenHostCancellations);
       const nextUnseenGuestUpdates = new Set(prevNotif.unseenGuestUpdates);
 
@@ -850,11 +860,21 @@ export default function App() {
     const handleNetworkChange = () => {
       if (document.visibilityState === 'visible') void pollLiveActivity();
     };
+    let scheduled: number | undefined;
+    const unsubscribe = adapter.onActivityHint?.(() => {
+      if (scheduled !== undefined) return;
+      scheduled = window.setTimeout(() => {
+        scheduled = undefined;
+        handleNetworkChange();
+      }, 400);
+    });
     window.addEventListener('online', handleNetworkChange);
     const connection = (navigator as Navigator & { connection?: EventTarget }).connection;
     connection?.addEventListener?.('change', handleNetworkChange);
 
     return () => {
+      unsubscribe?.();
+      window.clearTimeout(scheduled);
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', handleNetworkChange);
@@ -870,13 +890,10 @@ export default function App() {
     [notifState.unseenHostCancellations],
   );
 
-  const hostUnreadCount = useMemo(() => {
-    const unreadHostMsgs = incomingRequests.reduce(
-      (sum, r) => sum + (unreadMessagesByThread[r.request_hash] ?? 0),
-      0,
-    );
-    return unreadHostMsgs + notifState.unseenHostCancellations.length;
-  }, [incomingRequests, unreadMessagesByThread, notifState.unseenHostCancellations.length]);
+  const attention = hostAttention(incomingRequests, unseenCancelledSet);
+  useEffect(() => {
+    if (activeView !== 'trips') setTripTarget(undefined);
+  }, [activeView]);
 
   const tripsUnreadCount = useMemo(() => {
     const unreadGuestMsgs = myBookings.reduce(
@@ -1243,7 +1260,8 @@ export default function App() {
     onboardingProgress.interrupted,
   ]);
 
-  const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', _bookingHash: string) => {
+  const handleOpenBookingFromWallet = useCallback((role: 'guest' | 'host', bookingHash: string) => {
+    if (role === 'guest') setTripTarget(bookingHash);
     setSelectedListingHash(null);
     setActiveView(role === 'host' ? 'host' : 'trips');
   }, []);
@@ -1457,12 +1475,15 @@ export default function App() {
         currency={currency}
         onChangeCurrency={handleChangeCurrency}
         savedCount={savedHashes.length}
-        pendingHostCount={pendingHostCount}
         upcomingTripsCount={upcomingTripsCount}
         tripsUnreadCount={tripsUnreadCount}
-        hostUnreadCount={hostUnreadCount}
+        hostUnreadCount={attention.length}
         messagesUnreadCount={messagesUnreadCount}
       />
+
+      <div className="bg-[#F4EDE4] py-1 text-center text-xs text-[#604B37]">
+        Test network · HHT credits have no monetary value
+      </div>
 
       {/* EXPLORE VIEW */}
       {activeView === 'explore' && !selectedDetailMatch && (
@@ -1688,6 +1709,9 @@ export default function App() {
       {activeView === 'explore' && selectedDetailMatch && (
         <main className="flex-1">
           <ListingDetail
+            key={adapter.myAgent + selectedDetailMatch.listing_hash}
+            agreements={adapter.agreements}
+            onRequested={refreshAll}
             match={selectedDetailMatch}
             photos={photosByHash[selectedDetailMatch.listing_hash] ?? []}
             reviews={
@@ -1733,7 +1757,8 @@ export default function App() {
               showToast('Booking request sent to host.');
               return record.signed_action.hashed.hash;
             }}
-            onGoToTrips={() => {
+            onGoToTrips={(hash) => {
+              setTripTarget(hash);
               setSelectedListingHash(null);
               setDetailPrefillWindow(null);
               setActiveView('trips');
@@ -1752,7 +1777,7 @@ export default function App() {
       {/* SAVED TRIP LISTS VIEW */}
       {activeView === 'saved' && (
         <main className="flex-1">
-          <SavedView
+          <SavedView agent={adapter.myAgent} key={adapter.myAgent}
             tripLists={savedTripLists}
             allMatchesByHash={mergedMatchesByHash}
             photosByHash={photosByHash}
@@ -1775,7 +1800,7 @@ export default function App() {
       {/* TRIPS VIEW */}
       {activeView === 'trips' && (
         <main className="flex-1">
-          <TripsView
+          <TripsView target={tripTarget}
             key={`${adapter.myAgent}:${adapterAgentVersion}`}
             adapter={adapter}
             bookings={myBookings}
@@ -1804,7 +1829,7 @@ export default function App() {
               </div>
             }
           >
-            <HostDashboard
+            <HostDashboard attention={attention}
               key={`${adapter.myAgent}:${adapterAgentVersion}`}
               adapter={adapter}
               myListings={myListings}
@@ -1816,7 +1841,6 @@ export default function App() {
               currency={currency}
               showDevDetails={drawIndexCells}
               unreadMessagesByThread={unreadMessagesByThread}
-              unseenCancelledHashes={unseenCancelledSet}
               onOpenConversation={openBookingConversation}
               onDismissCancellation={handleDismissCancellation}
               onRefresh={refreshAll}
@@ -2015,6 +2039,11 @@ export default function App() {
       />
 
       <CompareModal
+        agent={adapter.myAgent}
+        key={adapter.myAgent}
+        checkIn={exactFilterCheckInUs}
+        checkOut={exactFilterCheckOutUs}
+        guests={minGuests}
         open={compareModalOpen}
         items={compareItems}
         photosByHash={photosByHash}

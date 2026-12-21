@@ -1,3 +1,4 @@
+import { formatDeadline } from '../../lib/dates';
 import type { BookingPaymentView } from '../../../../unyt/lib/escrow.ts';
 import { countNights } from '../../lib/dates';
 import { PaymentBreakdownCard } from './PaymentBreakdownCard';
@@ -10,8 +11,7 @@ export interface EscrowPaymentBreakdownProps {
   heading?: string;
 }
 
-const formatDeadline = (micros: number): string =>
-  new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 
 /**
  * What the guest is about to authorise, from the host's signed terms: the totals are the terms'

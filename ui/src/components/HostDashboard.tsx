@@ -1,3 +1,5 @@
+import { navigateTabs } from '../lib/tabNavigation';
+import { HostEarnings, Preferences } from '../features/booking/HostTerms';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -101,7 +103,7 @@ import { MockHolochainAdapter } from '../adapters/MockHolochainAdapter';
 import { HostPhotoManager, type DraftListingPhoto } from '../features/media/HostPhotoManager';
 import type { PhotoCategory } from '../features/media/types';
 import { AcceptWithEscrowButton, EscrowPanel } from '../unyt/EscrowPanel';
-import { hostGroup, lifecycleOf, statusBadge, statusExplanation, TONE_TEXT, type HostGroup } from '../lib/bookingLifecycle';
+import { staySection, lifecycleOf, statusBadge, statusExplanation, TONE_TEXT } from '../lib/bookingLifecycle';
 import { LifecycleBadge } from './LifecycleBadge';
 import { CancelBookingDialog } from './CancelBookingDialog';
 
@@ -110,6 +112,7 @@ type HostTab = 'listings' | 'requests' | 'calendar';
 type HostDashboardProps = {
   adapter: HoloHomesAdapter;
   myListings: ListingView[];
+  attention: BookingView[];
   incomingRequests: BookingView[];
   photosByHash: Record<ActionHash, ListingPhoto[]>;
   busyRangesByHash: Record<ActionHash, BusyRange[]>;
@@ -118,7 +121,6 @@ type HostDashboardProps = {
   currency: CurrencyCode;
   showDevDetails?: boolean;
   unreadMessagesByThread?: Record<ActionHash, number>;
-  unseenCancelledHashes?: ReadonlySet<ActionHash>;
   /** Opens a booking's private conversation (App's shared drawer). */
   onOpenConversation: (booking: BookingView) => void;
   onDismissCancellation?: (requestHash: ActionHash) => void;
@@ -176,6 +178,7 @@ function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
 export function HostDashboard({
   adapter,
   myListings,
+  attention,
   incomingRequests,
   photosByHash,
   busyRangesByHash,
@@ -184,7 +187,6 @@ export function HostDashboard({
   currency,
   showDevDetails = false,
   unreadMessagesByThread = {},
-  unseenCancelledHashes,
   onOpenConversation,
   onDismissCancellation,
   onRefresh,
@@ -376,20 +378,19 @@ export function HostDashboard({
   }, [incomingRequests, bookingFilter, bookingListingFilter]);
 
   const pendingRequests = useMemo(
-    () => scopedRequests.filter((r) => r.response === null),
+    () => scopedRequests.filter((r) => lifecycleOf(r).status === 'Requested'),
     [scopedRequests],
   );
   const decidedRequests = useMemo(
-    () => scopedRequests.filter((r) => r.response !== null),
+    () => scopedRequests.filter((r) => lifecycleOf(r).status !== 'Requested'),
     [scopedRequests],
   );
-  // Decided bookings by where they stand: anything with money or dates in motion is Active.
   const decidedGroups = useMemo(
     () =>
-      (['Active', 'Past', 'Closed'] as HostGroup[])
+      (['Active', 'Upcoming', 'Past', 'Cancelled'] as const)
         .map((group) => ({
           group,
-          items: decidedRequests.filter((r) => hostGroup(lifecycleOf(r)) === group),
+          items: decidedRequests.filter((r) => staySection(lifecycleOf(r)) === group),
         }))
         .filter((g) => g.items.length > 0),
     [decidedRequests],
@@ -661,7 +662,9 @@ export function HostDashboard({
     if (decidingHash) return;
     setDecidingHash(booking.request_hash);
     try {
-      await adapter.respondToBooking({
+      if (adapter.agreements && decision === 'Accepted') {
+        await adapter.agreements.accept_booking_v2({request_hash:booking.request_hash, escrow_service_hash:booking.projection?.policy?.policy.escrow_service ?? null});
+      } else await adapter.respondToBooking({
         request_hash: booking.request_hash,
         decision,
         note:
@@ -1050,9 +1053,6 @@ export function HostDashboard({
           <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
             Host Dashboard
           </h1>
-          <p className="mt-1 text-sm text-[#6B625C]">
-            Manage your homes, respond to stay requests, and update availability and pricing.
-          </p>
         </div>
 
         <button
@@ -1069,17 +1069,17 @@ export function HostDashboard({
       </div>
 
       {/* Host Dashboard Activity Overview */}
-      <HostOverviewBar
+      {activeTab !== 'requests' && <HostOverviewBar
         metrics={overviewMetrics}
         activeTab={activeTab}
         propertyFilter={propertyFilter}
         bookingFilter={bookingFilter}
         onNavigate={handleOverviewNavigate}
-      />
+      />}
 
       {/* Host Workspace Tabs — single clean row on mobile and desktop */}
       <div
-        role="tablist"
+        role="tablist" onKeyDown={navigateTabs}
         aria-label="Host dashboard sections"
         data-testid="host-tabs"
         className="mt-6 grid w-full grid-cols-3 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
@@ -1102,7 +1102,11 @@ export function HostDashboard({
           type="button"
           role="tab"
           aria-selected={activeTab === 'requests'}
-          onClick={() => setActiveTab('requests')}
+          onClick={() => {
+            setBookingListingFilter(null);
+            setBookingFilter('all');
+            setActiveTab('requests');
+          }}
           className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tabular-nums sm:gap-1.5 sm:px-4 sm:text-xs ${
             activeTab === 'requests'
               ? 'bg-white text-[#231D1A] shadow-xs'
@@ -1110,21 +1114,8 @@ export function HostDashboard({
           }`}
         >
           <Inbox className="hidden h-3.5 w-3.5 sm:block" aria-hidden="true" />
-          <span>Requests ({overviewMetrics.pendingRequests})</span>
-          {(() => {
-            const unreadHostMsgs = incomingRequests.reduce(
-              (sum, r) => sum + (unreadMessagesByThread[r.request_hash] ?? 0),
-              0,
-            );
-            const unseenCancels = unseenCancelledHashes ? unseenCancelledHashes.size : 0;
-            const alertCount = unreadHostMsgs + unseenCancels;
-            if (alertCount <= 0) return null;
-            return (
-              <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[10px] font-bold text-white">
-                {alertCount}
-              </span>
-            );
-          })()}
+          <span>Requests</span>
+          {attention.length > 0 && <span className="rounded-full bg-[#C83E37] px-1.5 text-white">{attention.length}</span>}
         </button>
 
         <button
@@ -1470,6 +1461,7 @@ export function HostDashboard({
                         onReplaceLocation={() => startReplacement(item)}
                       />
 
+                      <Preferences listing={item.listing_hash} adapter={adapter} currency={item.listing.extras?.price_currency ?? 'GBP'} />
                       <PropertyCompletenessPanel
                         listingHash={item.listing_hash}
                         report={completenessReport}
@@ -1515,15 +1507,22 @@ export function HostDashboard({
             );
           })()}
 
+          {attention.filter(req => lifecycleOf(req).status !== 'Requested').map(req => (
+            <div role="status" key={req.request_hash} className="flex flex-wrap items-center gap-3 rounded-xl border border-[#C83E37]/30 bg-[#FDF2F1] p-4 text-sm">
+              <strong>{lifecycleOf(req).status === 'CancellationPending' ? 'Cancellation pending' : 'New cancellation'}</strong>
+              {listingsMap[req.request.listing_hash]?.listing.title} · {formatRangeShort(req.request.check_in, req.request.check_out)}
+              <button className="ml-auto underline" onClick={() => onDismissCancellation?.(req.request_hash)}>Dismiss</button>
+            </div>
+          ))}
           {(bookingFilter === 'all' || bookingFilter === 'pending') && (
           <section>
             <h2 className="font-editorial text-lg font-semibold text-[#231D1A]">
-              Pending Requests ({pendingRequests.length})
+              Needs attention
             </h2>
 
             {pendingRequests.length === 0 ? (
               <p className="mt-3 rounded-2xl border border-[#E8E2D9] bg-white p-6 text-sm text-[#6B625C]">
-                All caught up — no pending stay requests right now.
+                No requests awaiting your decision.
               </p>
             ) : (
               <div className="mt-3 space-y-4">
@@ -1587,27 +1586,17 @@ export function HostDashboard({
                         >
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>
-                            Date conflict detected: these dates overlap an already accepted stay on
-                            this listing. Accepting is blocked to prevent double bookings.
+                            These dates overlap a confirmed stay. You can only decline this request.
                           </span>
                         </div>
                       )}
-
-                      <HostBookingSharingPanel
-                        adapter={adapter}
-                        requestHash={req.request_hash}
-                        onConfigurePrivateDetails={
-                          listingView ? () => setPrivateDetailsFor(listingView) : undefined
-                        }
-                        onToast={onToast}
-                      />
 
                       <div className="mt-4 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5">
                         <label
                           htmlFor={`decision-note-${req.request_hash}`}
                           className="block text-[11px] font-semibold text-[#6B625C]"
                         >
-                          Note with booking decision (optional)
+                          Note to guest (optional)
                         </label>
                         <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
                           <input
@@ -1620,11 +1609,11 @@ export function HostDashboard({
                                 [req.request_hash]: e.target.value,
                               }))
                             }
-                            placeholder="Optional note to the guest, sent privately with your answer…"
+                            placeholder="Private reply to guest"
                             className="flex-1 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
                           />
 
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               disabled={hasConflict || decidingHash === req.request_hash}
@@ -1632,9 +1621,9 @@ export function HostDashboard({
                               className="inline-flex items-center gap-1.5 rounded-xl bg-[#1F6E4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#18583B] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                             >
                               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Accept</span>
+                              <span>{adapter.agreements ? 'Accept agreed terms' : 'Accept'}</span>
                             </button>
-                            <AcceptWithEscrowButton
+                            {!adapter.agreements && <AcceptWithEscrowButton
                               requestHash={req.request_hash}
                               disabled={hasConflict || decidingHash === req.request_hash}
                               onBusyChange={(b) => setDecidingHash(b ? req.request_hash : null)}
@@ -1643,7 +1632,7 @@ export function HostDashboard({
                                 onToast('Booking accepted. The guest can now pay into the HHT escrow.');
                               }}
                               onError={(message) => onToast(message, true)}
-                            />
+                            />}
                             <button
                               type="button"
                               disabled={decidingHash === req.request_hash}
@@ -1666,35 +1655,22 @@ export function HostDashboard({
 
           {bookingFilter !== 'pending' && decidedRequests.length > 0 && (
             <section className="border-t border-[#E8E2D9] pt-6">
-              <h2 className="font-editorial text-base font-semibold text-[#231D1A]">
-                Bookings ({decidedRequests.length})
-              </h2>
               {decidedGroups.map(({ group, items }) => (
-              <div key={group} className="mt-3">
-              <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#6B625C]">
-                {group === 'Active' ? 'Active & upcoming' : group === 'Past' ? 'Past stays' : 'Cancelled & expired'} ({items.length})
-              </h3>
+              <details key={group} open={group === 'Active' || group === 'Upcoming' || bookingFilter !== 'all'} className="mt-4">
+              <summary className="mb-2 cursor-pointer font-editorial text-lg font-semibold">
+                {group === 'Cancelled' ? 'Cancelled & expired' : group} ({items.length})
+              </summary>
               <div className="divide-y divide-[#E8E2D9] rounded-2xl border border-[#E8E2D9] bg-white">
                 {items.map((req) => {
                   const lc = lifecycleOf(req);
-                  const isUnseenCancel =
-                    req.response?.decision === 'Cancelled' &&
-                    Boolean(unseenCancelledHashes?.has(req.request_hash));
                   const unreadCount = unreadMessagesByThread[req.request_hash] ?? 0;
                   return (
                     <div
                       key={req.request_hash}
-                      className={`flex flex-col gap-2 px-5 py-3.5 text-xs ${
-                        isUnseenCancel ? 'bg-[#FDF2F1]' : ''
-                      }`}
+                      className="flex flex-col gap-2 px-4 py-3 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          {isUnseenCancel && (
-                            <span className="inline-flex items-center rounded-full bg-[#C83E37] px-2 py-0.5 text-[10px] font-bold text-white">
-                              New cancellation
-                            </span>
-                          )}
                           <span className="font-semibold text-[#231D1A]">
                             {listingsMap[req.request.listing_hash]?.listing.title ?? 'Listing'}
                           </span>
@@ -1734,19 +1710,11 @@ export function HostDashboard({
                               <span>Cancel booking</span>
                             </button>
                           )}
-                          {isUnseenCancel && onDismissCancellation && (
-                            <button
-                              type="button"
-                              onClick={() => onDismissCancellation(req.request_hash)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#C83E37]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#C83E37] hover:bg-[#FCE6E4] cursor-pointer"
-                            >
-                              <span>Dismiss</span>
-                            </button>
-                          )}
                         </div>
                       </div>
                       <p className="text-[11px] text-[#4A423D]">{statusExplanation(lc, 'host')}</p>
-                      <HostBookingSharingPanel
+                      {(req.response?.decision === 'Accepted' || lc.accepted_response_hash || lc.status === 'Cancelled') && <HostBookingSharingPanel
+                        key={lc.status + ':' + lc.payment_status}
                         adapter={adapter}
                         requestHash={req.request_hash}
                         onConfigurePrivateDetails={
@@ -1755,7 +1723,8 @@ export function HostDashboard({
                             : undefined
                         }
                         onToast={onToast}
-                      />
+                      />}
+                      {req.projection?.money && <HostEarnings money={req.projection.money}/>}
                       {lc.escrow === 'Escrow' && (
                         <EscrowPanel
                           requestHash={req.request_hash}
@@ -1774,7 +1743,7 @@ export function HostDashboard({
                   );
                 })}
               </div>
-              </div>
+              </details>
               ))}
             </section>
           )}

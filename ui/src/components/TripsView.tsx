@@ -1,3 +1,4 @@
+import { navigateTabs } from '../lib/tabNavigation';
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -10,15 +11,14 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { countNights, formatRangeShort, formatUnixUsDate } from '../lib/dates';
+import { countNights, formatUnixUsDate } from '../lib/dates';
 import { type CurrencyCode } from '../lib/currency';
 import { calculateDetailedStayPricing, formatListingPrice } from '../lib/pricing';
 import {
-  TRIP_GROUPS,
   lifecycleOf,
   statusExplanation,
-  tripGroup,
-  type TripGroup,
+  staySection,
+  type StaySection,
 } from '../lib/bookingLifecycle';
 import { PhotoImg } from './PhotoImg';
 import { LifecycleBadge } from './LifecycleBadge';
@@ -34,20 +34,24 @@ import type {
   ListingPhoto,
 } from '../adapters/HoloHomesAdapter';
 
-const TAB_LABEL: Record<TripGroup, string> = {
-  Upcoming: 'Upcoming & active',
+const TRIP_GROUPS: StaySection[] = ['Requests', 'Active', 'Upcoming', 'Past', 'Cancelled'];
+const TAB_LABEL: Record<StaySection, string> = {
+  Active: 'Active',
+  Upcoming: 'Upcoming',
   Requests: 'Requests',
   Past: 'Past',
   Cancelled: 'Cancelled & expired',
 };
-const EMPTY_TEXT: Record<TripGroup, string> = {
-  Upcoming: 'Accepted stays, and anything still being paid, settled or refunded, appear here.',
+const EMPTY_TEXT: Record<StaySection, string> = {
+  Active: 'Current stays and settlements in progress appear here.',
+  Upcoming: 'Accepted future stays and payments due appear here.',
   Requests: 'When you request a stay, it appears here while the host decides.',
   Past: 'Completed stays move here after check-out so you can leave a review.',
   Cancelled: 'Declined, withdrawn, cancelled and expired bookings are listed here.',
 };
 
 type TripsViewProps = {
+  target?: string;
   adapter: HoloHomesAdapter;
   bookings: BookingView[];
   listingsByHash: Record<ActionHash, Listing>;
@@ -67,6 +71,7 @@ type TripsViewProps = {
 
 export function TripsView({
   adapter,
+  target,
   bookings,
   listingsByHash,
   photosByHash,
@@ -80,10 +85,8 @@ export function TripsView({
   onReviewSubmitted,
   onToast,
 }: TripsViewProps) {
-  const [activeTab, setActiveTab] = useState<TripGroup>(() => {
-    const groups = new Set(bookings.map((b) => tripGroup(lifecycleOf(b))));
-    return (['Upcoming', 'Requests', 'Past'] as TripGroup[]).find((g) => groups.has(g)) ?? 'Upcoming';
-  });
+  const [selected, select] = useState<StaySection>();
+  const [following, setFollowing] = useState(target);
   const [reviewTarget, setReviewTarget] = useState<BookingView | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewText, setReviewText] = useState('');
@@ -142,7 +145,8 @@ export function TripsView({
 
   const isFlowstaVerified = identityLinks.length > 0;
 
-  const grouped: Record<TripGroup, BookingView[]> = {
+  const grouped: Record<StaySection, BookingView[]> = {
+    Active: [],
     Upcoming: [],
     Requests: [],
     Past: [],
@@ -150,7 +154,7 @@ export function TripsView({
   };
 
   for (const booking of bookings) {
-    grouped[tripGroup(lifecycleOf(booking))].push(booking);
+    grouped[staySection(lifecycleOf(booking))].push(booking);
   }
   // The open cancellation & arrival dialogs follow the latest view of their booking.
   const cancelBooking = cancelTarget
@@ -204,7 +208,18 @@ export function TripsView({
     }
   };
 
-  const visibleBookings = grouped[activeTab];
+  const focused = bookings.find(b => b.request_hash === following);
+  const activeTab = focused ? staySection(lifecycleOf(focused)) : selected ??
+    (bookings.some(b => lifecycleOf(b).actions.can_pay) ? 'Upcoming' :
+    (['Active', 'Upcoming', 'Requests', 'Past', 'Cancelled'] as const).find(tab => grouped[tab].length) ?? 'Requests');
+  const visibleBookings = grouped[activeTab].sort((a,b) =>
+    Number(lifecycleOf(b).actions.can_pay) - Number(lifecycleOf(a).actions.can_pay));
+  useEffect(() => {
+    if (!following) return;
+    const card = document.getElementById('trip-' + following);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: 'start' });
+  }, [following, activeTab, !!focused]);
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 py-8 pb-24 sm:px-6 lg:px-8">
@@ -213,14 +228,10 @@ export function TripsView({
           <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
             My Trips
           </h1>
-          <p className="mt-1 text-sm text-[#6B625C]">
-            Direct stays confirmed by your host — no 15–20% platform markups.
-          </p>
         </div>
 
-        {/* 2x2 grid on phones so tab labels never clip or cause horizontal overflow */}
         <div
-          role="tablist"
+          role="tablist" onKeyDown={navigateTabs}
           aria-label="Booking status tabs"
           className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
         >
@@ -230,8 +241,8 @@ export function TripsView({
               type="button"
               role="tab"
               aria-selected={activeTab === tab}
-              onClick={() => setActiveTab(tab)}
-              className={`rounded-lg px-2 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
+              onClick={() => { setFollowing(undefined); select(tab); }}
+              className={`rounded-lg last:col-span-2 px-2 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
                 activeTab === tab
                   ? 'bg-white text-[#231D1A] shadow-xs'
                   : 'text-[#6B625C] hover:text-[#231D1A]'
@@ -268,7 +279,7 @@ export function TripsView({
             // Once the host has signed terms, their total is the price: never today's listing prices.
             const signedTerms = booking.payment?.terms ?? null;
             const alreadyReviewed =
-              lc.review.already_reviewed || reviewedBookingHashes.has(booking.request_hash);
+              !!booking.review_hash || lc.review.already_reviewed || reviewedBookingHashes.has(booking.request_hash);
             // Why a review is not open yet, for stays that will (or may) become reviewable.
             const reviewNote =
               !alreadyReviewed && !lc.actions.can_review && lc.stay_confirmed && lc.review.reason
@@ -276,11 +287,11 @@ export function TripsView({
                 : null;
 
             return (
-              <article
+              <article id={'trip-' + booking.request_hash} tabIndex={-1} style={{scrollMarginTop: 100}}
                 key={booking.request_hash}
                 className="overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-[0_2px_8px_rgba(35,29,26,0.04)] sm:grid sm:grid-cols-[240px_1fr]"
               >
-                <div className="aspect-[4/3] overflow-hidden bg-[#EFECE5] sm:aspect-auto sm:h-full">
+                <div className="aspect-[2/1] overflow-hidden bg-[#EFECE5] sm:aspect-auto sm:h-full">
                   <button
                     type="button"
                     onClick={() => onOpenListing(booking.request.listing_hash)}
@@ -295,12 +306,12 @@ export function TripsView({
                   </button>
                 </div>
 
-                <div className="flex flex-col justify-between p-5">
+                <div className="min-w-0 p-4">
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <LifecycleBadge lifecycle={lc} viewer="guest" />
                       <span className="font-mono text-xs text-[#6B625C]">
-                        {formatRangeShort(booking.request.check_in, booking.request.check_out)}
+                        {formatUnixUsDate(booking.request.check_in)} – {formatUnixUsDate(booking.request.check_out)}
                       </span>
                     </div>
 
@@ -315,18 +326,20 @@ export function TripsView({
                     </h2>
 
                     <p className="mt-1 text-xs text-[#6B625C] tabular-nums">
-                      {formatUnixUsDate(booking.request.check_in)} →{' '}
-                      {formatUnixUsDate(booking.request.check_out)} · {nights}{' '}
+                      {nights}{' '}
                       {nights === 1 ? 'night' : 'nights'} · {booking.request.guests}{' '}
                       {booking.request.guests === 1 ? 'guest' : 'guests'} ·{' '}
-                      {signedTerms ? (
+                      {booking.projection?.money ? (
+                        <span>Total {booking.projection.money.guest_total} {booking.projection.money.currency ?? booking.projection.money.listing_currency}</span>
+                      ) : signedTerms && lc.actions.can_pay ? (
+                        <span>{signedTerms.currency} escrow</span>
+                      ) : signedTerms ? (
                         <span data-testid="trip-signed-total">
                           Total {signedTerms.total} {signedTerms.currency} (signed terms)
                         </span>
                       ) : isAccepted ? (
                         <span data-testid="trip-estimated-price">
-                          Stay price {formattedTotal.text} at the listing's current prices · accepted without escrow, no
-                          payment taken
+                          Current estimate {formattedTotal.text}
                         </span>
                       ) : (
                         <span data-testid="trip-estimated-price">
@@ -339,7 +352,7 @@ export function TripsView({
                       {statusExplanation(lc, 'guest')}
                     </p>
 
-                    {correctionByHash[booking.request_hash] && (
+                    {activeTab !== 'Past' && correctionByHash[booking.request_hash] && (
                       <div
                         data-testid={`trip-correction-alert-${booking.request_hash}`}
                         className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#F59E0B]/50 bg-[#FFFBEB] px-3 py-2 text-xs text-[#92400E]"
@@ -376,7 +389,9 @@ export function TripsView({
                       data-testid={`open-arrival-guide-${booking.request_hash}`}
                       onClick={() => setArrivalTarget(booking)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                        lc.status === 'Confirmed' || lc.status === 'CheckedIn' || lc.status === 'AcceptedNoEscrow'
+                        booking.request.check_out <= Date.now() * 1000
+                          ? 'order-last text-[#6B625C] underline'
+                          : lc.status === 'Confirmed' || lc.status === 'CheckedIn' || lc.status === 'AcceptedNoEscrow'
                           ? 'bg-[#1F6E4A] text-white shadow-xs hover:bg-[#18583B]'
                           : 'border border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A] hover:bg-[#F4EDE4]'
                       }`}
@@ -490,7 +505,7 @@ export function TripsView({
                       requestHash={booking.request_hash}
                       viewer="guest"
                       lifecycle={lc}
-                      onChanged={onReviewSubmitted}
+                      onChanged={async () => { setFollowing(booking.request_hash); await onReviewSubmitted(); }}
                       onCancel={lc.actions.can_escrow_cancel ? () => setCancelTarget(booking) : undefined}
                     />
                   )}

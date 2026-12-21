@@ -263,6 +263,7 @@ async function launchPackagedProfile(profileName, profileHome, unytUrl) {
   const launchMs = Date.now() - t0;
   if (lifecycle?.phase !== 'ready') {
     await win.screenshot({ path: path.join(SCREENSHOT_DIR, `fail-${profileName}.png`) }).catch(() => {});
+    await app.close().catch(() => {});
     throw new Error(`${profileName} failed to reach ready: ${lifecycle?.phase} — ${lifecycle?.error ?? lifecycle?.message}`);
   }
   return { app, win, lifecycle, launchMs };
@@ -329,7 +330,7 @@ async function confirmEscrowAction(panel, label) {
 
 async function selectTripsTab(page, tab) {
   const labelMap = {
-    Upcoming: /Upcoming & active/i,
+    Upcoming: /^Upcoming\b/i,
     Requests: /^Requests/i,
     Past: /^Past/i,
     Cancelled: /Cancelled & expired/i,
@@ -403,8 +404,9 @@ const unytUrl = `http://127.0.0.1:${mirror.address().port}/unyt.happ`;
 
 const operatorPort = await freePort();
 const operatorDir = path.join(E2E_ROOT, 'operator');
-const hostHome = path.join(E2E_ROOT, 'host-home');
-const guestHome = path.join(E2E_ROOT, 'guest-home');
+// Leave room for the keystore Unix socket under each isolated profile.
+const hostHome = path.join(E2E_ROOT, 'h');
+const guestHome = path.join(E2E_ROOT, 'g');
 mkdirSync(hostHome, { recursive: true });
 mkdirSync(guestHome, { recursive: true });
 
@@ -569,7 +571,9 @@ try {
   const reqHash = await gPanel.getAttribute('data-request-hash');
   const tPay = Date.now();
   await gPanel.getByRole('button', { name: /^Pay / }).click();
+  await expect(gPanel.getByRole('button', { name: /^Pay / })).toHaveCount(0);
   await confirmEscrowAction(gPanel, 'Pay');
+  await expect(gPanel.getByRole('button', { name: 'Confirm: Pay' })).toHaveCount(0);
   await expect(escrowPanelLocator(guest.win, 'guest', reqHash)).toContainText(/Confirmed: your payment is locked/i, { timeout: 120_000 });
   results.metrics.authoriseToLockMs = Date.now() - tPay;
   logStep('11-13. Booking requested, accepted with escrow, paid & confirmed', { reqHash, authoriseToLockMs: results.metrics.authoriseToLockMs });
