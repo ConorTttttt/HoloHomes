@@ -37,7 +37,7 @@ canonical DNA are untouched. See §11 for migration.
 | A9 | **Deposit.** It is returned at the same moment the host is paid, so there is no inspection period. A damage claim is only possible through a dispute opened before settlement. | execution_code.rhai `settled` |
 | A10 | **Discounts.** Only listing-level weekly/monthly and one public `special_offer`. No private offers, no redemption limits, no fixed amounts. | pricing.rs |
 | A11 | **Acceptance** is manual only. The host's overlap check reads its own chain, which serialises acceptances. | booking.rs `respond` |
-| A12 | **Arrival information** is delivered when the host's client asks, or when the guest's conductor asks the host's (`request_arrival_info`, unrestricted grant). Nothing triggers it when the lock lands. | arrival.rs |
+| A12 | **Arrival information** is delivered when the host's client asks, when the guest's conductor asks the host's (`request_arrival_info`, unrestricted grant), and by the host's scheduler (`enable_arrival_scheduler` → `deliver_due_arrival_info`), which releases every due booking while the host's conductor runs. *(Corrected after the audit: the first draft of this table said nothing triggered delivery when the lock lands; the scheduler already did.)* | arrival.rs |
 | A13 | **Pinned Unyt capabilities** (verified 2026-12-14, `UNYT_RECOVERY_CAPABILITIES.md`): one authorised executor per lock; `executed_timestamp` is executor-attested; parked links are only unparked by that executor. Conservation is per unit, `paid + new_locked == parked + previously_locked`, so **a run may pay part of a lock and keep the rest locked**. That is the primitive a separately timed deposit release needs. No time-locked self-release by a participant is possible. | Unyt DNA, skill notes |
 
 ## 2. Payment deadlines
@@ -56,12 +56,15 @@ government changing its clocks would make validation refuse correct bookings, an
 version would become part of the DNA), so it checks a **band**: the instant must fall in
 `[date 00:00 UTC − 14 h, date 00:00 UTC + 36 h)`, which contains every local time of that date in
 every zone (UTC−12 to UTC+14). Every honest coordinator recomputes the exact instant from the
-policy and flags a mismatch (`arrival_problems`). The host's terms must use the guest's signed
-instants, so a host cannot shorten the guest's window.
+policy (`stay_instants` in `policy.rs`) when it requests. The host's terms must use the guest's
+signed instants, so a host cannot shorten the guest's window. *(Not implemented: a reader-side
+flag when a request's signed instants disagree with the policy. A guest using a modified
+coordinator can only sign instants inside the band, and only shortens or lengthens their own
+window.)*
 
 Daylight saving: a local time that does not exist (spring forward) moves forward by the gap; an
 ambiguous local time (fall back) takes the earlier instant. Both are unit-tested
-(`arrival::tests`).
+(`policy::tests`, with constants for 2026-03-29 and 2026-10-25 in Europe/London).
 
 ### 2.2 The window
 
@@ -84,9 +87,9 @@ ambiguous local time (fall back) takes the earlier instant. Both are unit-tested
   then; only after it does the booking expire. This absorbs propagation and executor latency
   (finding A3).
 - Every window plus grace is at most `T`, so `lock_deadline ≤ check_in_at` always. **No agreement
-  is ever generated already expired:** validation refuses terms whose `payment_deadline` is not
-  after `accepted_at + 10 min`, and the coordinator refuses an acceptance with
-  `T < 20 min` before writing anything: "Too close to arrival: there is not enough time for the guest
+  is ever generated already expired:** validation re-derives every deadline from `accepted_at`
+  and refuses terms when `T < 20 min` (`[TOO_CLOSE_TO_ARRIVAL]`), and the coordinator refuses
+  such an acceptance before writing anything: "Too close to arrival: there is not enough time for the guest
   to pay before check-in."
 - Boundaries are inclusive at the upper end (exactly 7 days → 12 h; exactly 24 h → 1 h; exactly
   1 h → 10 min; exactly 20 min → 10 min). Unit tests cover each boundary ±1 µs.
@@ -128,6 +131,10 @@ For v2 terms (`terms_version = 2`):
   comparisons.
 - v1 terms keep their meaning forever: the v1 template is byte-identical, `escrowTerms` builds a v1
   agreement exactly as before, and the v1 readers in `escrow.ts` are unchanged.
+- `late_cancel_host_amount` in v2 terms is **exactly** `L`, the policy's share of the discounted
+  nights (so a cleaning fee is always refunded before arrival), written by the coordinator from
+  the quote. Integrity cannot see the nights, so it bounds it by the share of the whole
+  accommodation; the v2 escrow pays exactly the signed amount (unlike v1, which recomputed it).
 
 Every payout, per outcome, with `F` = service fee, `A` = accommodation, `D` = deposit,
 `L` = the policy's late share of the discounted nights:
@@ -146,8 +153,9 @@ Every payout, per outcome, with `F` = service fee, `A` = accommodation, `D` = de
 | `dispute_resolved` (stay dispute; award `W ≤ A + D`) | `W − min(F, W)` | `min(F, W)` | `A + D − W` |
 
 Conservation holds in every row: what is paid plus what stays locked equals what was parked plus
-what was locked before. `unyt/test/unit/financial-conservation-v2.test.ts` checks every row in
-GBP, EUR and USD with the fixture amounts.
+what was locked before. It is checked three ways, in GBP, EUR and USD: on every run of the real
+template in `unyt/harness/escrow_v2` (Unyt's `rave_engine`); by `unyt/test/unit/agreements-v2.test.ts`
+over the shared payout vectors; and by the harness driving the template to each of those vectors.
 
 ## 4. Listing booking policy and escrow disclosure
 
@@ -162,7 +170,7 @@ from the listing):
 | `cancellation_policy` | `Flexible` / `Moderate` / `Strict` (the `ESCROW_POLICIES` table) |
 | `acceptance` | `Manual`, `Automatic` or `Conditional` (§8) |
 | `conditions` | notice period, min/max nights, max guests (used by `Conditional`) |
-| `escrow_service` | the escrow service automatic acceptance uses |
+| `escrow_service` | the escrow service acceptance uses. It must be a **version-2** service (`EscrowService.escrow_version = 2`, whose `code_template` is `holohomes_booking_escrow_v2`); validation pairs v2 terms with v2 services and v1 with v1 |
 | `inspection_hours` | 24 (fixed in v2) |
 
 **Disclosure.** `quote_booking_v2` returns the policy with the price, so the guest sees escrow,
@@ -197,11 +205,15 @@ For v2 terms, enforced by validation of `BookingEvent` (author-attested action t
 |---|---|
 | `CheckedIn` | guest or host; from `check_in_at − 12 h` until `check_out_at` |
 | `CheckedOutV2 { checked_in }` | guest or host; names a valid `CheckedIn` of the same booking; at or after it. The legacy `CheckedOut` is refused for v2 terms |
-| `DepositReleased`, `DepositClaimed { amount, category }` | host only; after checkout, before `inspection_ends`; claim `0 < amount ≤ deposit` |
-| `DepositClaimAccepted` | guest only, after a claim |
+| `DepositReleased`, `DepositClaimed { amount, category }` | host only; a claim before `inspection_ends`, `0 < amount ≤ deposit`, category one of `DEPOSIT_CLAIM_CATEGORIES` |
+| `DepositClaimAccepted` | guest only |
 
 The coordinator additionally requires the lifecycle to be Confirmed or CheckedIn (escrow locked, or
-an AcceptedNoEscrow booking). The escrow script applies the same rules to the money: a checkout
+an AcceptedNoEscrow booking) for a check-in, a checkout after a check-in, and the deposit events in
+the inspection states. **These lifecycle requirements are coordinator-enforced only:** whether the
+escrow is locked is a fact on Unyt that integrity validation cannot read deterministically. The
+money side does not depend on them: the escrow script settles only from `check_in_at` and only
+from the locked phase. The escrow script applies the same rules to the money: a checkout
 signal only settles once `now ≥ check_in_at`; a guest cancel signal only counts before
 `check_in_at`.
 
@@ -210,8 +222,8 @@ settles in full (the policy does not refund unused nights), and inspection start
 **Cancellation** stays available until `check_in_at`.
 
 **Deterministic tests without weakening rules.** The stay-date rules are pure functions with `now`
-injected (`booking_rules::tests`, Rhai fixtures run through Unyt's own `rave_engine` in
-`unyt/rhai-harness`). The Sweettests and live tests use real time with bookings whose
+injected (`rentals_integrity::agreement_v2::tests`, `agreement_vectors`), and the template runs
+through Unyt's own `rave_engine` with injected time in `unyt/harness/escrow_v2`. The Sweettests and live tests use real time with bookings whose
 `check_in_at` is minutes ahead, which the policy's time zone and check-in time make possible
 without any test switch. No DNA property, flag or clock override exists.
 
@@ -281,9 +293,11 @@ nights; expiry; maximum redemptions.
 **Online host-authorised acceptance.** The host authorises it by publishing the policy, and the
 host's own conductor does the accepting:
 1. `request_booking_v2` writes the request, then asks the host's conductor through
-   `auto_accept_request` (unrestricted grant, checks everything itself and is idempotent).
-2. The host's client also calls `process_host_duties` on every poll, which handles any pending
-   request the call missed.
+   `auto_accept_request` (unrestricted grant, checks everything itself and is idempotent). The
+   request may not have reached the host's conductor yet; that answers `PendingHost` (never
+   `HostOffline`), and the guest's client may ask again with `retry_auto_accept`.
+2. The host's scheduler (`host_duties_scheduler`, every 60 s while the conductor runs) and the
+   host's client (`process_host_duties` on every poll) handle any pending request the call missed.
 3. The acceptance is written with the same `respond`/`create_terms` path as a manual one: the
    overlap check on the host's chain, the deadline rule, the redemption count. Double booking is
    prevented by the host's chain serialising acceptances.
@@ -312,7 +326,10 @@ release. The release time is still `check_in − release_hours`; the projection 
 
 `ui/src/contracts/bookingAgreementsV2.ts`: the types, every status with its actions, every error
 code, the transition table. `ui/src/contracts/fixtures/*.json`: one projection per status, for each
-viewer, in GBP, EUR and USD, generated from the same Rust structs (a unit test round-trips them).
+viewer, in GBP, EUR and USD, generated by `scripts/contracts/generate-v2-fixtures.ts` from the
+TypeScript twin of the rules (`unyt/lib/agreementsV2.ts`; `--check` fails on drift). The fixtures
+are TypeScript-only; the shared rule vectors they are built from are checked against the Rust rules
+and the Rhai template.
 
 ## 11. DNA and migration
 
@@ -325,15 +342,20 @@ viewer, in GBP, EUR and USD, generated from the same Rust structs (a unit test r
   participants move.
 - Hosts re-publish listings on the v2 network and add a booking policy. Listings without a policy
   can still be booked, without escrow, the way Alpha 1.3 books without escrow.
-- `PaymentTerms` keeps a `terms_version`; readers in this repository handle 1 and 2. Validation on
-  the v2 DNA accepts only new terms at version 2.
+- `PaymentTerms` gains an optional `v2` part (`terms_version()` is 1 without it, 2 with it);
+  readers in this repository handle both. Validation on the v2 DNA accepts only v2 terms
+  (`[POLICY_REQUIRED]` otherwise), so a v1 escrow flow cannot be started on this DNA.
+- `EscrowService` gains `escrow_version` (absent reads as 0, the v1 template). Operators publish
+  the v2 template and version-2 services on the v2 network; the test setups do.
 
 ## 12. Tests
 
-See the report for the run log. Layers: Rust unit (rules, deadlines, fee, offers, lifecycle),
-Rhai harness (the v2 template under Unyt's own `rave_engine`, with injected time), TypeScript unit
-(escrow v2 terms, conservation in all three currencies), Sweettest (`tests/agreements_v2.rs`), and
-the Unyt live suite 20 (v2 agreement on a real Unyt network).
+See the report for the run log. Layers: Rust unit (rules, deadlines, time zones, fee, offers,
+lifecycle, shared vectors), the Rhai harness (both templates under Unyt's own `rave_engine`, with
+injected time), TypeScript unit (rules against the shared vectors, escrow v2 terms and RAVE
+verification, conservation in all three currencies; UI lifecycle mirrors), and Sweettest
+(`tests/agreements_v2.rs`, one test per process via `scripts/test-agreements-v2.sh`). A live
+suite against a real Unyt network for v2 is **not** delivered (see the report).
 
 ## 13. Known limitations
 
