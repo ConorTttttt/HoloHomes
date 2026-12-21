@@ -14,7 +14,9 @@ import {
   consumedPayments,
   LEGACY_ESCROW_PROFILE,
   recoveryMessage,
+  recoveryProfileFor,
   RetryTracker,
+  V2_ESCROW_PROFILE,
   verifyTransactions,
 } from '../../lib/recovery.ts';
 import type { UnytTransaction } from '../../lib/transactor.ts';
@@ -292,4 +294,150 @@ test('legacy agreements keep their profile: original executor only, no participa
   assert.equal(LEGACY_ESCROW_PROFILE.method, 'original_executor_only');
   assert.equal(LEGACY_ESCROW_PROFILE.participant_recovery, false);
   assert.equal(LEGACY_ESCROW_PROFILE.secondary_executor, false);
+  assert.equal(recoveryProfileFor(view()), LEGACY_ESCROW_PROFILE);
+});
+
+function viewV2(over: Partial<BookingPaymentView['state']> = {}, unit = 0, currency = 'HHT-GBP'): BookingPaymentView {
+  const base = view(over, unit, currency);
+  return {
+    ...base,
+    terms: {
+      ...base.terms,
+      accommodation: '275',
+      deposit: '125',
+      service_fee: '5',
+      total: '400',
+      late_cancel_host_amount: '125',
+      payment_deadline: CHECK_IN - 2 * DAY,
+      v2: {
+        policy_revision: raw(fake('uhCkk', 31)),
+        reconfirmation: null,
+        check_in_at: CHECK_IN,
+        check_out_at: CHECK_IN + 2 * DAY,
+        lock_deadline: CHECK_IN - 2 * DAY + 600_000_000,
+        inspection_ends: CHECK_IN + 3 * DAY,
+        claim_response_until: CHECK_IN + 6 * DAY,
+        host_payout: '270',
+      },
+    },
+  };
+}
+
+function raveV2(
+  seq: number,
+  outcome: string,
+  allocs: [string, string][],
+  opts: { locked?: string; paidIn?: string; unit?: string; claim?: string } = {},
+): UnytTransaction {
+  const unit = opts.unit ?? '0';
+  const paidHost = allocs.filter(([w]) => w === HOST).reduce((s, [, a]) => s + Number(a), 0);
+  const paidGuest = allocs.filter(([w]) => w === GUEST).reduce((s, [, a]) => s + Number(a), 0);
+  const paidFee = allocs.filter(([w]) => w === OPS).reduce((s, [, a]) => s + Number(a), 0);
+  return {
+    id: fake('uhCkk', 100 + seq),
+    creator: OPS,
+    timestamp: CHECK_IN + seq * 1_000_000,
+    details: {
+      RAVE: {
+        smart_agreement: AGREEMENT,
+        required_inputs: {
+          consumed_inputs: {
+            guest_spender_allocations: opts.paidIn
+              ? [{ data: { amount: { [unit]: opts.paidIn }, source: fake('uhCkk', 200 + seq) } }]
+              : [],
+          },
+        },
+        output: {
+          unyt_allocation: allocs.map(([receiver, a]) => ({ receiver, amounts: { [unit]: a }, sources: [] })),
+          locked: opts.locked ? { [unit]: opts.locked } : {},
+          carryover: { phase: 'closed', claim: opts.claim ?? '0' },
+          computed_values: {
+            outcome,
+            phase: 'closed',
+            terms_version: '2',
+            paid_host: String(paidHost),
+            paid_guest: String(paidGuest),
+            paid_fee: String(paidFee),
+            locked: opts.locked ?? '0',
+          },
+        },
+      },
+    },
+  } as unknown as UnytTransaction;
+}
+
+test('v2 recovery profile distinguishes same-identity restart from unsupported failover', () => {
+  const v = viewV2();
+  const profile = recoveryProfileFor(v);
+  assert.equal(profile, V2_ESCROW_PROFILE);
+  assert.equal(profile.template, 'holohomes_booking_escrow_v2');
+  assert.equal(profile.template_version, 'v2');
+  assert.equal(profile.secondary_executor, false);
+  assert.match(profile.limitations.join(' '), /failover/i);
+});
+
+test('v2 multi-RAVE accounting balances Scenario C through accommodation settlement and partial deposit claim', () => {
+  const v = viewV2({ booking_status: 'Completed', payment_status: 'Settled', last_outcome: 'deposit_claim_settled' });
+  const lock = raveV2(1, 'locked', [], { locked: '400', paidIn: '400' });
+  const settle = raveV2(2, 'accommodation_settled', [[HOST, '270'], [OPS, '5']], { locked: '125' });
+  const claim = raveV2(3, 'deposit_claimed', [], { locked: '125', claim: '40' });
+  const claimSettled = raveV2(4, 'deposit_claim_settled', [[HOST, '40'], [GUEST, '85']], { claim: '40' });
+  const history = verifyTransactions(v, [lock, settle, claim, claimSettled]);
+  assert.deepEqual(history.flatMap(h => h.problems), []);
+  const acc = accountEscrow(v, history);
+  assert.equal(acc.balanced, true);
+  assert.equal(acc.paid_in, '400');
+  assert.equal(acc.to_host, '310');
+  assert.equal(acc.to_guest, '85');
+  assert.equal(acc.to_fee, '5');
+  assert.equal(acc.deposit_returned, '85');
+  assert.equal(acc.still_locked, '0');
+});
+
+test('v2 stay dispute award smaller than service fee verifies accurately', () => {
+  const v = viewV2({ booking_status: 'Completed', payment_status: 'Settled', last_outcome: 'dispute_resolved' });
+  const lock = raveV2(1, 'locked', [], { locked: '400', paidIn: '400' });
+  const resolved = raveV2(2, 'dispute_resolved', [[OPS, '2'], [GUEST, '398']]);
+  const history = verifyTransactions(v, [lock, resolved]);
+  assert.deepEqual(history.flatMap(h => h.problems), []);
+});
+
+test('v2 lock grace keeps pending payment as lock_pending until lock_deadline passes', () => {
+  const v = viewV2({ booking_status: 'AwaitingPayment', payment_status: 'AuthorisationPending', last_outcome: null });
+  const insideGrace = assessRecovery({
+    view: v,
+    history: [],
+    lifecycle: lifecycle({ status: 'AwaitingPayment', awaiting_executor: true }),
+    now: v.terms.payment_deadline + 60_000_000,
+  });
+  assert.equal(insideGrace.outstanding, 'lock_pending');
+
+  const pastGrace = assessRecovery({
+    view: v,
+    history: [],
+    lifecycle: lifecycle({ status: 'AwaitingPayment', awaiting_executor: true }),
+    now: v.terms.v2!.lock_deadline + 1,
+  });
+  assert.equal(pastGrace.outstanding, 'late_payment_return_pending');
+});
+
+test('v2 inspection, claim and dispute states map to specific outstanding operations', () => {
+  const v = viewV2({ booking_status: 'Completed', payment_status: 'DepositHeld', last_outcome: 'accommodation_settled' });
+  const lock = raveV2(1, 'locked', [], { locked: '400', paidIn: '400' });
+  const settle = raveV2(2, 'accommodation_settled', [[HOST, '270'], [OPS, '5']], { locked: '125' });
+  v.events = [executedEvent(lock, 'locked'), executedEvent(settle, 'accommodation_settled')];
+  const history = verifyTransactions(v, [lock, settle]);
+
+  assert.equal(
+    assessRecovery({ view: v, history, lifecycle: lifecycle({ status: 'InspectionPending' }) }).outstanding,
+    'inspection_pending',
+  );
+  assert.equal(
+    assessRecovery({ view: v, history, lifecycle: lifecycle({ status: 'DepositClaimed' }) }).outstanding,
+    'deposit_claim_pending',
+  );
+  assert.equal(
+    assessRecovery({ view: v, history, lifecycle: lifecycle({ status: 'DepositDisputed' }) }).outstanding,
+    'deposit_disputed',
+  );
 });

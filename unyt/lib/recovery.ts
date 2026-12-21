@@ -26,6 +26,7 @@ import {
   CLOSED_OUTCOMES,
   collectIncoming,
   findOrphanPayment,
+  isV2Terms,
   spendStanding,
   guestShareOfLock,
   lateHostOrNull,
@@ -79,8 +80,31 @@ export const LEGACY_ESCROW_PROFILE: RecoveryProfile = {
   ],
 };
 
-/** The recovery profile of a booking's agreement (one version so far). */
-export const recoveryProfileFor = (_view: BookingPaymentView): RecoveryProfile => LEGACY_ESCROW_PROFILE;
+/** Recovery profile for booking agreements v2 (`holohomes_booking_escrow_v2`). */
+export const V2_ESCROW_PROFILE: RecoveryProfile = {
+  template: 'holohomes_booking_escrow_v2',
+  template_version: 'v2',
+  method: 'original_executor_only',
+  participant_recovery: false,
+  secondary_executor: false,
+  participant_capabilities: [
+    'verify every multi-phase v2 escrow execution (lock, accommodation settlement, deposit inspection, claim, dispute) on Unyt against signed terms',
+    'check whether your own payment is still parked, inside the lock grace window, or taken into escrow',
+    'resume recording an already-parked PaymentAuthorised event without paying twice',
+    'collect (write the receipt for) each payout RAVE addressed to you independently and idempotently',
+    're-send a cancellation, checkout, dispute, deposit release, deposit claim or accept-claim instruction',
+  ],
+  limitations: [
+    'Only the executor identity named in the agreement can lock, settle accommodation, release/claim deposits, refund or return money. Restarting that executor with the SAME identity recovers all pending work; failover to a DIFFERENT executor key is unsupported by pinned Unyt.',
+    'A payment parked but not yet locked can only be returned by the named executor. Unyt lets only the executor it was parked to unpark it.',
+    'Automatic deposit release after inspection_ends and claim settlement after claim_response_until rely on the named executor running on time (no participant timeout exists in pinned Unyt).',
+    'If the named executor permanently disappears, locked funds (including held deposits) remain locked.',
+  ],
+};
+
+/** The recovery profile matching the booking agreement version (v1 legacy or v2). */
+export const recoveryProfileFor = (view: BookingPaymentView): RecoveryProfile =>
+  isV2Terms(view.terms) ? V2_ESCROW_PROFILE : LEGACY_ESCROW_PROFILE;
 
 // ── Reading the authoritative escrow record ─────────────────────────────────────────────────
 
@@ -147,7 +171,7 @@ export function verifyTransactions(view: BookingPaymentView, txs: UnytTransactio
     const share =
       ex.outcome === 'guest_cancelled_late' && late === null
         ? null
-        : guestShareOfLock(view.terms, ex.outcome, allocated.host, late ?? undefined);
+        : guestShareOfLock(view.terms, ex.outcome, allocated.host, late ?? undefined, allocated.fee);
     if (share === null && ex.outcome === 'guest_cancelled_late') {
       problems.push("cannot check a late cancellation: this booking's price breakdown is not known");
     }
@@ -199,7 +223,10 @@ export function accountEscrow(view: BookingPaymentView, history: VerifiedExecuti
     host += toMicros(h.allocated.host);
     guest += toMicros(h.allocated.guest);
     fee += toMicros(h.allocated.fee);
-    if (h.outcome === 'settled') deposit += toMicros(t.deposit);
+    if (h.outcome === 'settled' || h.outcome === 'deposit_released') deposit += toMicros(t.deposit);
+    else if (h.outcome === 'deposit_claim_settled' || h.outcome === 'deposit_dispute_resolved') {
+      deposit += toMicros(h.allocated.guest);
+    }
   }
   const locked = history.length ? toMicros(history[history.length - 1].locked || '0') : 0n;
   const unaccounted = paidIn - (host + guest + fee + locked);
@@ -387,6 +414,9 @@ export type OutstandingOperation =
   | 'cancellation_pending'
   | 'settlement_pending'
   | 'dispute_awaiting_award'
+  | 'inspection_pending'
+  | 'deposit_claim_pending'
+  | 'deposit_disputed'
   | 'execution_not_recorded'
   | 'receipt_pending'
   | 'late_payment_return_pending'
@@ -498,9 +528,17 @@ export function assessRecovery(input: AssessInput): RecoveryAssessment {
   else if (unrecorded.length) outstanding = unrecorded.some(u => u.outcome === 'locked') && s.payment_status === 'AuthorisationPending' ? 'lock_not_recorded' : 'execution_not_recorded';
   else if (s.payment_status === 'PaymentFailed' && lastFailure(view)) outstanding = 'previous_execution_failed';
   else if (lifecycle?.status === 'CancellationPending') outstanding = 'cancellation_pending';
-  else if (s.payment_status === 'AuthorisationPending') outstanding = s.booking_status === 'Expired' || (lifecycle?.status === 'AwaitingPayment' && (input.now ?? Date.now() * 1000) > view.terms.payment_deadline) ? 'late_payment_return_pending' : 'lock_pending';
+  else if (s.payment_status === 'AuthorisationPending') {
+    const deadline = isV2Terms(view.terms) ? view.terms.v2.lock_deadline : view.terms.payment_deadline;
+    outstanding = s.booking_status === 'Expired' || (lifecycle?.status === 'AwaitingPayment' && (input.now ?? Date.now() * 1000) > deadline)
+      ? 'late_payment_return_pending'
+      : 'lock_pending';
+  }
   else if (s.payment_status === 'SettlementPending' || lifecycle?.status === 'SettlementPending') outstanding = 'settlement_pending';
   else if (s.payment_status === 'Disputed') outstanding = 'dispute_awaiting_award';
+  else if (lifecycle?.status === 'DepositDisputed') outstanding = 'deposit_disputed';
+  else if (lifecycle?.status === 'DepositClaimed') outstanding = 'deposit_claim_pending';
+  else if (lifecycle?.status === 'InspectionPending') outstanding = 'inspection_pending';
   else if (toMicros(receiptPending) > 0n) outstanding = 'receipt_pending';
 
   let status: RecoveryStatus;
@@ -537,6 +575,12 @@ export function recoveryMessage(a: RecoveryAssessment, viewer: 'guest' | 'host',
   const outcomeWords: Record<string, string> = {
     locked: 'Your payment was locked in escrow',
     settled: 'Settlement was executed',
+    accommodation_settled: 'Accommodation payout was executed; the deposit remains locked for inspection',
+    deposit_released: 'The security deposit release was executed',
+    deposit_claimed: 'The host deposit claim was registered in escrow',
+    deposit_claim_settled: 'The deposit claim settlement was executed',
+    deposit_disputed: 'The deposit claim dispute was registered in escrow',
+    deposit_dispute_resolved: 'The deposit dispute award was executed',
     dispute_resolved: 'The dispute award was executed',
     host_cancelled_full_refund: 'The refund was executed',
     guest_cancelled_full_refund: 'The refund was executed',
