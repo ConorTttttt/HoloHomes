@@ -49,6 +49,23 @@ export type PrivateMessagingFn =
   | 'get_private_conversations'
   | 'sync_private_messages'
   | 'mark_conversation_read';
+
+/** Booking agreements v2 externs (docs/BOOKING_AGREEMENTS_V2.md). */
+export type AgreementsV2Fn =
+  | 'get_booking_policy'
+  | 'set_booking_policy'
+  | 'quote_booking_v2'
+  | 'request_booking_v2'
+  | 'retry_auto_accept'
+  | 'get_booking_projection'
+  | 'list_booking_projections'
+  | 'accept_booking_v2'
+  | 'reconfirm_terms'
+  | 'publish_promotion'
+  | 'send_private_offer'
+  | 'get_listing_promotions'
+  | 'list_my_private_offers'
+  | 'process_host_duties';
 export type ListingStatus = 'Active' | 'Archived';
 export type SearchMethod = 'Geohash' | 'H3' | 'Both';
 export type BookingDecision = 'Accepted' | 'Declined' | 'Withdrawn' | 'Cancelled';
@@ -402,6 +419,11 @@ export class Api {
   // Private messaging. Payloads and answers carry raw hashes; HolochainAdapter converts them.
   // There is no plaintext path: if a message cannot be sealed and published, the call fails.
   privateMessagingCall<T>(fn: PrivateMessagingFn, payload: unknown = null) {
+    return this.call<T>('rentals', fn, payload);
+  }
+
+  // Booking agreements v2. Payloads and answers carry raw hashes/signatures; HolochainAdapter converts them.
+  agreementsCall<T>(fn: AgreementsV2Fn, payload: unknown = null) {
     return this.call<T>('rentals', fn, payload);
   }
 

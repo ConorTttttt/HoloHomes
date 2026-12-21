@@ -808,6 +808,23 @@ export function ListingDetail({
                         ? 'Check your trip for payment and arrival details.'
                         : outcome?.auto_accept === 'HostOffline' ? 'Your host is offline. Check Trips for updates.' : 'Waiting for a decision from your host.')}
                     </p>
+                    {agreements && outcome?.auto_accept === 'PendingHost' && (
+                      <button
+                        type="button"
+                        className="mt-1.5 text-xs font-semibold text-[#1F6E4A] underline cursor-pointer"
+                        onClick={async () => {
+                          try {
+                            const next = await agreements.retry_auto_accept(outcome.request_hash);
+                            setOutcome(next);
+                            void onRequested();
+                          } catch (err) {
+                            setError(feedback(err));
+                          }
+                        }}
+                      >
+                        Retry automatic acceptance
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex gap-2">

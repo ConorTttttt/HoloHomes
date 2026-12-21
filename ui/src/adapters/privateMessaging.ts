@@ -37,7 +37,8 @@ export type MessageKind =
   | 'AcceptanceNote'
   | 'DeclineNote'
   | 'CancellationReason'
-  | 'DisputeDetails';
+  | 'DisputeDetails'
+  | 'SpecialOffer';
 
 export type MessageState =
   | { state: 'Readable'; kind: MessageKind; body: string; composed_at: number }
@@ -156,6 +157,7 @@ export const MESSAGE_KIND_LABELS: Record<MessageKind, string | null> = {
   DeclineNote: 'Note with the decline',
   CancellationReason: 'Cancellation reason',
   DisputeDetails: 'Dispute details',
+  SpecialOffer: 'Private offer',
 };
 
 /** Public dispute categories (rentals_integrity::DISPUTE_CATEGORIES). */

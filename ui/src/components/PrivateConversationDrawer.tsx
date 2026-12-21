@@ -278,6 +278,17 @@ export function PrivateConversationDrawer({
                           ? 'This message could not be decrypted or verified on this device.'
                           : 'This message has not reached this device yet.'}
                       </span>
+                    ) : msg.kind === 'SpecialOffer' || msg.body?.startsWith('hh.offer.v1:') ? (
+                      <span className="block space-y-1 text-xs" data-testid="private-offer-card">
+                        <span className="font-semibold">
+                          {msg.fromMe ? 'You sent a signed private offer' : 'Private offer received'}
+                        </span>
+                        <span className="block opacity-85">
+                          {msg.fromMe
+                            ? 'Only this guest can view and redeem this offer from the listing page.'
+                            : 'Open the listing and check Special offers to inspect the discounted quote and redeem it.'}
+                        </span>
+                      </span>
                     ) : (
                       msg.body
                     )}

@@ -43,6 +43,8 @@ export interface PaymentBreakdownCardProps {
   securityDeposit: string;
   /** Platform / escrow executor service fee. */
   serviceFee: string;
+  /** Who pays the service fee ('Guest' in v1, 'Host' in v2). */
+  feePayer?: 'Guest' | 'Host';
   /** Total amount to authorise/lock. */
   totalPayment: string;
   /** Payment currency symbol, e.g. "HHT-GBP", "HHT-EUR", "HHT-USD". */
@@ -72,6 +74,7 @@ export function PaymentBreakdownCard({
   cleaningFee,
   securityDeposit,
   serviceFee,
+  feePayer = 'Guest',
   totalPayment,
   currency,
   availableBalance,
@@ -155,12 +158,21 @@ export function PaymentBreakdownCard({
           </div>
         )}
 
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[#6B625C]">Escrow service fee</span>
-          <span className="font-medium text-[#231D1A] tabular-nums">
-            {hasServiceFee ? formatExactAmount(serviceFee, currency) : formatExactAmount('0', currency)}
-          </span>
-        </div>
+        {feePayer === 'Guest' ? (
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[#6B625C]">Escrow service fee</span>
+            <span className="font-medium text-[#231D1A] tabular-nums">
+              {hasServiceFee ? formatExactAmount(serviceFee, currency) : formatExactAmount('0', currency)}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[#6B625C]">Service fee (paid by host)</span>
+            <span className="font-medium text-[#6B625C] tabular-nums">
+              {formatExactAmount('0', currency)}
+            </span>
+          </div>
+        )}
 
         {/* Refundable deposit separated visually */}
         <div className="rounded-xl border border-[#C5E5D4] bg-[#F3FAF6] px-3 py-2.5">

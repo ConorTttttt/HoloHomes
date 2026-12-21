@@ -720,6 +720,9 @@ export default function App() {
     pollInFlightGenRef.current = gen;
     try {
       const [trips, hosted] = await Promise.all([adapter.getMyBookings(), adapter.getMyListings()]);
+      if (adapter.agreements && hosted.length > 0) {
+        void adapter.agreements.process_host_duties(null).catch(() => undefined);
+      }
 
       const hostReqs: BookingView[] = [];
       await Promise.all(

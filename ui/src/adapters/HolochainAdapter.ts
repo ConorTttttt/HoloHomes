@@ -46,7 +46,15 @@ import {
   type PrivateMessagingAdapter,
   type SyncOutcome,
 } from './privateMessaging';
-import type { PrivateMessagingFn } from '../api';
+import type { AgreementsV2Fn, PrivateMessagingFn } from '../api';
+import type {
+  BookingPolicy,
+  BookingProjectionV2,
+  OfferRef,
+  OfferTerms,
+  ZomeFunctionsV2,
+} from '../contracts/bookingAgreementsV2';
+import type { Agreements } from '../features/booking/agreements';
 import {
   signInWithSimulatedVault as flowstaSignInWithSimulatedVault,
   signInWithVault as flowstaSignInWithVault,
@@ -208,6 +216,83 @@ function hashesToBase64<T>(value: unknown): T {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, hashesToBase64(v)])) as T;
   }
   return value as T;
+}
+
+/** Browser- and Node-safe base64 encoding for 64-byte Holochain signatures. */
+export function bytesToBase64(bytes: Uint8Array | number[]): string {
+  const arr = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  let binary = '';
+  for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+  return btoa(binary);
+}
+
+export function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+/** Converts hashes (39B) and signatures (64B) in a v2 zome response to base64 strings. */
+function v2ResponseToUi<T>(value: unknown): T {
+  if (value instanceof Uint8Array) {
+    if (value.length === 39) return encodeHashToBase64(value) as T;
+    if (value.length === 64) return bytesToBase64(value) as T;
+    return value as T;
+  }
+  if (Array.isArray(value)) {
+    // Handle Rust Signature serialized as number[64] in msgpack fallback
+    if (value.length === 64 && value.every((n) => typeof n === 'number' && n >= 0 && n <= 255)) {
+      return bytesToBase64(value) as T;
+    }
+    return value.map((v) => v2ResponseToUi(v)) as T;
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, v2ResponseToUi(v)])) as T;
+  }
+  return value as T;
+}
+
+export function rawOfferTerms(terms: OfferTerms) {
+  return {
+    host: decodeHashFromBase64(terms.host),
+    recipient: terms.recipient ? decodeHashFromBase64(terms.recipient) : null,
+    listings: terms.listings.map((h) => decodeHashFromBase64(h)),
+    discount: terms.discount,
+    stay_from: terms.stay_from,
+    stay_until: terms.stay_until,
+    min_nights: terms.min_nights,
+    expires_at: terms.expires_at,
+    max_redemptions: terms.max_redemptions,
+    nonce: terms.nonce,
+    title: terms.title,
+  };
+}
+
+export function rawOfferRef(offer: OfferRef | null | undefined) {
+  if (!offer) return null;
+  if ('Promotion' in offer) {
+    return { Promotion: { promotion_hash: decodeHashFromBase64(offer.Promotion.promotion_hash) } };
+  }
+  return {
+    Private: {
+      terms: rawOfferTerms(offer.Private.terms),
+      signature: base64ToBytes(offer.Private.signature),
+    },
+  };
+}
+
+function rawBookingPolicy(policy: BookingPolicy) {
+  return {
+    ...policy,
+    listing_hash: decodeHashFromBase64(policy.listing_hash),
+    escrow_service: policy.escrow_service ? decodeHashFromBase64(policy.escrow_service) : null,
+  };
+}
+
+function isMissingZomeFnError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /Zome function.*not found|not found in zome|unknown function|Attempted to call zome function/i.test(msg);
 }
 
 function rawTarget(target: ConversationTarget) {
@@ -459,6 +544,9 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
   /** Shared public photographs; transport-less (local only) when the hApp has no `media` role. */
   private readonly sharedMedia: DistributedMediaStorage;
 
+  /** Enabled only after verifying that the connected rentals zome exposes booking agreements v2. */
+  agreements?: Agreements;
+
   constructor(private readonly api: Api) {
     this.meta = loadLocalState(this.myAgent);
     this.sharedMedia = new DistributedMediaStorage({
@@ -470,7 +558,117 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
 
   static async connect(): Promise<HolochainAdapter> {
     const api = await Api.connect();
-    return new HolochainAdapter(api);
+    const adapter = new HolochainAdapter(api);
+    await adapter.detectAgreementsV2();
+    return adapter;
+  }
+
+  /**
+   * Probes whether the connected rentals coordinator implements booking agreements v2.
+   * On Alpha 1.3 DNAs `list_booking_projections` is absent, leaving `agreements` undefined.
+   */
+  async detectAgreementsV2(): Promise<boolean> {
+    try {
+      const res = await this.api.agreementsCall<unknown[]>('list_booking_projections', { role: 'Guest' });
+      if (Array.isArray(res)) {
+        this.agreements = this.createAgreementsV2();
+        return true;
+      }
+      this.agreements = undefined;
+      return false;
+    } catch (err) {
+      if (isMissingZomeFnError(err)) {
+        this.agreements = undefined;
+        return false;
+      }
+      // Do not silently hide non-version errors, but avoid exposing an unverified v2 adapter.
+      this.agreements = undefined;
+      return false;
+    }
+  }
+
+  private async v2Call<K extends keyof ZomeFunctionsV2>(
+    fn: AgreementsV2Fn,
+    payload: unknown,
+  ): Promise<ZomeFunctionsV2[K]['output']> {
+    return v2ResponseToUi<ZomeFunctionsV2[K]['output']>(await this.api.agreementsCall(fn, payload));
+  }
+
+  private createAgreementsV2(): Agreements {
+    return {
+      get_booking_policy: (listingHash) =>
+        this.v2Call<'get_booking_policy'>('get_booking_policy', decodeHashFromBase64(listingHash)),
+      set_booking_policy: (policy) =>
+        this.v2Call<'set_booking_policy'>('set_booking_policy', rawBookingPolicy(policy)),
+      quote_booking_v2: (input) =>
+        this.v2Call<'quote_booking_v2'>('quote_booking_v2', {
+          listing_hash: decodeHashFromBase64(input.listing_hash),
+          check_in: input.check_in,
+          check_out: input.check_out,
+          guests: input.guests,
+          offer: rawOfferRef(input.offer),
+          escrow_service_hash: input.escrow_service_hash ? decodeHashFromBase64(input.escrow_service_hash) : null,
+        }),
+      request_booking_v2: (input) =>
+        this.v2Call<'request_booking_v2'>('request_booking_v2', {
+          listing_hash: decodeHashFromBase64(input.listing_hash),
+          check_in: input.check_in,
+          check_out: input.check_out,
+          guests: input.guests,
+          message: input.message,
+          policy_revision: input.policy_revision ? decodeHashFromBase64(input.policy_revision) : null,
+          max_guest_total: input.max_guest_total,
+          offer: rawOfferRef(input.offer),
+        }),
+      retry_auto_accept: (requestHash) =>
+        this.v2Call<'retry_auto_accept'>('retry_auto_accept', decodeHashFromBase64(requestHash)),
+      get_booking_projection: (requestHash) =>
+        this.v2Call<'get_booking_projection'>('get_booking_projection', decodeHashFromBase64(requestHash)),
+      list_booking_projections: (input) =>
+        this.v2Call<'list_booking_projections'>('list_booking_projections', input),
+      accept_booking_v2: (input) =>
+        this.v2Call<'accept_booking_v2'>('accept_booking_v2', {
+          request_hash: decodeHashFromBase64(input.request_hash),
+          escrow_service_hash: input.escrow_service_hash ? decodeHashFromBase64(input.escrow_service_hash) : null,
+          note: input.note ?? '',
+        }),
+      reconfirm_terms: (input) =>
+        this.v2Call<'reconfirm_terms'>('reconfirm_terms', {
+          request_hash: decodeHashFromBase64(input.request_hash),
+          policy_revision: decodeHashFromBase64(input.policy_revision),
+          accepted_total: input.accepted_total,
+        }),
+      publish_promotion: (terms) =>
+        this.v2Call<'publish_promotion'>('publish_promotion', rawOfferTerms(terms)),
+      send_private_offer: (input) =>
+        this.v2Call<'send_private_offer'>('send_private_offer', {
+          terms: rawOfferTerms(input.terms),
+          request_hash: input.request_hash ? decodeHashFromBase64(input.request_hash) : null,
+        }),
+      get_listing_promotions: (listingHash) =>
+        this.v2Call<'get_listing_promotions'>('get_listing_promotions', decodeHashFromBase64(listingHash)),
+      list_my_private_offers: () =>
+        this.v2Call<'list_my_private_offers'>('list_my_private_offers', null),
+      process_host_duties: () =>
+        this.v2Call<'process_host_duties'>('process_host_duties', null),
+    };
+  }
+
+  private async attachProjections(views: BookingView[], role: 'Guest' | 'Host', listingHash?: ActionHash): Promise<BookingView[]> {
+    if (!this.agreements || views.length === 0) return views;
+    try {
+      const projections = await this.agreements.list_booking_projections({ role });
+      const byHash = new Map<string, BookingProjectionV2>();
+      for (const p of projections) {
+        if (!listingHash || p.listing_hash === listingHash) byHash.set(p.request_hash, p);
+      }
+      return views.map((v) => {
+        const projection = byHash.get(v.request_hash);
+        return projection ? { ...v, projection } : v;
+      });
+    } catch {
+      return views;
+    }
   }
 
   get myAgent(): AgentPubKey {
@@ -785,7 +983,17 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
 
   async getBooking(bookingRequestHash: ActionHash): Promise<BookingView | null> {
     const view = await this.api.getBooking(decodeHashFromBase64(bookingRequestHash));
-    return view ? convertBookingView(view) : null;
+    if (!view) return null;
+    const converted = convertBookingView(view);
+    if (this.agreements) {
+      try {
+        const projection = await this.agreements.get_booking_projection(bookingRequestHash);
+        if (projection) converted.projection = projection;
+      } catch {
+        // Projection is optional enrichment when offline/synchronising.
+      }
+    }
+    return converted;
   }
 
   async respondToBooking(input: {
@@ -804,16 +1012,18 @@ export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapte
 
   async getBookingRequestsForListing(listingHash: ActionHash): Promise<BookingView[]> {
     const views = await this.api.getBookingRequestsForListing(decodeHashFromBase64(listingHash));
-    return views
+    const converted = views
       .filter((v) => v.response?.decision !== 'Withdrawn')
       .map(convertBookingView);
+    return this.attachProjections(converted, 'Host', listingHash);
   }
 
   async getMyBookings(): Promise<BookingView[]> {
     const views = await this.api.getMyBookings();
-    return views
+    const converted = views
       .filter((v) => v.response?.decision !== 'Withdrawn')
       .map(convertBookingView);
+    return this.attachProjections(converted, 'Guest');
   }
 
   async getBookingBusyRangesForListing(listingHash: ActionHash): Promise<BusyRange[]> {

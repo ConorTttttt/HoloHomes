@@ -663,7 +663,11 @@ export function HostDashboard({
     setDecidingHash(booking.request_hash);
     try {
       if (adapter.agreements && decision === 'Accepted') {
-        await adapter.agreements.accept_booking_v2({request_hash:booking.request_hash, escrow_service_hash:booking.projection?.policy?.policy.escrow_service ?? null});
+        await adapter.agreements.accept_booking_v2({
+          request_hash: booking.request_hash,
+          escrow_service_hash: booking.projection?.policy?.policy.escrow_service ?? null,
+          note: responseNotes[booking.request_hash]?.trim() || '',
+        });
       } else await adapter.respondToBooking({
         request_hash: booking.request_hash,
         decision,

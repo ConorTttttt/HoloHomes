@@ -14,12 +14,15 @@ import {
 import {
   acceptWithEscrowPriced,
   authorisePayment,
+  DEPOSIT_CLAIM_CATEGORIES,
   escrowServiceForBooking,
   findOrphanPayment,
+  isV2Terms,
   lateHostOrNull,
   paidTo,
   sendEscrowSignal,
   type BookingPaymentView,
+  type DepositClaimCategory,
 } from '../../../unyt/lib/escrow.ts';
 import {
   assessRecovery,
@@ -190,6 +193,10 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeCategory, setDisputeCategory] = useState('other');
   const [showDispute, setShowDispute] = useState(false);
+  const [showClaim, setShowClaim] = useState(false);
+  const [claimAmount, setClaimAmount] = useState('');
+  const [claimCategory, setClaimCategory] = useState<DepositClaimCategory>('damage');
+  const [claimReason, setClaimReason] = useState('');
   const [showMore, setShowMore] = useState(false);
   const collecting = useRef(false);
   // Each refresh gets a number; an older one that finishes late is dropped.
@@ -348,9 +355,13 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   // The coordinator's estimate follows the escrow script's policy; use it, so the refund shown is
   // computed in one place. The local formula is only for an older coordinator without estimates.
   const estimate = lifecycle?.cancellation?.route === 'Escrow' ? lifecycle.cancellation : null;
+  const v2 = isV2Terms(t);
   const lateCancel = estimate ? estimate.late : Date.now() * 1000 > t.cancel_deadline;
   const lateRefund =
-    estimate?.guest_refund ?? subAmounts(subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount), t.service_fee);
+    estimate?.guest_refund ??
+    (v2
+      ? subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount)
+      : subAmounts(subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount), t.service_fee));
   const open =
     (s.payment_status === 'FundsLocked' || s.payment_status === 'SettlementPending') &&
     lifecycle?.status !== 'CancellationPending';
@@ -416,6 +427,10 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const canCheckOut = may ? may.can_check_out : open && !checkedOut;
   const canDispute = may ? may.can_dispute : open;
   const canEscrowCancel = !!onCancel && (may ? may.can_escrow_cancel : s.payment_status === 'FundsLocked');
+  const canReleaseDeposit = v2 && viewer === 'host' && (may ? may.can_release_deposit : lifecycle?.status === 'InspectionPending');
+  const canClaimDeposit = v2 && viewer === 'host' && (may ? may.can_claim_deposit : lifecycle?.status === 'InspectionPending');
+  const canAcceptClaim = v2 && viewer === 'guest' && (may ? may.can_accept_claim : lifecycle?.status === 'DepositClaimed');
+  const canDisputeClaim = v2 && viewer === 'guest' && (may ? may.can_dispute_claim : lifecycle?.status === 'DepositClaimed');
   // The escrow price shown when this guest requested the stay, if it differs from the signed terms.
   const shown = viewer === 'guest' ? shownQuote(session.me, requestHash) : null;
   const priceChanges = shown ? quoteChanges(shown, t) : [];
@@ -461,11 +476,15 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       ? button(viewer === 'guest' ? 'Check out' : 'Mark guest checked out', confirmFirst(
           'checkout',
           viewer === 'guest'
-            ? `Check out? This instructs the escrow to pay the host ${HHT(t.accommodation)} and return your ${HHT(t.deposit)} deposit.`
+            ? v2
+              ? `Check out? This instructs the escrow to pay the host ${HHT(t.v2!.host_payout)} (${HHT(t.service_fee)} service fee from host earnings). Your ${HHT(t.deposit)} deposit remains held for the 24 h inspection period.`
+              : `Check out? This instructs the escrow to pay the host ${HHT(t.accommodation)} and return your ${HHT(t.deposit)} deposit.`
             : `Record that the guest checked out? You are paid when the guest checks out, or after ${when(t.host_settle_after)}.`,
           () => act('checkout', () => sendEscrowSignal(ctx, view, 'checkout'),
             viewer === 'guest'
-              ? 'Checked out. The host is paid and your deposit comes back in a few seconds.'
+              ? v2
+                ? 'Checked out. Accommodation settlement is queued; your deposit stays held for the inspection window.'
+                : 'Checked out. The host is paid and your deposit comes back in a few seconds.'
               : `Noted. You are paid when the guest checks out, or automatically after ${when(t.host_settle_after)}.`)),
           viewer === 'guest' ? 'primary' : 'plain')
       : null;
@@ -552,9 +571,19 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       {/* The money, from this person's side */}
       {viewer === 'guest' && !canPay && !uncertain && !view.agreed_quote ? (
         <p className="mt-3 tabular-nums text-[#4A423D]">
-          You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
-          {' + '}
-          {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes escrow fee, all in {t.currency} test credits (no monetary value).
+          {v2 ? (
+            <>
+              You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
+              {' + '}
+              {HHT(t.deposit)} refundable deposit (service fee {HHT(t.service_fee)} paid by host), all in {t.currency} test credits (no monetary value).
+            </>
+          ) : (
+            <>
+              You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
+              {' + '}
+              {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes escrow fee, all in {t.currency} test credits (no monetary value).
+            </>
+          )}
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
       ) : null}
@@ -605,11 +634,88 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       ) : null}
       {viewer === 'guest' ? null : (
         <p className="mt-3 tabular-nums text-[#4A423D]">
-          You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay
-          {' + '}
-          {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.
+          {v2 ? (
+            <>
+              You earn <span className="font-semibold text-[#231D1A]">{HHT(t.v2!.host_payout)}</span> net ({HHT(t.accommodation)} stay minus {HHT(t.service_fee)} HoloHomes service fee).
+              {' '}The {HHT(t.deposit)} refundable deposit is held separately for inspection and is not yours unless claimed.
+            </>
+          ) : (
+            <>
+              You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay
+              {' + '}
+              {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.
+            </>
+          )}
           {isPositive(received) && <> Received so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
+      )}
+
+      {(canReleaseDeposit || canClaimDeposit || canAcceptClaim || canDisputeClaim) && (
+        <div className="mt-3 space-y-2 rounded-xl border border-[#E8E2D9] bg-white p-3" data-testid="deposit-inspection-actions">
+          <p className="font-semibold text-[#231D1A]">Deposit inspection ({HHT(t.deposit)} held)</p>
+          <div className="flex flex-wrap gap-2">
+            {canReleaseDeposit &&
+              button('Release deposit early', confirmFirst(
+                'Release deposit',
+                `Release the full ${HHT(t.deposit)} refundable deposit back to the guest now?`,
+                () => act('Release deposit', () => sendEscrowSignal(ctx, view, 'release_deposit'), 'Deposit release sent to escrow.'),
+              ), 'primary')}
+            {canClaimDeposit && !showClaim &&
+              button('Claim from deposit', () => setShowClaim(true), 'danger')}
+            {canAcceptClaim &&
+              button('Accept deposit claim', confirmFirst(
+                'Accept claim',
+                'Accept the host deposit claim? The claimed amount goes to the host and any remainder returns to you.',
+                () => act('Accept claim', () => sendEscrowSignal(ctx, view, 'accept_claim'), 'Deposit claim acceptance sent.'),
+              ), 'plain')}
+            {canDisputeClaim && !showDispute &&
+              button('Dispute deposit claim', () => setShowDispute(true), 'danger')}
+          </div>
+          {canClaimDeposit && showClaim && (
+            <div className="grid gap-2 pt-1 sm:grid-cols-2">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0.000001"
+                step="0.01"
+                max={t.deposit}
+                value={claimAmount}
+                onChange={e => setClaimAmount(e.target.value)}
+                placeholder={`Amount (max ${t.deposit})`}
+                aria-label="Deposit claim amount"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs"
+              />
+              <select
+                value={claimCategory}
+                onChange={e => setClaimCategory(e.target.value as DepositClaimCategory)}
+                aria-label="Deposit claim category"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs"
+              >
+                {DEPOSIT_CLAIM_CATEGORIES.map(cat => (
+                  <option key={cat} value={cat}>{cat.replaceAll('_', ' ')}</option>
+                ))}
+              </select>
+              <input
+                value={claimReason}
+                onChange={e => setClaimReason(e.target.value)}
+                placeholder="Details (sent privately to the guest)"
+                aria-label="Deposit claim details"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs sm:col-span-2"
+              />
+              <div className="flex gap-2 sm:col-span-2">
+                {button('Submit claim', confirmFirst(
+                  'Submit claim',
+                  `Claim ${HHT(claimAmount || '0')} from the ${HHT(t.deposit)} security deposit? The guest can accept or dispute it until ${when(t.v2!.claim_response_until)}.`,
+                  () => act('Submit claim', async () => {
+                    await sendEscrowSignal(ctx, view, 'claim_deposit', claimReason.trim(), claimCategory, claimAmount.trim());
+                    setShowClaim(false);
+                  }, 'Deposit claim submitted to escrow.'),
+                ), 'danger')}
+                {button('Cancel', () => setShowClaim(false))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <HoloFuelReference terms={t} />
@@ -797,6 +903,9 @@ const OUTSTANDING_TEXT: Record<string, string> = {
   receipt_pending: 'a payout is waiting for your account to receive it',
   late_payment_return_pending: 'the escrow service has to return a payment made after the deadline',
   previous_execution_failed: 'the last attempt was refused by the escrow agreement',
+  inspection_pending: 'the deposit is held for the host inspection window',
+  deposit_claim_pending: 'the host claimed part of the deposit; awaiting guest response or deadline',
+  deposit_disputed: 'the deposit claim is disputed and awaiting executor resolution',
 };
 
 /** Recovery details for the curious, kept out of the main flow. */
