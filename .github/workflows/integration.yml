@@ -90,8 +90,13 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: Media Sweettests (independent conductors) and media integrity unit tests
         run: nix develop -c cargo test -p media -p media_integrity -- --test-threads=1
-      - name: Sweettests and unit tests
-        run: nix develop -c cargo test --workspace -- --test-threads=2
+      - name: Sweettests and unit tests (versioned by active DNA)
+        run: |
+          if [ -f release/experimental/ACTIVE ] && grep -q booking-agreements-v2 release/experimental/ACTIVE; then
+            nix develop -c bash -c 'cargo test -p rentals_integrity --lib && cargo test -p rentals --lib && for s in availability bookings gallery geo_search identity v2_features private_locations private_messaging agreements_v2 agreements_v2_compat; do cargo test -p rentals --test "$s" -- --test-threads=1; done'
+          else
+            nix develop -c cargo test --workspace -- --test-threads=2
+          fi
       # The canonical artefacts, for supervised Alpha 1 distribution (docs/RELEASE_PROCESS.md).
       # A workflow artefact only: nothing is published as a release.
       - uses: actions/upload-artifact@v4
@@ -165,10 +170,15 @@ jobs:
             exit 0
           fi
           exit $code
-      - name: Live suites 01-08 and 10-12 (escrow, currencies, lifecycle, alpha journeys, booking sync, pricing)
+      - name: Live suites (versioned by active DNA)
         env:
           HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
-        run: nix develop -c bash -c 'cd unyt && node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/live/0*.test.ts test/live/1[0-2]-*.test.ts | grep -v 09-recovery)'
+        run: |
+          if [ -f release/experimental/ACTIVE ] && grep -q booking-agreements-v2 release/experimental/ACTIVE; then
+            nix develop -c bash -c 'npm run test:live:v2 -w unyt && npm run test:recovery:v2 -w unyt && npm run test:scenarios:v2 -w unyt'
+          else
+            nix develop -c bash -c 'cd unyt && node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/live/0*.test.ts test/live/1[0-2]-*.test.ts | grep -v 09-recovery)'
+          fi
       - name: Live recovery suite 09 (executor outages, restarts; bounded conductor memory)
         env:
           HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
@@ -213,11 +223,16 @@ jobs:
           path: dist
       - name: Verify the canonical artefacts (checksums, unpacked DNA hash, every zome)
         run: nix develop -c npm run verify:artefacts -- --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --identity
-      - name: Network suites 13 (booking journey) and 14 (interruptions), one after the other
+      - name: Network suites (versioned by active DNA)
         env:
           HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
           HH_NET_REPORT_DIR: ${{ github.workspace }}/.hc-tmp/reports
-        run: nix develop -c npm run test:network -w unyt
+        run: |
+          if [ -f release/experimental/ACTIVE ] && grep -q booking-agreements-v2 release/experimental/ACTIVE; then
+            nix develop -c npm run test:network:v2 -w unyt
+          else
+            nix develop -c npm run test:network -w unyt
+          fi
       - name: Propagation and memory report
         if: always()
         uses: actions/upload-artifact@v4

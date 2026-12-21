@@ -20,7 +20,7 @@ import { DEMO_PRICING_NOTE, runPriceOracle } from '../lib/price-oracle.ts';
 import { UNYT_DIR } from '../lib/library.ts';
 import { HHT_UNITS } from '../lib/network.ts';
 import { startStack, type Participant } from '../lib/stack.ts';
-import { b64 } from '../lib/transactor.ts';
+import { b64, raw } from '../lib/transactor.ts';
 
 // HOLOHOMES_DEVNET_DIR moves the whole devnet (conductor data and devnet.json) elsewhere, e.g. so a
 // test run never touches a developer's own devnet. Whatever directory it is, its conductor/ is
@@ -98,6 +98,35 @@ const listing = await stack.host.hh.call('create_listing', {
   bathrooms: 1,
   amenities: ['Wifi', 'Kitchen'],
   host_name: 'Test host',
+});
+
+const eurHash = eurListing as { signed_action: { hashed: { hash: Uint8Array } } };
+const gbpHash = listing as { signed_action: { hashed: { hash: Uint8Array } } };
+await stack.host.hh.call('set_booking_policy', {
+  listing_hash: eurHash.signed_action.hashed.hash,
+  time_zone: 'Europe/Paris',
+  check_in_minutes: 15 * 60,
+  check_out_minutes: 11 * 60,
+  payment: 'Escrow',
+  security_deposit: '60',
+  cancellation_policy: 'Flexible',
+  acceptance: 'Manual',
+  conditions: { min_notice_minutes: 0, min_nights: 1, max_nights: 30, max_guests: 2 },
+  escrow_service: raw(stack.services.EUR.hash),
+  inspection_hours: 24,
+});
+await stack.host.hh.call('set_booking_policy', {
+  listing_hash: gbpHash.signed_action.hashed.hash,
+  time_zone: 'Europe/London',
+  check_in_minutes: 15 * 60,
+  check_out_minutes: 11 * 60,
+  payment: 'Escrow',
+  security_deposit: '50',
+  cancellation_policy: 'Flexible',
+  acceptance: 'Manual',
+  conditions: { min_notice_minutes: 0, min_nights: 1, max_nights: 30, max_guests: 4 },
+  escrow_service: raw(stack.services.GBP.hash),
+  inspection_hours: 24,
 });
 
 const agents: Record<string, unknown> = {

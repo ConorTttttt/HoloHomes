@@ -35,10 +35,8 @@ passed=0
 failed=0
 for suite in "${SUITES[@]}"; do
   echo "=== suite: $suite ==="
-  mapfile -t tests < <(
-    CARGO_TARGET_DIR="$TARGET_DIR" cargo test -p rentals --test "$suite" -- --list 2>/dev/null \
-      | awk -F': test$' '/: test$/ { print $1 }'
-  )
+  list_out="$(CARGO_TARGET_DIR="$TARGET_DIR" cargo test -p rentals --test "$suite" -- --list)"
+  mapfile -t tests < <(printf '%s\n' "$list_out" | awk -F': test$' '/: test$/ { print $1 }')
   if [ "${#tests[@]}" -eq 0 ]; then
     echo "  (no active v2 tests in $suite)"
     continue

@@ -7,98 +7,57 @@
  *   - executor (operator + Unyt progenitor + escrow executor loop process)
  *   - guest2 (independent conductor process, competing bookings + offer isolation)
  *   - stranger (independent conductor process, strict privacy isolation)
- *   - media-provider (optional independent shared-media provider when MEDIA_DIST is available)
+ *   - media-provider (independent shared-media provider conductor when combined dist hApp is used)
  *
  * Exercises discovery, private messaging, v2 policy/quote/request/auto-accept, competing guest
- * double-booking prevention, private offers, cancellation, restart recovery, and strict privacy
- * isolation across physical processes on a private network.
+ * double-booking prevention, private offers, financial concurrency during shared-media upload,
+ * photo retrieval with host offline, escrow lock, arrival info gating, guest conductor restart
+ * recovery, cancellation/full refund collection, and strict privacy isolation across physical
+ * processes on a private network.
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { ActionHash } from '@holochain/client';
-import { cellIdForRole, installApp, connectApp, startLocalConductor, type LocalConductor } from '../../lib/conductor.ts';
-import { authorisePayment, collectPayouts, HH_ROLE, HoloHomesClient, sendEscrowSignal } from '../../lib/escrow.ts';
-import { UNYT_HAPP } from '../../lib/library.ts';
+import { connectApp, startLocalConductor, type LocalConductor } from '../../lib/conductor.ts';
+import { authorisePayment, collectPayouts, sendEscrowSignal } from '../../lib/escrow.ts';
 import { installMediaProvider, readMediaArtefacts } from '../../lib/media-network.ts';
-import { HOLOHOMES_HAPP, SERVICE_FEE, DEPOSIT_NIGHTS, CREDIT_LIMIT, type Participant } from '../../lib/stack.ts';
+import { HOLOHOMES_HAPP, type Participant } from '../../lib/stack.ts';
 import { startExecutorProcess, type ExecutorProcess, type Topology } from '../../lib/topology.ts';
-import { b64, raw, toMicros, UnytClient } from '../../lib/transactor.ts';
+import { b64, raw, toMicros } from '../../lib/transactor.ts';
 import { balances, ctx, DAY, nowMicros, retry, until } from './helpers.ts';
 import { hashOf, liveTopology, LONDON, paymentSeen, waitFor, writeNetworkReport } from './network.ts';
 
 let net: Topology;
 let executor: ExecutorProcess;
-let guest2Node: LocalConductor | null = null;
-let strangerNode: LocalConductor | null = null;
 let mediaNode: LocalConductor | null = null;
 let guest2: Participant;
 let stranger: Participant;
-
-async function spawnExtraParticipant(name: string): Promise<{ node: LocalConductor; p: Participant }> {
-  const dataDir = mkdtempSync(path.join(net.root, `node-${name}-`));
-  const node = await startLocalConductor({
-    dataDir,
-    bootstrapUrl: net.bootstrapUrl,
-    logFile: path.join(dataDir, 'conductor.log'),
-  });
-  const key = await node.admin.generateAgentPubKey();
-  const unytInfo = await installApp(node.admin, {
-    appId: `unyt-${name}`,
-    happPath: UNYT_HAPP,
-    agentKey: key,
-    networkSeed: net.networkSeed,
-    seedRoles: ['unyt'],
-  });
-  const hhInfo = await installApp(node.admin, {
-    appId: `holohomes-${name}`,
-    happPath: HOLOHOMES_HAPP,
-    agentKey: key,
-    networkSeed: net.networkSeed,
-    seedRoles: [HH_ROLE],
-  });
-  const unyt = new UnytClient(await connectApp(node.admin, node.appPort, `unyt-${name}`), cellIdForRole(unytInfo, 'unyt'));
-  const hh = new HoloHomesClient(await connectApp(node.admin, node.appPort, `holohomes-${name}`));
-  // Grant credit line via progenitor
-  for (const idx of ['0', '1', '2']) {
-    await retry(`credit line ${name} unit ${idx}`, () =>
-      net.progenitor.unyt.call('create_credit_line', {
-        agent: key,
-        unit: idx,
-        limit: CREDIT_LIMIT,
-      }),
-    ).catch(() => undefined);
-  }
-  await retry(`wait hh cell ${name}`, () => hh.call('get_my_listings'), 30, 1000);
-  void hhInfo;
-  return { node, p: { name, key, unyt, hh } };
-}
+let hasMediaRole = false;
 
 before(async () => {
   net = await liveTopology('indep-v2');
   executor = await startExecutorProcess(net, { intervalMs: 1000 });
-  const g2 = await spawnExtraParticipant('guest2');
-  guest2Node = g2.node;
-  guest2 = g2.p;
-  const st = await spawnExtraParticipant('stranger');
-  strangerNode = st.node;
-  stranger = st.p;
+  guest2 = await net.addNode('guest2', 'guest2');
+  stranger = await net.addNode('stranger', 'stranger');
 
   const mediaDist = path.resolve(path.dirname(HOLOHOMES_HAPP));
-  if (existsSync(path.join(mediaDist, 'holo_airbnb_media_provider.happ'))) {
+  const seedRoles = (process.env.HH_SEED_ROLES ?? '').split(',').map(s => s.trim());
+  if (seedRoles.includes('media') && existsSync(path.join(mediaDist, 'holo_airbnb_media_provider.happ'))) {
     const md = mkdtempSync(path.join(net.root, 'node-media-provider-'));
     mediaNode = await startLocalConductor({
       dataDir: md,
-      bootstrapUrl: net.bootstrapUrl,
+      bootstrapUrl: net.bootstrap.url,
       logFile: path.join(md, 'conductor.log'),
     });
     const arts = readMediaArtefacts(mediaDist);
     await installMediaProvider(mediaNode.admin, {
       appId: 'holohomes-media-provider',
-      happPath: arts.providerHapp,
+      providerHapp: arts.providerHapp,
       networkSeed: net.networkSeed,
     });
+    hasMediaRole = true;
   }
 });
 
@@ -106,19 +65,17 @@ after(async () => {
   try {
     await executor?.stop();
     await mediaNode?.stop();
-    await strangerNode?.stop();
-    await guest2Node?.stop();
     if (net) writeNetworkReport(net, 'indep-v2');
   } finally {
     await net?.stop();
   }
 });
 
-test('independent conductors: v2 discovery, auto-accept race, private offer isolation, lock, arrival gating, cancel & restart recovery', async t => {
+test('independent conductors: v2 discovery, media offline retrieval + concurrency, auto-accept race, private offer isolation, lock, arrival gating, restart recovery & refund', async t => {
   const nodes = [net.host.name, net.guest.name, net.ops.name, guest2.name, stranger.name];
   assert.equal(new Set(nodes).size, 5, 'five distinct agent participants');
-  void SERVICE_FEE;
-  void DEPOSIT_NIGHTS;
+  const nodeNames = [...net.nodes.keys()];
+  assert.equal(nodeNames.length, 5, 'five independent participant conductors');
 
   const svc = net.services.GBP;
   const listing = hashOf(
@@ -219,7 +176,8 @@ test('independent conductors: v2 discovery, auto-accept race, private offer isol
     }),
   );
 
-  // Guest books with auto-accept; guest2 tries overlapping dates -> NO double booking!
+  // Prepare booking request with auto-accept; if combined media hApp is active, upload photo
+  // chunks on host's media cell CONCURRENTLY with the guest's booking request and payment lock!
   const checkIn = (Math.floor(nowMicros() / DAY) + 14) * DAY;
   const checkOut = checkIn + 2 * DAY;
   const q = await net.guest.hh.call<{ money: { guest_total: string } }>('quote_booking_v2', {
@@ -230,7 +188,29 @@ test('independent conductors: v2 discovery, auto-accept race, private offer isol
     offer: { Private: signedOffer },
     escrow_service_hash: null,
   });
-  const req1 = await net.guest.hh.call<{ request_hash: ActionHash; auto_accept: string }>('request_booking_v2', {
+
+  let uploadedSha: string | null = null;
+  let uploadedLen = 0;
+  const hostMediaTask = hasMediaRole
+    ? (async () => {
+        const samplePhotoPath = path.resolve(
+          path.dirname(HOLOHOMES_HAPP),
+          '../ui/src/assets/images/cornwall_coastal_cottage_1796428409674.jpg',
+        );
+        const rawBytes = readFileSync(samplePhotoPath).subarray(0, 64 * 1024);
+        uploadedLen = rawBytes.length;
+        const put = await net.host.hh.client.callZome({
+          role_name: 'media',
+          zome_name: 'media',
+          fn_name: 'put_chunk',
+          payload: { bytes: rawBytes },
+        }) as { sha256: string; created: boolean };
+        uploadedSha = put.sha256;
+        return put.sha256;
+      })()
+    : Promise.resolve(null);
+
+  const req1Promise = net.guest.hh.call<{ request_hash: ActionHash; auto_accept: string }>('request_booking_v2', {
     listing_hash: listing,
     check_in: checkIn,
     check_out: checkOut,
@@ -240,18 +220,64 @@ test('independent conductors: v2 discovery, auto-accept race, private offer isol
     max_guest_total: q.money.guest_total,
     offer: { Private: signedOffer },
   });
+  const [req1, chunkSha] = await Promise.all([req1Promise, hostMediaTask]);
   if (req1.auto_accept === 'PendingHost') {
-    await waitFor(t, net, 'retry_auto_accept completes', async () => {
-      const r = await net.guest.hh.call<{ auto_accept: string }>('retry_auto_accept', req1.request_hash);
-      return r.auto_accept === 'Accepted' ? true : null;
-    }, 180_000);
+    await waitFor(
+      t,
+      net,
+      'retry_auto_accept completes',
+      async () => {
+        const r = await net.guest.hh.call<{ auto_accept: string }>('retry_auto_accept', req1.request_hash);
+        return r.auto_accept === 'Accepted' ? true : null;
+      },
+      180_000,
+    );
   }
   const view1 = (await paymentSeen(t, net, net.guest, req1.request_hash, 'terms reach guest', v => !!v.terms?.v2, 180_000)).value;
   const startBal = await balances(net, [], '0');
   await authorisePayment(ctx(net.guest), view1, svc.service);
   const locked1 = (await paymentSeen(t, net, net.guest, req1.request_hash, 'executor locks across network', v => v.state.payment_status === 'FundsLocked', 240_000)).value;
 
-  // Competing guest2 MUST be refused overlap
+  // Verify media chunk reached the independent media-provider conductor, then stop host and
+  // verify guest retrieves the chunk while host is completely offline!
+  if (hasMediaRole && chunkSha && mediaNode) {
+    const providerWs = await connectApp(mediaNode.admin, mediaNode.appPort, 'holohomes-media-provider');
+    await waitFor(
+      t,
+      net,
+      'media provider replicates photo chunk',
+      async () => {
+        const res = await providerWs.callZome({
+          role_name: 'media',
+          zome_name: 'media',
+          fn_name: 'has_chunks',
+          payload: [chunkSha],
+        }) as boolean[];
+        return res[0] ? true : null;
+      },
+      180_000,
+    );
+    await net.stopNode('host');
+    await waitFor(
+      t,
+      net,
+      'guest retrieves photo chunk while host is offline',
+      async () => {
+        const out = await net.guest.hh.client.callZome({
+          role_name: 'media',
+          zome_name: 'media',
+          fn_name: 'get_chunk',
+          payload: chunkSha,
+        }) as { bytes: Uint8Array } | null;
+        return out && out.bytes.length === uploadedLen ? true : null;
+      },
+      180_000,
+    );
+    await net.startNode('host');
+    await (providerWs.client as unknown as { close: () => Promise<void> }).close().catch(() => undefined);
+  }
+
+  // Competing guest2 MUST be refused overlap (no double booking)
   const req2 = await retry('guest2 overlap req', () =>
     guest2.hh.call<{ request_hash: ActionHash; auto_accept: string }>('request_booking_v2', {
       listing_hash: listing,
@@ -269,12 +295,20 @@ test('independent conductors: v2 discovery, auto-accept race, private offer isol
   // Stranger cannot read arrival info
   await assert.rejects(stranger.hh.call('get_arrival_info', req1.request_hash));
 
-  // Guest cancels before deadline -> executor refunds full amount across network!
-  await sendEscrowSignal(ctx(net.guest), locked1, 'cancel', 'indep cancel test');
+  // Restart guest conductor mid-booking and verify locked escrow state persists
+  await net.stopNode('guest');
+  await net.startNode('guest');
+  const afterRestart = (await paymentSeen(t, net, net.guest, req1.request_hash, 'locked state survives guest restart', v => v.state.payment_status === 'FundsLocked', 120_000)).value;
+  assert.equal(afterRestart.state.payment_status, 'FundsLocked');
+  assert.equal(afterRestart.terms.total, locked1.terms.total);
+
+  // Guest cancels before deadline after restart -> executor refunds full amount across network!
+  await sendEscrowSignal(ctx(net.guest), afterRestart, 'cancel', 'indep cancel test');
   await paymentSeen(t, net, net.guest, req1.request_hash, 'refunded across network', v => v.state.payment_status === 'Refunded', 240_000);
   await until('guest collects full refund', async () => {
     await collectPayouts(net.guest.unyt);
     const e = await balances(net, [], '0');
     return toMicros(e.guest) === toMicros(startBal.guest) || null;
   }, 60, 1500);
+  void uploadedSha;
 });

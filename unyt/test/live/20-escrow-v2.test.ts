@@ -423,8 +423,12 @@ test('Track 1: v2 template registration and Scenario C lock/refusals across GBP,
       },
     );
     const done = await executeUntil(stack, request, 'host_cancelled_full_refund');
-    const guestAuthored = (await escrowHistory(stack.ops.unyt, done)).filter(
-      r => r.executor === b64(stack.guest.key),
+    const rawRaves = await stack.ops.unyt.call<{ creator?: Uint8Array | string }[]>(
+      'get_raves_for_smart_agreement',
+      raw(done.state.unyt_agreement!),
+    );
+    const guestAuthored = rawRaves.filter(
+      r => r.creator && b64(r.creator) === b64(stack.guest.key),
     );
     assert.equal(guestAuthored.length, 0, 'non-executor must have authored zero RAVEs');
     assert.equal(done.state.payment_status, 'Refunded');

@@ -9,16 +9,19 @@
 //!      - Private booking messaging excludes the escrow executor.
 //!      - Signed v2 terms remain immutable after listing price changes across GBP/EUR/USD.
 
+use std::collections::BTreeMap;
+
+use geo_utils::GeoPoint;
 use holochain::prelude::*;
 use holochain::sweettest::*;
-use rentals::arrival::{AccessDetailsInput, GuestArrivalInfo};
+use rentals::arrival::{AccessDetailsInput, GuestArrivalInfo, GuestItemState};
 use rentals::booking::BookingView;
 use rentals::bookings_v2::{
     AcceptV2Input, AcceptV2Output, QuoteV2, QuoteV2Input, RequestBookingV2Input,
     RequestBookingV2Output,
 };
 use rentals::lifecycle::LifecycleStatus;
-use rentals::listing::UpdateListingInput;
+use rentals::listing::{CreateListingInput, UpdateListingInput};
 use rentals::message::{ConversationPage, ConversationTarget, SendPrivateMessageInput};
 use rentals::payment::{AcceptWithEscrowInput, PaymentStatus, RecordBookingEventInput};
 use rentals::policy::BookingPolicyView;
@@ -115,12 +118,36 @@ async fn publish_v2_service(w: &World, currency: &str, unit_index: u8) -> Action
     record.action_address().clone()
 }
 
-fn listing_input(title: &str, currency: &str, nightly: f64) -> rentals::listing::CreateListingInput {
-    let mut input = listing_at(title, 51.5072, -0.1276);
-    input.nightly_price = nightly;
-    input.currency = currency.into();
-    input.cancellation_policy = CancellationPolicy::Moderate;
-    input
+fn listing_input(title: &str, currency: &str, nightly: f64, cleaning: f64) -> CreateListingInput {
+    CreateListingInput {
+        title: title.into(),
+        description: format!("{title} test listing"),
+        exact_location: GeoPoint {
+            lat: 51.5072,
+            lng: -0.1276,
+        },
+        public_area_resolution: None,
+        private_details: None,
+        access_details: None,
+        max_guests: 4,
+        nightly_price: nightly,
+        currency: currency.into(),
+        cleaning_fee: cleaning,
+        weekend_multiplier: None,
+        custom_day_prices: BTreeMap::new(),
+        accepts_holofuel: false,
+        nightly_price_hf: None,
+        discounts: None,
+        property_type: "Entire home".into(),
+        bedrooms: 2,
+        beds: 2,
+        bathrooms: 1.0,
+        amenities: vec![],
+        category: "City Loft".into(),
+        cancellation_policy: CancellationPolicy::Moderate,
+        host_name: None,
+        neighborhood: None,
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -128,13 +155,17 @@ async fn legacy_escrow_acceptance_refused_without_policy_writes_nothing() {
     let w = World::new(3).await;
     let service = publish_v2_service(&w, "HHT-GBP", 0).await;
     let listing_rec: Record = w
-        .call(HOST, "create_listing", listing_input("Legacy refusal flat", "GBP", 100.0))
+        .call(
+            HOST,
+            "create_listing",
+            listing_input("Legacy refusal flat", "GBP", 100.0, 0.0),
+        )
         .await;
     let listing = listing_rec.action_address().clone();
     w.sync().await;
 
-    let check_in = future_day(10);
-    let check_out = future_day(12);
+    let check_in = days_from_now(10);
+    let check_out = days_from_now(12);
     let req_rec: Record = w
         .call(
             GUEST,
@@ -160,12 +191,15 @@ async fn legacy_escrow_acceptance_refused_without_policy_writes_nothing() {
                 request_hash: req.clone(),
                 escrow_service_hash: service,
                 note: "legacy accept".into(),
-                price_reference: None,
+                price: None,
             },
         )
         .await
         .expect_err("legacy v1 escrow acceptance must be refused on v2 DNA");
-    assert!(err.contains("POLICY_REQUIRED"), "expected POLICY_REQUIRED, got: {err}");
+    assert!(
+        err.contains("POLICY_REQUIRED"),
+        "expected POLICY_REQUIRED, got: {err}"
+    );
 
     // Confirm NOTHING was written: booking stays Requested with no response or payment terms.
     w.sync().await;
@@ -173,8 +207,14 @@ async fn legacy_escrow_acceptance_refused_without_policy_writes_nothing() {
         .call::<_, Option<BookingView>>(HOST, "get_booking", req)
         .await
         .expect("booking exists");
-    assert!(view.response.is_none(), "refused acceptance must not write a response");
-    assert!(view.payment.is_none(), "refused acceptance must not write payment terms");
+    assert!(
+        view.response.is_none(),
+        "refused acceptance must not write a response"
+    );
+    assert!(
+        view.payment.is_none(),
+        "refused acceptance must not write payment terms"
+    );
     assert_eq!(view.lifecycle.unwrap().status, LifecycleStatus::Requested);
 }
 
@@ -187,17 +227,9 @@ async fn v2_arrival_privacy_messaging_exclusion_and_price_invariance() {
     w.sync().await;
 
     // Create GBP listing with private arrival access details
-    let mut create = listing_input("V2 compat townhouse", "GBP", 125.0);
-    create.cleaning_fee = 25.0;
+    let mut create = listing_input("V2 compat townhouse", "GBP", 125.0, 25.0);
     create.access_details = Some(AccessDetailsInput {
-        access_instructions: Some("Key safe by the blue gate".into()),
-        door_or_keybox_code: Some("9876".into()),
-        wifi_name: Some("TownhouseWiFi".into()),
-        wifi_password: Some("SecretPass!".into()),
-        parking_instructions: None,
-        check_in_instructions: None,
-        check_out_instructions: None,
-        emergency_contact: None,
+        access_instructions: "Key safe by the blue gate: code 9876".into(),
         release_hours_before_check_in: 48,
     });
     let listing_rec: Record = w.call(HOST, "create_listing", create).await;
@@ -229,8 +261,8 @@ async fn v2_arrival_privacy_messaging_exclusion_and_price_invariance() {
     w.sync().await;
 
     // Quote, request and accept
-    let check_in = future_day(10);
-    let check_out = future_day(12);
+    let check_in = days_from_now(10);
+    let check_out = days_from_now(12);
     let quote: QuoteV2 = w
         .call(
             GUEST,
@@ -283,8 +315,6 @@ async fn v2_arrival_privacy_messaging_exclusion_and_price_invariance() {
     w.sync().await;
 
     // Host edits listing price AFTER acceptance -> signed terms stay 400 / host payout 270!
-    let mut updated = listing_input("V2 compat townhouse", "GBP", 300.0);
-    updated.cleaning_fee = 50.0;
     let _: Record = w
         .call(
             HOST,
@@ -292,41 +322,47 @@ async fn v2_arrival_privacy_messaging_exclusion_and_price_invariance() {
             UpdateListingInput {
                 original_listing_hash: listing.clone(),
                 previous_listing_hash: listing.clone(),
-                title: updated.title,
-                description: updated.description,
-                max_guests: updated.max_guests,
+                title: "V2 compat townhouse".into(),
+                description: "Updated price test".into(),
+                max_guests: 4,
                 status: ListingStatus::Active,
-                nightly_price: 300.0,
-                currency: "GBP".into(),
-                cleaning_fee: 50.0,
+                nightly_price: Some(300.0),
+                currency: Some("GBP".into()),
+                cleaning_fee: Some(50.0),
                 weekend_multiplier: None,
-                custom_day_prices: Default::default(),
-                accepts_holofuel: false,
+                custom_day_prices: None,
+                accepts_holofuel: Some(false),
                 nightly_price_hf: None,
                 discounts: None,
-                property_type: updated.property_type,
-                bedrooms: updated.bedrooms,
-                beds: updated.beds,
-                bathrooms: updated.bathrooms,
-                amenities: updated.amenities,
-                category: updated.category,
-                cancellation_policy: updated.cancellation_policy,
-                host_name: updated.host_name,
-                neighborhood: updated.neighborhood,
+                property_type: Some("Entire home".into()),
+                bedrooms: Some(2),
+                beds: Some(2),
+                bathrooms: Some(1.0),
+                amenities: Some(vec![]),
+                category: Some("City Loft".into()),
+                cancellation_policy: Some(CancellationPolicy::Moderate),
+                host_name: None,
+                neighborhood: None,
             },
         )
         .await;
     w.sync().await;
 
     let proj_after_edit: BookingProjectionV2 = w
-        .call::<_, Option<BookingProjectionV2>>(GUEST, "get_booking_projection", req.request_hash.clone())
+        .call::<_, Option<BookingProjectionV2>>(
+            GUEST,
+            "get_booking_projection",
+            req.request_hash.clone(),
+        )
         .await
         .expect("projection");
     assert_eq!(proj_after_edit.money.as_ref().unwrap().guest_total, "400");
     assert_eq!(proj_after_edit.money.as_ref().unwrap().host_payout, "270");
 
     // Executor and stranger cannot read private booking conversation
-    let target = ConversationTarget::Booking { request_hash: req.request_hash.clone() };
+    let target = ConversationTarget::Booking {
+        request_hash: req.request_hash.clone(),
+    };
     let _msg: rentals::message::PrivateMessageView = w
         .call(
             GUEST,
@@ -334,17 +370,36 @@ async fn v2_arrival_privacy_messaging_exclusion_and_price_invariance() {
             SendPrivateMessageInput {
                 target: target.clone(),
                 body: "Sensitive arrival note".into(),
-                message_id: [7u8; 16],
+                message_id: Some(vec![7u8; 16]),
             },
         )
         .await;
     w.sync().await;
-    assert!(w.try_call::<_, ConversationPage>(EXEC, "get_conversation_messages", serde_json::json!({ "target": target })).await.is_err());
-    assert!(w.try_call::<_, ConversationPage>(OTHER, "get_conversation_messages", serde_json::json!({ "target": target })).await.is_err());
+    assert!(w
+        .try_call::<_, ConversationPage>(
+            EXEC,
+            "get_conversation_messages",
+            serde_json::json!({ "target": target })
+        )
+        .await
+        .is_err());
+    assert!(w
+        .try_call::<_, ConversationPage>(
+            OTHER,
+            "get_conversation_messages",
+            serde_json::json!({ "target": target })
+        )
+        .await
+        .is_err());
 
-    // Arrival details NOT readable before payment lock, readable by guest only after lock
-    let before_lock: GuestArrivalInfo = w.call(GUEST, "get_arrival_info", req.request_hash.clone()).await;
-    assert!(before_lock.access.is_none(), "codes must not release before escrow lock");
+    // Arrival details NOT delivered before payment lock; stranger always refused
+    let before_lock: GuestArrivalInfo = w
+        .call(GUEST, "get_arrival_info", req.request_hash.clone())
+        .await;
+    assert!(
+        !matches!(before_lock.access, GuestItemState::Delivered { .. }),
+        "codes must not release before escrow lock"
+    );
     let _: Record = w
         .call(
             EXEC,
@@ -368,7 +423,13 @@ async fn v2_arrival_privacy_messaging_exclusion_and_price_invariance() {
         .call::<_, Option<BookingView>>(GUEST, "get_booking", req.request_hash.clone())
         .await
         .unwrap();
-    assert_eq!(after_lock.payment.unwrap().state.payment_status, PaymentStatus::FundsLocked);
-    assert!(w.try_call::<_, GuestArrivalInfo>(OTHER, "get_arrival_info", req.request_hash.clone()).await.is_err());
+    assert_eq!(
+        after_lock.payment.unwrap().state.payment_status,
+        PaymentStatus::FundsLocked
+    );
+    assert!(w
+        .try_call::<_, GuestArrivalInfo>(OTHER, "get_arrival_info", req.request_hash.clone())
+        .await
+        .is_err());
     let _ = (eur, usd);
 }
