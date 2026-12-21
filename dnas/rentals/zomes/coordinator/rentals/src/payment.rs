@@ -291,7 +291,7 @@ pub fn accept_booking_with_escrow(
         (Some(terms_hash), Some(terms)) => Ok(AcceptWithEscrowOutput { response_hash: output.response_hash, terms_hash, terms }),
         _ => Err(crate::policy::coded(
             "POLICY_REQUIRED",
-            "This request was made without escrow terms; it was accepted without escrow",
+            "This request was made without a booking policy that requires escrow, so it cannot be accepted with escrow; accept it without escrow (respond_to_booking) or ask the guest to request again under the listing's policy. Nothing was written.",
         )),
     }
 }

@@ -1393,6 +1393,69 @@ mod tests {
         assert!(past.review.reason.unwrap().contains("expired"));
     }
 
+    /// v2 terms for `req`, payment deadline and lock deadline `minutes` from T0.
+    fn terms_v2(req: &BookingRequest, payment_min: f64, lock_min: f64) -> PaymentTerms {
+        let mut t = terms(req, -1.0, "HHT-EUR", 1);
+        let m = |x: f64| Timestamp::from_micros(T0 + (x * 60_000_000.0) as i64);
+        t.total = "200".into();
+        t.payment_deadline = m(payment_min);
+        t.v2 = Some(rentals_integrity::TermsV2 {
+            policy_revision: hash(15),
+            reconfirmation: None,
+            check_in_at: req.check_in,
+            check_out_at: req.check_out,
+            lock_deadline: m(lock_min),
+            inspection_ends: Timestamp::from_micros(req.check_out.as_micros() + 24 * 3_600_000_000),
+            claim_response_until: Timestamp::from_micros(req.check_out.as_micros() + 96 * 3_600_000_000),
+            host_payout: "145".into(),
+        });
+        t
+    }
+    fn case_with(req: BookingRequest, terms: PaymentTerms, events: &[Ev]) -> Case {
+        let payment = payment_view(&req, terms, events, at(0.0), false);
+        Case { req, decision: accepted(), escrow: EscrowApplicability::Escrow, payment: Some(payment), reviewed: false }
+    }
+
+    #[test]
+    fn v2_payment_reconciles_until_the_lock_deadline() {
+        // Payment window closed 5 minutes ago, lock grace runs 5 more: a payment may be in
+        // flight, so the dates stay held and nothing is offered that could race it.
+        let c = case_with(request(2.0), terms_v2(&request(2.0), -5.0, 5.0), &[]);
+        for who in [guest(), host()] {
+            let lc = c.as_(&who);
+            assert_eq!(lc.status, LifecycleStatus::PaymentReconciling, "{lc:?}");
+            assert!(lc.holds_dates && !lc.stay_confirmed && !lc.actions.can_pay, "{lc:?}");
+        }
+        // Too little time left to start a payment (under the 2 minute margin): not payable,
+        // but not reconciling either until the deadline itself passes.
+        let tight = case_with(request(2.0), terms_v2(&request(2.0), 1.0, 11.0), &[]).as_(&guest());
+        assert_eq!(tight.status, LifecycleStatus::AwaitingPayment);
+        assert!(!tight.actions.can_pay, "a payment is never started that cannot lock in time");
+        let open = case_with(request(2.0), terms_v2(&request(2.0), 30.0, 40.0), &[]).as_(&guest());
+        assert!(open.actions.can_pay);
+        // The lock lands in the grace: confirmed.
+        let locked = BookingEventKind::EscrowExecuted {
+            unyt_rave: "r".into(),
+            outcome: "locked".into(),
+            paid_host: "0".into(),
+            paid_guest: "0".into(),
+            paid_fee: "0".into(),
+            locked: "200".into(),
+        };
+        let c = case_with(
+            request(2.0),
+            terms_v2(&request(2.0), -5.0, 5.0),
+            &[Ev(guest(), -0.004, authorised()), Ev(executor(), -0.001, locked)],
+        );
+        let g = c.as_(&guest());
+        assert_eq!(g.status, LifecycleStatus::Confirmed, "{g:?}");
+        assert!(g.stay_confirmed && g.holds_dates);
+        // Nothing locked by the lock deadline: expired, dates released.
+        let gone = case_with(request(2.0), terms_v2(&request(2.0), -15.0, -5.0), &[]).as_(&host());
+        assert_eq!(gone.status, LifecycleStatus::Expired);
+        assert!(!gone.holds_dates && !gone.actions.can_pay);
+    }
+
     #[test]
     fn payment_sent_but_not_locked_is_never_confirmed() {
         let c = Case::escrow(
