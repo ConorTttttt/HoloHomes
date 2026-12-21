@@ -331,6 +331,8 @@ export function TripsView({
                       {booking.request.guests === 1 ? 'guest' : 'guests'} ·{' '}
                       {booking.projection?.money ? (
                         <span>Total {booking.projection.money.guest_total} {booking.projection.money.currency ?? booking.projection.money.listing_currency}</span>
+                      ) : signedTerms && lc.actions.can_pay ? (
+                        <span>{signedTerms.currency} escrow</span>
                       ) : signedTerms ? (
                         <span data-testid="trip-signed-total">
                           Total {signedTerms.total} {signedTerms.currency} (signed terms)

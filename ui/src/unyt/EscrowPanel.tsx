@@ -277,8 +277,11 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   // Poll fast only while something is expected to change (a payment locking, a cancellation or
   // settlement awaiting the executor, payouts arriving); slowly otherwise; never while hidden.
   const settled = !!lifecycle && ['Completed', 'Cancelled', 'Expired', 'Declined', 'Withdrawn'].includes(lifecycle.status) && !lifecycle.awaiting_executor;
-  const waitingForReceipt = view?.state.payment_status === 'Settled' && !receiptVerified &&
-    (viewer === 'host' || isPositive(view.terms.deposit));
+  const waitingForReceipt = view && !receiptVerified && (
+    (view.state.payment_status === 'Settled' && (viewer === 'host' || isPositive(view.terms.deposit))) ||
+    (view.state.payment_status === 'Refunded' && viewer === 'guest') ||
+    view.state.payment_status === 'PartiallyRefunded'
+  );
   const active = !lifecycle || lifecycle.awaiting_executor || isPositive(arriving) || waitingForReceipt;
   useEffect(() => {
     if (!session) return;
@@ -327,6 +330,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     ? {tone:'wait', title:'Checking for earlier payments…', body:''}
     : uncertain
     ? { tone: 'wait', title: 'Checking payment status', body: 'Payment is unverified. Do not pay again. Check your wallet and refresh. If still unresolved, contact support with your booking reference.' }
+    : !receiptVerified && ['Refunded', 'PartiallyRefunded'].includes(s.payment_status) && (viewer === 'guest' || s.payment_status === 'PartiallyRefunded')
+    ? { tone: 'wait', title: s.booking_status === 'Expired' ? 'Reservation expired' : s.payment_status === 'Refunded' ? 'Cancelled: full refund issued' : 'Cancellation settled', body: 'Check the wallet receipt before treating these funds as available.' }
     : waitingForReceipt && !isPositive(arriving)
     ? { tone: 'wait', title: 'Stay complete', body: 'Checking wallet receipts before confirming availability.' }
     : headline(viewer, view, received, failure, lifecycle, arriving);
@@ -485,7 +490,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       {/* Where things stand, in this person's terms */}
       <div className={`mt-3 rounded-xl border p-3 ${TONE[head.tone]}`} role="status">
         <p className="text-sm font-semibold">{head.title}</p>
-        {receiptVerified && s.payment_status === 'Settled' && <p className="font-semibold">Funds available</p>}
+        {receiptVerified && ['Settled', 'Refunded', 'PartiallyRefunded'].includes(s.payment_status) && <p className="font-semibold">Funds available</p>}
         {uncertain && checkedForSpend !== undefined && !busy && !recoveryNote && button('Check payment status', () => act('Check payment status', refresh, 'Payment status checked.'))}
         {head.body && <p className="mt-0.5 text-[#4A423D]">{head.body}</p>}
         {isPositive(arriving) && (

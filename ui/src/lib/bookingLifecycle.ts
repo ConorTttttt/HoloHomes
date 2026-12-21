@@ -1,3 +1,4 @@
+import { formatDeadline } from './dates';
 /**
  * The canonical booking lifecycle, as the rentals coordinator derives it
  * (dnas/rentals/zomes/coordinator/rentals/src/lifecycle.rs), and how the UI presents it.
@@ -170,7 +171,7 @@ export type StatusBadge = { label: string; tone: Tone };
 const when = (micros: number | null) =>
   micros === null
     ? 'the deadline'
-    : new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    : formatDeadline(micros);
 
 /** A short badge for the booking's state, in the viewer's terms. */
 export function statusBadge(lc: BookingLifecycle, viewer: Viewer): StatusBadge {
@@ -253,8 +254,9 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
       if (lc.awaiting_executor) {
         return `The payment deadline (${when(d.payment_deadline)}) has passed. The escrow executor returns what was parked; nothing has been refunded yet.${delay}`;
       }
+      if (g && p === 'PaymentFailed') return 'Payment did not lock. Check your wallet and payment status before taking further action.';
       return g
-        ? `The host accepted. Pay by ${when(d.payment_deadline)} to confirm; the dates are held for you until then.${p === 'PaymentFailed' ? ' Your last payment was not enough to lock: paying again adds to it, and any excess comes back.' : ''}`
+        ? `The host accepted. Payment is due by ${when(d.payment_deadline)}.`
         : `Waiting for the guest to pay by ${when(d.payment_deadline)}. The dates are held until then.`;
     case 'Confirmed':
       return g
@@ -270,7 +272,7 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
       return `The stay is over and settlement is due. The escrow executor pays out the stay, deposit and fee; nothing is settled until it does.${delay}`;
     case 'Completed':
       if (lc.last_outcome === 'dispute_resolved') return 'The dispute was resolved by the escrow executor and the funds were paid out.';
-      if (p === 'Settled') return g ? 'Stay complete. The escrow settled and your deposit was returned.' : 'Stay complete. The escrow paid you for this stay.';
+      if (p === 'Settled') return 'Stay complete. Escrow settled. Check your wallet for the receipt.';
       return 'Stay complete.';
     case 'CancellationPending':
       return `${lc.cancelled_by === (g ? 'Guest' : 'Host') ? 'You' : g ? 'The host' : 'The guest'} cancelled. The money is still held in escrow; the refund follows the cancellation policy when the escrow executor runs. Nothing has been refunded yet.${delay}`;

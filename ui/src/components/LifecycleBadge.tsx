@@ -20,7 +20,7 @@ export function LifecycleBadge({ lifecycle, viewer, showPayment = true }: { life
         <Icon className={`h-3.5 w-3.5 ${lifecycle.synchronising ? 'animate-spin' : ''}`} aria-hidden="true" />
         {badge.label}
       </span>
-      {pay && pay !== badge.label && lifecycle.status !== 'SettlementPending' && (
+      {pay && !badge.label.toLowerCase().includes(pay.toLowerCase()) && (
         <span
           className="rounded-full border border-[#E8E2D9] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#6B625C]"
           data-testid="payment-badge"

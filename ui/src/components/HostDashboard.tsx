@@ -1586,8 +1586,7 @@ export function HostDashboard({
                         >
                           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>
-                            Date conflict detected: these dates overlap an already accepted stay on
-                            this listing. Accepting is blocked to prevent double bookings.
+                            These dates overlap a confirmed stay. You can only decline this request.
                           </span>
                         </div>
                       )}
@@ -1597,7 +1596,7 @@ export function HostDashboard({
                           htmlFor={`decision-note-${req.request_hash}`}
                           className="block text-[11px] font-semibold text-[#6B625C]"
                         >
-                          Note with booking decision (optional)
+                          Note to guest (optional)
                         </label>
                         <div className="mt-1.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
                           <input
@@ -1610,7 +1609,7 @@ export function HostDashboard({
                                 [req.request_hash]: e.target.value,
                               }))
                             }
-                            placeholder="Optional note to the guest, sent privately with your answer…"
+                            placeholder="Private reply to guest"
                             className="flex-1 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs text-[#231D1A] focus:border-[#B86B21] focus:outline-none"
                           />
 
