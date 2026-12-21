@@ -4,6 +4,7 @@
 # conductors. Run back to back in one process, the third test has been seen to stall under a
 # 5 GB cap, so every test gets a fresh process.
 #
+# Usage: scripts/test-agreements-v2.sh [test name ...] (default: all three).
 # Needs the packed DNA (npm run build:happ). Logs go to $HH_TEST_LOG_DIR (default /mnt/holochain/hh-tmp/agreements-v2).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,6 +17,7 @@ TESTS=(
   v2_private_offers_and_automatic_acceptance
   v2_disclosure_no_escrow_and_no_silent_requirements
 )
+if [ "$#" -gt 0 ]; then TESTS=("$@"); fi
 fail=0
 for t in "${TESTS[@]}"; do
   unit="hh-agreements-v2-$t"

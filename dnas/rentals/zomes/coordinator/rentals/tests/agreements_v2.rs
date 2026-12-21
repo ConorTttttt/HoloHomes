@@ -17,7 +17,7 @@ use rentals::bookings_v2::{
 use rentals::lifecycle::LifecycleStatus;
 use rentals::message::{ConversationTarget, SendPrivateMessageInput};
 use rentals::offers::{ReceivedOffer, SendPrivateOfferInput, SignedOffer};
-use rentals::payment::{PaymentStatus, RecordBookingEventInput};
+use rentals::payment::{PaymentStatus, QuoteVerification, RecordBookingEventInput};
 use rentals::policy::BookingPolicyView;
 use rentals::projection::BookingProjectionV2;
 use rentals_integrity::{
@@ -203,6 +203,11 @@ fn executed(outcome: &str, host: &str, guest: &str, fee: &str, locked: &str) -> 
 
 /// Guest pays, executor locks: what the escrow client and executor record after the Unyt run.
 async fn pay_and_lock(w: &World, req: &ActionHash, total: &str) {
+    // What the escrow client checks before every payment: the signed quote re-prices exactly
+    // from the listing and policy revisions it names.
+    let v: QuoteVerification = w.call(GUEST, "verify_booking_quote", req.clone()).await;
+    assert!(v.problems.is_empty(), "the signed v2 quote does not verify: {:?}", v.problems);
+    assert!(v.recomputed.is_some());
     let n = RAVES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     w.event(GUEST, req, BookingEventKind::PaymentAuthorised { unyt_agreement: b64ish("uhCkk", 50 + n), unyt_spend: b64ish("uhCkk", 150 + n) })
         .await
@@ -503,6 +508,18 @@ async fn v2_private_offers_and_automatic_acceptance() {
     if let Some(Err(e)) = manual_r2 {
         assert!(has_code(&e, "OFFER_EXHAUSTED"), "{e}");
     }
+    // The redeemed booking's signed quote, offer included, verifies before payment.
+    w.sync().await;
+    let mut verified = 0;
+    for r in [&r1, &r2] {
+        if let Ok(v) = w.try_call::<_, QuoteVerification>(GUEST, "verify_booking_quote", r.request_hash.clone()).await {
+            assert!(v.problems.is_empty(), "the signed v2 quote with an offer does not verify: {:?}", v.problems);
+            let b = v.recomputed.expect("recomputed");
+            assert_eq!(b.host_accommodation, "276.5", "the offer is in the re-priced quote");
+            verified += 1;
+        }
+    }
+    assert_eq!(verified, 1, "exactly the redeemed booking has terms to verify");
 }
 
 #[tokio::test(flavor = "multi_thread")]

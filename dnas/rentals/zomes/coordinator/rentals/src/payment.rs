@@ -1090,7 +1090,8 @@ pub fn verify_booking_quote(request_hash: ActionHash) -> ExternResult<QuoteVerif
             recomputed: None,
         });
     };
-    let request: BookingRequest = decode_entry(&must_get_record(request_hash, false)?)?;
+    let request_record = must_get_record(request_hash, false)?;
+    let request: BookingRequest = decode_entry(&request_record)?;
     let revision = must_get_record(agreed.listing_revision.clone(), false)?;
     let listing: Listing = decode_entry(&revision)?;
     if revision.action().author() != &view.host {
@@ -1108,6 +1109,43 @@ pub fn verify_booking_quote(request_hash: ActionHash) -> ExternResult<QuoteVerif
         {
             problems.push("the quoted listing revision is not a revision of this listing".into());
         }
+    }
+    // Booking agreements v2: re-price exactly as `accept_booking_v2` did, from the listing
+    // revision and policy revision the terms name, the request's offer and the escrow service,
+    // at the acceptance's time (the instant integrity derives the deadlines from). The offer's
+    // applicability to this guest and its redemption count were checked at acceptance (the
+    // count on the host's chain) and are not re-derived here.
+    if let (Some(tv2), Some(rv2)) = (&view.terms.v2, &request.v2) {
+        let accepted_at = must_get_record(view.terms.accepted_response_hash.clone(), false)?
+            .action()
+            .timestamp();
+        let pv = crate::policy::policy_revision(&tv2.policy_revision, &agreed.listing_hash)?;
+        let q = crate::bookings_v2::quote_v2_with(
+            &revision,
+            &listing,
+            &agreed.listing_hash,
+            Some(pv),
+            request.check_in,
+            request.check_out,
+            request.guests,
+            rv2.offer.as_ref(),
+            Some(&view.terms.escrow_service_hash),
+            None,
+            accepted_at,
+        )?;
+        match &q.agreed {
+            Some(a) if a.breakdown == agreed.breakdown && a.v2 == agreed.v2 => {}
+            Some(_) => problems.push("the quote differs from what the signed listing and policy revisions price".into()),
+            None => problems.push(format!(
+                "the signed listing and policy revisions cannot be priced: {}",
+                q.problems.iter().map(|p| p.message.clone()).collect::<Vec<_>>().join("; ")
+            )),
+        }
+        return Ok(QuoteVerification {
+            pricing: if problems.is_empty() { view.pricing } else { PricingTerms::Inconsistent },
+            problems,
+            recomputed: q.agreed.map(|a| a.breakdown),
+        });
     }
     let (_, service) = get_service(&view.terms.escrow_service_hash)?;
     let policy = escrow_policy_for(listing.cancellation_policy);

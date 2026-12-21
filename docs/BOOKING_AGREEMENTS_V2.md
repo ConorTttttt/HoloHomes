@@ -280,7 +280,11 @@ nights; expiry; maximum redemptions.
   head and the loser re-checks. A modified host coordinator could over-redeem its own offer, which
   costs only that host.
 - **Signed accepted prices are preserved:** an offer that expires after acceptance changes nothing.
-  `verify_booking_quote` recomputes with the offer as of the request.
+  `verify_booking_quote` (which the escrow client runs before every payment) re-prices the v2 quote
+  with `quote_v2_with` exactly as acceptance did: the listing revision and policy revision the
+  terms name, the request's offer and the chosen service, at the acceptance's action time. It does
+  not re-count redemptions or re-check the offer's recipient (acceptance and request validation
+  did).
 
 ## 8. Automatic acceptance
 
@@ -359,9 +363,16 @@ suite against a real Unyt network for v2 is **not** delivered (see the report).
 
 ## 13. Known limitations
 
-- The executor is trusted for timing (`executed_timestamp`), for arbitration awards (bounded by the
-  script) and for liveness. If it is down, deadlines and releases wait for it.
-- Private-offer redemption limits and one-review-per-booking are coordinator-enforced.
+- The executor is trusted for timing (`executed_timestamp`, bounded by Unyt only to the run's
+  action time minus 120 s and by the executor's own chain order), for arbitration awards (bounded
+  by the script) and for liveness. If it is down, deadlines and releases wait for it. There is one
+  executor per lock and no failover.
+- The lifecycle preconditions of check-in, checkout and deposit events (escrow locked; check-in
+  before checkout) are coordinator-enforced: lock state lives on Unyt, outside deterministic
+  validation. The escrow script, which moves the money, enforces its own phases.
+- Private-offer redemption limits are counted on the host's own chain at acceptance, so they are
+  coordinator-enforced: a modified host coordinator can over-redeem its own offer.
+  One-review-per-booking is coordinator-enforced, as before.
 - The host's `Accepted` timestamp is host-attested; a host that backdates it shortens the guest's
   window (bounded by the chain's monotonic time).
 - Automatic acceptance needs the host's conductor online.
