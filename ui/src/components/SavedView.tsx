@@ -1,3 +1,4 @@
+import { PropertyNote } from './PropertyNote';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -22,6 +23,7 @@ import type {
 } from '../adapters/HoloHomesAdapter';
 
 type SavedViewProps = {
+  agent: string;
   tripLists: SavedTripList[];
   allMatchesByHash: Record<ActionHash, ListingMatch>;
   photosByHash: Record<ActionHash, ListingPhoto[]>;
@@ -40,6 +42,7 @@ type SavedViewProps = {
 };
 
 export function SavedView({
+  agent,
   tripLists,
   allMatchesByHash,
   photosByHash,
@@ -249,6 +252,7 @@ export function SavedView({
                     onOpen={(h) => onOpenListing(h)}
                     hideDistance
                   />
+                  <PropertyNote agent={agent} listing={match.listing_hash} />
                 </div>
               );
             })}

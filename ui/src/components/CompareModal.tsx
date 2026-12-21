@@ -1,7 +1,10 @@
 import { Check, Coins, Minus, ShieldCheck, Star, X } from 'lucide-react';
 import { formatHfAmount, formatMoney, type CurrencyCode } from '../lib/currency';
 import { calculateDetailedStayPricing } from '../lib/pricing';
-import { PhotoImg } from './PhotoImg';
+import { useEffect, useRef, useState } from 'react';
+import { CompareGallery } from './CompareGallery';
+import { PropertyNote } from './PropertyNote';
+import { useEscrowQuote } from '../unyt/EscrowQuote';
 import type {
   ActionHash,
   ListingMatch,
@@ -9,7 +12,22 @@ import type {
   ListingReviews,
 } from '../adapters/HoloHomesAdapter';
 
-type CompareModalProps = {
+type Stay = { checkIn: number | null; checkOut: number | null; guests: number };
+
+function EscrowCost({item, stay}: {item: ListingMatch; stay: Stay}) {
+  const { state } = useEscrowQuote(item.listing_hash, item.listing.extras?.price_currency ?? 'GBP', stay.checkIn, stay.checkOut, stay.guests);
+  if (state.kind !== 'ready') return <p>{!stay.checkIn ? 'Select exact dates to check escrow and deposit.' :
+    state.kind === 'loading' ? 'Checking escrow…' : 'Escrow and deposit unconfirmed. Check the accepted terms.'}</p>;
+  const q = state.quote;
+  return <div className="space-y-1 tabular-nums">
+    <strong>Total if escrow applies · {q.total} {q.currency}</strong>
+    <p>Stay {q.accommodation} · fee {q.service_fee}</p>
+    <p>Refundable deposit {q.deposit} {q.currency}</p>
+  </div>;
+}
+
+type CompareModalProps = Stay & {
+  agent: string;
   open: boolean;
   items: ListingMatch[];
   photosByHash: Record<ActionHash, ListingPhoto[]>;
@@ -23,6 +41,7 @@ type CompareModalProps = {
 };
 
 export function CompareModal({
+  agent, checkIn, checkOut, guests,
   open,
   items,
   photosByHash,
@@ -34,18 +53,22 @@ export function CompareModal({
   onOpenListing,
   onClose,
 }: CompareModalProps) {
-  if (!open || items.length === 0) return null;
+  const [indices, setIndices] = useState<Record<string, number>>({});
+  const dialog = useRef<HTMLDialogElement>(null);
+  const visible = open && items.length > 0;
+  useEffect(() => {
+    if (visible) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [visible]);
+  if (!visible) return null;
 
   const allAmenities = Array.from(
     new Set(items.flatMap((item) => item.listing.extras?.amenities ?? [])),
   ).sort();
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="compare-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-3 sm:p-5 backdrop-blur-[2px]"
+    <dialog ref={dialog} onCancel={e => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="compare-modal-title"
+      className="fixed inset-0 m-auto w-full max-w-5xl bg-transparent p-3 backdrop:bg-[#2B2320]/50"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -61,8 +84,7 @@ export function CompareModal({
               Compare Stays Side by Side
             </h2>
             <p className="mt-0.5 text-xs text-[#6B625C] tabular-nums">
-              {nights} {nights === 1 ? 'night' : 'nights'} · stay price (nights and cleaning) in {currency}; escrow
-              adds its fee and a refundable deposit when you pay
+              {nights} {nights === 1 ? 'night' : 'nights'} · Stay estimates include cleaning. Hosts confirm escrow at acceptance.
             </p>
           </div>
           <button
@@ -85,18 +107,15 @@ export function CompareModal({
                     Property
                   </th>
                   {items.map((item) => {
-                    const cover = photosByHash[item.listing_hash]?.[0];
+                    const hash = item.listing_hash;
                     return (
                       <th
                         key={item.listing_hash}
                         className="min-w-[165px] pb-4 px-2.5 font-normal"
                       >
                         <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#EFECE5]">
-                          <PhotoImg
-                            storageUrl={cover?.storage_url ?? ''}
-                            alt={item.listing.title}
-                            className="h-full w-full object-cover"
-                          />
+                          <CompareGallery title={item.listing.title} photos={photosByHash[hash] ?? []}
+                            index={indices[hash] ?? 0} select={next => setIndices(prev => ({...prev, [hash]: next}))} />
                           <button
                             type="button"
                             onClick={() => onRemove(item.listing_hash)}
@@ -135,30 +154,20 @@ export function CompareModal({
                     Stay price ({nights} {nights === 1 ? 'night' : 'nights'})
                   </td>
                   {items.map((item) => {
-                    const pricing = calculateDetailedStayPricing(item.listing.extras, null, null, nights);
+                    const pricing = calculateDetailedStayPricing(item.listing.extras, checkIn, checkOut, nights);
                     const isHf = currency === 'HF' && pricing.acceptsHolofuel && pricing.totalHf !== null;
                     const isFiatOnly = currency === 'HF' && !pricing.acceptsHolofuel;
                     const effCurr = isFiatOnly ? pricing.currency : currency;
                     return (
                       <td key={item.listing_hash} className="px-2.5 py-3.5 tabular-nums">
                         <div className="text-base font-bold text-[#231D1A]">
-                          {isHf
-                            ? formatHfAmount(pricing.totalHf!, { isEstimate: pricing.isHfEstimate })
-                            : formatMoney(pricing.total, pricing.currency, effCurr)}
+                          {formatMoney(pricing.total, pricing.currency, pricing.currency)} {pricing.currency}
                         </div>
-                        {isHf && (
-                          <div
-                            data-testid="compare-hf-fiat-equiv"
-                            className="text-[11px] font-medium text-[#6B625C]"
-                          >
-                            ~{formatMoney(pricing.total, pricing.currency, pricing.currency)} est.
+                        {(isHf || effCurr !== pricing.currency) && (
+                          <div className="text-[11px] text-[#6B625C]">
+                            ≈ {isHf ? formatHfAmount(pricing.totalHf!, {isEstimate:true}) : formatMoney(pricing.total, pricing.currency, effCurr)} estimate
                           </div>
                         )}
-                        <div className="text-[11px] text-[#6B625C]">
-                          {isHf && pricing.nightlyAvgHf !== null
-                            ? `${formatHfAmount(pricing.nightlyAvgHf, { compact: true })}/nt`
-                            : `${formatMoney(pricing.nightlyAvg, pricing.currency, effCurr)}/nt`}
-                        </div>
                         {pricing.discountLabel && (
                           <div className="mt-0.5 text-[11px] font-semibold text-[#B86B21]">
                             {pricing.discountLabel}
@@ -169,6 +178,18 @@ export function CompareModal({
                   })}
                 </tr>
 
+                <tr>
+                  <th scope="row">Escrow &amp; deposit</th>
+                  {items.map(item => <td key={item.listing_hash} className="px-2.5 py-3">
+                    <EscrowCost item={item} stay={{checkIn, checkOut, guests}} />
+                  </td>)}
+                </tr>
+                <tr>
+                  <th scope="row">Private notes</th>
+                  {items.map(item => <td key={item.listing_hash} className="max-w-56 px-2.5 py-3">
+                    <PropertyNote agent={agent} listing={item.listing_hash} readOnly />
+                  </td>)}
+                </tr>
                 {/* Payment Options */}
                 <tr>
                   <td className="py-3.5 pr-3 font-semibold text-[#231D1A]">Payment</td>
@@ -285,6 +306,6 @@ export function CompareModal({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

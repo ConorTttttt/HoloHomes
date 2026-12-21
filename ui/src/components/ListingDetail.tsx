@@ -1,3 +1,4 @@
+import { orders, visibleReviews, type ReviewOrder } from '../lib/reviews';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -134,6 +135,10 @@ export function ListingDetail({
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reviewOrder, setReviewOrder] = useState<ReviewOrder>('Newest');
+  const [rating, setRating] = useState(0);
+  const [search, setSearch] = useState('');
+  const results = visibleReviews(reviews.reviews, reviewOrder, rating, search);
   const [submittedHash, setSubmittedHash] = useState<string>();
   const [bookingSubmitted, setBookingSubmitted] = useState(false);
 
@@ -615,11 +620,33 @@ export function ListingDetail({
 
             {reviews.reviews.length === 0 ? (
               <p className="mt-4 rounded-2xl border border-[#E8E2D9] bg-white p-6 text-sm text-[#6B625C]">
-                No reviews yet. Accepted stays can leave verified feedback once confirmed.
+                No reviews yet. Eligible guests can review after checkout.
               </p>
             ) : (
               <div className="mt-5 divide-y divide-[#E8E2D9]">
-                {reviews.reviews.map((rev) => (
+                <div className="grid gap-4 pb-4 sm:grid-cols-2">
+                  <div aria-label="Rating distribution" role="group">
+                    {[5,4,3,2,1].map(n => {
+                      const count = reviews.reviews.filter(r => r.review.rating === n).length;
+                      return <button key={n} type="button" aria-pressed={rating === n}
+                        aria-label={n + ' stars, ' + count + ' reviews'} onClick={() => setRating(rating === n ? 0 : n)}
+                        className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-sm hover:bg-[#FAF9F6] aria-pressed:bg-[#F4EDE4]">
+                        {n} ★ <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#E8E2D9]">
+                          <span className="block h-full bg-[#B86B21]" style={{width: (100 * count / reviews.reviews.length) + '%'}} />
+                        </span>{count}
+                      </button>;
+                    })}
+                  </div>
+                  <div className="flex flex-col gap-2 text-sm">
+                    <input type="search" aria-label="Search reviews" placeholder="Search reviews" className="rounded-xl border border-[#D4CBC0] p-2.5" value={search} onChange={e => setSearch(e.target.value)} />
+                    <select aria-label="Sort reviews" className="rounded-xl border border-[#D4CBC0] p-2.5" value={reviewOrder} onChange={e => setReviewOrder(e.target.value as ReviewOrder)}>
+                      {orders.map(item => <option key={item}>{item}</option>)}
+                    </select>
+                    <p role="status">{results.length ? results.length + ' of ' + reviews.reviews.length + ' reviews' : 'No matching reviews. Try another rating or search.'}</p>
+                    {(search || rating > 0) && <button className="text-left underline" onClick={() => { setRating(0); setSearch(''); }}>Clear review filters</button>}
+                  </div>
+                </div>
+                {results.map((rev) => (
                   <article key={rev.review_hash} className="py-5 first:pt-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -695,7 +722,7 @@ export function ListingDetail({
               </div>
             )}
 
-            {overlappingPendingRequest ? (
+            {bookingSubmitted ? null : overlappingPendingRequest ? (
               <div
                 role="status"
                 data-testid="pending-overlap-warning"

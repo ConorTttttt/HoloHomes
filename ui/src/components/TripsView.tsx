@@ -242,7 +242,7 @@ export function TripsView({
               role="tab"
               aria-selected={activeTab === tab}
               onClick={() => { setFollowing(undefined); select(tab); }}
-              className={`rounded-lg px-2 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
+              className={`rounded-lg last:col-span-2 px-2 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
                 activeTab === tab
                   ? 'bg-white text-[#231D1A] shadow-xs'
                   : 'text-[#6B625C] hover:text-[#231D1A]'
@@ -335,8 +335,7 @@ export function TripsView({
                         </span>
                       ) : isAccepted ? (
                         <span data-testid="trip-estimated-price">
-                          Stay price {formattedTotal.text} at the listing's current prices · accepted without escrow, no
-                          payment taken
+                          Current estimate {formattedTotal.text}
                         </span>
                       ) : (
                         <span data-testid="trip-estimated-price">

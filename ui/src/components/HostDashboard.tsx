@@ -1051,9 +1051,6 @@ export function HostDashboard({
           <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
             Host Dashboard
           </h1>
-          <p className="mt-1 text-sm text-[#6B625C]">
-            Manage your homes, respond to stay requests, and update availability and pricing.
-          </p>
         </div>
 
         <button
@@ -1070,13 +1067,13 @@ export function HostDashboard({
       </div>
 
       {/* Host Dashboard Activity Overview */}
-      <HostOverviewBar
+      {activeTab !== 'requests' && <HostOverviewBar
         metrics={overviewMetrics}
         activeTab={activeTab}
         propertyFilter={propertyFilter}
         bookingFilter={bookingFilter}
         onNavigate={handleOverviewNavigate}
-      />
+      />}
 
       {/* Host Workspace Tabs — single clean row on mobile and desktop */}
       <div

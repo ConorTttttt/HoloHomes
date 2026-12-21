@@ -1765,7 +1765,7 @@ export default function App() {
       {/* SAVED TRIP LISTS VIEW */}
       {activeView === 'saved' && (
         <main className="flex-1">
-          <SavedView
+          <SavedView agent={adapter.myAgent} key={adapter.myAgent}
             tripLists={savedTripLists}
             allMatchesByHash={mergedMatchesByHash}
             photosByHash={photosByHash}
@@ -2028,6 +2028,11 @@ export default function App() {
       />
 
       <CompareModal
+        agent={adapter.myAgent}
+        key={adapter.myAgent}
+        checkIn={exactFilterCheckInUs}
+        checkOut={exactFilterCheckOutUs}
+        guests={minGuests}
         open={compareModalOpen}
         items={compareItems}
         photosByHash={photosByHash}
