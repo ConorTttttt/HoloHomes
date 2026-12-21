@@ -61,12 +61,12 @@ const fail = m => {
 // ── Where this demo lives ──────────────────────────────────────────────────────────────────
 
 function resolveDemoDir() {
-  const raw = process.env.HOLOHOMES_DEMO_DIR || path.join(REPO, '.demo', 'full');
+  const raw = process.env.HOLOHOMES_DEMO_DIR || path.join(REPO, '.demo', 'alpha-1.4');
   const dir = path.resolve(raw);
   const home = os.homedir();
   const forbidden = new Set(['/', home, path.dirname(home), REPO, '/tmp', '/mnt', '/mnt/holochain']);
   if (forbidden.has(dir) || dir.split(path.sep).filter(Boolean).length < 2) {
-    fail(`HOLOHOMES_DEMO_DIR=${dir} is too broad. Choose a dedicated directory, e.g. ${path.join(REPO, '.demo', 'full')}.`);
+    fail(`HOLOHOMES_DEMO_DIR=${dir} is too broad. Choose a dedicated directory, e.g. ${path.join(REPO, '.demo', 'alpha-1.4')}.`);
   }
   return dir;
 }

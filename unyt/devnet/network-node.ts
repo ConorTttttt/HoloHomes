@@ -478,18 +478,167 @@ async function join() {
   if (flag('--example-listing')) {
     const mine = await hh.call<unknown[]>('get_my_listings');
     if (!mine.length) {
-      await hh.call('create_listing', {
-        title: `Example listing by ${name}`,
-        description: 'A HoloHomes Test listing. £50 per night, paid in HHT-GBP test credits through a Unyt Smart Agreement.',
-        location: { lat: 51.752, lng: -1.2577 },
-        max_guests: 4,
-        nightly_price: 50,
-        currency: 'GBP',
-        cancellation_policy: 'Flexible',
-        property_type: 'Cottage',
-        host_name: name,
-      });
-      log('created an example listing near Oxford (GBP 50/night)');
+      const gbpService = (await hh.getEscrowServices()).find(
+        s => s.service.code_template === network.unyt.codeTemplate && b64(s.executor) === network.executor && s.service.currency === 'HHT-GBP',
+      );
+      const eurService = (await hh.getEscrowServices()).find(
+        s => s.service.code_template === network.unyt.codeTemplate && b64(s.executor) === network.executor && s.service.currency === 'HHT-EUR',
+      );
+      const hashOfRec = (r: unknown) => (r as { signed_action: { hashed: { hash: Uint8Array } } }).signed_action.hashed.hash;
+      const samples: {
+        title: string;
+        description: string;
+        location: { lat: number; lng: number };
+        currency: string;
+        nightly: number;
+        cleaning: number;
+        policy: 'Flexible' | 'Moderate' | 'Strict';
+        payment: 'Escrow' | 'NoEscrow';
+        deposit: string;
+        acceptance: 'Manual' | 'Automatic';
+        service: Uint8Array | null;
+        promoTitle?: string;
+        promoPercent?: number;
+      }[] = [
+        {
+          title: 'Oxford Terrace · Escrow & Deposit (Moderate)',
+          description: 'Escrow required with refundable HHT-GBP deposit (24 h inspection) and host-paid service fee. Test credits only.',
+          location: { lat: 51.752, lng: -1.2577 },
+          currency: 'GBP',
+          nightly: 125,
+          cleaning: 25,
+          policy: 'Moderate',
+          payment: 'Escrow',
+          deposit: '125',
+          acceptance: 'Manual',
+          service: gbpService?.service_hash ?? null,
+        },
+        {
+          title: 'Camden Studio · No Escrow',
+          description: 'Arranged directly without Unyt escrow or deposit. Demonstrates NoEscrow booking policy.',
+          location: { lat: 51.539, lng: -0.1426 },
+          currency: 'GBP',
+          nightly: 60,
+          cleaning: 0,
+          policy: 'Flexible',
+          payment: 'NoEscrow',
+          deposit: '0',
+          acceptance: 'Manual',
+          service: null,
+        },
+        {
+          title: 'Bath Georgian Flat · Flexible & Refundable Deposit',
+          description: 'Flexible cancellation (full refund up to 24 h before arrival) with refundable deposit held for 24 h inspection.',
+          location: { lat: 51.3811, lng: -2.359 },
+          currency: 'GBP',
+          nightly: 95,
+          cleaning: 15,
+          policy: 'Flexible',
+          payment: 'Escrow',
+          deposit: '100',
+          acceptance: 'Manual',
+          service: gbpService?.service_hash ?? null,
+        },
+        {
+          title: 'Edinburgh Loft · Late/Strict Cancellation Policy',
+          description: 'Strict cancellation policy demonstrating late-cancellation partial host compensation and cleaning fee refund.',
+          location: { lat: 55.9533, lng: -3.1883 },
+          currency: 'GBP',
+          nightly: 140,
+          cleaning: 30,
+          policy: 'Strict',
+          payment: 'Escrow',
+          deposit: '150',
+          acceptance: 'Manual',
+          service: gbpService?.service_hash ?? null,
+        },
+        {
+          title: 'Shoreditch Loft · Instant Booking (Auto-Accept)',
+          description: 'Automatic acceptance enabled when this sample host is online. Paid in HHT-GBP escrow.',
+          location: { lat: 51.5245, lng: -0.0786 },
+          currency: 'GBP',
+          nightly: 110,
+          cleaning: 20,
+          policy: 'Flexible',
+          payment: 'Escrow',
+          deposit: '80',
+          acceptance: 'Automatic',
+          service: gbpService?.service_hash ?? null,
+        },
+        {
+          title: 'Bristol Harbourside · Public Promotion WELCOME15',
+          description: 'Active public promotion code WELCOME15 (15% off accommodation). Personalised private offers can also be sent from Messages.',
+          location: { lat: 51.4488, lng: -2.6033 },
+          currency: 'GBP',
+          nightly: 100,
+          cleaning: 20,
+          policy: 'Flexible',
+          payment: 'Escrow',
+          deposit: '75',
+          acceptance: 'Manual',
+          service: gbpService?.service_hash ?? null,
+          promoTitle: 'WELCOME15',
+          promoPercent: 15,
+        },
+        {
+          title: 'Dublin Quay Suite · EUR Personalised Offer Ready',
+          description: 'HHT-EUR escrow listing ready for private personalised offers sent via encrypted enquiry conversation.',
+          location: { lat: 53.3498, lng: -6.2603 },
+          currency: 'EUR',
+          nightly: 120,
+          cleaning: 25,
+          policy: 'Moderate',
+          payment: 'Escrow',
+          deposit: '120',
+          acceptance: 'Manual',
+          service: eurService?.service_hash ?? null,
+        },
+      ];
+      for (const s of samples) {
+        const listingHash = hashOfRec(
+          await hh.call('create_listing', {
+            title: s.title,
+            description: s.description,
+            location: s.location,
+            max_guests: 4,
+            nightly_price: s.nightly,
+            cleaning_fee: s.cleaning,
+            currency: s.currency,
+            cancellation_policy: s.policy,
+            property_type: 'Apartment',
+            host_name: name,
+          }),
+        );
+        await hh.call('set_booking_policy', {
+          listing_hash: listingHash,
+          time_zone: 'Europe/London',
+          check_in_minutes: 15 * 60,
+          check_out_minutes: 11 * 60,
+          payment: s.payment,
+          security_deposit: s.deposit,
+          cancellation_policy: s.policy,
+          acceptance: s.acceptance,
+          conditions: { min_notice_minutes: 0, min_nights: 1, max_nights: 30, max_guests: 4 },
+          escrow_service: s.service,
+          inspection_hours: 24,
+        });
+        if (s.promoTitle && s.promoPercent) {
+          await hh.call('publish_promotion', {
+            host: key,
+            recipient: null,
+            listings: [listingHash],
+            discount: { Percent: s.promoPercent },
+            stay_from: null,
+            stay_until: null,
+            min_nights: 1,
+            expires_at: (Date.now() + 90 * 86_400_000) * 1000,
+            max_redemptions: 100,
+            nonce: `demo-${s.promoTitle}`,
+            title: s.promoTitle,
+          });
+        }
+      }
+      log(`created ${samples.length} Alpha 1.4 sample v2 listings with booking policies and public promotion WELCOME15`);
     }
   }
   writePrivate(connFile, await connectionFile(conductor, network, [{ name, key, apps: [`holohomes-${name}`, `unyt-${name}`] }]));

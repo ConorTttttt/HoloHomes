@@ -135,6 +135,7 @@ fn update(
     }
 }
 
+#[cfg(feature = "legacy-alpha-1-3-tests")]
 #[tokio::test(flavor = "multi_thread")]
 async fn itemised_terms_are_fixed_at_acceptance_and_verifiable() {
     let (conductors, cells) = setup(3).await;

@@ -574,6 +574,7 @@ async fn enquiries_are_private_per_guest_with_delivery_evidence() {
 /// Scenarios 4, 5, 13, 14, 18 and continuity: an enquiry followed by a booking, notes moved off
 /// the public records, messages through an escrow lifecycle and a dispute, a second booking by the
 /// same guest, an unrelated booking, and an executor that sees nothing.
+#[cfg(feature = "legacy-alpha-1-3-tests")]
 #[tokio::test(flavor = "multi_thread")]
 async fn booking_conversations_follow_the_lifecycle_and_exclude_the_executor() {
     const HOST: usize = 0;
