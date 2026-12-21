@@ -1,10 +1,10 @@
+import { formatDeadline as when } from '../lib/dates';
 import { DISPUTE_CATEGORY_LABELS } from '../adapters/privateMessaging';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  Circle,
   RefreshCw,
   Coins,
   Loader2,
@@ -14,12 +14,15 @@ import {
 import {
   acceptWithEscrowPriced,
   authorisePayment,
+  DEPOSIT_CLAIM_CATEGORIES,
   escrowServiceForBooking,
   findOrphanPayment,
+  isV2Terms,
   lateHostOrNull,
   paidTo,
   sendEscrowSignal,
   type BookingPaymentView,
+  type DepositClaimCategory,
 } from '../../../unyt/lib/escrow.ts';
 import {
   assessRecovery,
@@ -58,9 +61,6 @@ const POLL_IDLE_MS = 30000;
 /** An amount in a booking's escrow currency, e.g. "205 HHT-EUR". */
 const fmtHht = (x: string, currency: string) => `${x} ${currency}`;
 const isPositive = (x: string) => toMicros(x) > 0n;
-const when = (micros: number) =>
-  new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-
 export function useEscrowSession() {
   const [session, setSession] = useState<EscrowSession | null | undefined>(undefined);
   useEffect(() => {
@@ -81,24 +81,6 @@ function incomingFor(incoming: UnytTransaction[], agreement: string) {
   });
 }
 
-type Step = { label: string; done: boolean; current: boolean };
-
-function steps(viewer: Viewer, v: BookingPaymentView, lc: BookingLifecycle | null | undefined): Step[] | null {
-  const p = v.state.payment_status;
-  if (lc && ['CancellationPending', 'Cancelled', 'Expired', 'Disputed'].includes(lc.status)) return null;
-  // Ended without a stay, or in dispute: a banner says it better than a progress bar.
-  if (['Refunded', 'PartiallyRefunded', 'Disputed'].includes(p) || ['Cancelled', 'Expired'].includes(v.state.booking_status)) {
-    return null;
-  }
-  const at =
-    p === 'Settled' ? 4 : p === 'SettlementPending' ? 3 : p === 'FundsLocked' ? 2 : p === 'AuthorisationPending' ? 1 : 0;
-  const labels =
-    viewer === 'guest'
-      ? ['Pay', 'Payment locked', 'Your stay', 'Check out', 'Deposit returned']
-      : ['Guest pays', 'Funds locked', 'Guest stays', 'Check-out', 'You are paid'];
-  return labels.map((label, i) => ({ label, done: i < at || (i === 4 && at === 4), current: i === at && at < 4 }));
-}
-
 /** What this person should understand right now, in their own terms. */
 function headline(
   viewer: Viewer,
@@ -115,6 +97,30 @@ function headline(
   // States the escrow's own view cannot tell apart, which the booking lifecycle can.
   if (lc?.status === 'CancellationPending') {
     return { tone: 'wait', title: 'Cancellation pending', body: statusExplanation(lc, viewer) };
+  }
+  if (lc?.status === 'PaymentReconciling') {
+    return { tone: 'wait', title: 'Checking payment window', body: statusExplanation(lc, viewer) };
+  }
+  if (lc?.status === 'InspectionPending') {
+    return {
+      tone: 'wait',
+      title: viewer === 'guest' ? 'Stay complete: deposit in inspection' : 'Inspect deposit',
+      body: statusExplanation(lc, viewer),
+    };
+  }
+  if (lc?.status === 'DepositClaimed') {
+    return {
+      tone: 'action',
+      title: viewer === 'guest' ? 'Deposit claim awaiting response' : 'Deposit claim pending',
+      body: statusExplanation(lc, viewer),
+    };
+  }
+  if (lc?.status === 'DepositDisputed') {
+    return {
+      tone: 'bad',
+      title: 'Deposit claim disputed',
+      body: statusExplanation(lc, viewer),
+    };
   }
   if (lc?.status === 'AwaitingPayment' && lc.awaiting_executor && s.payment_status === 'PaymentFailed') {
     return { tone: 'wait', title: 'Payment deadline passed', body: statusExplanation(lc, viewer) };
@@ -140,22 +146,34 @@ function headline(
   switch (s.payment_status) {
     case 'Unpaid':
       return viewer === 'guest'
-        ? { tone: 'action', title: `Pay ${HHT(t.total)} to confirm your stay`, body: `Pay by ${when(t.payment_deadline)}. The dates are held for you until then.` }
+        ? { tone: 'action', title: 'Pay now to confirm your stay', body: `Pay by ${when(t.payment_deadline)}. The dates are held for you until then.` }
         : { tone: 'wait', title: 'Waiting for the guest to pay', body: `They have until ${when(t.payment_deadline)}. The dates stay held until then.` };
     case 'AuthorisationPending':
       return viewer === 'guest'
-        ? { tone: 'wait', title: 'Payment sent: locking it now', body: 'The escrow executor locks it in the agreement, usually within a few seconds.' }
-        : { tone: 'wait', title: 'The guest has paid', body: 'Waiting for the escrow executor to lock the funds.' };
+        ? { tone: 'wait', title: 'Waiting for escrow lock', body: 'The escrow executor locks it in the agreement, usually within a few seconds.' }
+        : { tone: 'wait', title: 'Waiting for escrow lock', body: 'Waiting for the escrow executor to lock the funds.' };
     case 'PaymentFailed':
       return viewer === 'guest'
-        ? { tone: 'bad', title: 'Your payment could not be locked', body: `${failure ?? 'The escrow refused it.'} Paying again adds to what you already sent; any excess comes back to you.` }
+        ? { tone: 'bad', title: 'Your payment could not be locked', body: `${failure ?? 'The escrow refused it.'} Check your wallet and contact support before taking further action.` }
         : { tone: 'bad', title: "The guest's payment could not be locked", body: failure ?? 'The escrow refused it.' };
     case 'FundsLocked':
       return viewer === 'guest'
-        ? { tone: 'good', title: 'Confirmed: your payment is locked', body: `After your stay, press Check out. The host then receives ${HHT(t.accommodation)} and your ${HHT(t.deposit)} deposit comes back to you.` }
-        : { tone: 'good', title: `Confirmed: ${HHT(t.total)} is locked for this stay`, body: `You receive ${HHT(t.accommodation)} when the guest checks out, or once ${when(t.host_settle_after)} has passed after you check them out.` };
+        ? {
+            tone: 'good',
+            title: 'Payment confirmed: your payment is locked',
+            body: isV2Terms(t)
+              ? `After your stay, press Check out. The host then receives ${HHT(t.v2.host_payout)} (${HHT(t.service_fee)} service fee from host earnings) and your ${HHT(t.deposit)} deposit remains held for the 24 h inspection window.`
+              : `After your stay, press Check out. The host then receives ${HHT(t.accommodation)} and your ${HHT(t.deposit)} deposit comes back to you.`,
+          }
+        : {
+            tone: 'good',
+            title: `Confirmed: ${HHT(t.total)} is locked for this stay`,
+            body: isV2Terms(t)
+              ? `You receive ${HHT(t.v2.host_payout)} net (${HHT(t.accommodation)} stay minus ${HHT(t.service_fee)} service fee) when the guest checks out, or once ${when(t.host_settle_after)} has passed after you check them out.`
+              : `You receive ${HHT(t.accommodation)} when the guest checks out, or once ${when(t.host_settle_after)} has passed after you check them out.`,
+          };
     case 'SettlementPending':
-      return { tone: 'wait', title: 'Checked out: settling', body: 'The escrow executor is paying everyone out.' };
+      return { tone: 'wait', title: 'Settlement in progress', body: 'The escrow executor is paying everyone out.' };
     case 'Disputed':
       return { tone: 'bad', title: 'Dispute open: funds held', body: 'Nothing is paid out until the escrow executor resolves the dispute.' };
     case 'Settled':
@@ -202,12 +220,19 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const inFlight = useRef(false);
   const [balance, setBalance] = useState<string | null>(null);
   const [creditLimit, setCreditLimit] = useState<string | null>(null);
+  const [receiptVerified, setReceiptVerified] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const [checkedForSpend, setCheckedForSpend] = useState<boolean>();
   const [arriving, setArriving] = useState('0');
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [disputeReason, setDisputeReason] = useState('');
   const [disputeCategory, setDisputeCategory] = useState('other');
   const [showDispute, setShowDispute] = useState(false);
+  const [showClaim, setShowClaim] = useState(false);
+  const [claimAmount, setClaimAmount] = useState('');
+  const [claimCategory, setClaimCategory] = useState<DepositClaimCategory>('damage');
+  const [claimReason, setClaimReason] = useState('');
   const [showMore, setShowMore] = useState(false);
   const collecting = useRef(false);
   // Each refresh gets a number; an older one that finishes late is dropped.
@@ -219,11 +244,23 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     const v = await session.hh.getBookingPayment(raw(requestHash));
     if (gen !== generation.current) return;
     setView(v);
-    // Crash recovery: a payment parked on Unyt that HoloHomes was never told about.
-    const lost = v && viewer === 'guest' && !v.state.unyt_agreement ? await findOrphanPayment(session, v).catch(() => null) : null;
-    if (gen !== generation.current) return;
-    setOrphan(lost);
-    const agreement = v?.state.unyt_agreement ?? lost?.agreement;
+    let recoveredAgreement: string | undefined;
+    if (v && viewer === 'guest' && !v.state.unyt_agreement) {
+      try {
+        const lost = await findOrphanPayment(session, v);
+        if (gen !== generation.current) return;
+        setOrphan(lost);
+        setCheckedForSpend(true);
+        recoveredAgreement = lost?.agreement;
+      } catch {
+        if (gen === generation.current) setCheckedForSpend(false);
+        return;
+      }
+    } else {
+      setOrphan(null);
+      setCheckedForSpend(true);
+    }
+    const agreement = v?.state.unyt_agreement ?? recoveredAgreement;
     if (agreement && v) {
       // Every RAVE re-read from Unyt and checked against the terms, its author and its inputs.
       const runs = await verifiedHistory(session, v, agreement);
@@ -237,6 +274,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       const mine = incomingFor(await session.unyt.getIncomingRaves(), agreement);
       const visible = mine.reduce((sum, tx) => addAmounts(sum, paidTo((tx.details as { RAVE: { output: never } }).RAVE.output, session.me, v.terms.unit_index)), '0');
       // A receipt scan cut short cannot show that a payout was collected: count only what is visible then.
+      if (gen !== generation.current) return;
+      setReceiptVerified(!!owed?.receipts_complete && owed.reconciled && owed.claims.length > 0);
       setArriving(owed && owed.receipts_complete ? owed.outstanding : visible);
       setPending(mine);
       if (mine.length && !collecting.current) {
@@ -244,6 +283,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         try {
           await completeReceipts(session, agreement);
           const after = await reconcilePayouts(session, v, session.me, runs).catch(() => null);
+          if (gen !== generation.current) return;
+          setReceiptVerified(!!after?.receipts_complete && after.reconciled && after.claims.length > 0);
           setArriving(after && after.receipts_complete ? after.outstanding : '0');
           setPending([]);
           notifyWalletMutation('escrow-receipt');
@@ -273,12 +314,18 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const lifecycleStatus = lifecycle?.status;
   useEffect(() => {
     setMessage(m => (m && !m.error ? null : m));
-  }, [lifecycleStatus]);
+    setConfirming(null);
+  }, [lifecycleStatus, view?.state.payment_status, view && b64(view.terms_hash)]);
 
   // Poll fast only while something is expected to change (a payment locking, a cancellation or
   // settlement awaiting the executor, payouts arriving); slowly otherwise; never while hidden.
   const settled = !!lifecycle && ['Completed', 'Cancelled', 'Expired', 'Declined', 'Withdrawn'].includes(lifecycle.status) && !lifecycle.awaiting_executor;
-  const active = !lifecycle || lifecycle.awaiting_executor || isPositive(arriving);
+  const waitingForReceipt = view && !receiptVerified && (
+    (view.state.payment_status === 'Settled' && (viewer === 'host' || isPositive(view.terms.deposit))) ||
+    (view.state.payment_status === 'Refunded' && viewer === 'guest') ||
+    view.state.payment_status === 'PartiallyRefunded'
+  );
+  const active = !lifecycle || lifecycle.awaiting_executor || isPositive(arriving) || waitingForReceipt;
   useEffect(() => {
     if (!session) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -309,14 +356,28 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const HHT = (x: string) => fmtHht(x, t.currency);
   const ctx = { hh: session.hh, unyt: session.unyt };
   const me = viewer === 'guest' ? view.guest : view.host;
-  const received = history.reduce((sum, h) => addAmounts(sum, paidTo(h.output, me, t.unit_index)), '0');
+  const received = history.filter(run => !run.problems.length).reduce((sum, h) => addAmounts(sum, paidTo(h.output, me, t.unit_index)), '0');
   const failure =
     [...view.events]
       .reverse()
       .map(e => e.event.kind)
       .map(k => (typeof k === 'object' && 'ExecutionFailed' in k ? k.ExecutionFailed.reason : null))
       .find(Boolean) ?? null;
-  const head = headline(viewer, view, received, failure, lifecycle, arriving);
+  const marker = 'hh.payment.v1.' + session.me + '.' + requestHash;
+  let blocked = attempted;
+  try { blocked ||= localStorage.getItem(marker) !== null; } catch { blocked = true; }
+  const uncertain = viewer === 'guest' && s.payment_status === 'Unpaid' && (blocked || !checkedForSpend || !!orphan);
+  const head = busy === 'Pay'
+    ? { tone: 'wait', title: 'Authorising…', body: 'Keep this window open.' }
+    : uncertain && !blocked && checkedForSpend === undefined
+    ? {tone:'wait', title:'Checking for earlier payments…', body:''}
+    : uncertain
+    ? { tone: 'wait', title: 'Checking payment status', body: 'Payment is unverified. Do not pay again. Check your wallet and refresh. If still unresolved, contact support with your booking reference.' }
+    : !receiptVerified && ['Refunded', 'PartiallyRefunded'].includes(s.payment_status) && (viewer === 'guest' || s.payment_status === 'PartiallyRefunded')
+    ? { tone: 'wait', title: s.booking_status === 'Expired' ? 'Reservation expired' : s.payment_status === 'Refunded' ? 'Cancelled: full refund issued' : 'Cancellation settled', body: 'Check the wallet receipt before treating these funds as available.' }
+    : waitingForReceipt && !isPositive(arriving)
+    ? { tone: 'wait', title: 'Stay complete', body: 'Checking wallet receipts before confirming availability.' }
+    : headline(viewer, view, received, failure, lifecycle, arriving);
   // Recovery is derived, never stored: lifecycle + verified Unyt record + my pending receipts.
   const recovery: RecoveryAssessment = assessRecovery({
     view,
@@ -327,13 +388,16 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     orphan_payment: orphan,
   });
   const recoveryNote = recoveryMessage(recovery, viewer, t.currency);
-  const progress = steps(viewer, view, lifecycle);
   // The coordinator's estimate follows the escrow script's policy; use it, so the refund shown is
   // computed in one place. The local formula is only for an older coordinator without estimates.
   const estimate = lifecycle?.cancellation?.route === 'Escrow' ? lifecycle.cancellation : null;
+  const v2 = isV2Terms(t);
   const lateCancel = estimate ? estimate.late : Date.now() * 1000 > t.cancel_deadline;
   const lateRefund =
-    estimate?.guest_refund ?? subAmounts(subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount), t.service_fee);
+    estimate?.guest_refund ??
+    (v2
+      ? subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount)
+      : subAmounts(subAmounts(t.total, lateHostOrNull(view) ?? t.late_cancel_host_amount), t.service_fee));
   const open =
     (s.payment_status === 'FundsLocked' || s.payment_status === 'SettlementPending') &&
     lifecycle?.status !== 'CancellationPending';
@@ -352,8 +416,13 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
     setBusy(label);
     setMessage(null);
     try {
+      if (label === 'Pay') {
+        if (localStorage.getItem(marker)) throw new Error('Check the existing payment in your wallet.');
+        localStorage.setItem(marker, 'pending');
+        setAttempted(true);
+      }
       await fn();
-      setMessage({ text: done });
+      if (label !== 'Pay') setMessage({ text: done });
       await refresh();
       await onChanged?.();
       notifyWalletMutation('escrow-action');
@@ -370,7 +439,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const button = (label: string, onClick: () => void, tone: 'primary' | 'plain' | 'danger' = 'plain') => (
     <button
       type="button"
-      disabled={busy !== null}
+      disabled={busy !== null || (!!confirming && label !== 'Back')}
       onClick={onClick}
       className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-45 cursor-pointer ${
         tone === 'primary'
@@ -387,13 +456,17 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
 
   // The one thing this person can do next, if anything.
   let primary: ReactNode = null;
-  const canPay = may
+  const canPay = !uncertain && !orphan && s.payment_status === 'Unpaid' && (may
     ? may.can_pay
-    : (s.payment_status === 'Unpaid' || s.payment_status === 'PaymentFailed') && s.booking_status === 'AwaitingPayment';
+    : s.booking_status === 'AwaitingPayment');
   const canCheckIn = may ? may.can_check_in : open && !checkedIn && s.payment_status === 'FundsLocked';
   const canCheckOut = may ? may.can_check_out : open && !checkedOut;
   const canDispute = may ? may.can_dispute : open;
   const canEscrowCancel = !!onCancel && (may ? may.can_escrow_cancel : s.payment_status === 'FundsLocked');
+  const canReleaseDeposit = v2 && viewer === 'host' && (may ? may.can_release_deposit : lifecycle?.status === 'InspectionPending');
+  const canClaimDeposit = v2 && viewer === 'host' && (may ? may.can_claim_deposit : lifecycle?.status === 'InspectionPending');
+  const canAcceptClaim = v2 && viewer === 'guest' && (may ? may.can_accept_claim : lifecycle?.status === 'DepositClaimed');
+  const canDisputeClaim = v2 && viewer === 'guest' && (may ? may.can_dispute_claim : lifecycle?.status === 'DepositClaimed');
   // The escrow price shown when this guest requested the stay, if it differs from the signed terms.
   const shown = viewer === 'guest' ? shownQuote(session.me, requestHash) : null;
   const priceChanges = shown ? quoteChanges(shown, t) : [];
@@ -439,11 +512,15 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       ? button(viewer === 'guest' ? 'Check out' : 'Mark guest checked out', confirmFirst(
           'checkout',
           viewer === 'guest'
-            ? `Check out? This instructs the escrow to pay the host ${HHT(t.accommodation)} and return your ${HHT(t.deposit)} deposit.`
+            ? v2
+              ? `Check out? This instructs the escrow to pay the host ${HHT(t.v2!.host_payout)} (${HHT(t.service_fee)} service fee from host earnings). Your ${HHT(t.deposit)} deposit remains held for the 24 h inspection period.`
+              : `Check out? This instructs the escrow to pay the host ${HHT(t.accommodation)} and return your ${HHT(t.deposit)} deposit.`
             : `Record that the guest checked out? You are paid when the guest checks out, or after ${when(t.host_settle_after)}.`,
           () => act('checkout', () => sendEscrowSignal(ctx, view, 'checkout'),
             viewer === 'guest'
-              ? 'Checked out. The host is paid and your deposit comes back in a few seconds.'
+              ? v2
+                ? 'Checked out. Accommodation settlement is queued; your deposit stays held for the inspection window.'
+                : 'Checked out. The host is paid and your deposit comes back in a few seconds.'
               : `Noted. You are paid when the guest checks out, or automatically after ${when(t.host_settle_after)}.`)),
           viewer === 'guest' ? 'primary' : 'plain')
       : null;
@@ -459,9 +536,6 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         <div className="flex items-center gap-2">
           <LockKeyhole className="h-4 w-4 text-[#B86B21]" aria-hidden="true" />
           <h3 className="font-semibold">{viewer === 'guest' ? 'Your payment' : 'Your earnings'}</h3>
-          <span className="rounded-full bg-[#F4EDE4] px-2 py-0.5 text-[10px] font-semibold text-[#B86B21]">
-            HHT test credits · no real monetary value
-          </span>
         </div>
         <span className="tabular-nums text-[#6B625C]">
           Your {t.currency} balance: <span className="font-semibold text-[#231D1A]">{balance === null ? '…' : HHT(balance)}</span>
@@ -471,6 +545,8 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       {/* Where things stand, in this person's terms */}
       <div className={`mt-3 rounded-xl border p-3 ${TONE[head.tone]}`} role="status">
         <p className="text-sm font-semibold">{head.title}</p>
+        {receiptVerified && ['Settled', 'Refunded', 'PartiallyRefunded'].includes(s.payment_status) && <p className="font-semibold">Funds available</p>}
+        {uncertain && checkedForSpend !== undefined && !busy && !recoveryNote && button('Check payment status', () => act('Check payment status', refresh, 'Payment status checked.'))}
         {head.body && <p className="mt-0.5 text-[#4A423D]">{head.body}</p>}
         {isPositive(arriving) && (
           <p className="mt-1 flex items-center gap-1.5 text-[#1F6E4A]">
@@ -501,11 +577,11 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             }
           />
         )}
-        {confirming && (
+        {confirming && (confirming.label !== 'Pay' || (canPay && !needsAcknowledgement)) && (
           <div className="mt-3 rounded-lg border border-[#B86B21]/40 bg-white p-2" role="alertdialog" aria-label="Confirm">
             <p>{confirming.text}</p>
             <div className="mt-2 flex gap-2">
-              {button(`Confirm: ${confirming.label}`, confirming.run, 'primary')}
+              <button type="button" autoFocus disabled={!!busy} className="rounded-lg bg-[#1F6E4A] px-4 py-2 font-semibold text-white" onClick={confirming.run}>Confirm: {confirming.label}</button>
               {button('Back', () => setConfirming(null))}
             </div>
           </div>
@@ -520,7 +596,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             />
           </div>
         )}
-        {(primary || (viewer === 'guest' && checkout)) && (
+        {!confirming && busy !== 'Pay' && (primary || (viewer === 'guest' && checkout)) && (
           <div className="mt-3 flex flex-wrap gap-2">
             {primary}
             {viewer === 'guest' && checkout}
@@ -528,30 +604,22 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         )}
       </div>
 
-      {progress && (
-        <ol className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]">
-          {progress.map((st, i) => (
-            <li key={st.label} className="flex items-center gap-1">
-              {st.done ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-[#1F6E4A]" aria-hidden="true" />
-              ) : st.current ? (
-                <Circle className="h-3.5 w-3.5 fill-[#B86B21] text-[#B86B21]" aria-hidden="true" />
-              ) : (
-                <Circle className="h-3.5 w-3.5 text-[#D4CBC0]" aria-hidden="true" />
-              )}
-              <span className={st.current ? 'font-semibold' : st.done ? 'text-[#1F6E4A]' : 'text-[#6B625C]'}>{st.label}</span>
-              {i < progress.length - 1 && <span className="mx-1 text-[#D4CBC0]">—</span>}
-            </li>
-          ))}
-        </ol>
-      )}
-
       {/* The money, from this person's side */}
-      {viewer === 'guest' ? (
+      {viewer === 'guest' && !canPay && !uncertain && !view.agreed_quote ? (
         <p className="mt-3 tabular-nums text-[#4A423D]">
-          You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
-          {view.agreed_quote && view.agreed_quote.breakdown.cleaning_fee !== '0' ? ` (cleaning ${HHT(view.agreed_quote.breakdown.cleaning_fee)} included)` : ''} +{' '}
-          {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes escrow fee, all in {t.currency} test credits (no monetary value).
+          {v2 ? (
+            <>
+              You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
+              {' + '}
+              {HHT(t.deposit)} refundable deposit (service fee {HHT(t.service_fee)} paid by host), all in {t.currency} test credits (no monetary value).
+            </>
+          ) : (
+            <>
+              You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
+              {' + '}
+              {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes escrow fee, all in {t.currency} test credits (no monetary value).
+            </>
+          )}
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
       ) : null}
@@ -560,7 +628,13 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         <details className="mt-2 rounded-lg border border-[#E8E2D9] bg-white px-3 py-2 tabular-nums" data-testid="agreed-breakdown">
           <summary className="cursor-pointer font-semibold">Agreed price breakdown (fixed when the host accepted)</summary>
           <div className="mt-1.5">
-            <PriceBreakdownLines b={view.agreed_quote.breakdown} currency={t.currency} viewer={viewer} />
+            <PriceBreakdownLines
+              b={view.agreed_quote.breakdown}
+              currency={t.currency}
+              viewer={viewer}
+              feePayer={v2 ? 'Host' : 'Guest'}
+              hostPayout={v2 ? t.v2!.host_payout : undefined}
+            />
           </div>
         </details>
       ) : null}
@@ -602,11 +676,88 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
       ) : null}
       {viewer === 'guest' ? null : (
         <p className="mt-3 tabular-nums text-[#4A423D]">
-          You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay
-          {view.agreed_quote && view.agreed_quote.breakdown.cleaning_fee !== '0' ? ` (cleaning fee ${HHT(view.agreed_quote.breakdown.cleaning_fee)} included)` : ''}. The guest's{' '}
-          {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.
+          {v2 ? (
+            <>
+              You earn <span className="font-semibold text-[#231D1A]">{HHT(t.v2!.host_payout)}</span> net ({HHT(t.accommodation)} stay minus {HHT(t.service_fee)} HoloHomes service fee).
+              {' '}The {HHT(t.deposit)} refundable deposit is held separately for inspection and is not yours unless claimed.
+            </>
+          ) : (
+            <>
+              You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay
+              {' + '}
+              {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.
+            </>
+          )}
           {isPositive(received) && <> Received so far: <span className="font-semibold">{HHT(received)}</span>.</>}
         </p>
+      )}
+
+      {(canReleaseDeposit || canClaimDeposit || canAcceptClaim || canDisputeClaim) && (
+        <div className="mt-3 space-y-2 rounded-xl border border-[#E8E2D9] bg-white p-3" data-testid="deposit-inspection-actions">
+          <p className="font-semibold text-[#231D1A]">Deposit inspection ({HHT(t.deposit)} held)</p>
+          <div className="flex flex-wrap gap-2">
+            {canReleaseDeposit &&
+              button('Release deposit early', confirmFirst(
+                'Release deposit',
+                `Release the full ${HHT(t.deposit)} refundable deposit back to the guest now?`,
+                () => act('Release deposit', () => sendEscrowSignal(ctx, view, 'release_deposit'), 'Deposit release sent to escrow.'),
+              ), 'primary')}
+            {canClaimDeposit && !showClaim &&
+              button('Claim from deposit', () => setShowClaim(true), 'danger')}
+            {canAcceptClaim &&
+              button('Accept deposit claim', confirmFirst(
+                'Accept claim',
+                'Accept the host deposit claim? The claimed amount goes to the host and any remainder returns to you.',
+                () => act('Accept claim', () => sendEscrowSignal(ctx, view, 'accept_claim'), 'Deposit claim acceptance sent.'),
+              ), 'plain')}
+            {canDisputeClaim && !showDispute &&
+              button('Dispute deposit claim', () => setShowDispute(true), 'danger')}
+          </div>
+          {canClaimDeposit && showClaim && (
+            <div className="grid gap-2 pt-1 sm:grid-cols-2">
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0.000001"
+                step="0.01"
+                max={t.deposit}
+                value={claimAmount}
+                onChange={e => setClaimAmount(e.target.value)}
+                placeholder={`Amount (max ${t.deposit})`}
+                aria-label="Deposit claim amount"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs"
+              />
+              <select
+                value={claimCategory}
+                onChange={e => setClaimCategory(e.target.value as DepositClaimCategory)}
+                aria-label="Deposit claim category"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs"
+              >
+                {DEPOSIT_CLAIM_CATEGORIES.map(cat => (
+                  <option key={cat} value={cat}>{cat.replaceAll('_', ' ')}</option>
+                ))}
+              </select>
+              <input
+                value={claimReason}
+                onChange={e => setClaimReason(e.target.value)}
+                placeholder="Details (sent privately to the guest)"
+                aria-label="Deposit claim details"
+                className="rounded-xl border border-[#E8E2D9] bg-white px-3 py-2 text-xs sm:col-span-2"
+              />
+              <div className="flex gap-2 sm:col-span-2">
+                {button('Submit claim', confirmFirst(
+                  'Submit claim',
+                  `Claim ${HHT(claimAmount || '0')} from the ${HHT(t.deposit)} security deposit? The guest can accept or dispute it until ${when(t.v2!.claim_response_until)}.`,
+                  () => act('Submit claim', async () => {
+                    await sendEscrowSignal(ctx, view, 'claim_deposit', claimReason.trim(), claimCategory, claimAmount.trim());
+                    setShowClaim(false);
+                  }, 'Deposit claim submitted to escrow.'),
+                ), 'danger')}
+                {button('Cancel', () => setShowClaim(false))}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <HoloFuelReference terms={t} />
@@ -794,6 +945,9 @@ const OUTSTANDING_TEXT: Record<string, string> = {
   receipt_pending: 'a payout is waiting for your account to receive it',
   late_payment_return_pending: 'the escrow service has to return a payment made after the deadline',
   previous_execution_failed: 'the last attempt was refused by the escrow agreement',
+  inspection_pending: 'the deposit is held for the host inspection window',
+  deposit_claim_pending: 'the host claimed part of the deposit; awaiting guest response or deadline',
+  deposit_disputed: 'the deposit claim is disputed and awaiting executor resolution',
 };
 
 /** Recovery details for the curious, kept out of the main flow. */

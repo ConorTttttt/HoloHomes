@@ -25,8 +25,20 @@ pub struct RequestBookingInput {
     pub message: String,
 }
 
+/// A request without a booking policy (v1 shape). A listing that has a policy is requested with
+/// `request_booking_v2`, which binds the disclosed terms.
 #[hdk_extern]
 pub fn request_booking(input: RequestBookingInput) -> ExternResult<Record> {
+    if crate::policy::get_booking_policy(input.listing_hash.clone())?.is_some() {
+        return Err(crate::policy::coded(
+            "POLICY_CHANGED",
+            "This listing has a booking policy: request it with request_booking_v2 so its terms are disclosed",
+        ));
+    }
+    create_request(input, None)
+}
+
+pub(crate) fn create_request(input: RequestBookingInput, v2: Option<RequestV2>) -> ExternResult<Record> {
     let listing_record = latest_listing_record(input.listing_hash.clone(), false)?
         .ok_or_else(|| guest_error("Listing not found"))?;
     let listing: Listing = decode_entry(&listing_record)?;
@@ -49,6 +61,7 @@ pub fn request_booking(input: RequestBookingInput) -> ExternResult<Record> {
         check_out: input.check_out,
         guests: input.guests,
         message: String::new(),
+        v2,
     };
     let request_hash = create_entry(&EntryTypes::BookingRequest(request))?;
     create_link(
@@ -181,6 +194,19 @@ pub(crate) fn respond(input: RespondToBookingInput, with_escrow: bool) -> Extern
         ));
     }
     if input.decision == BookingDecision::Accepted {
+        if let Some(rv2) = &request.v2 {
+            if rv2.check_in_at <= sys_time()? {
+                return Err(crate::policy::coded("ARRIVAL_PASSED", "The check-in time has already passed."));
+            }
+            if !with_escrow {
+                let pv = crate::policy::policy_revision(&rv2.policy_revision, &request.listing_hash)?;
+                if pv.policy.payment == PaymentRequirement::Escrow {
+                    return Err(guest_error(
+                        "This request was made under a policy that requires escrow: accept it with accept_booking_v2",
+                    ));
+                }
+            }
+        }
         // Only the host can accept, so this agent's own chain lists every acceptance. Each
         // overlapping one blocks the dates unless its lifecycle has released them (expired
         // unpaid, cancelled, or refunded). A pending refund still holds them.

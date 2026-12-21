@@ -7,6 +7,10 @@ edition = "2021"
 crate-type = ["cdylib", "rlib"]
 name = "rentals"
 
+[features]
+# Preserves Alpha 1.3 v1-escrow Sweettests intact for running against the frozen Alpha 1.3 DNA.
+legacy-alpha-1-3-tests = []
+
 [dependencies]
 hdk = { workspace = true }
 serde = { workspace = true }
@@ -15,6 +19,8 @@ geo_utils = { workspace = true }
 identity_attestation = { workspace = true }
 
 rentals_integrity = { workspace = true }
+chrono-tz = { version = "0.10", default-features = false }
+chrono = { version = "0.4.45", default-features = false }
 
 [dev-dependencies]
 holochain = { workspace = true, features = ["wasmer-sys-cranelift", "test_utils"] }

@@ -1,4 +1,5 @@
-import type { BookingPaymentView } from '../../../../unyt/lib/escrow.ts';
+import { formatDeadline } from '../../lib/dates';
+import { isV2Terms, type BookingPaymentView } from '../../../../unyt/lib/escrow.ts';
 import { countNights } from '../../lib/dates';
 import { PaymentBreakdownCard } from './PaymentBreakdownCard';
 
@@ -10,8 +11,7 @@ export interface EscrowPaymentBreakdownProps {
   heading?: string;
 }
 
-const formatDeadline = (micros: number): string =>
-  new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 
 /**
  * What the guest is about to authorise, from the host's signed terms: the totals are the terms'
@@ -26,7 +26,9 @@ export function EscrowPaymentBreakdown({
   heading = 'Payment breakdown (from the signed terms)',
 }: EscrowPaymentBreakdownProps) {
   const t = view.terms;
+  const v2 = isV2Terms(t);
   const itemised = view.agreed_quote && (view.pricing ?? 'Legacy') === 'Itemised' ? view.agreed_quote.breakdown : null;
+  const lateHost = view.late_cancel_host_payout ?? t.late_cancel_host_amount;
 
   return (
     <div data-testid="escrow-payment-breakdown">
@@ -38,6 +40,7 @@ export function EscrowPaymentBreakdown({
         accommodationSubtotal={t.accommodation}
         securityDeposit={t.deposit}
         serviceFee={t.service_fee}
+        feePayer={v2 ? 'Host' : 'Guest'}
         totalPayment={t.total}
         currency={t.currency}
         availableBalance={availableBalance}
@@ -45,7 +48,9 @@ export function EscrowPaymentBreakdown({
         cancellationPolicySummary={{
           policy: t.policy,
           headline: `Free cancellation until ${formatDeadline(t.cancel_deadline)}`,
-          subline: `After that deadline, a guest cancellation pays ${view.late_cancel_host_payout ?? t.late_cancel_host_amount} ${t.currency} to the host (plus ${t.service_fee} ${t.currency} service fee), and the remainder is refunded.`,
+          subline: v2
+            ? `After that deadline, a guest cancellation keeps ${lateHost} ${t.currency} for the host (service fee is deducted from the host's share), and the remainder plus deposit are refunded.`
+            : `After that deadline, a guest cancellation pays ${lateHost} ${t.currency} to the host (plus ${t.service_fee} ${t.currency} service fee), and the remainder is refunded.`,
         }}
         holoFuelReference={t.price_reference ?? null}
       />

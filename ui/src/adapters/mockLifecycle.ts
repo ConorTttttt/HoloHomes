@@ -43,6 +43,11 @@ export function mockNonEscrowLifecycle(
       free_cancellation_until: null,
       host_settle_after: null,
       review_opens_at: null,
+      check_in_at: null,
+      check_out_at: null,
+      lock_deadline: null,
+      inspection_ends: null,
+      claim_response_until: null,
     },
     actions: {
       can_withdraw: false,
@@ -54,6 +59,11 @@ export function mockNonEscrowLifecycle(
       can_check_out: false,
       can_dispute: false,
       can_review: false,
+      can_release_deposit: false,
+      can_claim_deposit: false,
+      can_accept_claim: false,
+      can_dispute_claim: false,
+      can_reconfirm: false,
     },
     review: { eligible: false, reason: null, already_reviewed: reviewed },
     cancellation: null,
@@ -95,6 +105,7 @@ export function mockNonEscrowLifecycle(
           late: false,
           requires_executor: false,
           money_moves: false,
+          expected_outcome: null,
         };
       }
     }

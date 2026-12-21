@@ -24,6 +24,7 @@ macro_rules! reject_if {
     };
 }
 
+pub mod agreement_v2;
 pub mod booking;
 pub mod geo_index;
 pub mod listing;
@@ -33,6 +34,7 @@ pub mod photo;
 pub mod private_property;
 pub mod review;
 
+pub use agreement_v2::*;
 pub use booking::*;
 pub use geo_index::*;
 pub use geo_utils;
@@ -75,6 +77,12 @@ pub enum EntryTypes {
     /// Which incoming messages this agent has read. Private: only the agent's chain holds it.
     #[entry_type(visibility = "private")]
     ConversationReadMarker(ConversationReadMarker),
+    /// v2: a listing's disclosed booking policy (host; revisions are updates).
+    BookingPolicy(BookingPolicy),
+    /// v2: a host's public promotion.
+    Promotion(Promotion),
+    /// v2: the guest's signed agreement to changed terms for one request.
+    TermsReconfirmation(TermsReconfirmation),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -122,6 +130,12 @@ pub enum LinkTypes {
     AgentToPrivateMessages,
     /// Conversation id → the participants' `PrivateMessageReceipt`s.
     ConversationToReceipts,
+    /// v2: listing create action → its `BookingPolicy` revisions (create and updates).
+    ListingToBookingPolicy,
+    /// v2: listing create action → a `Promotion` naming it.
+    ListingToPromotions,
+    /// v2: booking request → the guest's `TermsReconfirmation`s.
+    BookingRequestToReconfirmations,
 }
 
 pub const ESCROW_SERVICES_PATH: &str = "escrow_services";
@@ -250,6 +264,9 @@ fn validate_entry_content(
             validate_private_message_receipt(action, receipt)
         }
         EntryTypes::ConversationReadMarker(marker) => validate_conversation_read_marker(marker),
+        EntryTypes::BookingPolicy(policy) => validate_booking_policy(action, policy),
+        EntryTypes::Promotion(promotion) => validate_promotion(action, promotion),
+        EntryTypes::TermsReconfirmation(r) => validate_terms_reconfirmation(action, r),
     }
 }
 
@@ -308,6 +325,14 @@ fn validate_update(
         EntryTypes::PrivateMessage(_) => invalid("Messages cannot be edited"),
         EntryTypes::PrivateMessageReceipt(_) => invalid("Receipts cannot be edited"),
         EntryTypes::ConversationReadMarker(_) => invalid("Read markers are added, not edited"),
+        EntryTypes::BookingPolicy(policy) => {
+            let Ok(Some(previous)) = previous_record.entry().to_app_option::<BookingPolicy>() else {
+                return invalid("A booking policy can only replace a booking policy");
+            };
+            validate_booking_policy_update(&policy, &previous)
+        }
+        EntryTypes::Promotion(_) => invalid("Promotions cannot be edited; delete it and publish a new one"),
+        EntryTypes::TermsReconfirmation(_) => invalid("Reconfirmations cannot be edited"),
     }
 }
 
@@ -339,6 +364,11 @@ fn validate_delete(action: TypedAction<DeleteData>) -> ExternResult<ValidateCall
         EntryTypes::PrivateMessage(_) => invalid("Messages are permanent"),
         EntryTypes::PrivateMessageReceipt(_) => invalid("Receipts are permanent"),
         EntryTypes::ConversationReadMarker(_) => Ok(ValidateCallbackResult::Valid),
+        EntryTypes::BookingPolicy(_) => invalid("Booking policies are permanent: requests bind their revisions"),
+        // Withdrawing a promotion stops new requests naming it from finding it; requests already
+        // made keep the terms they validated against.
+        EntryTypes::Promotion(_) => Ok(ValidateCallbackResult::Valid),
+        EntryTypes::TermsReconfirmation(_) => invalid("Reconfirmations are permanent"),
     }
 }
 
@@ -569,6 +599,36 @@ fn validate_create_link(
                 action.base_address != AnyLinkableHash::from(conversation_id(&receipt.context)?),
                 "Receipts are linked from their conversation's id"
             );
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::ListingToBookingPolicy => {
+            let (record, policy) = check!(must_get_booking_policy(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(policy.listing_hash),
+                "A booking policy is linked from its listing"
+            );
+            reject_if!(record.action().author() != &author, "Only the host can link their booking policy");
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::ListingToPromotions => {
+            let (record, promotion) = match must_get_rentals_entry(&target)? {
+                Ok((record, EntryTypes::Promotion(p))) => (record, p),
+                _ => return invalid("ListingToPromotions must target a promotion"),
+            };
+            let Some(base) = action.base_address.clone().into_action_hash() else {
+                return invalid("ListingToPromotions starts from a listing");
+            };
+            reject_if!(!promotion.terms.listings.contains(&base), "The promotion does not name this listing");
+            reject_if!(record.action().author() != &author, "Only the host can link their promotion");
+            Ok(ValidateCallbackResult::Valid)
+        }
+        LinkTypes::BookingRequestToReconfirmations => {
+            let (record, r) = check!(must_get_terms_reconfirmation(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(r.request_hash),
+                "A reconfirmation is linked from its request"
+            );
+            reject_if!(record.action().author() != &author, "Only the guest can link their reconfirmation");
             Ok(ValidateCallbackResult::Valid)
         }
     }

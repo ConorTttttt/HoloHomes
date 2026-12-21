@@ -197,3 +197,12 @@ export function buildCalendarGrid(year: number, monthIndex0: number): CalendarGr
 }
 
 
+
+
+/** Booking deadlines are instants. Stay dates above are UTC calendar dates. */
+const localDeadline = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+});
+export function formatDeadline(micros: number) {
+  return localDeadline.format(new Date(micros / US_PER_MS));
+}

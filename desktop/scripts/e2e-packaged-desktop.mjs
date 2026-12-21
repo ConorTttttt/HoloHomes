@@ -263,6 +263,7 @@ async function launchPackagedProfile(profileName, profileHome, unytUrl) {
   const launchMs = Date.now() - t0;
   if (lifecycle?.phase !== 'ready') {
     await win.screenshot({ path: path.join(SCREENSHOT_DIR, `fail-${profileName}.png`) }).catch(() => {});
+    await app.close().catch(() => {});
     throw new Error(`${profileName} failed to reach ready: ${lifecycle?.phase} — ${lifecycle?.error ?? lifecycle?.message}`);
   }
   return { app, win, lifecycle, launchMs };
@@ -329,7 +330,7 @@ async function confirmEscrowAction(panel, label) {
 
 async function selectTripsTab(page, tab) {
   const labelMap = {
-    Upcoming: /Upcoming & active/i,
+    Upcoming: /^Upcoming\b/i,
     Requests: /^Requests/i,
     Past: /^Past/i,
     Cancelled: /Cancelled & expired/i,
@@ -403,8 +404,9 @@ const unytUrl = `http://127.0.0.1:${mirror.address().port}/unyt.happ`;
 
 const operatorPort = await freePort();
 const operatorDir = path.join(E2E_ROOT, 'operator');
-const hostHome = path.join(E2E_ROOT, 'host-home');
-const guestHome = path.join(E2E_ROOT, 'guest-home');
+// Leave room for the keystore Unix socket under each isolated profile.
+const hostHome = path.join(E2E_ROOT, 'h');
+const guestHome = path.join(E2E_ROOT, 'g');
 mkdirSync(hostHome, { recursive: true });
 mkdirSync(guestHome, { recursive: true });
 
@@ -482,7 +484,15 @@ try {
   await expect(hostModal.getByTestId('private-details-save-notice')).toBeVisible({ timeout: 25_000 });
   await hostModal.getByRole('button', { name: 'Close private property details' }).click();
   await expect(hostModal).toBeHidden({ timeout: 10_000 });
-  logStep('8. Host published property, 2 stripped photos & private arrival details');
+  // Set v2 booking policy (Escrow, Europe/London, deposit 50, Manual, Flexible)
+  await hostCard.getByText('Booking preferences & promotions').click();
+  const prefs = hostCard.locator('details', { hasText: 'Booking preferences & promotions' });
+  await prefs.getByLabel('Property time zone').fill('Europe/London');
+  await prefs.getByLabel('Payment').selectOption('Escrow');
+  await prefs.getByLabel(/Refundable deposit/i).fill('50');
+  await prefs.getByRole('button', { name: 'Save preferences' }).click();
+  await expect(prefs).toContainText('Booking preferences saved.', { timeout: 30_000 });
+  logStep('8. Host published property, 2 stripped photos, private arrival details & v2 booking policy');
 
   // ── Guest packaged desktop launch & onboarding ─────────────────────────────
   guest = await launchPackagedProfile('desktop-guest', guestHome, unytUrl);
@@ -550,7 +560,9 @@ try {
   const enabledDays = calendar.locator('button:not([disabled])');
   await enabledDays.nth(2).click();
   await enabledDays.nth(5).click();
-  await expect(guest.win.getByTestId('listing-escrow-quote')).toContainText('205 HHT-GBP', { timeout: 20_000 });
+  await expect(guest.win.getByText(/Escrow required · HHT-GBP/i).first()).toBeVisible({ timeout: 25_000 });
+  await expect(guest.win.getByText(/Total 200 HHT-GBP/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(guest.win.getByText(/paid by host/i).first()).toBeVisible({ timeout: 20_000 });
   await guest.win.getByPlaceholder('Introduce yourself and share your arrival plans...').fill('Desktop E2E stay');
   await guest.win.getByRole('button', { name: /^Request Booking/i }).click();
   await expect(guest.win.getByRole('button', { name: 'View in My Trips' })).toBeVisible({ timeout: 25_000 });
@@ -559,7 +571,7 @@ try {
   await host.win.getByRole('tab', { name: /Requests/i }).click();
   const reqCard = host.win.locator('article', { hasText: listingTitle }).first();
   await expect(reqCard).toBeVisible({ timeout: 45_000 });
-  await reqCard.getByRole('button', { name: 'Accept with HHT escrow' }).click();
+  await reqCard.getByRole('button', { name: /Accept agreed terms|Accept with HHT escrow/i }).first().click();
   await expect(host.win.getByTestId('escrow-panel-host').first()).toBeVisible({ timeout: 30_000 });
 
   await navigateView(guest.win, 'Trips');
@@ -569,7 +581,9 @@ try {
   const reqHash = await gPanel.getAttribute('data-request-hash');
   const tPay = Date.now();
   await gPanel.getByRole('button', { name: /^Pay / }).click();
+  await expect(gPanel.getByRole('button', { name: /^Pay / })).toHaveCount(0);
   await confirmEscrowAction(gPanel, 'Pay');
+  await expect(gPanel.getByRole('button', { name: 'Confirm: Pay' })).toHaveCount(0);
   await expect(escrowPanelLocator(guest.win, 'guest', reqHash)).toContainText(/Confirmed: your payment is locked/i, { timeout: 120_000 });
   results.metrics.authoriseToLockMs = Date.now() - tPay;
   logStep('11-13. Booking requested, accepted with escrow, paid & confirmed', { reqHash, authoriseToLockMs: results.metrics.authoriseToLockMs });
@@ -596,36 +610,28 @@ try {
   await guide.getByRole('button', { name: 'Close arrival guide' }).click();
   logStep('14. Guest accessed eligible private arrival information & door code');
 
-  // ── 15-17. Check-in, checkout, settlement & payout collection ──────────────
-  await navigateView(host.win, 'Wallet');
+  // ── 15-17. Verify production date gating, then guest cancels & receives full refund ──
   await navigateView(guest.win, 'Trips');
   await selectTripsTab(guest.win, 'Upcoming');
   const gEscrow = escrowPanelLocator(guest.win, 'guest', reqHash);
-  await gEscrow.getByRole('button', { name: "I've arrived" }).click();
-  await expect
-    .poll(
-      async () =>
-        (await gEscrow.innerText()).includes('Check-in noted') ||
-        ((await gEscrow.getByRole('button', { name: "I've arrived" }).count()) === 0 &&
-          (await gEscrow.getByRole('button', { name: 'Check out' }).count()) > 0),
-      { timeout: 30_000 },
-    )
-    .toBe(true);
-  await gEscrow.getByRole('button', { name: 'Check out' }).click();
-  await confirmEscrowAction(gEscrow, 'checkout');
+  // Future stay (>12 h ahead): production EARLY_CHECK_IN_MICROS rule hides check-in and checkout.
+  await expect(gEscrow.getByRole('button', { name: "I've arrived" })).toHaveCount(0);
+  await expect(gEscrow.getByRole('button', { name: 'Check out' })).toHaveCount(0);
+  await gEscrow.getByRole('button', { name: /More options and details/i }).click();
+  await gEscrow.getByRole('button', { name: /Cancel stay \(full refund/i }).click();
+  await guest.win.getByTestId('confirm-cancel-booking-btn').click();
   await expect(async () => {
-    await selectTripsTab(guest.win, 'Past');
-    await expect(escrowPanelLocator(guest.win, 'guest', reqHash)).toContainText(/Stay complete/i, { timeout: 2000 });
+    await selectTripsTab(guest.win, 'Cancelled');
+    await expect(escrowPanelLocator(guest.win, 'guest', reqHash)).toContainText(/Cancelled: full refund/i, { timeout: 2000 });
   }).toPass({ timeout: 90_000 });
 
-  await collectUntilBalance(host.win, 'HHT-GBP', '150 HHT-GBP', 180_000);
-  await collectUntilBalance(guest.win, 'HHT-GBP', '-155 HHT-GBP', 180_000);
-  expect(await readLedgerNumber(host.win, 'HHT-GBP')).toBe('150 HHT-GBP');
-  expect(await readLedgerNumber(guest.win, 'HHT-GBP')).toBe('-155 HHT-GBP');
+  await collectUntilBalance(guest.win, 'HHT-GBP', '0 HHT-GBP', 180_000);
+  expect(await readLedgerNumber(host.win, 'HHT-GBP')).toBe('0 HHT-GBP');
+  expect(await readLedgerNumber(guest.win, 'HHT-GBP')).toBe('0 HHT-GBP');
   expect(await readLedgerNumber(guest.win, 'HHT-EUR')).toBe('0 HHT-EUR');
   await guest.win.getByTestId('currency-card-HHT-GBP').scrollIntoViewIfNeeded();
-  await guest.win.screenshot({ path: path.join(SCREENSHOT_DIR, '07-travel-wallet-and-settlement.png') });
-  logStep('15-17. Stay complete, settled & payouts collected (host +150, guest -155, EUR 0)');
+  await guest.win.screenshot({ path: path.join(SCREENSHOT_DIR, '07-travel-wallet-and-refund.png') });
+  logStep('15-17. Production date gating confirmed, guest cancelled with full refund (host 0, guest 0, EUR 0)');
 
   // ── 18-19. Disk usage, clean shutdown & zero-orphan verification ───────────
   results.metrics.hostDiskMb = dirSizeMb(hostHome);
@@ -667,14 +673,14 @@ try {
 
   expect(await readAgentKeyFromAccount(host.win)).toBe(hostOnboard.agentKey);
   expect(await readAgentKeyFromAccount(guest.win)).toBe(guestOnboard.agentKey);
-  expect(await readLedgerNumber(host.win, 'HHT-GBP')).toBe('150 HHT-GBP');
-  expect(await readLedgerNumber(guest.win, 'HHT-GBP')).toBe('-155 HHT-GBP');
+  expect(await readLedgerNumber(host.win, 'HHT-GBP')).toBe('0 HHT-GBP');
+  expect(await readLedgerNumber(guest.win, 'HHT-GBP')).toBe('0 HHT-GBP');
 
   await navigateView(host.win, 'Hosting');
   await expect(host.win.getByText(listingTitle).first()).toBeVisible({ timeout: 60_000 });
   await navigateView(guest.win, 'Trips');
-  await selectTripsTab(guest.win, 'Past');
-  await expect(escrowPanelLocator(guest.win, 'guest', reqHash)).toContainText(/Stay complete/i, { timeout: 60_000 });
+  await selectTripsTab(guest.win, 'Cancelled');
+  await expect(escrowPanelLocator(guest.win, 'guest', reqHash)).toContainText(/Cancelled: full refund/i, { timeout: 60_000 });
 
   await navigateView(guest.win, 'Messages');
   await expect(guest.win.getByTestId('conversation-row').first()).toBeVisible({ timeout: 60_000 });

@@ -173,8 +173,10 @@ export async function selectAvailableDatesAndRequestBooking(
   await checkInBtn.click();
   await checkOutBtn.click();
 
-  // Ensure authoritative listing escrow quote is rendered when live Unyt is active
-  await expect(page.getByTestId('listing-escrow-quote')).toBeVisible({ timeout: 20_000 });
+  // Ensure authoritative listing escrow quote (v1 or v2 GuestTerms) is rendered when live Unyt is active
+  await expect(
+    page.getByTestId('listing-escrow-quote').or(page.getByText(/Escrow required ·/i)).first(),
+  ).toBeVisible({ timeout: 20_000 });
 
   const noteBox = page.getByPlaceholder('Introduce yourself and share your arrival plans...');
   await noteBox.fill(message);
@@ -192,7 +194,7 @@ export async function selectTripsTab(
   tab: 'Upcoming' | 'Requests' | 'Past' | 'Cancelled',
 ): Promise<void> {
   const labelMap = {
-    Upcoming: /Upcoming & active/i,
+    Upcoming: /^Upcoming\b/i,
     Requests: /^Requests/i,
     Past: /^Past/i,
     Cancelled: /Cancelled & expired/i,
@@ -215,7 +217,7 @@ export async function acceptBookingWithEscrow(
 
   const requestCard = hostPage.locator('article', { hasText: listingTitle }).first();
   await expect(requestCard).toBeVisible({ timeout: 30_000 });
-  const acceptBtn = requestCard.getByRole('button', { name: 'Accept with HHT escrow' });
+  const acceptBtn = requestCard.getByRole('button', { name: /Accept agreed terms|Accept with HHT escrow/i }).first();
   await expect(acceptBtn).toBeEnabled({ timeout: 15_000 });
   await acceptBtn.click();
 
@@ -514,6 +516,9 @@ export async function createLiveListingDirect(opts: {
   currency: 'GBP' | 'EUR' | 'USD';
   lat?: number;
   lng?: number;
+  securityDeposit?: string;
+  timeZone?: string;
+  checkInMinutes?: number;
   /** hh-pricing-v2 rules: weekend_multiplier, cleaning_fee, discounts, custom_day_prices. */
   rules?: Record<string, unknown>;
 }): Promise<string> {
@@ -540,7 +545,26 @@ export async function createLiveListingDirect(opts: {
       host_name: 'Test host',
       ...(opts.rules ?? {}),
     })) as { signed_action: { hashed: { hash: Uint8Array } } };
-    return b64(rec.signed_action.hashed.hash);
+    const listingHash = rec.signed_action.hashed.hash;
+    const services = await hostHH.getEscrowServices();
+    const svc = services.find(s => s.service.currency === `HHT-${opts.currency}` && s.service.code_template === dn.network.codeTemplate)
+      ?? services.find(s => s.service.currency === `HHT-${opts.currency}`);
+    if (svc) {
+      await hostHH.call('set_booking_policy', {
+        listing_hash: listingHash,
+        time_zone: opts.timeZone ?? 'Europe/London',
+        check_in_minutes: opts.checkInMinutes ?? 15 * 60,
+        check_out_minutes: 11 * 60,
+        payment: 'Escrow',
+        security_deposit: opts.securityDeposit ?? String(opts.nightly),
+        cancellation_policy: 'Flexible',
+        acceptance: 'Manual',
+        conditions: { min_notice_minutes: 0, min_nights: 1, max_nights: 30, max_guests: 4 },
+        escrow_service: svc.service_hash,
+        inspection_hours: 24,
+      });
+    }
+    return b64(listingHash);
   } finally {
     await Promise.allSettled(clients.map(c => c.client.close()));
     await admin.client.close().catch(() => {});
@@ -565,6 +589,37 @@ export async function triggerTestEscrowSetup(opts: {
     const DAY = 86_400_000_000;
     const checkIn = Math.floor((Date.now() * 1000) / DAY + opts.startInDays) * DAY;
     const checkOut = checkIn + opts.nights * DAY;
+    const services = await hostHH.getEscrowServices();
+    const svc = services.find(s => s.service.currency === `HHT-${opts.currency}` && s.service.code_template === dn.network.codeTemplate)
+      ?? services.find(s => s.service.currency === `HHT-${opts.currency}`)!;
+    const policy = (await guestHH.call<{ revision: Uint8Array } | null>('get_booking_policy', raw(opts.listingHash)).catch(() => null))
+      ?? (await hostHH.call<{ revision: Uint8Array } | null>('get_booking_policy', raw(opts.listingHash)));
+    if (policy) {
+      const q = await guestHH.call<{ money: { guest_total: string } | null }>('quote_booking_v2', {
+        listing_hash: raw(opts.listingHash),
+        check_in: checkIn,
+        check_out: checkOut,
+        guests: 2,
+        offer: null,
+        escrow_service_hash: svc.service_hash,
+      });
+      const req = await guestHH.call<{ request_hash: Uint8Array }>('request_booking_v2', {
+        listing_hash: raw(opts.listingHash),
+        check_in: checkIn,
+        check_out: checkOut,
+        guests: 2,
+        message: 'Scenario booking',
+        policy_revision: policy.revision,
+        max_guest_total: q.money?.guest_total ?? '999999',
+        offer: null,
+      });
+      await hostHH.call('accept_booking_v2', {
+        request_hash: req.request_hash,
+        escrow_service_hash: svc.service_hash,
+        note: 'Accepted for scenario',
+      });
+      return b64(req.request_hash);
+    }
     const req = (await guestHH.call('request_booking', {
       listing_hash: raw(opts.listingHash),
       check_in: checkIn,
@@ -573,8 +628,6 @@ export async function triggerTestEscrowSetup(opts: {
       message: 'Scenario booking',
     })) as { signed_action: { hashed: { hash: Uint8Array } } };
     const reqHash = req.signed_action.hashed.hash;
-    const services = await hostHH.getEscrowServices();
-    const svc = services.find(s => s.service.currency === `HHT-${opts.currency}`)!;
     await hostHH.acceptWithEscrow({ request_hash: reqHash, escrow_service_hash: svc.service_hash });
     return b64(reqHash);
   } finally {

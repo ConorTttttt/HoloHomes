@@ -412,6 +412,9 @@ fn send_problem(
                         LifecycleStatus::Disputed
                             | LifecycleStatus::CancellationPending
                             | LifecycleStatus::SettlementPending
+                            | LifecycleStatus::InspectionPending
+                            | LifecycleStatus::DepositClaimed
+                            | LifecycleStatus::DepositDisputed
                     )
                 })
                 .unwrap_or(false);

@@ -13,7 +13,7 @@
 import path from 'node:path';
 import type { AgentPubKey } from '@holochain/client';
 import { cellIdForRole, connectApp, installApp, startLocalConductor, type LocalConductor } from './conductor.ts';
-import { HoloHomesClient, type EscrowService } from './escrow.ts';
+import { ESCROW_TEMPLATE_V2_TITLE, HoloHomesClient, type EscrowService } from './escrow.ts';
 import { holohomesTemplate, UNYT_DIR, UNYT_HAPP } from './library.ts';
 import { HHT_UNITS, setupTestNetwork, type EscrowFiat, type NetworkSetup } from './network.ts';
 import { b64, UnytClient, type B64 } from './transactor.ts';
@@ -159,7 +159,7 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
 
     // The escrow template is authored by the executor, not the progenitor: once the progenitor
     // authors a template only the progenitor may create agreements from it.
-    const template = holohomesTemplate('holohomes_booking_escrow');
+    const template = holohomesTemplate(ESCROW_TEMPLATE_V2_TITLE);
     const codeTemplate = b64(await retry('publish escrow template', () => ops.unyt.createCodeTemplate(template.codeTemplate)));
     const services = {} as Stack['services'];
     for (const unit of HHT_UNITS) {
@@ -174,6 +174,8 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
         service_fee: SERVICE_FEE,
         deposit_nights: DEPOSIT_NIGHTS,
         test_network: true,
+        // Booking agreements v2: this DNA only accepts v2 terms, which need a v2 service.
+        escrow_version: 2,
       };
       const record = (await ops.hh.publishEscrowService(service)) as { signed_action: { hashed: { hash: Uint8Array } } };
       services[unit.fiat] = { hash: b64(record.signed_action.hashed.hash), service };

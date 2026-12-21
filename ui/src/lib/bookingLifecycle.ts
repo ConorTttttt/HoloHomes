@@ -1,3 +1,4 @@
+import { formatDeadline } from './dates';
 /**
  * The canonical booking lifecycle, as the rentals coordinator derives it
  * (dnas/rentals/zomes/coordinator/rentals/src/lifecycle.rs), and how the UI presents it.
@@ -24,7 +25,12 @@ export type LifecycleStatus =
   | 'CancellationPending'
   | 'Cancelled'
   | 'Expired'
-  | 'Disputed';
+  | 'Disputed'
+  // Booking agreements v2 (docs/BOOKING_AGREEMENTS_V2.md §9):
+  | 'PaymentReconciling'
+  | 'InspectionPending'
+  | 'DepositClaimed'
+  | 'DepositDisputed';
 
 export const LIFECYCLE_STATUSES: readonly LifecycleStatus[] = [
   'Requested',
@@ -42,6 +48,10 @@ export const LIFECYCLE_STATUSES: readonly LifecycleStatus[] = [
   'Cancelled',
   'Expired',
   'Disputed',
+  'PaymentReconciling',
+  'InspectionPending',
+  'DepositClaimed',
+  'DepositDisputed',
 ];
 
 /** The escrow's money state: one definition, shared with the Unyt client (mirrors the coordinator). */
@@ -62,6 +72,8 @@ export type CancellationEstimate = {
   late: boolean;
   requires_executor: boolean;
   money_moves: boolean;
+  /** v2: the escrow outcome this cancellation is expected to produce. */
+  expected_outcome?: string | null;
 };
 
 export type BookingLifecycle = {
@@ -87,6 +99,12 @@ export type BookingLifecycle = {
     free_cancellation_until: number | null;
     host_settle_after: number | null;
     review_opens_at: number | null;
+    /** v2 (always sent by the v2 coordinator; optional for older fixtures): exact arrival/departure instants and the escrow's later deadlines. */
+    check_in_at?: number | null;
+    check_out_at?: number | null;
+    lock_deadline?: number | null;
+    inspection_ends?: number | null;
+    claim_response_until?: number | null;
   };
   actions: {
     can_withdraw: boolean;
@@ -98,6 +116,12 @@ export type BookingLifecycle = {
     can_check_out: boolean;
     can_dispute: boolean;
     can_review: boolean;
+    /** v2 deposit inspection and terms reconfirmation. */
+    can_release_deposit?: boolean;
+    can_claim_deposit?: boolean;
+    can_accept_claim?: boolean;
+    can_dispute_claim?: boolean;
+    can_reconfirm?: boolean;
   };
   review: { eligible: boolean; reason: string | null; already_reviewed: boolean };
   cancellation: CancellationEstimate | null;
@@ -114,6 +138,11 @@ const NO_ACTIONS: BookingLifecycle['actions'] = {
   can_check_out: false,
   can_dispute: false,
   can_review: false,
+  can_release_deposit: false,
+  can_claim_deposit: false,
+  can_accept_claim: false,
+  can_dispute_claim: false,
+  can_reconfirm: false,
 };
 
 /**
@@ -154,6 +183,11 @@ export function lifecycleOf(booking: BookingView): BookingLifecycle {
       free_cancellation_until: null,
       host_settle_after: null,
       review_opens_at: null,
+      check_in_at: null,
+      check_out_at: null,
+      lock_deadline: null,
+      inspection_ends: null,
+      claim_response_until: null,
     },
     actions: NO_ACTIONS,
     review: { eligible: false, reason: 'Booking details are still synchronising', already_reviewed: false },
@@ -170,7 +204,7 @@ export type StatusBadge = { label: string; tone: Tone };
 const when = (micros: number | null) =>
   micros === null
     ? 'the deadline'
-    : new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    : formatDeadline(micros);
 
 /** A short badge for the booking's state, in the viewer's terms. */
 export function statusBadge(lc: BookingLifecycle, viewer: Viewer): StatusBadge {
@@ -215,6 +249,18 @@ export function statusBadge(lc: BookingLifecycle, viewer: Viewer): StatusBadge {
       return { label: 'Expired', tone: 'muted' };
     case 'Disputed':
       return { label: 'Dispute open', tone: 'bad' };
+    case 'PaymentReconciling':
+      return { label: 'Payment being confirmed', tone: 'wait' };
+    case 'InspectionPending':
+      return viewer === 'guest'
+        ? { label: 'Stay settled · deposit held', tone: 'good' }
+        : { label: 'Inspect · deposit held', tone: 'action' };
+    case 'DepositClaimed':
+      return viewer === 'guest'
+        ? { label: 'Deposit claim · respond', tone: 'action' }
+        : { label: 'Deposit claim sent', tone: 'wait' };
+    case 'DepositDisputed':
+      return { label: 'Deposit claim disputed', tone: 'bad' };
   }
 }
 
@@ -253,8 +299,9 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
       if (lc.awaiting_executor) {
         return `The payment deadline (${when(d.payment_deadline)}) has passed. The escrow executor returns what was parked; nothing has been refunded yet.${delay}`;
       }
+      if (g && p === 'PaymentFailed') return 'Payment did not lock. Check your wallet and payment status before taking further action.';
       return g
-        ? `The host accepted. Pay by ${when(d.payment_deadline)} to confirm; the dates are held for you until then.${p === 'PaymentFailed' ? ' Your last payment was not enough to lock: paying again adds to it, and any excess comes back.' : ''}`
+        ? `The host accepted. Payment is due by ${when(d.payment_deadline)}.`
         : `Waiting for the guest to pay by ${when(d.payment_deadline)}. The dates are held until then.`;
     case 'Confirmed':
       return g
@@ -270,7 +317,7 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
       return `The stay is over and settlement is due. The escrow executor pays out the stay, deposit and fee; nothing is settled until it does.${delay}`;
     case 'Completed':
       if (lc.last_outcome === 'dispute_resolved') return 'The dispute was resolved by the escrow executor and the funds were paid out.';
-      if (p === 'Settled') return g ? 'Stay complete. The escrow settled and your deposit was returned.' : 'Stay complete. The escrow paid you for this stay.';
+      if (p === 'Settled') return 'Stay complete. Escrow settled. Check your wallet for the receipt.';
       return 'Stay complete.';
     case 'CancellationPending':
       return `${lc.cancelled_by === (g ? 'Guest' : 'Host') ? 'You' : g ? 'The host' : 'The guest'} cancelled. The money is still held in escrow; the refund follows the cancellation policy when the escrow executor runs. Nothing has been refunded yet.${delay}`;
@@ -285,6 +332,18 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
         : 'Not paid by the deadline, so the reservation expired. Nothing was charged and the dates are free again.';
     case 'Disputed':
       return `A dispute is open. The funds stay locked until the escrow executor resolves it; nothing has been settled.${delay}`;
+    case 'PaymentReconciling':
+      return `The payment window closed at ${when(d.payment_deadline)}. A payment already on its way still locks until ${when(d.lock_deadline ?? null)}; after that the reservation expires and anything parked is returned.${delay}`;
+    case 'InspectionPending':
+      return g
+        ? `Your stay is settled. Your deposit is held until ${when(d.inspection_ends ?? null)} for the host's inspection, then comes back to you automatically unless the host claims part of it.${delay}`
+        : `You were paid for the stay. Inspect the property: release the deposit, or claim up to the deposit before ${when(d.inspection_ends ?? null)}. If you do nothing, it goes back to the guest.${delay}`;
+    case 'DepositClaimed':
+      return g
+        ? `The host claimed part of your deposit. Accept it or dispute it by ${when(d.claim_response_until ?? null)}; without an answer the claim is paid.${delay}`
+        : `You claimed from the deposit. The guest can accept or dispute it until ${when(d.claim_response_until ?? null)}; without an answer the claim is paid.${delay}`;
+    case 'DepositDisputed':
+      return `The deposit claim is disputed. The escrow executor decides, at most the amount claimed; the rest of the deposit goes back to the guest.${delay}`;
   }
 }
 
@@ -312,6 +371,8 @@ export function paymentLabel(lc: BookingLifecycle): string | null {
       return 'Refunded';
     case 'Disputed':
       return 'Held for dispute';
+    case 'DepositHeld':
+      return lc.status === 'DepositClaimed' ? 'Deposit claimed' : lc.status === 'DepositDisputed' ? 'Deposit disputed' : 'Deposit held for inspection';
   }
 }
 
@@ -433,3 +494,23 @@ export const TONE_PILL: Record<Tone, string> = {
   bad: 'border-[#C83E37]/30 bg-[#FDF2F1] text-[#C83E37]',
   muted: 'border-[#E8E2D9] bg-[#FAF9F6] text-[#6B625C]',
 };
+
+
+/** Split the in-flight group for navigation without changing wallet lifecycle semantics. */
+export type StaySection = TripGroup | 'Active';
+export function staySection(lc: BookingLifecycle, now = Date.now() * 1000): StaySection {
+  const group = tripGroup(lc);
+  if (group !== 'Upcoming') return group;
+  if (lc.status === 'Expired') return 'Cancelled';
+  if (['CheckedIn', 'CheckedOut', 'SettlementPending', 'CancellationPending', 'Disputed', 'InspectionPending', 'DepositClaimed', 'DepositDisputed'].includes(lc.status)
+    || (lc.stay_confirmed && now >= lc.deadlines.check_in)) return 'Active';
+  return group;
+}
+
+export function hostAttention(bookings: BookingView[], unseen: ReadonlySet<string>) {
+  return bookings.filter(b => {
+    const status = lifecycleOf(b).status;
+    return status === 'Requested' ||
+      (unseen.has(b.request_hash) && (status === 'Cancelled' || status === 'CancellationPending'));
+  });
+}

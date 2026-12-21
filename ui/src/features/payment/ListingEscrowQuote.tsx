@@ -1,3 +1,4 @@
+import { formatDeadline } from '../../lib/dates';
 import { useEffect, useState } from 'react';
 import type { PaymentQuote } from '../../../../unyt/lib/escrow.ts';
 import { unitAmount } from '../../../../unyt/lib/transactor.ts';
@@ -9,8 +10,7 @@ export interface ListingEscrowQuoteProps {
   quote: PaymentQuote;
 }
 
-const formatDeadline = (micros: number): string =>
-  new Date(micros / 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
 
 /**
  * The escrow quote for the selected stay with the guest's live spending capacity in its currency.

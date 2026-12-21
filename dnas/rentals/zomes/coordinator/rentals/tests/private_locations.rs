@@ -193,6 +193,7 @@ async fn publish_service(w: &World) -> ActionHash {
                 service_fee: "5".into(),
                 deposit_nights: 1,
                 test_network: true,
+                escrow_version: 0,
             },
         )
         .await;
@@ -414,6 +415,7 @@ async fn public_listing_and_index_reveal_only_the_area() {
 /// Pending, awaiting payment, confirmed (escrow locked): only then is the address delivered,
 /// only the guest can open it, access codes follow their own schedule, and a correction is
 /// re-delivered for acknowledgement.
+#[cfg(feature = "legacy-alpha-1-3-tests")]
 #[tokio::test(flavor = "multi_thread")]
 async fn escrow_booking_receives_details_only_once_confirmed() {
     let w = World::new(4).await;
@@ -631,6 +633,7 @@ async fn escrow_booking_receives_details_only_once_confirmed() {
 
 /// A booking accepted without escrow is confirmed by acceptance; a cancelled booking stops
 /// receiving details and withdraws what was delivered; an expired one never receives any.
+#[cfg(feature = "legacy-alpha-1-3-tests")]
 #[tokio::test(flavor = "multi_thread")]
 async fn non_escrow_cancelled_and_expired_bookings() {
     let w = World::new(4).await;

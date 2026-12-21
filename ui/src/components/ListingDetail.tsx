@@ -1,3 +1,7 @@
+import { GuestTerms, useGuestTerms } from '../features/booking/GuestTerms';
+import { feedback, type Agreements } from '../features/booking/agreements';
+import type {RequestBookingV2Output} from '../contracts/bookingAgreementsV2';
+import { orders, visibleReviews, type ReviewOrder } from '../lib/reviews';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -60,6 +64,8 @@ import type {
 } from '../adapters/HoloHomesAdapter';
 
 type ListingDetailProps = {
+  agreements?: Agreements;
+  onRequested: () => Promise<void>;
   match: ListingMatch;
   photos: ListingPhoto[];
   reviews: ListingReviews;
@@ -82,7 +88,7 @@ type ListingDetailProps = {
     guests: number;
     message: string;
   }) => Promise<string | void>;
-  onGoToTrips: () => void;
+  onGoToTrips: (hash?: string) => void;
   /** Opens this guest's private enquiry with the host. Absent: no Contact Host button. */
   onContactHost?: () => void;
   previewMode?: boolean;
@@ -105,6 +111,7 @@ function buildMonthGrid(year: number, monthIndex: number): (string | null)[] {
 }
 
 export function ListingDetail({
+  agreements, onRequested,
   match,
   photos,
   reviews,
@@ -131,9 +138,16 @@ export function ListingDetail({
   const [guests, setGuests] = useState<number>(
     Math.min(Math.max(1, initialGuests), match.listing.max_guests),
   );
+  const terms = useGuestTerms(agreements, {listing_hash:match.listing_hash,check_in:checkInUs,check_out:checkOutUs,guests});
+  const [outcome,setOutcome] = useState<RequestBookingV2Output>();
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reviewOrder, setReviewOrder] = useState<ReviewOrder>('Newest');
+  const [rating, setRating] = useState(0);
+  const [search, setSearch] = useState('');
+  const results = visibleReviews(reviews.reviews, reviewOrder, rating, search);
+  const [submittedHash, setSubmittedHash] = useState<string>();
   const [bookingSubmitted, setBookingSubmitted] = useState(false);
 
   const [calMonth, setCalMonth] = useState(() => {
@@ -166,7 +180,7 @@ export function ListingDetail({
   );
 
   // The authoritative escrow price for the selected stay (devnet only), refetched on any change.
-  const escrowQuote = useEscrowQuote(match.listing_hash, pricing.currency, checkInUs, checkOutUs, guests);
+  const escrowQuote = useEscrowQuote(match.listing_hash, pricing.currency, agreements ? null : checkInUs, checkOutUs, guests);
 
   const isHfMode = currency === 'HF';
   const showHfPrices = isHfMode && pricing.acceptsHolofuel && pricing.totalHf !== null;
@@ -174,13 +188,15 @@ export function ListingDetail({
   const effectiveFiatCurrency: CurrencyCode = isFiatOnlyInHfMode ? pricing.currency : currency;
 
   /** `amount` is in the listing's currency; shown in the viewer's. */
-  const fmtAmount = (amount: number, hf: number | null, compact = false) => {
+  const converted = (amount: number, hf: number | null, compact = false) => {
     if (showHfPrices && hf !== null) {
       return formatHfAmount(hf, { isEstimate: pricing.isHfEstimate, compact });
     }
     return formatMoney(amount, pricing.currency, effectiveFiatCurrency);
   };
 
+  const fmtAmount = (amount: number) =>
+    formatMoney(amount, pricing.currency, pricing.currency);
   const checkInIso = checkInUs ? unixUsToIsoDate(checkInUs) : null;
   const checkOutIso = checkOutUs ? unixUsToIsoDate(checkOutUs) : null;
 
@@ -249,22 +265,32 @@ export function ListingDetail({
       setError('Selected dates overlap an existing accepted booking.');
       return;
     }
+    if (submitting || terms.blocked) return;
     setSubmitting(true);
     try {
       const shown = escrowQuote.state.kind === 'ready' ? escrowQuote.state.quote : null;
-      const requestHash = await onRequestBooking({
+      const payload = {
         listing_hash: match.listing_hash,
         check_in: checkInUs,
         check_out: checkOutUs,
         guests,
         message: message.trim() || formatDefaultBookingMessage(nights, guests),
-      });
+      };
+      let requestHash: string | void;
+      if (agreements && terms.quote && terms.quote.money) {
+        const result = await agreements.request_booking_v2({...payload,
+          policy_revision:terms.quote.policy?.revision ?? null, max_guest_total:terms.quote.money.guest_total,offer:terms.offer});
+        requestHash = result.request_hash;
+        setOutcome(result);
+        void onRequested();
+      } else requestHash = await onRequestBooking(payload);
       // Remember the escrow price shown, so payment can point out any change in the signed terms.
       if (shown && requestHash && escrowQuote.me) rememberShownQuote(escrowQuote.me, requestHash, shown);
+      setSubmittedHash(requestHash || undefined);
       setBookingSubmitted(true);
       setMessage('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit booking request');
+      setError(agreements ? feedback(err) : err instanceof Error ? err.message : 'Unable to submit booking request');
     } finally {
       setSubmitting(false);
     }
@@ -613,11 +639,33 @@ export function ListingDetail({
 
             {reviews.reviews.length === 0 ? (
               <p className="mt-4 rounded-2xl border border-[#E8E2D9] bg-white p-6 text-sm text-[#6B625C]">
-                No reviews yet. Accepted stays can leave verified feedback once confirmed.
+                No reviews yet. Eligible guests can review after checkout.
               </p>
             ) : (
               <div className="mt-5 divide-y divide-[#E8E2D9]">
-                {reviews.reviews.map((rev) => (
+                <div className="grid gap-4 pb-4 sm:grid-cols-2">
+                  <div aria-label="Rating distribution" role="group">
+                    {[5,4,3,2,1].map(n => {
+                      const count = reviews.reviews.filter(r => r.review.rating === n).length;
+                      return <button key={n} type="button" aria-pressed={rating === n}
+                        aria-label={n + ' stars, ' + count + ' reviews'} onClick={() => setRating(rating === n ? 0 : n)}
+                        className="flex min-h-8 w-full items-center gap-2 rounded-lg px-2 text-sm hover:bg-[#FAF9F6] aria-pressed:bg-[#F4EDE4]">
+                        {n} ★ <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#E8E2D9]">
+                          <span className="block h-full bg-[#B86B21]" style={{width: (100 * count / reviews.reviews.length) + '%'}} />
+                        </span>{count}
+                      </button>;
+                    })}
+                  </div>
+                  <div className="flex flex-col gap-2 text-sm">
+                    <input type="search" aria-label="Search reviews" placeholder="Search reviews" className="rounded-xl border border-[#D4CBC0] p-2.5" value={search} onChange={e => setSearch(e.target.value)} />
+                    <select aria-label="Sort reviews" className="rounded-xl border border-[#D4CBC0] p-2.5" value={reviewOrder} onChange={e => setReviewOrder(e.target.value as ReviewOrder)}>
+                      {orders.map(item => <option key={item}>{item}</option>)}
+                    </select>
+                    <p role="status">{results.length ? results.length + ' of ' + reviews.reviews.length + ' reviews' : 'No matching reviews. Try another rating or search.'}</p>
+                    {(search || rating > 0) && <button className="text-left underline" onClick={() => { setRating(0); setSearch(''); }}>Clear review filters</button>}
+                  </div>
+                </div>
+                {results.map((rev) => (
                   <article key={rev.review_hash} className="py-5 first:pt-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -667,16 +715,16 @@ export function ListingDetail({
               <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
                 {pricing.discountAmount > 0 && (
                   <span className="text-sm font-medium text-[#6B625C] line-through">
-                    {fmtAmount(pricing.originalNightlyAvg, pricing.originalNightlyAvgHf, true)}
+                    {fmtAmount(pricing.originalNightlyAvg)}
                   </span>
                 )}
                 <span className="text-2xl font-bold text-[#231D1A]">
-                  {fmtAmount(pricing.nightlyAvg, pricing.nightlyAvgHf)}
+                  {fmtAmount(pricing.nightlyAvg)}
                 </span>
                 <span className="text-sm text-[#6B625C]">/ night avg</span>
               </div>
               <span className="text-xs font-semibold text-[#6B625C]" data-testid="listing-price-currency">
-                Prices in {pricing.currency}
+                {terms.quote?.money && !terms.quote.money.currency ? pricing.currency : settlementUnit(pricing.currency) + ' escrow'}
               </span>
             </div>
 
@@ -693,7 +741,7 @@ export function ListingDetail({
               </div>
             )}
 
-            {overlappingPendingRequest ? (
+            {bookingSubmitted ? null : overlappingPendingRequest ? (
               <div
                 role="status"
                 data-testid="pending-overlap-warning"
@@ -716,7 +764,7 @@ export function ListingDetail({
                   </p>
                   <button
                     type="button"
-                    onClick={onGoToTrips}
+                    onClick={() => onGoToTrips(overlappingPendingRequest.request_hash)}
                     className="font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
                   >
                     Manage or withdraw in My Trips
@@ -739,7 +787,7 @@ export function ListingDetail({
                 </span>
                 <button
                   type="button"
-                  onClick={onGoToTrips}
+                  onClick={() => onGoToTrips(pendingRequestsForListing[0].request_hash)}
                   className="shrink-0 font-semibold text-[#B86B21] underline underline-offset-2 hover:text-[#9A5718] cursor-pointer"
                 >
                   View trip
@@ -753,29 +801,39 @@ export function ListingDetail({
                   <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
                   <div>
                     <h3 className="text-sm font-semibold text-[#231D1A]">
-                      Booking request sent to host
+                      {outcome?.auto_accept === 'Accepted' ? 'Request accepted' : 'Booking request sent to host'}
                     </h3>
                     <p className="mt-1 text-xs leading-relaxed text-[#6B625C]">
-                      Your request is now Pending. Your host will confirm{' '}
-                      <strong className="text-[#231D1A]">Accepted</strong> or{' '}
-                      <strong className="text-[#231D1A]">Declined</strong> directly from their calendar.
+                      {outcome?.auto_accept_reason || (outcome?.auto_accept === 'Accepted'
+                        ? 'Check your trip for payment and arrival details.'
+                        : outcome?.auto_accept === 'HostOffline' ? 'Your host is offline. Check Trips for updates.' : 'Waiting for a decision from your host.')}
                     </p>
+                    {agreements && outcome?.auto_accept === 'PendingHost' && (
+                      <button
+                        type="button"
+                        className="mt-1.5 text-xs font-semibold text-[#1F6E4A] underline cursor-pointer"
+                        onClick={async () => {
+                          try {
+                            const next = await agreements.retry_auto_accept(outcome.request_hash);
+                            setOutcome(next);
+                            void onRequested();
+                          } catch (err) {
+                            setError(feedback(err));
+                          }
+                        }}
+                      >
+                        Retry automatic acceptance
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={onGoToTrips}
+                    onClick={() => onGoToTrips(submittedHash)}
                     className="flex-1 rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
                   >
                     View in My Trips
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBookingSubmitted(false)}
-                    className="rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#231D1A] hover:bg-[#F4EDE4] cursor-pointer"
-                  >
-                    Book again
                   </button>
                 </div>
               </div>
@@ -958,7 +1016,9 @@ export function ListingDetail({
                 </label>
 
                 {/* Compact Estimate Summary (before dates chosen) OR Full Itemised Breakdown */}
-                {!showFullBreakdown ? (
+                <GuestTerms enabled={!!agreements} terms={terms} />
+                {!agreements && <>
+                {escrowQuote.state.kind === 'ready' ? null : !showFullBreakdown ? (
                   <div
                     data-testid="compact-price-summary"
                     className="rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2.5 text-xs tabular-nums"
@@ -974,7 +1034,7 @@ export function ListingDetail({
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="text-sm font-bold text-[#231D1A]">
-                          {fmtAmount(pricing.total, pricing.totalHf)}
+                          {fmtAmount(pricing.total)}
                         </span>
                         <button
                           type="button"
@@ -1018,43 +1078,39 @@ export function ListingDetail({
                       <span>
                         {pricing.nights} {pricing.nights === 1 ? 'night' : 'nights'} (per-day rates)
                       </span>
-                      <span>{fmtAmount(pricing.originalSubtotal, pricing.subtotalHf)}</span>
+                      <span>{fmtAmount(pricing.originalSubtotal)}</span>
                     </div>
 
                     {pricing.discountAmount > 0 && pricing.discountLabel && (
                       <div className="flex justify-between font-semibold text-[#B86B21]">
                         <span>{pricing.discountLabel}</span>
-                        <span>−{fmtAmount(pricing.discountAmount, pricing.discountAmountHf, true)}</span>
+                        <span>−{fmtAmount(pricing.discountAmount)}</span>
                       </div>
                     )}
 
                     <div className="flex justify-between text-[#231D1A]">
                       <span>Cleaning fee</span>
-                      <span>{fmtAmount(pricing.cleaningFee, pricing.cleaningFeeHf)}</span>
+                      <span>{fmtAmount(pricing.cleaningFee)}</span>
                     </div>
 
                     <div
                       data-testid="estimate-stay-price"
                       className="flex items-baseline justify-between border-t border-[#E8E2D9] pt-2 text-sm font-bold text-[#231D1A]"
                     >
-                      <span>Stay price ({showHfPrices ? 'HF estimate' : effectiveFiatCurrency})</span>
+                      <span>Stay price ({pricing.currency})</span>
                       <div className="flex items-baseline gap-1.5">
                         {pricing.discountAmount > 0 && (
                           <span className="text-xs font-medium text-[#6B625C] line-through">
-                            {fmtAmount(pricing.originalTotal, pricing.originalTotalHf, true)}
+                            {fmtAmount(pricing.originalTotal)}
                           </span>
                         )}
-                        <span>{fmtAmount(pricing.total, pricing.totalHf)}</span>
+                        <span>{fmtAmount(pricing.total)}</span>
                       </div>
                     </div>
 
-                    {!showHfPrices && effectiveFiatCurrency !== pricing.currency && (
-                      <p data-testid="charged-in-listing-currency" className="text-[11px] leading-snug text-[#6B625C]">
-                        Priced in {pricing.currency}: this estimate is{' '}
-                        <span className="font-semibold text-[#231D1A]">
-                          {formatMoney(pricing.total, pricing.currency, pricing.currency)}
-                        </span>{' '}
-                        in the listing's currency. The {effectiveFiatCurrency} amounts are converted at today's indicative rate.
+                    {(showHfPrices || effectiveFiatCurrency !== pricing.currency) && (
+                      <p data-testid="charged-in-listing-currency" className="text-[11px] text-[#6B625C]">
+                        Indicative estimate ≈ {converted(pricing.total, pricing.totalHf)}. Priced in {pricing.currency}.
                       </p>
                     )}
 
@@ -1066,11 +1122,11 @@ export function ListingDetail({
                   </div>
                 )}
 
-                <SettlementNotice currency={pricing.currency} escrowAvailable={escrowQuote.me !== null} compact />
+                {escrowQuote.state.kind !== 'ready' && <SettlementNotice currency={pricing.currency} escrowAvailable={escrowQuote.me !== null} compact />}
 
                 <EscrowQuoteSummary state={escrowQuote.state} />
 
-                {/* Checkout Cancellation Summary + Compact 3-Stage Bar */}
+                {escrowQuote.state.kind !== 'ready' && (
                 <div
                   data-testid="checkout-cancellation-summary"
                   className="rounded-xl border border-[#E8E2D9] bg-white p-3 text-xs"
@@ -1107,6 +1163,8 @@ export function ListingDetail({
                   </div>
                 </div>
 
+                )}
+                </>}
                 {error && (
                   <p role="alert" className="text-xs font-semibold text-[#C83E37]">
                     {error}
@@ -1117,7 +1175,7 @@ export function ListingDetail({
                   type="submit"
                   data-testid="request-booking-submit-btn"
                   disabled={
-                    Boolean(bookingDisabledReason) ||
+                    terms.blocked || Boolean(bookingDisabledReason) ||
                     submitting ||
                     !checkInUs ||
                     !checkOutUs ||
@@ -1135,9 +1193,7 @@ export function ListingDetail({
                 </button>
 
                 <p className="text-center text-[11px] leading-relaxed text-[#6B625C]">
-                  {bookingDisabledReason
-                    ? bookingDisabledReason
-                    : 'No double-bookings: your host confirms directly against their live calendar.'}
+                  {bookingDisabledReason ?? 'Check Trips for confirmation before travelling.'}
                 </p>
               </form>
             )}

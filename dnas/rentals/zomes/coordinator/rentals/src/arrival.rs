@@ -525,7 +525,7 @@ pub fn eligibility_of(
             E::PendingRequest,
             "The host has not accepted the booking yet",
         ),
-        AwaitingPayment => (E::AwaitingPayment, "The escrow payment is not locked yet"),
+        AwaitingPayment | PaymentReconciling => (E::AwaitingPayment, "The escrow payment is not locked yet"),
         Synchronising => (
             E::Synchronising,
             "Waiting for the booking's records to arrive",
@@ -535,7 +535,9 @@ pub fn eligibility_of(
         Cancelled | CancellationPending => (E::Cancelled, "The booking was cancelled"),
         Expired => (E::Expired, "The booking expired"),
         Disputed => (E::Disputed, "A dispute is open"),
-        CheckedOut | SettlementPending | Completed => (E::StayEnded, "The stay has ended"),
+        CheckedOut | SettlementPending | Completed | InspectionPending | DepositClaimed | DepositDisputed => {
+            (E::StayEnded, "The stay has ended")
+        }
     };
     EligibilityView {
         eligibility,
