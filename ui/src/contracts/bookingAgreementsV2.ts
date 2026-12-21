@@ -362,6 +362,11 @@ export interface ZomeFunctionsV2 {
    * addressed to my agent key, newest first. Pass one as `OfferRef.Private` to quote/request.
    */
   list_my_private_offers: { input: null; output: { terms: OfferTerms; signature: string; from: string; offer_id: string; received_at: number }[] };
+  /**
+   * Guest: ask the host's device again to run automatic acceptance (e.g. after `PendingHost`
+   * because the request had not reached it yet). The host's conductor decides.
+   */
+  retry_auto_accept: { input: string /* request_hash */; output: RequestBookingV2Output };
   /** Host: auto-accept and deliver due arrival info. Call on every poll while online. */
   process_host_duties: { input: null; output: { accepted: string[]; left_for_host: string[]; arrival_delivered: string[] } };
 }

@@ -421,20 +421,42 @@ pub fn request_booking_v2(input: RequestBookingV2Input) -> ExternResult<RequestB
     let request_hash = record.action_address().clone();
     let (auto_accept, auto_accept_reason) = match mode {
         None | Some(AcceptanceMode::Manual) => (AutoAcceptOutcome::NotOffered, None),
-        Some(_) => {
-            let host = listing_host(&input.listing_hash)?;
-            match call_remote(host, zome_info()?.name, AUTO_ACCEPT_FN.into(), None, request_hash.clone())? {
-                ZomeCallResponse::Ok(io) => {
-                    let r: AutoAcceptResult = io.decode().map_err(|e| wasm_error!(e))?;
-                    (r.outcome, r.reason)
-                }
-                ZomeCallResponse::NetworkError(e) => (
-                    AutoAcceptOutcome::HostOffline,
-                    Some(format!("Automatic acceptance: the host's device is offline ({e}); it runs when the host is back")),
-                ),
-                other => (AutoAcceptOutcome::PendingHost, Some(format!("{other:?}"))),
-            }
+        Some(_) => ask_host_to_auto_accept(&input.listing_hash, &request_hash)?,
+    };
+    Ok(RequestBookingV2Output { request_hash, auto_accept, auto_accept_reason })
+}
+
+/// The guest's conductor asks the host's conductor to run automatic acceptance now.
+fn ask_host_to_auto_accept(listing_hash: &ActionHash, request_hash: &ActionHash) -> ExternResult<(AutoAcceptOutcome, Option<String>)> {
+    let host = listing_host(listing_hash)?;
+    Ok(match call_remote(host, zome_info()?.name, AUTO_ACCEPT_FN.into(), None, request_hash.clone())? {
+        ZomeCallResponse::Ok(io) => {
+            let r: AutoAcceptResult = io.decode().map_err(|e| wasm_error!(e))?;
+            (r.outcome, r.reason)
         }
+        ZomeCallResponse::NetworkError(e) => (
+            AutoAcceptOutcome::HostOffline,
+            Some(format!("Automatic acceptance: the host's device is offline ({e}); it runs when the host is back")),
+        ),
+        other => (AutoAcceptOutcome::PendingHost, Some(format!("{other:?}"))),
+    })
+}
+
+/// Guest: asks the host's conductor again to run automatic acceptance for my pending request
+/// (for example once the request has reached the host). Never accepts anything itself: the host's
+/// conductor checks every condition and writes the acceptance.
+#[hdk_extern]
+pub fn retry_auto_accept(request_hash: ActionHash) -> ExternResult<RequestBookingV2Output> {
+    let me = agent_info()?.agent_initial_pubkey;
+    let record = must_get_record(request_hash.clone(), false)?;
+    if record.action().author() != &me {
+        return Err(guest_error("Only the guest who made the request can ask for automatic acceptance"));
+    }
+    let request: BookingRequest = decode_entry(&record)?;
+    let mode = get_booking_policy(request.listing_hash.clone())?.map(|p| p.policy.acceptance);
+    let (auto_accept, auto_accept_reason) = match mode {
+        None | Some(AcceptanceMode::Manual) => (AutoAcceptOutcome::NotOffered, None),
+        Some(_) => ask_host_to_auto_accept(&request.listing_hash, &request_hash)?,
     };
     Ok(RequestBookingV2Output { request_hash, auto_accept, auto_accept_reason })
 }
@@ -685,7 +707,15 @@ fn auto_acceptable(request: &BookingRequest, now: Timestamp) -> ExternResult<Res
 
 fn try_auto_accept(request_hash: &ActionHash) -> ExternResult<AutoAcceptResult> {
     let me = agent_info()?.agent_initial_pubkey;
-    let record = must_get_record(request_hash.clone(), false)?;
+    // Called remotely right after the guest wrote the request, it may not have reached this
+    // conductor yet: not an error, and never "offline". The duties pass (or the guest's
+    // retry_auto_accept) accepts it once it arrives.
+    let Some(record) = get(request_hash.clone(), crate::get_options(false))? else {
+        return Ok(AutoAcceptResult {
+            outcome: AutoAcceptOutcome::PendingHost,
+            reason: Some("The request has not reached the host's device yet; it is accepted automatically as soon as it does (within a minute while the host is online)".into()),
+        });
+    };
     let request: BookingRequest = decode_entry(&record)?;
     if listing_host(&request.listing_hash)? != me {
         return Ok(AutoAcceptResult { outcome: AutoAcceptOutcome::Refused, reason: Some("Not this host's listing".into()) });
