@@ -35,7 +35,6 @@ export interface HolochainExtension {
   installApp(request: { bundle: Uint8Array; installedAppId: string }): Promise<unknown>;
   callZome(request: { zome_name: string; fn_name: string; payload: unknown }): Promise<unknown>;
   configureNetwork(config: { linkerUrl: string }): Promise<unknown>;
-  getNetworkStatus(): Promise<{ linkerUrl?: string | null; hasSession?: boolean }>;
   getConnectionStatus(): Promise<ConnectionStatus>;
   onConnectionChange(callback: (status: ConnectionStatus) => void): () => void;
 }
@@ -135,22 +134,19 @@ async function install(hwc: HolochainExtension, deployment: Deployment): Promise
   throw new Error('Installing the app took too long. Try again.');
 }
 
-async function sessionReady(hwc: HolochainExtension, gateway: string): Promise<boolean> {
-  const [connection, network] = await Promise.all([hwc.getConnectionStatus(), hwc.getNetworkStatus()]);
-  return (
-    connection.linkerUrl === gateway &&
-    network.linkerUrl === gateway &&
-    connection.authenticated &&
-    connection.wsHealthy &&
-    !!network.hasSession
-  );
+/**
+ * Only gateways that restrict access issue a session token, so HWC's `hasSession` stays false on
+ * an open one. `authenticated` covers both: a restricted gateway withholds it until admission.
+ */
+function sessionReady(status: ConnectionStatus, gateway: string): boolean {
+  return status.linkerUrl === gateway && status.authenticated && status.wsHealthy;
 }
 
 async function openSession(hwc: HolochainExtension, gateway: string) {
-  if (await sessionReady(hwc, gateway)) return;
+  if (sessionReady(await hwc.getConnectionStatus(), gateway)) return;
   await hwc.configureNetwork({ linkerUrl: gateway });
   for (let attempt = 0; attempt < 40; attempt++) {
-    if (await sessionReady(hwc, gateway)) return;
+    if (sessionReady(await hwc.getConnectionStatus(), gateway)) return;
     await delay(350);
   }
   const { httpHealthy, wsHealthy } = await hwc.getConnectionStatus();
@@ -207,7 +203,7 @@ export async function connectBrowserConductor(
     watch(onChange) {
       onChange(true);
       hwc.onConnectionChange((status) =>
-        onChange(status.linkerUrl === gateway && status.authenticated && status.wsHealthy),
+        onChange(sessionReady(status, gateway)),
       );
       // Phones suspend background tabs and drop the gateway socket, so check again on return.
       document.addEventListener('visibilitychange', () => {
