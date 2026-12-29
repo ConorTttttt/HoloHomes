@@ -202,7 +202,7 @@ async function openApp(context: BrowserContext): Promise<Page> {
   await page.goto('/');
   await expect(page.getByRole('banner')).toBeVisible({ timeout: 20_000 });
   const skip = page.getByRole('button', { name: 'Skip welcome guide' });
-  if (await skip.isVisible({ timeout: 4000 }).catch(() => false)) {
+  if (await skip.waitFor({ timeout: 4000 }).then(() => true, () => false)) {
     await skip.click();
   }
   return page;
@@ -552,7 +552,7 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
 
         await p2.reload();
         const skip2 = p2.getByRole('button', { name: 'Skip welcome guide' });
-        if (await skip2.isVisible({ timeout: 3000 }).catch(() => false)) {
+        if (await skip2.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
           await skip2.click();
         }
 
