@@ -74,6 +74,14 @@ async function openNewListingWizard(page: Page) {
 
 /** The Hosting view, from the header on a desktop or the bottom bar on a phone. */
 async function openHosting(page: Page) {
+  // On a phone an open listing takes the bottom bar's place, so leave the listing first.
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    const back = page.getByRole('button', { name: 'Back to Explore' });
+    if (await back.isVisible()) {
+      await back.click();
+      await expect(back).toBeHidden();
+    }
+  }
   const mobileHost = page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Host' });
   if (await mobileHost.isVisible().catch(() => false)) await mobileHost.click();
   else await navigateView(page, 'Hosting');

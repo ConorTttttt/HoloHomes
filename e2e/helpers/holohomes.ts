@@ -104,6 +104,12 @@ export async function navigateView(
 ): Promise<void> {
   const banner = page.getByRole('banner');
   if (view === 'Account') {
+    // A phone has no Account button in its header: it is a tab in the bottom bar.
+    const tab = page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Account' });
+    if (await tab.isVisible()) {
+      await tab.click();
+      return;
+    }
     await banner.getByRole('button', { name: /Account/i }).click();
     return;
   }

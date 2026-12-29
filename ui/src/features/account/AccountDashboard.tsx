@@ -253,7 +253,7 @@ export function AccountDashboard({
             onClick: onOpenHosting,
           },
           {
-            label: diagnostics?.canResumeOnboarding ? 'Finish setting up' : 'Welcome guide',
+            label: diagnostics?.canResumeOnboarding ? 'Resume setup wizard' : 'Reopen welcome guide',
             detail: '',
             Icon: Sparkles,
             onClick: onReopenOnboarding,
