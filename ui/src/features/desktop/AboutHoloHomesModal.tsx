@@ -12,12 +12,12 @@ export function AboutHoloHomesModal({ open, info, onClose }: AboutHoloHomesModal
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="about-holohomes-title"
     >
-      <div className="w-full max-w-md rounded-3xl border border-[#E8E2D9] bg-white p-6 shadow-xl space-y-4 text-[#231D1A]">
+      <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-xl space-y-4 text-[#231D1A]">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A5718]">

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { List, Map as MapIcon } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpDown, List, Map as MapIcon } from 'lucide-react';
 import {
   MockHolochainAdapter,
   createHoloHomesAdapter,
@@ -35,8 +35,10 @@ import {
   sortMatches,
   type DateSearchConfig,
   type OpenWindowMatch,
+  SORT_OPTIONS,
   type SortOption,
 } from './lib/pricing';
+import { useAppHistory } from './lib/useAppHistory';
 import { reverseGeocode, type Place } from './lib/geocode';
 import { Header, type AppView } from './components/Header';
 import { SearchBar } from './components/SearchBar';
@@ -58,7 +60,6 @@ import { clearConversationStore } from './lib/messaging/conversationStore';
 import { noticeToasts, totalUnread, unreadByBooking } from './lib/messaging/notices';
 // Hosting is a separate mode: its dashboard (wizard, pricing manager) loads on first use.
 const HostDashboard = lazy(() => import('./components/HostDashboard').then((m) => ({ default: m.HostDashboard })));
-import { IdentityDrawer } from './components/IdentityDrawer';
 import { Footer } from './components/Footer';
 import { WalletPage } from './features/wallet/WalletPage';
 import { notifyWalletMutation } from './features/wallet/walletEvents';
@@ -107,6 +108,15 @@ const DEFAULT_FILTERS: ExploreFilterState = {
   amenities: [],
   verifiedHostsOnly: false,
   acceptsHoloFuelOnly: false,
+};
+
+/** Where in the app somebody is: one step of the back button. */
+type AppPlace = {
+  view: AppView;
+  map: boolean;
+  listing: ActionHash | null;
+  preview: boolean;
+  returnView: AppView | null;
 };
 
 type ToastItem = { id: number; text: string; isError: boolean };
@@ -177,7 +187,6 @@ export default function App() {
   const [allListingsLookup, setAllListingsLookup] = useState<Record<ActionHash, Listing>>({});
   const [allMatchesByHash, setAllMatchesByHash] = useState<Record<ActionHash, ListingMatch>>({});
   const [myIdentityLinks, setMyIdentityLinks] = useState<IdentityLink[]>([]);
-  const [identityDrawerOpen, setIdentityDrawerOpen] = useState(false);
   const [onboardingPrefs, setOnboardingPrefs] = useState<OnboardingPreferences>(() =>
     defaultOnboardingPreferences(),
   );
@@ -1072,10 +1081,67 @@ export default function App() {
       } else {
         setExternalDetailMatch(null);
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [adapter, searchOutput, myListings],
   );
+
+  // The phone's back button walks back through the app; an open sheet closes first.
+  const { goBack } = useAppHistory<AppPlace>(
+    {
+      view: activeView,
+      map: mobileMapOpen,
+      listing: selectedListingHash,
+      preview: detailPreviewMode,
+      returnView: detailReturnView,
+    },
+    (place) => {
+      if (place.listing) {
+        void loadAndOpenListing(place.listing, {
+          previewMode: place.preview,
+          returnView: place.returnView ?? 'explore',
+        });
+        return;
+      }
+      setSelectedListingHash(null);
+      setDetailPrefillWindow(null);
+      setDetailPreviewMode(false);
+      setDetailReturnView(null);
+      setMobileMapOpen(place.map);
+      setActiveView(place.view);
+    },
+    () => {
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"], dialog[open]');
+      if (dialogs.length === 0) return false;
+      if (filtersOpen) setFiltersOpen(false);
+      else if (saveModalListingHash) setSaveModalListingHash(null);
+      else if (compareModalOpen) setCompareModalOpen(false);
+      else if (openConversation) setOpenConversation(null);
+      else {
+        const top = dialogs[dialogs.length - 1];
+        const close = top.querySelector<HTMLButtonElement>('button[aria-label^="Close"]');
+        if (close) close.click();
+        else top.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      }
+      return true;
+    },
+  );
+
+  // Every screen opens at its top, and the results list is where the guest left it.
+  const exploreScroll = useRef(0);
+  const screenKey = `${activeView}:${selectedListingHash ?? ''}`;
+  const onResults = screenKey === 'explore:';
+  // A layout effect, so it stops listening before the next screen's scroll to the top.
+  useLayoutEffect(() => {
+    if (!onResults) return;
+    const remember = () => {
+      exploreScroll.current = window.scrollY;
+    };
+    window.addEventListener('scroll', remember, { passive: true });
+    return () => window.removeEventListener('scroll', remember);
+  }, [onResults]);
+  useLayoutEffect(() => {
+    window.scrollTo(0, onResults ? exploreScroll.current : 0);
+  }, [screenKey, onResults]);
 
   const openListingDetail = useCallback(
     (hash: ActionHash, prefillWindow?: OpenWindowMatch | null) => {
@@ -1457,8 +1523,8 @@ export default function App() {
 
   return (
     <div
-      className={`flex min-h-screen flex-col bg-[#FAF9F6] text-[#231D1A] pb-14 md:pb-0 ${
-        showCompareBar ? 'pb-24 md:pb-16' : ''
+      className={`flex min-h-dvh flex-col bg-[#FAF9F6] text-[#231D1A] md:pb-0 ${
+        showCompareBar ? 'pb-[calc(var(--tabbar)+72px)] md:pb-16' : 'pb-[var(--tabbar)]'
       }`}
     >
       <Header
@@ -1474,7 +1540,6 @@ export default function App() {
           }
         }}
         identityLinks={myIdentityLinks}
-        onOpenIdentity={() => setIdentityDrawerOpen(true)}
         currency={currency}
         onChangeCurrency={handleChangeCurrency}
         savedCount={savedHashes.length}
@@ -1482,16 +1547,30 @@ export default function App() {
         tripsUnreadCount={tripsUnreadCount}
         hostUnreadCount={attention.length}
         messagesUnreadCount={messagesUnreadCount}
+        immersive={
+          activeView !== 'explore' ? 'none' : selectedDetailMatch ? 'listing' : mobileMapOpen ? 'map' : 'none'
+        }
+        onBack={() => {
+          if (!goBack()) setActiveView('explore');
+        }}
       />
 
-      <div className="bg-[#F4EDE4] py-1 text-center text-xs text-[#604B37]">
+      <div
+        className={`bg-[#F4EDE4] py-1 text-center text-[11px] text-[#604B37] md:block md:text-xs ${
+          activeView === 'explore' && (selectedDetailMatch || mobileMapOpen) ? 'hidden' : ''
+        }`}
+      >
         Test network · HHT credits have no monetary value
       </div>
 
       {/* EXPLORE VIEW */}
       {activeView === 'explore' && !selectedDetailMatch && (
         <main className="flex flex-1 flex-col">
+          {/* On a phone, search and categories stay in reach while the list scrolls. */}
+          <div className="sticky top-0 z-30 border-b border-[#E8E2D9] bg-[#FAF9F6] pt-[var(--safe-top)] md:contents">
           <SearchBar
+            activeFilterCount={activeFilterCount}
+            onOpenFilters={() => setFiltersOpen(true)}
             destinationLabel={destinationLabel}
             center={center}
             radiusKm={radiusKm}
@@ -1514,9 +1593,14 @@ export default function App() {
             sortBy={sortBy}
             onChangeSort={setSortBy}
           />
+          </div>
 
           {/* Split-Screen (Grid + Sticky Map) OR List-Only / Mobile Full-Screen Map */}
-          <div className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-4 pb-28 sm:px-6 md:py-5 md:pb-8 lg:px-8">
+          <div
+            className={`mx-auto w-full max-w-[1600px] flex-1 sm:px-6 md:px-6 md:py-5 md:pb-8 lg:px-8 ${
+              mobileMapOpen ? '' : 'px-4 py-4 pb-20'
+            }`}
+          >
             <div
               className={
                 viewMode === 'split'
@@ -1526,17 +1610,38 @@ export default function App() {
             >
               {/* Left / Primary: Listings Grid (hidden on mobile when mobileMapOpen is active) */}
               <div className={`w-full min-w-0 ${mobileMapOpen ? 'hidden lg:block' : 'block'}`}>
-                <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
+                <div className="mb-4 flex items-start justify-between gap-3 md:flex-wrap md:items-baseline md:gap-2">
+                  <div className="min-w-0">
                     <h1 className="font-editorial text-xl font-semibold text-[#231D1A] sm:text-2xl">
                       Stays near {destinationLabel.split(',')[0]}
                     </h1>
                     <p className="mt-0.5 text-xs text-[#6B625C] tabular-nums">
                       {filteredMatches.length}{' '}
                       {filteredMatches.length === 1 ? 'property' : 'properties'} within {radiusKm} km
-                      · Prices are stay prices (nights and cleaning); test-network stays are paid in HHT test credits
+                      <span className="md:hidden"> · prices include cleaning</span>
+                      <span className="hidden md:inline">
+                        {' '}· Prices are stay prices (nights and cleaning); test-network stays are paid in HHT test credits
+                      </span>
                     </p>
                   </div>
+                  <label className="relative shrink-0 md:hidden">
+                    <span className="sr-only">Sort stays</span>
+                    <ArrowUpDown
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6B625C]"
+                      aria-hidden="true"
+                    />
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as SortOption)}
+                      className="h-10 max-w-[9.5rem] appearance-none truncate rounded-full border border-[#E8E2D9] bg-white pl-9 pr-4 font-semibold !text-[13px] text-[#231D1A]"
+                    >
+                      {SORT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {radiusKm < 500 && filteredMatches.length < 3 && (
                     <button
                       type="button"
@@ -1647,8 +1752,8 @@ export default function App() {
                   className={
                     mobileMapOpen
                       ? viewMode === 'split'
-                        ? 'block h-[calc(100dvh-310px)] min-h-[360px] lg:sticky lg:top-[84px] lg:h-[calc(100vh-236px)] lg:min-h-[520px] lg:max-h-[760px]'
-                        : 'block h-[calc(100dvh-310px)] min-h-[360px] lg:hidden'
+                        ? 'block h-[calc(100dvh-var(--tabbar)-var(--safe-top)-133px)] md:h-[calc(100dvh-310px)] md:min-h-[360px] lg:sticky lg:top-[84px] lg:h-[calc(100vh-236px)] lg:min-h-[520px] lg:max-h-[760px]'
+                        : 'block h-[calc(100dvh-var(--tabbar)-var(--safe-top)-133px)] md:h-[calc(100dvh-310px)] md:min-h-[360px] lg:hidden'
                       : 'hidden lg:block lg:sticky lg:top-[84px] lg:h-[calc(100vh-236px)] lg:min-h-[520px] lg:max-h-[760px]'
                   }
                 >
@@ -1689,8 +1794,10 @@ export default function App() {
             type="button"
             data-testid="mobile-map-toggle"
             onClick={() => setMobileMapOpen((prev) => !prev)}
-            className={`fixed left-1/2 z-30 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#2B2320] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_24px_rgba(35,29,26,0.28)] transition-transform hover:bg-[#1A1513] active:scale-95 cursor-pointer lg:hidden ${
-              showCompareBar ? 'bottom-[138px]' : 'bottom-[74px]'
+            className={`fixed left-1/2 z-30 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#2B2320] px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_24px_rgba(35,29,26,0.28)] transition-transform hover:bg-[#1A1513] active:scale-95 cursor-pointer lg:hidden ${
+              showCompareBar
+                ? 'bottom-[calc(var(--tabbar)+86px)] md:bottom-[90px]'
+                : 'bottom-[calc(var(--tabbar)+16px)] md:bottom-6'
             }`}
           >
             {mobileMapOpen ? (
@@ -1747,6 +1854,7 @@ export default function App() {
             initialGuests={minGuests}
             previewMode={detailPreviewMode}
             onBack={() => {
+              if (goBack()) return;
               const targetView = detailReturnView ?? 'explore';
               setSelectedListingHash(null);
               setDetailPrefillWindow(null);
@@ -1859,6 +1967,7 @@ export default function App() {
       {activeView === 'messages' && (
         <main className="flex-1">
           <MessagesInbox
+            photosByHash={photosByHash}
             conversations={conversations}
             loading={!conversationsLoaded}
             error={conversationsError}
@@ -1962,6 +2071,7 @@ export default function App() {
             }
             onOpenWallet={() => setActiveView('wallet')}
             onOpenTrips={() => setActiveView('trips')}
+            onOpenSaved={() => setActiveView('saved')}
             onOpenHosting={() => setActiveView('host')}
             onLinkIdentity={async () => {
               await adapter.simulateFlowstaVaultLink();
@@ -2075,60 +2185,6 @@ export default function App() {
         }}
       />
 
-      <IdentityDrawer
-        open={identityDrawerOpen}
-        myAgent={adapter.myAgent}
-        identityLinks={myIdentityLinks}
-        latencyMs={latencyMs}
-        drawIndexCells={drawIndexCells}
-        onClose={() => setIdentityDrawerOpen(false)}
-        onSimulateVaultLink={async () => {
-          await adapter.simulateFlowstaVaultLink();
-          await refreshAll();
-          showToast('Flowsta identity linked.');
-        }}
-        onRevokeLink={async (attestationHash) => {
-          await adapter.revokeLink(attestationHash);
-          await refreshAll();
-          showToast('Flowsta identity unlinked.');
-        }}
-        onToggleLatency={() => {
-          const next = latencyMs === 0 ? 500 : 0;
-          adapter.setSimulatedLatencyMs(next);
-          setLatencyMs(next);
-          showToast(`Simulated network latency set to ${next}ms.`);
-        }}
-        onToggleDrawIndexCells={() => {
-          setDrawIndexCells((prev) => !prev);
-          if (activeView !== 'explore' || selectedListingHash) {
-            setSelectedListingHash(null);
-            setActiveView('explore');
-          }
-          setViewMode('split');
-        }}
-        onResetDemo={() => {
-          adapter.resetDemoState();
-          setSelectedCategory('All');
-          setFilters(DEFAULT_FILTERS);
-          setDrawIndexCells(false);
-          setCenter(DEFAULT_CENTER);
-          setDestinationLabel(DEFAULT_DESTINATION);
-          setRadiusKm(15);
-          setDateConfig(DEFAULT_DATE_SEARCH_CONFIG);
-          setMinGuests(1);
-          setSortBy('recommended');
-          setSelectedListingHash(null);
-          setDetailPrefillWindow(null);
-          setMobileMapOpen(false);
-          setCurrency('GBP');
-          setCompareHashes([]);
-          setCompareModalOpen(false);
-          void adapter.getSavedTripLists().then(setSavedTripLists);
-          refreshAll();
-          showToast('Reset demo stays to initial 14 European homes.');
-        }}
-      />
-
       <OnboardingModal
         open={onboardingOpen}
         initialStep={onboardingProgress.interrupted ? onboardingProgress.currentStep : 1}
@@ -2164,8 +2220,10 @@ export default function App() {
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className={`fixed right-4 z-50 flex max-w-sm flex-col gap-2 ${
-            showCompareBar ? 'bottom-36 md:bottom-20' : 'bottom-20 md:bottom-5'
+          className={`fixed inset-x-4 z-[80] flex flex-col sm:left-auto sm:max-w-sm gap-2 ${
+            showCompareBar
+              ? 'bottom-[calc(var(--tabbar)+84px)] md:bottom-20'
+              : 'bottom-[calc(var(--tabbar)+16px)] md:bottom-5'
           }`}
         >
           {toasts.map((t) => (

@@ -4,6 +4,8 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
+  Heart,
   ChevronUp,
   Compass,
   Copy,
@@ -51,6 +53,7 @@ export interface AccountDashboardProps {
   onReopenOnboarding: () => void;
   onOpenWallet: () => void;
   onOpenTrips: () => void;
+  onOpenSaved: () => void;
   onOpenHosting: () => void;
   onLinkIdentity: () => Promise<void>;
   onRevokeLink: (attestationHash: string) => Promise<void>;
@@ -82,6 +85,7 @@ export function AccountDashboard({
   onReopenOnboarding,
   onOpenWallet,
   onOpenTrips,
+  onOpenSaved,
   onOpenHosting,
   onLinkIdentity,
   onRevokeLink,
@@ -125,7 +129,7 @@ export function AccountDashboard({
   const primaryDisplayName =
     vaultDisplayName ||
     hostNameFromListing ||
-    (myListings.length > 0 ? 'HoloHomes Host & Traveller' : 'HoloHomes Member');
+    (myListings.length > 0 ? 'Host and traveller' : 'Traveller');
 
   const handleCopyAgent = async () => {
     if (!myAgent) return;
@@ -165,16 +169,16 @@ export function AccountDashboard({
   const walletConnected = walletSnapshot?.status === 'connected';
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <div className="mx-auto w-full max-w-5xl space-y-5 px-4 pb-6 pt-2 sm:px-6 md:space-y-6 md:py-8 lg:px-8">
       {/* Header / Personal Profile Summary */}
       <section
         aria-labelledby="account-profile-heading"
-        className="rounded-3xl border border-[#E8E2D9] bg-white p-5 sm:p-6 space-y-5"
+        className="rounded-2xl border border-[#E8E2D9] bg-white p-4 sm:p-6 md:rounded-3xl"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4 min-w-0">
             <div
-              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full ${
                 isVerified ? 'bg-[#E7F4ED] text-[#1F6E4A]' : 'bg-[#F4EDE4] text-[#2B2320]'
               }`}
             >
@@ -185,10 +189,10 @@ export function AccountDashboard({
               )}
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h1
                   id="account-profile-heading"
-                  className="font-editorial text-2xl font-semibold text-[#231D1A] break-words"
+                  className="font-editorial text-xl font-semibold text-[#231D1A] break-words md:text-2xl"
                 >
                   {primaryDisplayName}
                 </h1>
@@ -199,11 +203,11 @@ export function AccountDashboard({
                       : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#6B625C]'
                   }`}
                 >
-                  {isVerified ? 'Verified identity' : 'Unverified profile'}
+                  {isVerified ? 'Verified identity' : 'Not verified yet'}
                 </span>
               </div>
               <p className="mt-1 text-xs text-[#6B625C]">
-                Personal account · {upcomingTripsCount} active{' '}
+                {upcomingTripsCount} active{' '}
                 {upcomingTripsCount === 1 ? 'trip' : 'trips'} · {myListings.length} hosted{' '}
                 {myListings.length === 1 ? 'listing' : 'listings'} · {savedCount} saved
               </p>
@@ -213,83 +217,64 @@ export function AccountDashboard({
           <button
             type="button"
             onClick={onReopenOnboarding}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
+            className="hidden min-h-10 items-center md:inline-flex gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#B86B21]" aria-hidden="true" />
             <span>{diagnostics?.canResumeOnboarding ? 'Resume setup wizard' : 'Reopen welcome guide'}</span>
           </button>
         </div>
-
-        {diagnostics && (
-          <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6]/70 p-3 text-xs sm:grid-cols-3">
-            <div>
-              <span className="text-[#6B625C]">Participant: </span>
-              <span className="font-semibold text-[#231D1A]">{diagnostics.identityLabel}</span>
-            </div>
-            <div>
-              <span className="text-[#6B625C]">Community: </span>
-              <span className="font-semibold text-[#231D1A]">{diagnostics.communityLabel}</span>
-            </div>
-            <div>
-              <span className="text-[#6B625C]">Wallet: </span>
-              <span className="font-semibold text-[#231D1A]">{diagnostics.walletLabel}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Optional technical details */}
-        <div className="border-t border-[#E8E2D9] pt-3">
-          <button
-            type="button"
-            onClick={() => setTechDetailsOpen(o => !o)}
-            aria-expanded={techDetailsOpen}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6B625C] hover:text-[#231D1A] cursor-pointer"
-          >
-            <span>Technical identifiers</span>
-            {techDetailsOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-
-          {techDetailsOpen && (
-            <div className="mt-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 text-xs space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[#6B625C]">Holochain agent public key</span>
-                <button
-                  type="button"
-                  onClick={handleCopyAgent}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
-                >
-                  {copiedAgent ? (
-                    <>
-                      <Check className="h-3 w-3 text-[#1F6E4A]" aria-hidden="true" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3 w-3" aria-hidden="true" />
-                      <span>Copy key</span>
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="break-all font-mono text-[11px] text-[#231D1A]">
-                {myAgent || 'Unavailable'}
-              </p>
-              {identityLinks[0] && (
-                <p className="break-all font-mono text-[11px] text-[#6B625C]">
-                  Attestation: {identityLinks[0].action_hash}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
       </section>
 
+      {/* Phone menu: one tap to everything that has no tab of its own */}
+      <nav aria-label="Account" className="divide-y divide-[#F0EAE1] rounded-2xl border border-[#E8E2D9] bg-white px-4 md:hidden">
+        {[
+          {
+            label: 'Wallet',
+            detail: walletLoading ? 'Checking…' : walletConnected ? 'Connected' : 'Not connected',
+            Icon: Wallet,
+            onClick: onOpenWallet,
+          },
+          { label: 'Saved stays', detail: String(savedCount), Icon: Heart, onClick: onOpenSaved },
+          {
+            label: 'Trips',
+            detail: upcomingTripsCount > 0 ? `${upcomingTripsCount} active` : '',
+            Icon: Luggage,
+            onClick: onOpenTrips,
+          },
+          {
+            label: 'Hosting',
+            detail:
+              pendingHostCount > 0
+                ? `${pendingHostCount} to answer`
+                : myListings.length > 0
+                  ? `${myListings.length} ${myListings.length === 1 ? 'home' : 'homes'}`
+                  : 'List your home',
+            Icon: Home,
+            onClick: onOpenHosting,
+          },
+          {
+            label: diagnostics?.canResumeOnboarding ? 'Finish setting up' : 'Welcome guide',
+            detail: '',
+            Icon: Sparkles,
+            onClick: onReopenOnboarding,
+          },
+        ].map(({ label, detail, Icon, onClick }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={onClick}
+            className="flex min-h-14 w-full items-center gap-3.5 text-left cursor-pointer"
+          >
+            <Icon className="h-5 w-5 shrink-0 text-[#231D1A]" strokeWidth={1.8} aria-hidden="true" />
+            <span className="flex-1 text-sm font-medium text-[#231D1A]">{label}</span>
+            <span className="text-xs text-[#6B625C] tabular-nums">{detail}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[#B8AFA6]" aria-hidden="true" />
+          </button>
+        ))}
+      </nav>
+
       {/* Main Grid: Wallet, Trips, Hosting */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="hidden gap-4 md:grid md:grid-cols-3">
         {/* Wallet Entry Point */}
         <article className="flex flex-col justify-between rounded-2xl border border-[#E8E2D9] bg-white p-5 space-y-4">
           <div className="space-y-2">
@@ -443,15 +428,14 @@ export function AccountDashboard({
                   <span>Linked</span>
                 </>
               ) : (
-                <span>Unlinked</span>
+                <span>Not linked</span>
               )}
             </span>
           </div>
 
           <p className="text-xs leading-relaxed text-[#6B625C]">
-            Your HoloHomes &amp; Travel Wallet identity is stored locally in your Holochain keystore.
-            Linking a Flowsta Vault identity is separate and optional—it adds cryptographic continuity
-            to your guest reviews and host profile without replacing your app identity or performing KYC.
+            Your account lives on this device. Linking Flowsta is optional: it shows other people that your
+            reviews and listings come from the same verified person.
           </p>
 
           {!isVerified ? (
@@ -487,7 +471,7 @@ export function AccountDashboard({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C5E5D4] bg-[#F3FAF6] px-3 py-2 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-[#1F6E4A]">Active Flowsta attestation</div>
+                    <div className="font-semibold text-[#1F6E4A]">Flowsta identity linked</div>
                     <div className="truncate font-mono text-[11px] text-[#6B625C]">
                       {link.linked_agent}
                     </div>
@@ -526,14 +510,14 @@ export function AccountDashboard({
               Preferences
             </h2>
             <p className="mt-0.5 text-xs text-[#6B625C]">
-              Personalise your display currency and primary HoloHomes mode.
+              Choose what you use HoloHomes for and how prices are shown.
             </p>
           </div>
 
           <div className="space-y-3">
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#6B625C]">
-                Experience focus
+                I use HoloHomes for
               </span>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {(
@@ -585,6 +569,76 @@ export function AccountDashboard({
           </div>
         </section>
       </div>
+
+      {/* Connection and technical details */}
+      <section aria-label="Connection details" className="space-y-4 rounded-2xl border border-[#E8E2D9] bg-white p-4 sm:p-5">
+        {diagnostics && (
+          <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6]/70 p-3 text-xs sm:grid-cols-3">
+            <div>
+              <span className="text-[#6B625C]">Participant: </span>
+              <span className="font-semibold text-[#231D1A]">{diagnostics.identityLabel}</span>
+            </div>
+            <div>
+              <span className="text-[#6B625C]">Community: </span>
+              <span className="font-semibold text-[#231D1A]">{diagnostics.communityLabel}</span>
+            </div>
+            <div>
+              <span className="text-[#6B625C]">Wallet: </span>
+              <span className="font-semibold text-[#231D1A]">{diagnostics.walletLabel}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Optional technical details */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setTechDetailsOpen(o => !o)}
+            aria-expanded={techDetailsOpen}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6B625C] hover:text-[#231D1A] cursor-pointer"
+          >
+            <span>Technical identifiers</span>
+            {techDetailsOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          {techDetailsOpen && (
+            <div className="mt-3 rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[#6B625C]">Holochain agent public key</span>
+                <button
+                  type="button"
+                  onClick={handleCopyAgent}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E8E2D9] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
+                >
+                  {copiedAgent ? (
+                    <>
+                      <Check className="h-3 w-3 text-[#1F6E4A]" aria-hidden="true" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      <span>Copy key</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="break-all font-mono text-[11px] text-[#231D1A]">
+                {myAgent || 'Unavailable'}
+              </p>
+              {identityLinks[0] && (
+                <p className="break-all font-mono text-[11px] text-[#6B625C]">
+                  Attestation: {identityLinks[0].action_hash}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
 
       {desktopBridge && (
         <DesktopSettingsSection

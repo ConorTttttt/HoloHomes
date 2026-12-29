@@ -106,7 +106,7 @@ export function ConnectionDiagnosticsPanel({
             Connection status
           </h2>
           <p className="mt-0.5 text-xs text-[#6B625C]">
-            Separated health of your HoloHomes node, identity, test community, Travel Wallet, and optional services.
+            Your connection, identity, test community and wallet.
           </p>
         </div>
 
@@ -145,7 +145,7 @@ export function ConnectionDiagnosticsPanel({
         <span>{diagnostics.readiness.summary}</span>
       </div>
 
-      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+      <div className={`grid-cols-1 gap-2.5 md:grid md:grid-cols-2 ${detailsOpen ? 'grid' : 'hidden'}`}>
         <StatusRow
           label="HoloHomes connection"
           value={diagnostics.holohomesLabel}

@@ -2,7 +2,7 @@ import { GuestTerms, useGuestTerms } from '../features/booking/GuestTerms';
 import { feedback, type Agreements } from '../features/booking/agreements';
 import type {RequestBookingV2Output} from '../contracts/bookingAgreementsV2';
 import { orders, visibleReviews, type ReviewOrder } from '../lib/reviews';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -158,6 +158,26 @@ export function ListingDetail({
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
   const [breakdownExpanded, setBreakdownExpanded] = useState(false);
 
+  // Once the photos have scrolled away, the phone's floating buttons become a title bar.
+  const [pastPhotos, setPastPhotos] = useState(false);
+  useEffect(() => {
+    const update = () => setPastPhotos(window.scrollY > 260);
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+
+  // The phone's booking bar leads to the booking card, and leaves once the card is on screen.
+  const bookingRef = useRef<HTMLElement>(null);
+  const [bookingInView, setBookingInView] = useState(false);
+  useEffect(() => {
+    if (!bookingRef.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setBookingInView(entry.isIntersecting), {
+      rootMargin: '0px 0px -80px 0px',
+    });
+    observer.observe(bookingRef.current);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     setCheckInUs(initialCheckInUs);
     setCheckOutUs(initialCheckOutUs);
@@ -304,13 +324,17 @@ export function ListingDetail({
   const baseNightlyPrice = extras?.nightly_price ?? 110;
 
   return (
-    <div className="mx-auto max-w-[1240px] px-4 py-6 pb-24 sm:px-6 lg:px-8">
+    <div
+      className={`mx-auto flex max-w-[1240px] flex-col px-4 pb-28 sm:px-6 md:block md:py-6 md:pb-24 lg:px-8 ${
+        previewMode || isListingHidden ? 'pt-[calc(var(--safe-top)+72px)]' : ''
+      }`}
+    >
       {/* Host Preview as Guest Banner */}
       {previewMode && (
         <div
           role="status"
           data-testid="guest-preview-banner"
-          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B86B21]/45 bg-[#F4EDE4] px-4 py-3.5 text-xs text-[#231D1A]"
+          className="order-first mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B86B21]/45 bg-[#F4EDE4] px-4 py-3.5 text-xs text-[#231D1A]"
         >
           <div className="flex items-start gap-2.5">
             <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
@@ -347,7 +371,7 @@ export function ListingDetail({
         <div
           role="status"
           data-testid="listing-unavailable-banner"
-          className="mb-5 flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/60 bg-[#FFFBEB] px-4 py-3 text-xs text-[#78350F]"
+          className="order-first mb-5 flex items-start gap-2.5 rounded-2xl border border-[#F59E0B]/60 bg-[#FFFBEB] px-4 py-3 text-xs text-[#78350F]"
         >
           <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" aria-hidden="true" />
           <span>
@@ -358,36 +382,46 @@ export function ListingDetail({
       )}
 
       {/* Top breadcrumb / back bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div
+        className={`pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-3 px-4 pb-2 pt-[calc(var(--safe-top)+8px)] transition-colors md:pointer-events-auto md:static md:mb-5 md:flex-wrap md:border-0 md:bg-transparent md:p-0 ${
+          pastPhotos ? 'border-b border-[#E8E2D9] bg-[#FAF9F6] max-md:[&>button]:shadow-none' : ''
+        }`}
+      >
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-sm font-medium text-[#231D1A] transition-colors hover:bg-[#F4EDE4] cursor-pointer"
+          className="pointer-events-auto inline-flex h-11 w-11 items-center justify-center gap-2 rounded-full border shadow-md md:h-auto md:w-auto md:rounded-xl md:shadow-none border-[#E8E2D9] bg-white text-sm font-medium text-[#231D1A] transition-colors hover:bg-[#F4EDE4] md:px-3.5 md:py-2 cursor-pointer"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          <span>{previewMode ? 'Back to Host Dashboard' : 'Back to Explore'}</span>
+          <ArrowLeft className="h-5 w-5 md:h-4 md:w-4" aria-hidden="true" />
+          <span className="sr-only md:not-sr-only">{previewMode ? 'Back to Host Dashboard' : 'Back to Explore'}</span>
         </button>
+
+        {pastPhotos && (
+          <span aria-hidden="true" className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-[#231D1A] md:hidden">
+            {match.listing.title}
+          </span>
+        )}
 
         <button
           type="button"
           onClick={() => onToggleSave(match.listing_hash)}
           aria-pressed={isSaved}
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+          className={`pointer-events-auto inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-full border text-xs font-semibold shadow-md transition-colors md:h-auto md:w-auto md:rounded-xl md:px-3.5 md:py-2 md:shadow-none cursor-pointer ${
             isSaved
-              ? 'border-[#B86B21]/35 bg-[#F4EDE4] text-[#B86B21]'
+              ? 'border-[#B86B21]/35 bg-white md:bg-[#F4EDE4] text-[#B86B21]'
               : 'border-[#E8E2D9] bg-white text-[#231D1A] hover:bg-[#F4EDE4]'
           }`}
         >
           <Heart
-            className={`h-4 w-4 ${isSaved ? 'fill-[#B86B21] text-[#B86B21]' : ''}`}
+            className={`h-5 w-5 md:h-4 md:w-4 ${isSaved ? 'fill-[#B86B21] text-[#B86B21]' : ''}`}
             aria-hidden="true"
           />
-          <span>{isSaved ? 'Saved to trip list' : 'Save to list'}</span>
+          <span className="sr-only md:not-sr-only">{isSaved ? 'Saved to trip list' : 'Save to list'}</span>
         </button>
       </div>
 
-      {/* Title & Summary Metadata */}
-      <div className="mb-5">
+      {/* Title & Summary Metadata (under the photos on a phone) */}
+      <div className="order-2 mb-6 md:mb-5">
         <h1 className="font-editorial text-2xl font-semibold tracking-tight text-[#231D1A] sm:text-3xl">
           {match.listing.title}
         </h1>
@@ -434,10 +468,12 @@ export function ListingDetail({
       </div>
 
       {/* Responsive Property Gallery & Fullscreen Viewer */}
-      <PropertyGallery photos={photos} listingTitle={match.listing.title} />
+      <div className="order-1">
+        <PropertyGallery photos={photos} listingTitle={match.listing.title} />
+      </div>
 
       {/* Main 2-Column Content + Sticky Booking Card */}
-      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_410px]">
+      <div className="order-3 grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_410px]">
         {/* Left column */}
         <div className="space-y-8">
           {/* Host & Property Specs */}
@@ -709,7 +745,7 @@ export function ListingDetail({
         </div>
 
         {/* Sticky Booking Card */}
-        <aside className="lg:sticky lg:top-24">
+        <aside ref={bookingRef} id="booking" className="scroll-mt-20 lg:sticky lg:top-24">
           <div className="rounded-2xl border border-[#E8E2D9] bg-white p-5 shadow-[0_8px_28px_rgba(35,29,26,0.07)]">
             <div className="flex items-baseline justify-between gap-2 border-b border-[#E8E2D9] pb-4">
               <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
@@ -1202,6 +1238,30 @@ export function ListingDetail({
       </div>
 
       {/* Expandable Full Cancellation Policy Modal */}
+      {!previewMode && !isListingHidden && myAgent !== match.record.signed_action.hashed.content.author && !bookingSubmitted && !bookingInView && (
+        <div
+          data-testid="mobile-booking-bar"
+          className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-4 border-t border-[#E8E2D9] bg-white px-4 pb-[calc(var(--safe-bottom)+12px)] pt-3 lg:hidden"
+        >
+          <div className="min-w-0 tabular-nums">
+            <p className="truncate text-base font-bold text-[#231D1A]">
+              {fmtAmount(pricing.nightlyAvg)}
+              <span className="text-sm font-normal text-[#6B625C]"> / night</span>
+            </p>
+            <p className="truncate text-xs text-[#6B625C]">
+              {checkInUs && checkOutUs ? formatRangeShort(checkInUs, checkOutUs) : 'Add dates for the total'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="h-12 shrink-0 rounded-xl bg-[#B86B21] px-6 text-sm font-semibold text-white active:bg-[#9A5718] cursor-pointer"
+          >
+            {checkInUs && checkOutUs ? 'Review stay' : 'Choose dates'}
+          </button>
+        </div>
+      )}
+
       {policyModalOpen &&
         typeof document !== 'undefined' &&
         createPortal(

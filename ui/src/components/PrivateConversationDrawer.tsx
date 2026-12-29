@@ -175,7 +175,7 @@ export function PrivateConversationDrawer({
       data-testid="private-conversation"
       className="fixed inset-0 z-50 flex justify-end bg-[#2B2320]/40 backdrop-blur-[2px]"
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[#E8E2D9] bg-white shadow-2xl">
+      <div className="flex h-full w-full max-w-md flex-col pb-[var(--safe-bottom)] pt-[var(--safe-top)] sm:border-l border-[#E8E2D9] bg-white shadow-2xl">
         <div className="border-b border-[#E8E2D9] px-5 py-4">
           <div className="flex items-center justify-between">
             <h2 id="messages-drawer-title" className="font-editorial text-lg font-semibold text-[#231D1A]">

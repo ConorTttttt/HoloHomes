@@ -222,9 +222,9 @@ export function TripsView({
   }, [following, activeTab, !!focused]);
 
   return (
-    <div className="mx-auto max-w-[1100px] px-4 py-8 pb-24 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E8E2D9] pb-5">
-        <div>
+    <div className="mx-auto max-w-[1100px] px-4 pb-8 pt-3 md:py-8 md:pb-24 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 md:border-b md:border-[#E8E2D9] md:pb-5">
+        <div className="sr-only md:not-sr-only">
           <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
             My Trips
           </h1>
@@ -233,7 +233,7 @@ export function TripsView({
         <div
           role="tablist" onKeyDown={navigateTabs}
           aria-label="Booking status tabs"
-          className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
+          className="no-scrollbar -mx-4 flex w-screen max-w-none gap-2 overflow-x-auto px-4 md:mx-0 md:inline-flex md:w-auto md:gap-1 md:rounded-xl md:border md:border-[#E8E2D9] md:bg-[#F4EDE4] md:p-1"
         >
           {TRIP_GROUPS.map((tab) => (
             <button
@@ -242,10 +242,10 @@ export function TripsView({
               role="tab"
               aria-selected={activeTab === tab}
               onClick={() => { setFollowing(undefined); select(tab); }}
-              className={`rounded-lg last:col-span-2 px-2 py-2 text-center text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums sm:px-3.5 sm:text-xs ${
+              className={`shrink-0 rounded-full border px-4 py-2.5 text-center text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums md:rounded-lg md:border-0 md:px-3.5 md:py-2 ${
                 activeTab === tab
-                  ? 'bg-white text-[#231D1A] shadow-xs'
-                  : 'text-[#6B625C] hover:text-[#231D1A]'
+                  ? 'border-[#2B2320] bg-[#2B2320] text-white md:bg-white md:text-[#231D1A] md:shadow-xs'
+                  : 'border-[#E8E2D9] bg-white text-[#6B625C] hover:text-[#231D1A] md:bg-transparent'
               }`}
             >
               {TAB_LABEL[tab]} ({grouped[tab].length})
@@ -263,7 +263,7 @@ export function TripsView({
           <p className="mt-1 text-sm text-[#6B625C]">{EMPTY_TEXT[activeTab]}</p>
         </div>
       ) : (
-        <div className="mt-6 space-y-4">
+        <div className="mt-4 space-y-5 md:mt-6 md:space-y-4">
           {visibleBookings.map((booking) => {
             const listing = listingsByHash[booking.request.listing_hash];
             const cover = photosByHash[booking.request.listing_hash]?.[0];
@@ -310,7 +310,7 @@ export function TripsView({
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <LifecycleBadge lifecycle={lc} viewer="guest" />
-                      <span className="font-mono text-xs text-[#6B625C]">
+                      <span className="text-xs font-semibold text-[#231D1A] tabular-nums">
                         {formatUnixUsDate(booking.request.check_in)} – {formatUnixUsDate(booking.request.check_out)}
                       </span>
                     </div>
@@ -321,7 +321,7 @@ export function TripsView({
                         onClick={() => onOpenListing(booking.request.listing_hash)}
                         className="text-left transition-colors hover:text-[#B86B21] cursor-pointer"
                       >
-                        {listing?.title ?? 'Holochain Stay'}
+                        {listing?.title ?? 'Your stay'}
                       </button>
                     </h2>
 
@@ -383,7 +383,7 @@ export function TripsView({
                     )}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-2.5 border-t border-[#F0EAE1] pt-4">
+                  <div className="mt-4 flex flex-wrap items-center gap-2.5 max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center max-sm:[&>button]:whitespace-nowrap border-t border-[#F0EAE1] pt-4">
                     <button
                       type="button"
                       data-testid={`open-arrival-guide-${booking.request_hash}`}
@@ -522,9 +522,9 @@ export function TripsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="leave-review-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2B2320]/45 sm:p-4 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-lg rounded-t-3xl border border-[#E8E2D9] bg-white p-6 sm:rounded-2xl shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 id="leave-review-title" className="font-editorial text-xl font-semibold text-[#231D1A]">
                 Review your stay

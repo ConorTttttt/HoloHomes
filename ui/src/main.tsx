@@ -4,6 +4,8 @@ import App from './App.tsx';
 import { AppErrorBoundary } from './components/ErrorBoundary.tsx';
 import { getHfPerGbp, subscribeHfRate } from './lib/currency.ts';
 import { bootstrapDevnet, loadDemoHfRate, restorePersistedStandaloneSession } from './unyt/session.ts';
+import '@fontsource-variable/fraunces/opsz.css';
+import '@fontsource-variable/plus-jakarta-sans';
 import './index.css';
 
 // Development only: `?devnet=<agent>` runs the app as an agent of the local HoloHomes Test

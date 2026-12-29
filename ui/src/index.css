@@ -2,8 +2,8 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme {
-  --font-display: "Fraunces", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces Variable", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --color-stone-canvas: #FAF9F6;
   --color-stone-panel: #F4EDE4;
@@ -28,6 +28,7 @@
     font-family: var(--font-sans);
     background-color: #FAF9F6;
     color: #231D1A;
+    accent-color: var(--color-ochre);
   }
 
   h1, h2, .font-editorial {
@@ -168,6 +169,74 @@
 
 .holo-host-pin:active {
   cursor: grabbing;
+}
+
+/* App shell measurements shared by the bars that stick to the edges of a phone screen */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --tabbar: calc(60px + var(--safe-bottom));
+}
+
+/* Phones: larger text, real touch targets, and dialogs that arrive as bottom sheets */
+@media (max-width: 767.98px) {
+  :root {
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.45;
+    --text-sm: 0.9375rem;
+    --text-sm--line-height: 1.45;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+  }
+
+  button,
+  nav {
+    touch-action: manipulation;
+  }
+
+  .text-\[10px\] {
+    font-size: 11px;
+  }
+  .text-\[11px\] {
+    font-size: 12px;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+
+  /* iOS zooms the page when a focused field is smaller than 16px */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  [role='dialog'] {
+    animation: hh-fade 160ms ease-out;
+  }
+  [role='dialog'].items-end > div {
+    padding-bottom: var(--safe-bottom);
+    animation: hh-sheet 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes hh-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hh-sheet {
+  from {
+    transform: translateY(32px);
+  }
 }
 
 /* Hide scrollbars cleanly for horizontal category strip */

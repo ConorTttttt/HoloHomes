@@ -1,15 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, Compass, Heart, Home, Luggage, MessageSquare, ShieldCheck, User, Wallet } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, Compass, Heart, Home, Luggage, MessageSquare, ShieldCheck, User, Wallet } from 'lucide-react';
 import { CURRENCY_OPTIONS, getCurrencyOption, type CurrencyCode } from '../lib/currency';
 import type { IdentityLink } from '../adapters/HoloHomesAdapter';
 
 export type AppView = 'explore' | 'saved' | 'trips' | 'host' | 'messages' | 'wallet' | 'account';
 
+const MOBILE_TITLES: Record<Exclude<AppView, 'explore'>, string> = {
+  saved: 'Saved',
+  trips: 'Trips',
+  host: 'Hosting',
+  messages: 'Messages',
+  wallet: 'Wallet',
+  account: 'Account',
+};
+
 type HeaderProps = {
   activeView: AppView;
   onSelectView: (view: AppView) => void;
   identityLinks: IdentityLink[];
-  onOpenIdentity: () => void;
   currency: CurrencyCode;
   onChangeCurrency: (currency: CurrencyCode) => void;
   savedCount: number;
@@ -18,6 +26,10 @@ type HeaderProps = {
   hostUnreadCount?: number;
   /** Unread private messages across all conversations. */
   messagesUnreadCount?: number;
+  /** A listing or the phone map fills the screen: the phone's bars step aside. */
+  immersive?: 'none' | 'map' | 'listing';
+  /** Leaves a page that has no tab of its own (Saved, Wallet). */
+  onBack?: () => void;
 };
 
 export function shortKey(key: string): string {
@@ -29,7 +41,6 @@ export function Header({
   activeView,
   onSelectView,
   identityLinks,
-  onOpenIdentity,
   currency,
   onChangeCurrency,
   savedCount,
@@ -37,6 +48,8 @@ export function Header({
   tripsUnreadCount = 0,
   hostUnreadCount = 0,
   messagesUnreadCount = 0,
+  immersive = 'none',
+  onBack,
 }: HeaderProps) {
   const isVerified = identityLinks.length > 0;
   const [currencyMenuOpen, setCurrencyMenuOpen] = useState(false);
@@ -61,11 +74,77 @@ export function Header({
   }, [currencyMenuOpen]);
 
   const activeCurrencyOpt = getCurrencyOption(currency);
+  const hasNoTab = activeView === 'saved' || activeView === 'wallet';
+  const tabs = [
+    { view: 'explore', label: 'Explore', Icon: Compass, badge: 0, badgeLabel: '' },
+    { view: 'trips', label: 'Trips', Icon: Luggage, badge: tripsUnreadCount, badgeLabel: 'updates' },
+    { view: 'host', label: 'Host', Icon: Home, badge: hostUnreadCount, badgeLabel: 'need attention' },
+    { view: 'messages', label: 'Messages', Icon: MessageSquare, badge: messagesUnreadCount, badgeLabel: 'unread' },
+    { view: 'account', label: 'Account', Icon: User, badge: 0, badgeLabel: '' },
+  ] as const;
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-[#E8E2D9] bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-6 sm:px-6 lg:gap-8 lg:px-8">
+      <header
+        className={`z-40 bg-[#FAF9F6] pt-[var(--safe-top)] md:sticky md:top-0 md:block md:border-b md:border-[#E8E2D9] md:bg-white/95 md:pt-0 md:backdrop-blur-sm ${
+          immersive !== 'none' ? 'hidden' : activeView === 'explore' ? '' : 'sticky top-0'
+        }`}
+      >
+        {/* Phone app bar */}
+        <div className="flex h-14 items-center justify-between gap-2 px-4 md:hidden">
+          <div className="flex min-w-0 items-center gap-1">
+            {hasNoTab && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back"
+                className="-ml-2.5 flex h-11 w-11 items-center justify-center rounded-full text-[#231D1A] active:bg-[#F4EDE4] cursor-pointer"
+              >
+                <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+              </button>
+            )}
+            {activeView === 'explore' ? (
+              <span className="font-editorial text-[1.45rem] font-semibold tracking-tight">
+                <span className="text-[#2B2320]">Holo</span>
+                <span className="text-[#B86B21]">Homes</span>
+              </span>
+            ) : (
+              <span aria-hidden="true" className="font-editorial truncate text-[1.5rem] font-semibold tracking-tight">
+                {MOBILE_TITLES[activeView]}
+              </span>
+            )}
+          </div>
+          <div className="-mr-2 flex items-center">
+            <button
+              type="button"
+              onClick={() => onSelectView('saved')}
+              aria-label={`Saved stays (${savedCount})`}
+              aria-current={activeView === 'saved' ? 'page' : undefined}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[#231D1A] active:bg-[#F4EDE4] cursor-pointer"
+            >
+              <Heart
+                className={`h-[22px] w-[22px] ${activeView === 'saved' ? 'fill-[#B86B21] text-[#B86B21]' : ''}`}
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectView('wallet')}
+              aria-label="Open Wallet"
+              aria-current={activeView === 'wallet' ? 'page' : undefined}
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[#231D1A] active:bg-[#F4EDE4] cursor-pointer"
+            >
+              <Wallet
+                className={`h-[22px] w-[22px] ${activeView === 'wallet' ? 'text-[#B86B21]' : ''}`}
+                strokeWidth={1.8}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
+
+        <div className="mx-auto hidden h-16 max-w-[1600px] items-center justify-between gap-2 px-3 md:flex sm:gap-6 sm:px-6 lg:gap-8 lg:px-8">
           {/* Zone 1: Brand wordmark */}
           <button
             type="button"
@@ -247,19 +326,6 @@ export function Header({
 
             <button
               type="button"
-              onClick={() => onSelectView('wallet')}
-              aria-label="Open Wallet"
-              className={`md:hidden inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors cursor-pointer ${
-                activeView === 'wallet'
-                  ? 'border-[#B86B21] bg-[#FFF8EF] text-[#9A5718]'
-                  : 'border-[#E8E2D9] bg-[#FAF9F6] text-[#231D1A]'
-              }`}
-            >
-              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
               onClick={() => onSelectView('account')}
               aria-label="Open Account dashboard"
               className={`inline-flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
@@ -289,131 +355,38 @@ export function Header({
         </div>
       </header>
 
-      {/* Mobile sticky bottom navigation bar (56px height, <7% of 844px viewport) */}
+      {/* Phone tab bar. A listing hides it: its own booking bar takes that place. */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid h-14 grid-cols-6 border-t border-[#E8E2D9] bg-white/98 backdrop-blur-sm md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-40 h-[var(--tabbar)] grid-cols-5 border-t border-[#E8E2D9] bg-white pb-[var(--safe-bottom)] md:hidden ${
+          immersive === 'listing' ? 'hidden' : 'grid'
+        }`}
       >
-        <button
-          type="button"
-          onClick={() => onSelectView('explore')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-            activeView === 'explore'
-              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
-              : 'font-medium text-[#6B625C]'
-          }`}
-        >
-          <Compass
-            className={`h-4 w-4 ${activeView === 'explore' ? 'text-[#B86B21]' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Explore</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectView('saved')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-            activeView === 'saved'
-              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
-              : 'font-medium text-[#6B625C]'
-          }`}
-        >
-          <Heart
-            className={`h-4 w-4 ${activeView === 'saved' ? 'text-[#B86B21]' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Saved{savedCount > 0 ? ` (${savedCount})` : ''}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectView('trips')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-            activeView === 'trips'
-              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
-              : 'font-medium text-[#6B625C]'
-          }`}
-        >
-          <Luggage
-            className={`h-4 w-4 ${activeView === 'trips' ? 'text-[#B86B21]' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Trips</span>
-          {tripsUnreadCount > 0 && (
-            <span className="absolute right-2 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
-              {tripsUnreadCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectView('host')}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-            activeView === 'host'
-              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
-              : 'font-medium text-[#6B625C]'
-          }`}
-        >
-          <Home
-            className={`h-4 w-4 ${activeView === 'host' ? 'text-[#B86B21]' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Host</span>
-          {hostUnreadCount > 0 && (
-            <span className="absolute right-2 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
-              {hostUnreadCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onSelectView('messages')}
-          aria-label={messagesUnreadCount > 0 ? `Messages (${messagesUnreadCount} unread)` : 'Messages'}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-            activeView === 'messages'
-              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
-              : 'font-medium text-[#6B625C]'
-          }`}
-        >
-          <MessageSquare
-            className={`h-4 w-4 ${activeView === 'messages' ? 'text-[#B86B21]' : ''}`}
-            aria-hidden="true"
-          />
-          <span>Messages</span>
-          {messagesUnreadCount > 0 && (
-            <span className="absolute right-1 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C83E37] px-1 text-[9px] font-bold text-white tabular-nums">
-              {messagesUnreadCount}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (activeView === 'account') {
-              onOpenIdentity();
-            } else {
-              onSelectView('account');
-            }
-          }}
-          className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
-            activeView === 'account'
-              ? 'font-semibold text-[#2B2320] before:absolute before:top-0 before:left-3 before:right-3 before:h-0.5 before:bg-[#B86B21]'
-              : isVerified
-                ? 'font-medium text-[#1F6E4A]'
-                : 'font-medium text-[#6B625C]'
-          }`}
-        >
-          {isVerified ? (
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <User className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>{isVerified ? 'Verified' : 'Account'}</span>
-        </button>
+        {tabs.map(({ view, label, Icon, badge, badgeLabel }) => {
+          const active = activeView === view;
+          return (
+            <button
+              key={view}
+              type="button"
+              onClick={() => onSelectView(view)}
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer ${
+                active ? 'text-[#B86B21]' : 'text-[#6B625C]'
+              }`}
+            >
+              <span className="relative">
+                <Icon className="h-6 w-6" strokeWidth={active ? 2.2 : 1.7} aria-hidden="true" />
+                {badge > 0 && (
+                  <span className="absolute -right-2.5 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[#C83E37] px-1 text-[10px] leading-none font-bold text-white tabular-nums">
+                    <span aria-hidden="true">{badge > 99 ? '99+' : badge}</span>
+                  </span>
+                )}
+              </span>
+              <span>{label}</span>
+              {badge > 0 && <span className="sr-only">{`, ${badge} ${badgeLabel}`}</span>}
+            </button>
+          );
+        })}
       </nav>
     </>
   );

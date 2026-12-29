@@ -82,9 +82,9 @@ export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose
       aria-modal="true"
       aria-labelledby="cancel-booking-title"
       data-testid="cancel-booking-dialog"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2B2320]/45 sm:p-4 backdrop-blur-[2px]"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl sm:rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <h2 id="cancel-booking-title" className="font-editorial text-xl font-semibold text-[#231D1A]">
             {resend ? 'Re-send cancellation' : viewer === 'host' ? 'Cancel this stay' : 'Cancel booking'}

@@ -670,7 +670,7 @@ export function ExploreMap({
   }
 
   return (
-    <div className="relative z-0 isolate h-full w-full overflow-hidden rounded-2xl border border-[#E8E2D9] bg-[#EFECE5]">
+    <div className="relative z-0 isolate h-full w-full overflow-hidden bg-[#EFECE5] md:rounded-2xl md:border md:border-[#E8E2D9]">
       {/* Isolated stacking context for MapLibre canvas + markers */}
       <div className="relative z-0 isolate h-full w-full">
         <div

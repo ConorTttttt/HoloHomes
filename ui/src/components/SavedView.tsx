@@ -104,7 +104,7 @@ export function SavedView({
       .filter((m): m is ListingMatch => Boolean(m));
 
     return (
-      <div className="mx-auto max-w-[1280px] px-4 py-8 pb-28 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1280px] px-4 pb-10 pt-3 sm:px-6 md:pb-28 md:pt-8 lg:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -264,21 +264,21 @@ export function SavedView({
 
   // Overview: Named Trip Lists Grid with Photo Cover Collages
   return (
-    <div className="mx-auto max-w-[1280px] px-4 py-8 pb-28 sm:px-6 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E8E2D9] pb-5">
+    <div className="mx-auto max-w-[1280px] px-4 pb-10 pt-3 sm:px-6 md:pb-28 md:pt-8 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 md:border-b md:border-[#E8E2D9] md:pb-5">
         <div>
-          <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
+          <h1 className="sr-only font-editorial md:not-sr-only text-2xl font-semibold text-[#231D1A] sm:text-3xl">
             Saved Trip Lists
           </h1>
-          <p className="mt-1 text-sm text-[#6B625C]">
-            Organise your favourite peer-to-peer homes into custom trip collections and compare up to 3 stays side by side.
+          <p className="text-sm text-[#6B625C] md:mt-1">
+            Group homes you like by trip, and compare up to 3 side by side.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setCreateOpen((o) => !o)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#2B2320] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#2B2320] px-4 py-3 text-xs font-semibold text-[#231D1A] transition-colors md:w-auto md:bg-[#2B2320] md:py-2.5 md:text-white md:hover:bg-[#1A1513] active:bg-[#F4EDE4] md:active:bg-[#120E0D] cursor-pointer"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>New trip list</span>

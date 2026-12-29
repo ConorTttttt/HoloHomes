@@ -76,13 +76,13 @@ export function CategoryRibbon({
   const activeSortLabel = SORT_OPTIONS.find((s) => s.value === sortBy)?.label ?? 'Recommended';
 
   return (
-    <div className="border-b border-[#E8E2D9] bg-[#FAF9F6]">
-      <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-4 py-2 sm:px-6 md:flex-row md:items-center md:justify-between md:gap-3 md:py-2.5 lg:px-8">
+    <div className="md:border-b md:border-[#E8E2D9] md:bg-[#FAF9F6]">
+      <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-4 pt-1 sm:px-6 md:flex-row md:items-center md:justify-between md:gap-3 md:py-2.5 lg:px-8">
         {/* Full-width scrollable category ribbon on mobile; flex-1 on desktop */}
         <div
           role="tablist"
           aria-label="Property categories"
-          className="no-scrollbar flex w-full items-center gap-5 overflow-x-auto border-b border-[#EFECE5] pb-1 md:w-auto md:flex-1 md:border-b-0 md:py-0.5"
+          className="no-scrollbar -mx-4 flex items-stretch gap-6 overflow-x-auto px-4 md:mx-0 md:w-auto md:flex-1 md:items-center md:gap-5 md:px-0 md:py-0.5"
         >
           {CATEGORIES.map(({ key, label, Icon }) => {
             const active = selectedCategory === key;
@@ -93,13 +93,13 @@ export function CategoryRibbon({
                 aria-selected={active}
                 type="button"
                 onClick={() => onSelectCategory(key)}
-                className={`relative flex shrink-0 items-center gap-1.5 py-2 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`relative flex shrink-0 flex-col items-center gap-1 pb-2 pt-1.5 text-[11px] font-medium md:flex-row md:gap-1.5 md:py-2 md:text-xs whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'text-[#2B2320] font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#B86B21]'
                     : 'text-[#6B625C] hover:text-[#231D1A]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <Icon className="h-5 w-5 md:h-3.5 md:w-3.5" strokeWidth={1.8} aria-hidden="true" />
                 <span>{label}</span>
               </button>
             );
@@ -107,8 +107,8 @@ export function CategoryRibbon({
         </div>
 
         {/* Mobile Row 2 / Desktop Right Controls: Results count + Sort By popover + Filters + Desktop Map/List */}
-        <div className="flex w-full shrink-0 items-center justify-between gap-2 pb-0.5 md:w-auto md:justify-end md:pb-0">
-          <span className="text-xs font-medium text-[#6B625C] tabular-nums md:hidden xl:inline">
+        <div className="hidden shrink-0 items-center justify-between gap-2 md:flex md:w-auto md:justify-end md:pb-0">
+          <span className="text-xs font-medium text-[#6B625C] tabular-nums hidden xl:inline">
             {resultCount} {resultCount === 1 ? 'stay' : 'stays'}
           </span>
 

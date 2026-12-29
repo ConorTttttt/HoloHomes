@@ -65,7 +65,7 @@ export function WalletConnectionStatus({
                   ? snapshot.errorMessage
                   : canSetupWallet
                     ? 'Join an authorised HoloHomes test community to create your Travel Wallet and access HHT test credits.'
-                    : 'Ordinary browser sessions and standard Holochain launcher previews do not yet include a live Unyt payment cell. Balances and escrow settlements appear here automatically when you sign in on a Unyt-enabled network such as the HoloHomes Test devnet.'}
+                    : 'Payments are not available in this session. Your balance and payments appear here once you use HoloHomes on a network with a wallet.'}
               </p>
             </div>
           </div>

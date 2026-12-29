@@ -84,16 +84,16 @@ export function PropertyGallery({ photos, listingTitle, adapter }: PropertyGalle
   };
 
   return (
-    <section aria-label="Property gallery" data-testid="property-gallery" className="relative mb-8 space-y-3">
+    <section aria-label="Property gallery" data-testid="property-gallery" className="relative mb-5 flex flex-col gap-3 md:mb-8">
       {/* Top Bar: Room Filter Pills + Sample Notice */}
       {(categories.length >= 2 || isSample) && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="order-1 flex flex-wrap items-center justify-between gap-2 md:order-none">
           {categories.length >= 2 ? (
             <div
               role="tablist"
               aria-label="Filter photos by room"
               data-testid="gallery-room-filters"
-              className="flex flex-wrap items-center gap-1.5"
+              className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 max-md:[&>button]:shrink-0 max-md:[&>button]:py-1.5 md:mx-0 md:flex-wrap md:px-0"
             >
               <button
                 type="button"
@@ -153,7 +153,7 @@ export function PropertyGallery({ photos, listingTitle, adapter }: PropertyGalle
       {/* Mobile Swipe Carousel (< md) */}
       <div
         data-testid="property-gallery-mobile"
-        className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-[#EFECE5] md:hidden"
+        className="relative -mx-4 aspect-[5/4] overflow-hidden bg-[#EFECE5] sm:-mx-6 md:hidden"
         onTouchStart={(e) => {
           touchStartX.current = e.touches[0]?.clientX ?? null;
         }}
@@ -193,7 +193,7 @@ export function PropertyGallery({ photos, listingTitle, adapter }: PropertyGalle
               onClick={() => stepMobile(-1)}
               aria-label="Previous gallery photo"
               data-testid="mobile-gallery-prev"
-              className="absolute left-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#231D1A] shadow-md cursor-pointer"
+              className="absolute left-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#231D1A] shadow-md cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -202,14 +202,14 @@ export function PropertyGallery({ photos, listingTitle, adapter }: PropertyGalle
               onClick={() => stepMobile(1)}
               aria-label="Next gallery photo"
               data-testid="mobile-gallery-next"
-              className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#231D1A] shadow-md cursor-pointer"
+              className="absolute right-3 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#231D1A] shadow-md cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </>
         )}
 
-        <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5">
+        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-1.5">
           {activeMobilePhoto?.category && (
             <span className="rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
               {activeMobilePhoto.category}

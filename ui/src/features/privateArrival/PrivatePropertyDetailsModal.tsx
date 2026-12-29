@@ -288,9 +288,9 @@ export function PrivatePropertyDetailsModal({
       aria-modal="true"
       aria-labelledby="private-details-modal-title"
       data-testid="private-property-details-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-3 backdrop-blur-[2px] sm:p-5"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2B2320]/45 backdrop-blur-[2px] sm:p-5"
     >
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#E8E2D9] px-5 py-4 sm:px-6">
           <div className="min-w-0">

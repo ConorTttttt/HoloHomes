@@ -23,7 +23,7 @@ export function CompareBar({
     <div
       role="region"
       aria-label="Compare selected stays"
-      className="fixed bottom-16 left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl -translate-x-1/2 rounded-2xl border border-[#2B2320]/15 bg-[#2B2320] px-3.5 py-2.5 text-white shadow-[0_12px_32px_rgba(43,35,32,0.28)] md:bottom-5"
+      className="fixed bottom-[calc(var(--tabbar)+10px)] left-1/2 z-40 w-[calc(100%-1.5rem)] max-w-3xl -translate-x-1/2 rounded-2xl border border-[#2B2320]/15 bg-[#2B2320] px-3.5 py-2.5 text-white shadow-[0_12px_32px_rgba(43,35,32,0.28)] md:bottom-5"
     >
       <div className="flex items-center justify-between gap-3">
         {/* Selected stay thumbnails */}

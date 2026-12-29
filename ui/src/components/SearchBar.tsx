@@ -12,6 +12,7 @@ import {
   Minus,
   Plus,
   Search,
+  SlidersHorizontal,
   Users,
   X,
 } from 'lucide-react';
@@ -72,6 +73,8 @@ type SearchBarProps = {
   onChangeRadius: (radiusKm: number) => void;
   onChangeDateConfig: (next: DateSearchConfig) => void;
   onChangeMinGuests: (guests: number) => void;
+  activeFilterCount: number;
+  onOpenFilters: () => void;
 };
 
 export function SearchBar({
@@ -83,6 +86,8 @@ export function SearchBar({
   onChangeRadius,
   onChangeDateConfig,
   onChangeMinGuests,
+  activeFilterCount,
+  onOpenFilters,
 }: SearchBarProps) {
   const [query, setQuery] = useState(destinationLabel);
   const [destOpen, setDestOpen] = useState(false);
@@ -258,20 +263,18 @@ export function SearchBar({
   const shortCity = destinationLabel.split(',')[0] || 'Anywhere';
 
   return (
-    <div ref={barRef} className="relative z-30 border-b border-[#E8E2D9] bg-white">
-      <div className="mx-auto max-w-[1600px] px-4 py-2.5 sm:px-6 md:py-3 lg:px-8">
+    <div ref={barRef} className="relative z-30 md:border-b md:border-[#E8E2D9] md:bg-white">
+      <div className="mx-auto max-w-[1600px] px-4 pb-1 pt-2.5 sm:px-6 md:py-3 lg:px-8">
         {/* Compact Mobile Search Pill (< md) */}
-        <div className="md:hidden">
+        <div className="flex items-center gap-2.5 md:hidden">
           <button
             type="button"
             data-testid="mobile-search-pill"
             aria-label="Open search"
             onClick={() => setMobileSearchOpen(true)}
-            className="flex w-full items-center gap-3 rounded-full border border-[#E8E2D9] bg-white px-4 py-2.5 text-left shadow-[0_3px_14px_rgba(35,29,26,0.08)] transition-colors hover:border-[#D4CBC0] cursor-pointer"
+            className="flex h-14 min-w-0 flex-1 items-center gap-3 rounded-full border border-[#E8E2D9] bg-white px-5 text-left shadow-[0_3px_14px_rgba(35,29,26,0.08)] transition-colors hover:border-[#D4CBC0] cursor-pointer"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2B2320] text-white">
-              <Search className="h-4 w-4" aria-hidden="true" />
-            </span>
+            <Search className="h-5 w-5 shrink-0 text-[#231D1A]" strokeWidth={2.2} aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-[#231D1A]">
                 {shortCity}
@@ -280,6 +283,19 @@ export function SearchBar({
                 {dateSummary} · {minGuests} {minGuests === 1 ? 'guest' : 'guests'} · {activeRadiusLabel}
               </span>
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenFilters}
+            aria-label={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
+            className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#E8E2D9] bg-white text-[#231D1A] active:bg-[#F4EDE4] cursor-pointer"
+          >
+            <SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
+            {activeFilterCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-[#B86B21] px-1 text-[10px] font-bold text-white tabular-nums">
+                {activeFilterCount}
+              </span>
+            )}
           </button>
         </div>
 
@@ -581,7 +597,7 @@ export function SearchBar({
             aria-modal="true"
             aria-label="Search stays"
             data-testid="mobile-search-modal"
-            className="fixed inset-0 z-[60] flex flex-col bg-[#FAF9F6]"
+            className="fixed inset-0 z-[60] flex flex-col bg-[#FAF9F6] pt-[var(--safe-top)]"
           >
             <div className="flex items-center justify-between border-b border-[#E8E2D9] bg-white px-4 py-3.5">
               <span className="font-editorial text-lg font-semibold text-[#231D1A]">

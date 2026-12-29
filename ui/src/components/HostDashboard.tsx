@@ -1050,10 +1050,10 @@ export function HostDashboard({
   };
 
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-8 pb-24 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-3 sm:px-6 md:pt-8 lg:px-8">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E8E2D9] pb-5">
-        <div>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-4 md:mb-0 md:border-b md:border-[#E8E2D9] md:pb-5">
+        <div className="sr-only md:not-sr-only">
           <h1 className="font-editorial text-2xl font-semibold text-[#231D1A] sm:text-3xl">
             Host Dashboard
           </h1>
@@ -1065,7 +1065,9 @@ export function HostDashboard({
             resetWizard();
             setWizardOpen(true);
           }}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#2B2320] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] cursor-pointer"
+          className={`w-full items-center justify-center gap-2 rounded-xl bg-[#2B2320] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#1A1513] active:bg-[#120E0D] md:inline-flex md:w-auto md:py-2.5 cursor-pointer ${
+            activeTab === 'listings' ? 'inline-flex' : 'hidden'
+          }`}
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>List your home</span>
@@ -1073,27 +1075,27 @@ export function HostDashboard({
       </div>
 
       {/* Host Dashboard Activity Overview */}
-      {activeTab !== 'requests' && <HostOverviewBar
+      {activeTab !== 'requests' && <div className={activeTab === 'calendar' ? 'hidden md:block' : undefined}><HostOverviewBar
         metrics={overviewMetrics}
         activeTab={activeTab}
         propertyFilter={propertyFilter}
         bookingFilter={bookingFilter}
         onNavigate={handleOverviewNavigate}
-      />}
+      /></div>}
 
       {/* Host Workspace Tabs — single clean row on mobile and desktop */}
       <div
         role="tablist" onKeyDown={navigateTabs}
         aria-label="Host dashboard sections"
         data-testid="host-tabs"
-        className="mt-6 grid w-full grid-cols-3 gap-1 rounded-xl border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
+        className="mt-3 grid w-full grid-cols-3 gap-1 rounded-xl md:mt-6 border border-[#E8E2D9] bg-[#F4EDE4] p-1 sm:inline-flex sm:w-auto"
       >
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'listings'}
           onClick={() => setActiveTab('listings')}
-          className={`flex items-center justify-center rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tabular-nums sm:px-4 sm:text-xs ${
+          className={`flex items-center justify-center rounded-lg px-2 py-2.5 text-xs font-semibold whitespace-nowrap md:py-2 transition-colors cursor-pointer tabular-nums sm:px-4 sm:text-xs ${
             activeTab === 'listings'
               ? 'bg-white text-[#231D1A] shadow-xs'
               : 'text-[#6B625C] hover:text-[#231D1A]'
@@ -1111,7 +1113,7 @@ export function HostDashboard({
             setBookingFilter('all');
             setActiveTab('requests');
           }}
-          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer tabular-nums sm:gap-1.5 sm:px-4 sm:text-xs ${
+          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2.5 text-xs font-semibold whitespace-nowrap md:py-2 transition-colors cursor-pointer tabular-nums sm:gap-1.5 sm:px-4 sm:text-xs ${
             activeTab === 'requests'
               ? 'bg-white text-[#231D1A] shadow-xs'
               : 'text-[#6B625C] hover:text-[#231D1A]'
@@ -1127,7 +1129,7 @@ export function HostDashboard({
           role="tab"
           aria-selected={activeTab === 'calendar'}
           onClick={() => setActiveTab('calendar')}
-          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer sm:gap-1.5 sm:px-4 sm:text-xs ${
+          className={`flex items-center justify-center gap-1 rounded-lg px-2 py-2.5 text-xs font-semibold whitespace-nowrap md:py-2 transition-colors cursor-pointer sm:gap-1.5 sm:px-4 sm:text-xs ${
             activeTab === 'calendar'
               ? 'bg-white text-[#231D1A] shadow-xs'
               : 'text-[#6B625C] hover:text-[#231D1A]'
@@ -1147,7 +1149,7 @@ export function HostDashboard({
               role="group"
               aria-label="Filter hosted properties"
               data-testid="host-property-filters"
-              className="flex flex-wrap items-center gap-1.5"
+              className="hidden flex-wrap items-center gap-1.5 md:flex"
             >
               {(
                 [
@@ -1364,7 +1366,7 @@ export function HostDashboard({
                       )}
                     </div>
 
-                    <div className="flex flex-1 flex-col p-5">
+                    <div className="flex flex-1 flex-col p-4 md:p-5">
                       {/* Prominent accessible visibility toggle row */}
                       <div className="border-b border-[#E8E2D9]/80 pb-3">
                         <PropertyVisibilityToggle
@@ -2199,9 +2201,9 @@ export function HostDashboard({
             aria-modal="true"
             aria-labelledby="create-listing-wizard-title"
             data-testid="host-listing-wizard"
-            className="fixed inset-0 z-[60] flex items-center justify-center bg-[#2B2320]/45 p-3 sm:p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#2B2320]/45 sm:p-4 backdrop-blur-[2px]"
           >
-            <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
+            <div className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
               {/* Wizard header */}
               <div className="flex items-center justify-between border-b border-[#E8E2D9] px-5 py-4 sm:px-6">
                 <div>

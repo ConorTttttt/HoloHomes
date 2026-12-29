@@ -39,6 +39,7 @@ export function HostOverviewBar({
     id: string;
     testId: string;
     label: string;
+    shortLabel: string;
     value: number;
     icon: typeof Home;
     active: boolean;
@@ -49,6 +50,7 @@ export function HostOverviewBar({
       id: 'total-properties',
       testId: 'overview-total-properties',
       label: 'Total properties',
+      shortLabel: 'Homes',
       value: metrics.totalProperties,
       icon: Building2,
       active: activeTab === 'listings' && propertyFilter === 'all',
@@ -59,6 +61,7 @@ export function HostOverviewBar({
       id: 'live-properties',
       testId: 'overview-live-properties',
       label: 'Live properties',
+      shortLabel: 'Live',
       value: metrics.liveProperties,
       icon: Eye,
       active: activeTab === 'listings' && propertyFilter === 'live',
@@ -69,6 +72,7 @@ export function HostOverviewBar({
       id: 'hidden-properties',
       testId: 'overview-hidden-properties',
       label: 'Hidden properties',
+      shortLabel: 'Hidden',
       value: metrics.hiddenProperties,
       icon: EyeOff,
       active: activeTab === 'listings' && propertyFilter === 'hidden',
@@ -79,6 +83,7 @@ export function HostOverviewBar({
       id: 'pending-requests',
       testId: 'overview-pending-requests',
       label: 'Pending booking requests',
+      shortLabel: 'To answer',
       value: metrics.pendingRequests,
       icon: Inbox,
       active: activeTab === 'requests' && bookingFilter === 'pending',
@@ -89,6 +94,7 @@ export function HostOverviewBar({
       id: 'upcoming-reservations',
       testId: 'overview-upcoming-reservations',
       label: 'Upcoming reservations',
+      shortLabel: 'Upcoming',
       value: metrics.upcomingReservations,
       icon: CalendarCheck2,
       active: activeTab === 'requests' && bookingFilter === 'upcoming',
@@ -99,6 +105,7 @@ export function HostOverviewBar({
       id: 'current-stays',
       testId: 'overview-current-stays',
       label: 'Current stays',
+      shortLabel: 'Staying now',
       value: metrics.currentStays,
       icon: Home,
       active: activeTab === 'requests' && bookingFilter === 'current',
@@ -111,7 +118,7 @@ export function HostOverviewBar({
     <section
       aria-label="Host activity overview"
       data-testid="host-overview-bar"
-      className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6"
+      className="grid grid-cols-3 gap-2 md:mt-5 md:gap-2.5 lg:grid-cols-6"
     >
       {cards.map((card) => {
         const Icon = card.icon;
@@ -123,7 +130,7 @@ export function HostOverviewBar({
             data-testid={card.testId}
             aria-pressed={card.active}
             onClick={() => onNavigate(card.dest)}
-            className={`flex flex-col justify-between rounded-xl border px-3.5 py-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2B2320] cursor-pointer motion-reduce:transition-none ${
+            className={`flex flex-col-reverse justify-end rounded-xl border px-3 py-2.5 text-left md:flex-col md:justify-between md:px-3.5 md:py-3 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2B2320] cursor-pointer motion-reduce:transition-none ${
               card.active
                 ? 'border-[#2B2320] bg-[#FAF9F6] ring-1 ring-[#2B2320]'
                 : isHiddenCard
@@ -133,11 +140,12 @@ export function HostOverviewBar({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium leading-tight text-[#6B625C]">
-                {card.label}
+                <span aria-hidden="true" className="md:hidden">{card.shortLabel}</span>
+                <span className="sr-only md:not-sr-only">{card.label}</span>
               </span>
-              <Icon className={`h-3.5 w-3.5 shrink-0 ${card.toneClass}`} aria-hidden="true" />
+              <Icon className={`hidden h-3.5 w-3.5 shrink-0 md:block ${card.toneClass}`} aria-hidden="true" />
             </div>
-            <span className={`mt-1.5 text-xl font-bold tabular-nums ${card.toneClass}`}>
+            <span className={`text-xl font-bold md:mt-1.5 tabular-nums ${card.toneClass}`}>
               {card.value}
             </span>
           </button>

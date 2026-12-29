@@ -1,6 +1,6 @@
 export function Footer() {
   return (
-    <footer className="border-t border-[#E8E2D9] bg-white pb-16 md:pb-0">
+    <footer className="hidden border-t border-[#E8E2D9] bg-white md:block">
       <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-4 text-xs text-[#6B625C] sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="font-editorial font-semibold">

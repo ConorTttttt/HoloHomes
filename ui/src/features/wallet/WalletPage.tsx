@@ -84,9 +84,9 @@ export function WalletPage({
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-6 pt-2 sm:px-6 md:gap-6 md:py-8 lg:px-8">
       {/* Page Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="sr-only md:not-sr-only">
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F4EDE4] text-[#B86B21]">
             <Wallet className="h-5 w-5" aria-hidden="true" />
@@ -96,7 +96,7 @@ export function WalletPage({
               Travel Wallet
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-[#6B625C]">
-              Manage your HoloHomes Test balances, active stay escrows, and settlement activity.
+              Your test credits, payments held for stays, and payment history.
             </p>
           </div>
         </div>
@@ -104,7 +104,7 @@ export function WalletPage({
 
       {/* Mock Preview Scenario Bar — ONLY in explicit mock/browser preview mode */}
       {canUseMockScenarios && (
-        <div className="rounded-2xl border border-dashed border-[#B86B21]/50 bg-[#FFF8EF]/70 p-3.5 text-xs space-y-2">
+        <div className="order-last rounded-2xl border border-dashed border-[#B86B21]/50 bg-[#FFF8EF]/70 p-3.5 text-xs space-y-2 md:order-none">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#9A5718]">
               <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
@@ -161,6 +161,7 @@ export function WalletPage({
       />
 
       {diagnostics && (
+        <div className="order-1 md:order-none">
         <ConnectionDiagnosticsPanel
           diagnostics={diagnostics}
           isBusy={connectionBusy || isRefreshing}
@@ -169,6 +170,7 @@ export function WalletPage({
           onRetrySetup={onRetrySetup}
           onResumeOnboarding={onResumeOnboarding}
         />
+        </div>
       )}
 
       {/* Balances, Payout Collection, Escrow Summary, and Activity when connected or errored with partial currencies */}

@@ -415,12 +415,11 @@ export function OnboardingModal({
           {step === 1 && (
             <div className="space-y-4">
               <h2 id="onboarding-title" className="font-editorial text-2xl font-semibold text-[#231D1A]">
-                Welcome to peer-to-peer stays
+                Welcome to <span className="whitespace-nowrap">peer-to-peer</span> stays
               </h2>
               <p className="text-sm leading-relaxed text-[#6B625C]">
-                HoloHomes connects travellers and hosts directly—without central booking platforms or
-                custodial accounts. Set up your local identity, join a HoloHomes test community, and
-                activate your Travel Wallet in a few guided steps.
+                Book and host homes directly with other people, with no booking company in between. This short
+                guide sets up your account, a test community and your Travel Wallet.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
                 <div className="rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-3.5 space-y-1">

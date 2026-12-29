@@ -109,7 +109,7 @@ export function GuestArrivalGuideModal({
             setHostOffline(true);
             setAskOutcomeNote(
               ask.reason ||
-                'Your host’s conductor is currently offline. Previously delivered information stays readable below, and any scheduled updates will arrive when they reconnect.',
+                'Your host is currently offline. Previously delivered information stays readable below, and any scheduled updates will arrive when they reconnect.',
             );
           } else {
             setHostOffline(false);
@@ -193,9 +193,9 @@ export function GuestArrivalGuideModal({
       aria-labelledby="arrival-guide-title"
       data-testid="guest-arrival-guide"
       data-agent={adapter.myAgent}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B2320]/45 p-3 backdrop-blur-[2px] sm:p-5"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#2B2320]/45 backdrop-blur-[2px] sm:p-5"
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl sm:rounded-2xl border border-[#E8E2D9] bg-white shadow-2xl">
         {/* Travel Hero Header */}
         <div className="relative flex flex-col gap-3 border-b border-[#E8E2D9] bg-[#FAF9F6] p-4 sm:flex-row sm:items-center sm:p-5">
           <div className="h-24 w-full shrink-0 overflow-hidden rounded-xl border border-[#E8E2D9] bg-[#EFECE5] sm:h-24 sm:w-36">
@@ -503,7 +503,7 @@ export function GuestArrivalGuideModal({
                         <p className="font-medium text-[#231D1A]">{addrStatus.reason}</p>
                         {arrivalInfo.eligibility.eligibility === 'AwaitingPayment' && (
                           <p className="text-[#6B625C]">
-                            Recovery action: complete your escrow payment in Trips so the host’s conductor can seal and
+                            Pay for this stay in Trips, and your host’s device will then encrypt and
                             deliver the exact address.
                           </p>
                         )}
