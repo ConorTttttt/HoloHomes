@@ -124,10 +124,17 @@ export function decodeEntry<T>(record: HcRecord): T {
   return decode(entry.Present.entry) as T;
 }
 
-export class Api {
-  private constructor(private readonly client: AppWebsocket) {}
+/** What the API needs from a conductor: hc-spin's websocket or the browser extension. */
+export interface ZomeCaller {
+  readonly myPubKey: AgentPubKey;
+  callZome(request: { role_name: string; zome_name: string; fn_name: string; payload: unknown }): Promise<unknown>;
+}
 
-  static async connect(): Promise<Api> {
+export class Api {
+  constructor(private readonly client: ZomeCaller) {}
+
+  /** Connects to the local conductor that hc-spin started for this window. */
+  static async connectToLauncher(): Promise<Api> {
     const launcher = window.__HC_LAUNCHER_ENV__;
 
     if (!launcher) {

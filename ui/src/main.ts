@@ -17,6 +17,7 @@ import {
   type RatingOverview,
   type SearchMethod,
 } from './api';
+import { connectBrowserConductor, findExtension, type HolochainExtension } from './browser-conductor';
 import { searchPlaces, reverseGeocode, type Place } from './geocode';
 import { resolvePhotoUrl, storePhoto } from './photo-storage';
 import { geohashBounds } from './geo';
@@ -71,14 +72,25 @@ $('#app').innerHTML = `
   <header>
     <h1>HoloHomes</h1>
     <span id="me" class="chip">Connecting…</span>
+    <button type="button" id="account-toggle" class="ghost" aria-expanded="false" aria-controls="identity">Account</button>
     <div id="identity"></div>
   </header>
+  <section id="setup" class="card" hidden>
+    <h2>Connect to HoloHomes</h2>
+    <p id="setup-status" role="status"></p>
+    <div id="setup-key" hidden>
+      <label>Your public key <input id="setup-key-value" readonly /></label>
+      <button type="button" class="ghost" id="setup-copy">Copy key</button>
+    </div>
+    <button type="button" id="setup-connect">Connect</button>
+  </section>
   <div class="location-bar">
     <div class="place-search">
       <input id="place-query" type="text" placeholder="Search a postcode, city, or address…" autocomplete="off" />
       <ul id="place-results" hidden></ul>
     </div>
-    <p class="hint">Click the map to fine-tune · <span id="picked">…</span></p>
+    <button type="button" id="locate" class="ghost">Near me</button>
+    <p class="hint">Tap the map to fine-tune · <span id="picked">…</span></p>
   </div>
   <main>
     <section class="map-panel">
@@ -102,7 +114,7 @@ $('#app').innerHTML = `
               <button type="button" data-view="list">📋 List</button>
             </div>
           </div>
-          <div class="grid2">
+          <div class="grid2 index-options">
             <label>Index
               <select name="searchMethod">
                 <option value="Both">Geohash + H3</option>
@@ -133,7 +145,7 @@ $('#app').innerHTML = `
       <div data-panel="host" hidden>
         <form id="listing-form" class="card">
           <h3>New listing</h3>
-          <p class="meta">Search your property's address, postcode, or city above — or click the map — to set where it is.</p>
+          <p class="meta">Search your property's address, postcode, or city above — or tap the map — to set where it is.</p>
           <label>Title <input name="listingTitle" required maxlength="120" placeholder="Sunny loft in Baixa" /></label>
           <label>Description <textarea name="description" maxlength="5000"></textarea></label>
           <label>Max guests <input name="guests" type="number" min="1" max="50" value="2" /></label>
@@ -181,7 +193,8 @@ const pickMarker = L.circleMarker(
 const searchLayer = L.layerGroup().addTo(map);
 
 let api: Api;
-let apiReady: Promise<Api>;
+let resolveApi: (api: Api) => void;
+const apiReady = new Promise<Api>((resolve) => (resolveApi = resolve));
 
 map.on('click', (event: L.LeafletMouseEvent) => {
   pick({
@@ -288,16 +301,39 @@ function renderPlaceResults(places: Place[]) {
   });
 }
 
+$<HTMLButtonElement>('#locate').addEventListener('click', (event) =>
+  busy(event.currentTarget as HTMLButtonElement, async () => {
+    if (!navigator.geolocation) throw new Error('This browser cannot share your location.');
+    const { coords } = await new Promise<GeolocationPosition>((resolve, reject) =>
+      navigator.geolocation.getCurrentPosition(
+        resolve,
+        () => reject(new Error('Your location is unavailable. Allow location access or search for a place.')),
+        { timeout: 15_000, maximumAge: 60_000 },
+      ),
+    );
+    pick({ lat: coords.latitude, lng: coords.longitude }, true);
+  }),
+);
+
 // ── Map / list view toggle ───────────────────────────────────────────────
 
 let viewMode: 'map' | 'list' = 'map';
+let searchBounds: L.LatLngBounds | null = null;
+
+/** Call after anything that shows, hides or resizes the map. */
+function refreshMap(fitSearch = false) {
+  setTimeout(() => {
+    map.invalidateSize();
+    if (fitSearch && searchBounds && map.getSize().x > 0) map.fitBounds(searchBounds, { maxZoom: 16 });
+  }, 0);
+}
 
 document.querySelectorAll<HTMLButtonElement>('.view-toggle button').forEach((button) =>
   button.addEventListener('click', () => {
     viewMode = button.dataset.view as 'map' | 'list';
     document.querySelectorAll('.view-toggle button').forEach((b) => b.classList.toggle('active', b === button));
     document.querySelector('main')!.classList.toggle('list-view', viewMode === 'list');
-    setTimeout(() => map.invalidateSize(), 0);
+    refreshMap(viewMode === 'map');
   }),
 );
 
@@ -309,13 +345,20 @@ document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((tab) =>
     document.querySelectorAll<HTMLElement>('[data-panel]').forEach((panel) => {
       panel.hidden = panel.dataset.panel !== tab.dataset.tab;
     });
+    document.body.dataset.tab = tab.dataset.tab;
+    window.scrollTo(0, 0);
     if (tab.dataset.tab === 'host') loadMyListings();
     if (tab.dataset.tab === 'trips') loadMyTrips();
-    setTimeout(() => map.invalidateSize(), 0);
+    refreshMap();
   }),
 );
 
 // ── Identity ────────────────────────────────────────────────────────────
+
+$('#account-toggle').addEventListener('click', () => {
+  const open = $('header').classList.toggle('account-open');
+  $('#account-toggle').setAttribute('aria-expanded', String(open));
+});
 
 async function renderIdentity() {
   const area = $('#identity');
@@ -335,7 +378,11 @@ async function renderIdentity() {
   area.innerHTML = `
     <span class="chip" id="vault-status">Checking Flowsta Vault…</span>
     <button id="vault-signin">Sign in with Flowsta Vault</button>
-    <button class="ghost" id="fake-signin" title="Uses a throwaway key instead of a real Vault">Simulate Vault (dev)</button>`;
+    ${
+      import.meta.env.DEV
+        ? '<button class="ghost" id="fake-signin" title="Uses a throwaway key instead of a real Vault">Simulate Vault (dev)</button>'
+        : ''
+    }`;
   vaultStatusText().then((text) => ($('#vault-status').textContent = text));
   $<HTMLButtonElement>('#vault-signin').onclick = (e) =>
     busy(e.currentTarget as HTMLButtonElement, async () => {
@@ -343,6 +390,7 @@ async function renderIdentity() {
       toast('Signed in with Flowsta Vault');
       await renderIdentity();
     });
+  if (!import.meta.env.DEV) return;
   $<HTMLButtonElement>('#fake-signin').onclick = (e) =>
     busy(e.currentTarget as HTMLButtonElement, async () => {
       await signInWithSimulatedVault(api);
@@ -360,7 +408,7 @@ searchForm.radius.addEventListener('input', () => {
 
 searchForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  const button = $<HTMLButtonElement>('button', searchForm);
+  const button = $<HTMLButtonElement>('button:not([type])', searchForm);
   busy(button, async () => {
     const radius = Number(searchForm.radius.value);
     const method = searchForm.searchMethod.value as SearchMethod;
@@ -385,7 +433,8 @@ searchForm.addEventListener('submit', (event) => {
       <p class="meta">
         ${output.matches.length} ${output.matches.length === 1 ? 'listing' : 'listings'} within ${radius} km.
       </p>`;
-    renderResults(output.matches);
+    await renderResults(output.matches);
+    if (isPhoneLayout()) $('#search-meta').scrollIntoView({ behavior: 'smooth' });
   });
 });
 
@@ -407,7 +456,8 @@ function drawSearch(matches: ListingMatch[], radiusKm: number, cells: { geohash_
       L.circleMarker([lat, lng], { radius: 8, color: '#d6453d', fillOpacity: 0.9 }).bindPopup(esc(match.listing.title)),
     );
   }
-  map.fitBounds(circle.getBounds(), { maxZoom: 16 });
+  searchBounds = circle.getBounds();
+  refreshMap(true);
 }
 
 /** Keyed by base64 listing hash, so the booking form can check dates against busy_ranges. */
@@ -419,6 +469,10 @@ let detailPhotos: ListingPhoto[] = [];
 let detailCalendarMonth = new Date();
 let detailCheckIn: string | null = null;
 let detailCheckOut: string | null = null;
+let resultsScrollY = 0;
+
+/** Matches the breakpoint in style.css. */
+const isPhoneLayout = () => window.matchMedia('(max-width: 900px)').matches;
 
 function ratingLine(rating: RatingOverview) {
   if (rating.review_count === 0) return '<span class="muted">No reviews yet</span>';
@@ -443,6 +497,7 @@ async function renderResults(matches: ListingMatch[]) {
   const results = $('#results');
   currentMatches.clear();
   detailListingHash = null;
+  document.body.classList.remove('detail-open');
 
   if (matches.length === 0) {
     results.innerHTML =
@@ -833,6 +888,12 @@ async function openListingDetail(listingHash: string) {
     </div>
   `;
 
+  // A history entry lets the phone's Back button close the listing instead of leaving the app.
+  resultsScrollY = window.scrollY;
+  history.pushState({ detail: true }, '');
+  document.body.classList.add('detail-open');
+  if (isPhoneLayout()) window.scrollTo(0, 0);
+
   renderCalendar();
 
   try {
@@ -844,6 +905,13 @@ async function openListingDetail(listingHash: string) {
     // renderReviews already displays its own error.
   }
 }
+
+window.addEventListener('popstate', async () => {
+  if (!detailListingHash) return;
+  await renderResults(Array.from(currentMatches.values()));
+  refreshMap();
+  if (isPhoneLayout()) window.scrollTo(0, resultsScrollY);
+});
 
 const INTERACTIVE_SELECTOR = 'button, a, input, select, textarea, label, summary, [contenteditable]';
 const SWIPE_THRESHOLD_PX = 40;
@@ -928,8 +996,7 @@ $('#results').addEventListener('click', (event) => {
   }
 
   if (actionButton?.dataset.action === 'back-results') {
-    const matches = Array.from(currentMatches.values());
-    renderResults(matches);
+    history.back();
     return;
   }
 
@@ -1260,21 +1327,96 @@ $('#my-trips').addEventListener('submit', (event) => {
 
 // ── Start ───────────────────────────────────────────────────────────────
 
-async function start() {
-  showPicked();
-
-  apiReady = Api.connect();
-  try {
-    api = await apiReady;
-  } catch (error) {
-    $('#me').textContent = 'Not connected to Holochain';
-    toast(`Could not connect to the conductor: ${errorMessage(error)}. Launch with "npm start".`, true);
-    return;
-  }
+async function useApi(connected: Api) {
+  api = connected;
+  resolveApi(connected);
   $('#me').textContent = `You: ${short(api.myAgent)}`;
   $('#me').title = b64(api.myAgent);
   showPicked();
   await renderIdentity().catch((error) => toast(errorMessage(error), true));
+}
+
+/** Remembers an approved site, so a returning visitor connects without tapping Connect. */
+const CONNECTED_KEY = 'holohomes-connected';
+
+function showSetup(status: string, isError = false) {
+  document.body.classList.add('needs-setup');
+  $('#setup').hidden = false;
+  $('#setup-status').textContent = status;
+  $('#setup-status').classList.toggle('setup-error', isError);
+}
+
+async function connectInBrowser(hwc: HolochainExtension) {
+  const button = $<HTMLButtonElement>('#setup-connect');
+  button.disabled = true;
+  try {
+    const { caller, watch } = await connectBrowserConductor(hwc, showSetup, (key) => {
+      $<HTMLInputElement>('#setup-key-value').value = key;
+      $('#setup-key').hidden = false;
+    });
+    localStorage.setItem(CONNECTED_KEY, '1');
+    document.body.classList.remove('needs-setup');
+    $('#setup').hidden = true;
+    refreshMap();
+    await useApi(new Api(caller));
+    watch((online) => {
+      $('#me').textContent = online ? `You: ${short(api.myAgent)}` : 'Offline, reconnecting…';
+      $('#me').classList.toggle('offline', !online);
+    });
+  } catch (error) {
+    console.error(error);
+    $('#me').textContent = 'Not connected';
+    button.textContent = 'Try again';
+    showSetup(errorMessage(error), true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+$('#setup-copy').addEventListener('click', async () => {
+  const field = $<HTMLInputElement>('#setup-key-value');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    toast('Public key copied');
+  } catch {
+    field.select();
+  }
+});
+
+async function startInBrowser() {
+  showSetup('Looking for the Holo Web Conductor extension…');
+  const button = $<HTMLButtonElement>('#setup-connect');
+  button.disabled = true;
+  const hwc = await findExtension();
+  button.disabled = false;
+  if (!hwc) {
+    $('#me').textContent = 'Not connected';
+    button.textContent = 'Reload';
+    button.onclick = () => location.reload();
+    showSetup(
+      'HoloHomes needs the Holo Web Conductor extension. On Android, open this page in Firefox with the ' +
+        'extension installed. On a computer, use Chrome or Firefox. iPhone and iPad browsers cannot run it yet.',
+    );
+    return;
+  }
+  button.onclick = () => connectInBrowser(hwc);
+  if (localStorage.getItem(CONNECTED_KEY)) await connectInBrowser(hwc);
+  else {
+    $('#me').textContent = 'Not connected';
+    showSetup('Your keys stay in the extension on this device. Connect to set up HoloHomes here.');
+  }
+}
+
+async function start() {
+  document.body.dataset.tab = 'explore';
+  showPicked();
+  if (!window.__HC_LAUNCHER_ENV__) return startInBrowser();
+  try {
+    await useApi(await Api.connectToLauncher());
+  } catch (error) {
+    $('#me').textContent = 'Not connected to Holochain';
+    toast(`Could not connect to the conductor: ${errorMessage(error)}. Launch with "npm start".`, true);
+  }
 }
 
 start();

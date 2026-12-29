@@ -44,7 +44,6 @@ header h1 { font-size: 1.15rem; color: var(--accent); margin-right: auto; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(22rem, 1fr); height: calc(100vh - 5.4rem); }
-@media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } #map { height: 45vh; } }
 main.list-view { grid-template-columns: 0 1fr; }
 main.list-view .map-panel { width: 0; overflow: hidden; border: none; }
 
@@ -252,12 +251,6 @@ details summary { cursor: pointer; font-size: 0.85rem; }
   display: flex;
   gap: 0.45rem;
   flex-wrap: wrap;
-}
-
-@media (max-width: 900px) {
-  .detail-shell {
-    padding-bottom: 1rem;
-  }
 }
 
 .maplibregl-map {
@@ -521,4 +514,80 @@ details summary { cursor: pointer; font-size: 0.85rem; }
   .listing-card-content {
     padding: 0.9rem 1rem 1rem;
   }
+}
+
+/* Browser setup */
+
+[hidden] { display: none !important; }
+
+#account-toggle { display: none; }
+#me.offline { background: #f7d9d6; color: var(--accent); }
+
+#setup { max-width: 30rem; margin: 2rem auto; padding: 1.25rem; }
+#setup h2 { font-size: 1.2rem; }
+#setup label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.82rem; color: var(--muted); }
+#setup-key > * + * { margin-top: 0.45rem; }
+.setup-error { color: var(--accent); }
+
+.needs-setup :is(.location-bar, main, #identity, #account-toggle) { display: none; }
+
+/* Phones and small tablets. Keep the width in step with isPhoneLayout() in main.ts. */
+
+@media (max-width: 900px) {
+  :root { --tab-bar: calc(3.5rem + env(safe-area-inset-bottom)); }
+
+  body { padding-bottom: var(--tab-bar); }
+  .needs-setup { padding-bottom: 0; }
+
+  header {
+    padding: calc(0.5rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.5rem
+      max(1rem, env(safe-area-inset-left));
+  }
+  #account-toggle { display: block; }
+  #identity { display: none; width: 100%; }
+  header.account-open #identity { display: flex; }
+
+  /* Comfortable to tap, and iOS zooms the page in on any field smaller than 16px. */
+  button, input:not([type='checkbox'], [type='range']), select, textarea { min-height: 2.75rem; }
+  input, select, textarea { font-size: 1rem; min-width: 0; width: 100%; }
+  input[type='checkbox'] { width: 1.25rem; height: 1.25rem; }
+  #setup { margin: 1rem; }
+
+  .location-bar .hint { flex-basis: 100%; }
+
+  main, main.list-view { display: block; height: auto; }
+  .side { overflow: visible; border-left: 0; }
+  #map { height: 38vh; height: 38dvh; min-height: 13rem; }
+  main.list-view .map-panel { display: none; }
+  /* The host form still needs the map to place a listing. */
+  [data-tab='host'] main.list-view .map-panel { display: block; width: auto; }
+  [data-tab='trips'] :is(.map-panel, .location-bar) { display: none; }
+  .index-options { display: none; }
+
+  .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 900;
+    margin: 0;
+    padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom));
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+  }
+  .tabs button { border: 0; }
+
+  #toast { left: 1rem; bottom: calc(var(--tab-bar) + 0.5rem); max-width: none; }
+
+  /* An open listing takes over the Explore tab. */
+  .detail-open[data-tab='explore'] :is(.map-panel, .location-bar, #search-form, #search-meta) { display: none; }
+  .detail-header { flex-direction: column; }
+  .detail-photo-gallery {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .detail-photo { flex: 0 0 88%; scroll-snap-align: center; }
+  .detail-photo:only-child { flex-basis: 100%; }
+  .detail-actions button { flex: 1; }
+  .calendar-day { min-height: 0; }
+  .listing-photo-nav { width: 44px; height: 44px; }
 }

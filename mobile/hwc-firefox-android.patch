@@ -1,0 +1,112 @@
+diff --git a/packages/extension/manifest.firefox.json b/packages/extension/manifest.firefox.json
+index 3a732fb..2da4f1a 100644
+--- a/packages/extension/manifest.firefox.json
++++ b/packages/extension/manifest.firefox.json
+@@ -48,6 +48,9 @@
+     "gecko": {
+       "id": "holochain@holo.host",
+       "strict_min_version": "128.0"
++    },
++    "gecko_android": {
++      "strict_min_version": "128.0"
+     }
+   }
+ }
+diff --git a/packages/extension/src/background/index.ts b/packages/extension/src/background/index.ts
+index 180defe..5dcfec7 100644
+--- a/packages/extension/src/background/index.ts
++++ b/packages/extension/src/background/index.ts
+@@ -570,13 +570,19 @@ async function handleConnect(
+ 
+   // Open authorization popup window
+   try {
+-    await chrome.windows.create({
+-      url: `popup/authorize.html?requestId=${authRequest.id}`,
+-      type: "popup",
+-      width: 420,
+-      height: 560,
+-      focused: true,
+-    });
++    const url = `popup/authorize.html?requestId=${authRequest.id}`;
++    if (chrome.windows) {
++      await chrome.windows.create({
++        url,
++        type: "popup",
++        width: 420,
++        height: 560,
++        focused: true,
++      });
++    } else {
++      // Firefox for Android has no windows API, so ask in a tab instead.
++      await chrome.tabs.create({ url: chrome.runtime.getURL(url), active: true });
++    }
+   } catch (error) {
+     return createErrorResponse(
+       message.id,
+diff --git a/packages/extension/src/popup/authorize.ts b/packages/extension/src/popup/authorize.ts
+index d4411b9..b0a8712 100644
+--- a/packages/extension/src/popup/authorize.ts
++++ b/packages/extension/src/popup/authorize.ts
+@@ -36,6 +36,16 @@ function showMainContent(): void {
+   if (mainContent) mainContent.classList.remove("hidden");
+ }
+ 
++/**
++ * Close the prompt. Scripts may not close a tab with window.close(), and on
++ * Firefox for Android the prompt is a tab.
++ */
++async function closePrompt(): Promise<void> {
++  const tab = chrome.windows ? undefined : await chrome.tabs.getCurrent();
++  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id);
++  else window.close();
++}
++
+ /**
+  * Handle approve button click
+  */
+@@ -51,7 +61,7 @@ async function handleApprove(requestId: string, origin: string): Promise<void> {
+       return;
+     }
+ 
+-    window.close();
++    await closePrompt();
+   } catch (error) {
+     console.error("[Authorize] Error approving:", error);
+     showError(
+@@ -75,7 +85,7 @@ async function handleDeny(requestId: string, origin: string): Promise<void> {
+       return;
+     }
+ 
+-    window.close();
++    await closePrompt();
+   } catch (error) {
+     console.error("[Authorize] Error denying:", error);
+     showError(
+diff --git a/packages/extension/src/popup/index.ts b/packages/extension/src/popup/index.ts
+index 6f2b2ad..a7acfca 100644
+--- a/packages/extension/src/popup/index.ts
++++ b/packages/extension/src/popup/index.ts
+@@ -31,8 +31,8 @@ async function updateConnectionStatus(): Promise<void> {
+   if (!dot || !text) return;
+ 
+   try {
+-    const currentWindow = await chrome.windows.getCurrent();
+-    if (currentWindow.type === "popup") {
++    const currentWindow = await chrome.windows?.getCurrent();
++    if (currentWindow?.type === "popup") {
+       dot.className = "status-dot connected";
+       text.textContent = "Extension active";
+       return;
+@@ -279,9 +279,9 @@ async function revokeAllPermissions(): Promise<void> {
+ 
+ document.addEventListener("DOMContentLoaded", async () => {
+   // Hide open-in-window button when already in a standalone window
+-  const currentWindow = await chrome.windows.getCurrent();
+-  const isStandaloneWindow = currentWindow.type === "popup";
+-  if (isStandaloneWindow) {
++  // or when the browser has no windows API (Firefox for Android)
++  const currentWindow = await chrome.windows?.getCurrent();
++  if (!currentWindow || currentWindow.type === "popup") {
+     document.getElementById("btn-open-window")?.classList.add("hidden");
+     document.body.classList.add("windowed");
+   }

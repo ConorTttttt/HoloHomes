@@ -158,9 +158,49 @@ not on this DNA.
 Browser notes: Safari, Brave and phones can't reach the Vault on localhost. The SDK offers relay
 login for those cases.
 
+## Browser and phone version
+
+The same UI also runs in an ordinary browser, with a phone layout below 900 px. It uses the
+[Holo Web Conductor](https://github.com/Holo-Host/holo-web-conductor) (HWC) extension, as
+Imposter's browser release does. HWC runs the unmodified zomes on the device and reaches the
+network through an [H2HC gateway](https://github.com/Holo-Host/h2hc-linker).
+
+| Device | Status |
+|---|---|
+| Computer, Chromium | Works with the stock HWC extension |
+| Android, Firefox | Needs the patched add-on below. Not yet tried on a real phone |
+| iPhone, iPad | Not supported: HWC has no Safari extension |
+
+Build the site inside `nix develop`, with your gateway's address:
+
+```bash
+npm install
+scripts/package-browser.sh https://gateway.example.com
+```
+
+Serve `ui/dist` over HTTPS from its own domain. HWC installs one hApp per web origin, so the
+site can't share an origin with another hApp (two GitHub Pages projects on one account do).
+Each visitor connects once. The page then checks the hApp's checksum, the installed DNA and
+the gateway session. If the gateway restricts access, the page shows the public key to admit.
+
+For Android, build the add-on, then load it into Firefox over USB (debugging must be enabled in
+both Android and Firefox):
+
+```bash
+scripts/build-hwc-android.sh ../hwc-android
+npx web-ext run --source-dir ../hwc-android/packages/extension/dist-firefox \
+  --target firefox-android --android-device DEVICE_ID --firefox-apk org.mozilla.firefox
+```
+
+The patch in `mobile/` marks the add-on as Android compatible and opens HWC's approval prompt in
+a tab, since Firefox for Android has no popup windows. A permanent install needs Mozilla signing.
+
+Photos are stored only in the browser that published them, so other people see "No photo".
+
 ## Not done yet
 
-- A UI. Qwik (as in ProofPoll) or Svelte, packaged with Kangaroo-Electron.
+- Shared photo storage, so guests can see a host's photos.
+- Desktop packaging with Kangaroo-Electron.
 - Cancellations, host-to-guest reviews, and messaging, which could use ProofPoll's encrypted-entry
   pattern.
 - Sharding very busy coarse index cells.
