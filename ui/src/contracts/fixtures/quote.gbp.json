@@ -1,0 +1,83 @@
+{
+  "listing_hash": "uhCkklistingCottageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "policy": {
+    "policy": {
+      "listing_hash": "uhCkklistingCottageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "time_zone": "Europe/London",
+      "check_in_minutes": 900,
+      "check_out_minutes": 660,
+      "payment": "Escrow",
+      "security_deposit": "150",
+      "cancellation_policy": "Flexible",
+      "acceptance": "Conditional",
+      "conditions": {
+        "min_notice_minutes": 120,
+        "min_nights": 1,
+        "max_nights": 14,
+        "max_guests": 4
+      },
+      "escrow_service": "uhCkkescrowServiceAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "inspection_hours": 24
+    },
+    "revision": "uhCkkpolicyRevision1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "updated_at": 1796983200000000
+  },
+  "check_in": 1797897600000000,
+  "check_out": 1798156800000000,
+  "check_in_at": 1797951600000000,
+  "check_out_at": 1798196400000000,
+  "money": {
+    "terms_version": 2,
+    "currency": "HHT-GBP",
+    "listing_currency": "GBP",
+    "nights": 3,
+    "accommodation_subtotal": "269.97",
+    "automatic_discount": "0",
+    "offer": null,
+    "cleaning_fee": "30.5",
+    "accommodation": "300.47",
+    "security_deposit": "150",
+    "service_fee": "5",
+    "fee_payer": "Host",
+    "guest_total": "450.47",
+    "host_payout": "295.47",
+    "network_fee": "0"
+  },
+  "free_cancellation_until": 1797865200000000,
+  "free_cancellation_available": true,
+  "payment_window_micros": 14400000000,
+  "payment_window_rules": [
+    {
+      "up_to_micros": null,
+      "window_micros": 86400000000
+    },
+    {
+      "up_to_micros": 604800000000,
+      "window_micros": 43200000000
+    },
+    {
+      "up_to_micros": 259200000000,
+      "window_micros": 14400000000
+    },
+    {
+      "up_to_micros": 86400000000,
+      "window_micros": 3600000000
+    },
+    {
+      "up_to_micros": 21600000000,
+      "window_micros": 1800000000
+    },
+    {
+      "up_to_micros": 3600000000,
+      "window_micros": 600000000
+    },
+    {
+      "up_to_micros": 1200000000,
+      "window_micros": 0
+    }
+  ],
+  "auto_accept": "Instant",
+  "auto_accept_reason": null,
+  "problems": [],
+  "evaluated_at": 1797847200000000
+}

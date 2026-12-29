@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "properties": {
+    "consumed_inputs": {
+      "type": "object",
+      "properties": {
+        "guest_spender_allocations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "amount": { "type": "object", "additionalProperties": { "type": "string" } },
+              "source": { "type": "string" }
+            },
+            "required": ["amount", "source"]
+          }
+        },
+        "guest_instruction": { "type": "array", "items": { "type": "object" } },
+        "host_instruction": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "previous_execution": { "type": "object" },
+        "terms": {
+          "type": "object",
+          "properties": {
+            "booking_ref": { "type": "string" },
+            "terms_hash": { "type": "string" },
+            "host": { "type": "string" },
+            "guest": { "type": "string" },
+            "fee_receiver": { "type": "string" },
+            "accommodation": { "type": "string" },
+            "deposit": { "type": "string" },
+            "service_fee": { "type": "string" },
+            "total": { "type": "string" },
+            "late_cancel_host_amount": { "type": "string" },
+            "payment_deadline": { "type": "string" },
+            "cancel_deadline": { "type": "string" },
+            "host_settle_after": { "type": "string" },
+            "policy": { "type": "string" },
+            "unit": { "type": "string" }
+          },
+          "required": [
+            "booking_ref", "terms_hash", "host", "guest", "fee_receiver",
+            "accommodation", "deposit", "service_fee", "total", "late_cancel_host_amount",
+            "payment_deadline", "cancel_deadline", "host_settle_after", "policy", "unit"
+          ]
+        },
+        "resolution_host_amount": { "type": "string" }
+      },
+      "required": ["terms"]
+    }
+  },
+  "required": ["consumed_inputs", "inputs"]
+}

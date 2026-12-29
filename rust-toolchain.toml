@@ -1,0 +1,8 @@
+# The canonical zome compiler. The Nix dev shell (flake.nix) provides the same release; rustup users get
+# it from this file. A different compiler produces different wasm and so a different DNA hash: see
+# docs/REPRODUCIBLE_BUILDS.md. Keep in step with flake.nix and release/dna-identity.json.
+[toolchain]
+channel = "1.99.0"
+targets = ["wasm32-unknown-unknown"]
+components = ["rustfmt", "clippy"]
+profile = "minimal"

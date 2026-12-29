@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="HoloHomes">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2B221E"/>
+      <stop offset="100%" stop-color="#1D1714"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D97352"/>
+      <stop offset="100%" stop-color="#B84B2C"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg)"/>
+  <rect x="32" y="32" width="448" height="448" rx="100" fill="none" stroke="#E8E2D9" stroke-opacity="0.14" stroke-width="4"/>
+  <!-- Outer roofline -->
+  <path d="M126 248L256 134L386 248" fill="none" stroke="url(#roof)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Warm home body -->
+  <path d="M168 232V346C168 358 178 368 190 368H322C334 368 344 358 344 346V232L256 156L168 232Z" fill="#FAF9F6"/>
+  <!-- Arched doorway / hearth -->
+  <path d="M226 368V296C226 279.43 239.43 266 256 266C272.57 266 286 279.43 286 296V368H226Z" fill="url(#roof)"/>
+  <!-- Subtle peer-network ring nodes at corners -->
+  <circle cx="256" cy="108" r="10" fill="#E8E2D9" fill-opacity="0.85"/>
+  <circle cx="118" cy="256" r="8" fill="#E8E2D9" fill-opacity="0.65"/>
+  <circle cx="394" cy="256" r="8" fill="#E8E2D9" fill-opacity="0.65"/>
+</svg>

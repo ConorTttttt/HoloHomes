@@ -20,6 +20,19 @@ pub const LISTING_GEOHASH_PRECISION: usize = 9;
 /// H3 resolution stored on each listing (hexagon edges of roughly 175 m).
 pub const LISTING_H3_RESOLUTION: Resolution = Resolution::Nine;
 
+/// H3 resolutions a listing's public area may use, finest first. Resolution 7 (average cell
+/// 5.2 km², edge about 1.4 km) is the finest allowed: suitable for towns and cities. Hosts in
+/// sparsely populated places should choose 6 (36 km²) or 5 (253 km²), so the area holds more
+/// than a handful of homes. See docs/PROPERTY_PRIVACY.md.
+pub const PUBLIC_AREA_RESOLUTIONS: [u8; 3] = [7, 6, 5];
+
+/// The public area resolution used when a host does not choose one.
+pub const DEFAULT_PUBLIC_AREA_RESOLUTION: u8 = 7;
+
+/// Decimal places a public area centre is rounded to (about 0.1 m). Rounding makes the centre
+/// a short, stable value that every validator reproduces exactly.
+pub const PUBLIC_CENTRE_DECIMALS: i32 = 6;
+
 /// Geohash lengths each listing is indexed under, coarse to fine.
 /// Cells at the equator: 3 ≈ 156 km, 4 ≈ 39 × 20 km, 5 ≈ 4.9 km, 6 ≈ 1.2 × 0.6 km.
 pub const GEOHASH_INDEX_PRECISIONS: [usize; 4] = [3, 4, 5, 6];
@@ -135,6 +148,70 @@ pub fn h3_index_cells(point: GeoPoint) -> Result<Vec<CellIndex>, GeoError> {
         .iter()
         .map(|&resolution| h3_cell(point, resolution))
         .collect()
+}
+
+// ── Public areas ────────────────────────────────────────────────────────
+
+/// The only location a listing publishes: one H3 cell and its centre.
+///
+/// Everything public about a listing's place (its centre, geohash, H3 cell, index links and
+/// search distances) is a function of the cell alone, so nothing published carries more
+/// precision than the cell. The cell is deterministic: the same home always maps to the same
+/// area, so repeated reads cannot be averaged towards the home.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct PublicArea {
+    pub cell: CellIndex,
+    pub resolution: u8,
+    /// The cell's centre, rounded to `PUBLIC_CENTRE_DECIMALS`.
+    pub centre: GeoPoint,
+    /// The largest distance from the centre to the cell's boundary, in kilometres.
+    pub radius_km: f64,
+}
+
+fn round_to(value: f64, decimals: i32) -> f64 {
+    let factor = 10f64.powi(decimals);
+    (value * factor).round() / factor
+}
+
+fn resolution_from(level: u8) -> Result<Resolution, GeoError> {
+    if !PUBLIC_AREA_RESOLUTIONS.contains(&level) {
+        return Err(GeoError::H3(format!(
+            "public area resolution {level} is not one of {PUBLIC_AREA_RESOLUTIONS:?}"
+        )));
+    }
+    Resolution::try_from(level).map_err(|e| GeoError::H3(format!("{e:?}")))
+}
+
+/// The public area of a cell (any resolution in `PUBLIC_AREA_RESOLUTIONS`).
+pub fn public_area_of_cell(cell: CellIndex) -> Result<PublicArea, GeoError> {
+    let level = u8::from(cell.resolution());
+    resolution_from(level)?;
+    let centre_ll = LatLng::from(cell);
+    let centre = GeoPoint {
+        lat: round_to(centre_ll.lat(), PUBLIC_CENTRE_DECIMALS),
+        lng: round_to(centre_ll.lng(), PUBLIC_CENTRE_DECIMALS),
+    };
+    let radius_km = cell
+        .boundary()
+        .iter()
+        .map(|v| haversine_km(centre, GeoPoint { lat: v.lat(), lng: v.lng() }))
+        .fold(0.0, f64::max);
+    Ok(PublicArea { cell, resolution: level, centre, radius_km })
+}
+
+/// The public area that holds `exact` at resolution `level`.
+pub fn public_area(exact: GeoPoint, level: u8) -> Result<PublicArea, GeoError> {
+    public_area_of_cell(h3_cell(exact, resolution_from(level)?)?)
+}
+
+/// Parses a public area cell written as a hex string.
+pub fn parse_public_cell(cell: &str) -> Result<CellIndex, GeoError> {
+    cell.parse::<CellIndex>().map_err(|e| GeoError::H3(format!("{e:?}")))
+}
+
+/// Whether `exact` lies inside the public area `cell`.
+pub fn is_within_public_area(exact: GeoPoint, cell: CellIndex) -> Result<bool, GeoError> {
+    Ok(h3_cell(exact, cell.resolution())? == cell)
 }
 
 // ── Distances ───────────────────────────────────────────────────────────
@@ -325,6 +402,28 @@ mod tests {
         let (h, e) = (haversine_km(a, b), euclidean_km(a, b));
         assert!(e < 25.0, "got {e}");
         assert!((e - h).abs() < 0.01);
+    }
+
+    #[test]
+    fn public_area_is_stable_coarse_and_contains_the_home() {
+        let home = point(51.501_364, -0.141_890);
+        let a = public_area(home, 7).unwrap();
+        let b = public_area(point(51.501_365, -0.141_891), 7).unwrap();
+        assert_eq!(a, b, "a stable area: nearby reads give the same answer");
+        assert!(is_within_public_area(home, a.cell).unwrap());
+        assert_eq!(a.resolution, 7);
+        assert!(haversine_km(home, a.centre) > 0.0, "the centre is not the home");
+        assert!(a.radius_km > 1.0 && a.radius_km < 2.5, "res 7 radius {}", a.radius_km);
+        let rural = public_area(home, 5).unwrap();
+        assert!(rural.radius_km > 8.0, "res 5 radius {}", rural.radius_km);
+        assert!(is_within_public_area(home, rural.cell).unwrap());
+        // Derived values come from the cell alone.
+        assert_eq!(public_area_of_cell(a.cell).unwrap(), a);
+        assert_eq!(parse_public_cell(&a.cell.to_string()).unwrap(), a.cell);
+        // Precise resolutions are refused.
+        assert!(public_area(home, 8).is_err());
+        assert!(public_area(home, 9).is_err());
+        assert!(public_area_of_cell(h3_cell(home, Resolution::Nine).unwrap()).is_err());
     }
 
     #[test]

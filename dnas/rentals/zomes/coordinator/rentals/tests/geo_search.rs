@@ -36,6 +36,11 @@ fn titles(output: &SearchListingsOutput) -> Vec<String> {
         .collect()
 }
 
+fn sorted(mut v: Vec<String>) -> Vec<String> {
+    v.sort();
+    v
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn guests_find_nearby_listings_by_geohash_and_h3() {
     let (conductors, cells) = setup(2).await;
@@ -55,19 +60,31 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
             .call(&guest_zome, "search_listings", search(3.0, method))
             .await;
         assert!(nearby.coverage_complete, "{method:?}");
-        assert_eq!(titles(&nearby), ["Baixa loft", "Alfama flat"], "{method:?}");
+        // Distances are to each listing's public area centre (an H3 resolution-7 cell, up to
+        // about 1.4 km from the home), so the order of two homes 0.5 km apart is not fixed.
+        assert_eq!(
+            sorted(titles(&nearby)),
+            ["Alfama flat", "Baixa loft"],
+            "{method:?}"
+        );
         for m in &nearby.matches {
             assert!(m.haversine_km <= 3.0);
-            let relative_gap = (m.euclidean_km - m.haversine_km).abs() / m.haversine_km;
-            assert!(relative_gap < 0.01, "{method:?}: {m:?}");
+            assert!(
+                m.public_area_radius_km > 1.0 && m.public_area_radius_km < 2.0,
+                "{m:?}"
+            );
+            if m.haversine_km > 0.05 {
+                let relative_gap = (m.euclidean_km - m.haversine_km).abs() / m.haversine_km;
+                assert!(relative_gap < 0.01, "{method:?}: {m:?}");
+            }
         }
 
         let wider: SearchListingsOutput = guest
             .call(&guest_zome, "search_listings", search(10.0, method))
             .await;
         assert_eq!(
-            titles(&wider),
-            ["Baixa loft", "Alfama flat", "Belem house"],
+            sorted(titles(&wider)),
+            ["Alfama flat", "Baixa loft", "Belem house"],
             "{method:?}"
         );
     }
@@ -84,12 +101,33 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
                 description: "No longer available".into(),
                 max_guests: 4,
                 status: ListingStatus::Archived,
+                nightly_price: None,
+                currency: None,
+                cleaning_fee: None,
+                weekend_multiplier: None,
+                custom_day_prices: None,
+                accepts_holofuel: None,
+                nightly_price_hf: None,
+                discounts: None,
+                property_type: None,
+                bedrooms: None,
+                beds: None,
+                bathrooms: None,
+                amenities: None,
+                category: None,
+                cancellation_policy: None,
+                host_name: None,
+                neighborhood: None,
             },
         )
         .await;
     await_consistency(&cells).await.unwrap();
     let after_archive: SearchListingsOutput = guest
-        .call(&guest_zome, "search_listings", search(3.0, SearchMethod::Both))
+        .call(
+            &guest_zome,
+            "search_listings",
+            search(3.0, SearchMethod::Both),
+        )
         .await;
     assert_eq!(titles(&after_archive), ["Alfama flat"]);
 }

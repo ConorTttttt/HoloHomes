@@ -1,0 +1,18 @@
+{
+  "one_time_run": false,
+  "aggregate_execution": true,
+  "tags": [
+    {
+      "Public": "holohomes"
+    },
+    {
+      "Public": "escrow"
+    },
+    {
+      "Public": "booking-v2"
+    }
+  ],
+  "permissions": {
+    "Default": null
+  }
+}

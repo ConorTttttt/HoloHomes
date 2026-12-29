@@ -36,7 +36,11 @@ struct SearchInputOverrides {
 }
 
 fn titles(output: &SearchListingsOutput) -> Vec<String> {
-    output.matches.iter().map(|m| m.listing.title.clone()).collect()
+    output
+        .matches
+        .iter()
+        .map(|m| m.listing.title.clone())
+        .collect()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -93,7 +97,11 @@ async fn search_filters_by_available_dates_and_reports_busy_ranges() {
     let accepted = request_booking(guest, &cells[1], &listing, 20, 25).await;
     await_consistency(&cells).await.unwrap();
     let _: Record = host
-        .call(&host_zome, "respond_to_booking", response_input(&accepted, BookingDecision::Accepted))
+        .call(
+            &host_zome,
+            "respond_to_booking",
+            response_input(&accepted, BookingDecision::Accepted),
+        )
         .await;
     await_consistency(&cells).await.unwrap();
 
@@ -142,7 +150,11 @@ async fn search_filters_by_available_dates_and_reports_busy_ranges() {
     // Without a date filter, everything shows, with the accepted range reported so the UI
     // can grey it out — and the pending request does NOT appear as busy.
     let unfiltered: SearchListingsOutput = guest
-        .call(&guest_zome, "search_listings", search(SearchInputOverrides::default()))
+        .call(
+            &guest_zome,
+            "search_listings",
+            search(SearchInputOverrides::default()),
+        )
         .await;
     assert_eq!(unfiltered.matches.len(), 1);
     let busy = &unfiltered.matches[0].busy_ranges;
@@ -166,7 +178,11 @@ async fn search_reports_rating() {
     await_consistency(&cells).await.unwrap();
 
     let unrated: SearchListingsOutput = guest
-        .call(&guest_zome, "search_listings", search(SearchInputOverrides::default()))
+        .call(
+            &guest_zome,
+            "search_listings",
+            search(SearchInputOverrides::default()),
+        )
         .await;
     assert_eq!(unrated.matches[0].rating.review_count, 0);
     assert_eq!(unrated.matches[0].rating.average_rating, None);
@@ -174,7 +190,11 @@ async fn search_reports_rating() {
     let stay = request_booking(guest, &cells[1], &listing, -4, -2).await;
     await_consistency(&cells).await.unwrap();
     let _: Record = host
-        .call(&host_zome, "respond_to_booking", response_input(&stay, BookingDecision::Accepted))
+        .call(
+            &host_zome,
+            "respond_to_booking",
+            response_input(&stay, BookingDecision::Accepted),
+        )
         .await;
     await_consistency(&cells).await.unwrap();
     let _: Record = guest
@@ -191,7 +211,11 @@ async fn search_reports_rating() {
     await_consistency(&cells).await.unwrap();
 
     let rated: SearchListingsOutput = guest
-        .call(&guest_zome, "search_listings", search(SearchInputOverrides::default()))
+        .call(
+            &guest_zome,
+            "search_listings",
+            search(SearchInputOverrides::default()),
+        )
         .await;
     assert_eq!(rated.matches[0].rating.review_count, 1);
     assert_eq!(rated.matches[0].rating.average_rating, Some(4.0));

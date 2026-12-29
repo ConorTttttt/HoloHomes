@@ -113,7 +113,8 @@ pub fn get_identity_links(agent: AgentPubKey) -> ExternResult<Vec<IdentityLink>>
         if !seen.insert(action_hash.clone()) {
             continue;
         }
-        let Some(Details::Record(details)) = get_details(action_hash.clone(), GetOptions::default())?
+        let Some(Details::Record(details)) =
+            get_details(action_hash.clone(), GetOptions::default())?
         else {
             continue;
         };

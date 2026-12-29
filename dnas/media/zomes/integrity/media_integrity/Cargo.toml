@@ -1,0 +1,18 @@
+[package]
+name = "media_integrity"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "media_integrity"
+
+[dependencies]
+hdi = { workspace = true }
+serde = { workspace = true }
+serde_bytes = { workspace = true }
+holochain_serialized_bytes = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+serde_json = "1"

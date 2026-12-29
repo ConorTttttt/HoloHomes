@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use geo_utils::GeoPoint;
@@ -7,7 +8,11 @@ use holochain::prelude::*;
 use holochain::sweettest::*;
 use rentals::booking::{BookingView, RequestBookingInput, RespondToBookingInput};
 use rentals::listing::CreateListingInput;
-use rentals_integrity::BookingDecision;
+use rentals::message::{
+    ConversationPage, ConversationTarget, GetConversationMessagesInput, MessageState,
+    PrivateMessageView,
+};
+use rentals_integrity::{BookingDecision, CancellationPolicy};
 
 pub const DAY_MICROS: i64 = 86_400_000_000;
 
@@ -53,15 +58,39 @@ pub async fn create_listing_with_guests(
             CreateListingInput {
                 title: title.into(),
                 description: format!("{title}, a test listing"),
-                location: GeoPoint { lat, lng },
+                exact_location: GeoPoint { lat, lng },
+                public_area_resolution: None,
+                private_details: None,
+                access_details: None,
                 max_guests,
+                nightly_price: 95.0,
+                currency: "GBP".into(),
+                cleaning_fee: 20.0,
+                weekend_multiplier: None,
+                custom_day_prices: BTreeMap::new(),
+                accepts_holofuel: false,
+                nightly_price_hf: None,
+                discounts: None,
+                property_type: "Entire home".into(),
+                bedrooms: 2,
+                beds: 2,
+                bathrooms: 1.0,
+                amenities: vec![],
+                category: "City Loft".into(),
+                cancellation_policy: CancellationPolicy::Flexible,
+                host_name: None,
+                neighborhood: None,
             },
         )
         .await;
     record.action_address().clone()
 }
 
-pub fn booking_input(listing_hash: &ActionHash, check_in_days: i64, check_out_days: i64) -> RequestBookingInput {
+pub fn booking_input(
+    listing_hash: &ActionHash,
+    check_in_days: i64,
+    check_out_days: i64,
+) -> RequestBookingInput {
     RequestBookingInput {
         listing_hash: listing_hash.clone(),
         check_in: days_from_now(check_in_days),
@@ -99,7 +128,10 @@ pub async fn get_booking(
         .expect("booking not found")
 }
 
-pub fn response_input(request_hash: &ActionHash, decision: BookingDecision) -> RespondToBookingInput {
+pub fn response_input(
+    request_hash: &ActionHash,
+    decision: BookingDecision,
+) -> RespondToBookingInput {
     RespondToBookingInput {
         request_hash: request_hash.clone(),
         decision,
@@ -117,4 +149,37 @@ pub fn assert_error_contains<T: std::fmt::Debug>(
         error.contains(expected),
         "expected an error containing {expected:?}, got: {error}"
     );
+}
+
+/// A booking's private conversation, as `zome`'s agent reads it (latest page).
+pub async fn booking_conversation(
+    conductor: &SweetConductor,
+    zome: &SweetZome,
+    request_hash: &ActionHash,
+) -> ConversationPage {
+    conductor
+        .call(
+            zome,
+            "get_conversation_messages",
+            GetConversationMessagesInput {
+                target: ConversationTarget::Booking {
+                    request_hash: request_hash.clone(),
+                },
+                before: None,
+                after: None,
+                limit: None,
+            },
+        )
+        .await
+}
+
+/// The decrypted bodies of a page, oldest first (unreadable messages are left out).
+pub fn bodies(messages: &[PrivateMessageView]) -> Vec<String> {
+    messages
+        .iter()
+        .filter_map(|m| match &m.content {
+            MessageState::Readable { body, .. } => Some(body.clone()),
+            _ => None,
+        })
+        .collect()
 }

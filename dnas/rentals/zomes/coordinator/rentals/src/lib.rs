@@ -1,6 +1,17 @@
+#[cfg(test)]
+mod agreement_vectors;
+pub mod arrival;
 pub mod booking;
+pub mod bookings_v2;
+pub mod lifecycle;
 pub mod listing;
+pub mod message;
+pub mod offers;
+pub mod payment;
 pub mod photo;
+pub mod policy;
+pub mod pricing;
+pub mod projection;
 pub mod review;
 pub mod search;
 
@@ -9,6 +20,14 @@ use rentals_integrity::*;
 
 #[hdk_extern]
 pub fn init() -> ExternResult<InitCallbackResult> {
+    // Lets a guest's conductor ask this conductor to check its booking and deliver its arrival
+    // information. The function checks the caller itself; nothing private is returned.
+    arrival::grant_arrival_requests()?;
+    // Lets the other participant of a private conversation hint this conductor to sync. The
+    // hint carries hashes only; messages are fetched and verified from the DHT.
+    message::grant_remote_signals()?;
+    // v2: lets a guest's conductor ask this one to apply its own automatic-acceptance policy.
+    bookings_v2::grant_auto_accept()?;
     Ok(InitCallbackResult::Pass)
 }
 
@@ -80,6 +99,11 @@ fn signal_action(action: SignedActionHashed) -> ExternResult<()> {
         }
         ActionData::Create(_) => {
             if let Ok(Some(app_entry)) = get_entry_for_action(&action.hashed.hash) {
+                if let Err(err) = message::hint_counterpart(&action, &app_entry) {
+                    debug!("private message hint not sent: {err:?}");
+                }
+                // A private message's entry is ciphertext; read markers are private but hold
+                // only hashes. Neither puts message text into a signal.
                 emit_signal(Signal::EntryCreated { action, app_entry })?;
             }
             Ok(())
@@ -194,14 +218,16 @@ where
         payload,
     )? {
         ZomeCallResponse::Ok(result) => result.decode().map_err(|e| {
-            guest_error(format!("Could not decode {zome_name}/{fn_name} response: {e:?}"))
+            guest_error(format!(
+                "Could not decode {zome_name}/{fn_name} response: {e:?}"
+            ))
         }),
         ZomeCallResponse::Unauthorized(auth, _, zome, func) => Err(guest_error(format!(
             "Unauthorized: {zome}/{func} ({auth:?})"
         ))),
-        ZomeCallResponse::AuthenticationFailed(_, agent) => Err(guest_error(format!(
-            "Authentication failed for {agent:?}"
-        ))),
+        ZomeCallResponse::AuthenticationFailed(_, agent) => {
+            Err(guest_error(format!("Authentication failed for {agent:?}")))
+        }
         ZomeCallResponse::NetworkError(e) => Err(guest_error(format!("Network error: {e}"))),
         ZomeCallResponse::CountersigningSession(e) => Err(guest_error(format!(
             "Countersigning session failed to start: {e}"

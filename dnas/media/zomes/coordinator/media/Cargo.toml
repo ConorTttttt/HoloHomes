@@ -1,0 +1,21 @@
+[package]
+name = "media"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "media"
+
+[dependencies]
+hdk = { workspace = true }
+serde = { workspace = true }
+serde_bytes = { workspace = true }
+holochain_serialized_bytes = { workspace = true }
+media_integrity = { workspace = true }
+
+[dev-dependencies]
+holochain = { workspace = true, features = ["wasmer-sys-cranelift", "test_utils"] }
+tokio = { workspace = true }
+sha2 = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["derive"] }

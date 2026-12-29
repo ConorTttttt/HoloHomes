@@ -1,0 +1,25 @@
+{
+  "schema": "holohomes-dna-identity/1",
+  "experimental": true,
+  "comment": "EXPERIMENTAL DNA of branch feat/private-messaging: end-to-end encrypted guest-host conversations, booking free text off public records (docs/PRIVATE_MESSAGING.md), on top of the private-locations DNA. Not a release identity: it does not replace release/dna-identity.json (Alpha 1), is never packaged (scripts/package-alpha.sh refuses it) and no network is migrated to it. Recorded by hand from a canonical build verified reproducible (scripts/verify-reproducible.sh, commit 5896734c); change it by hand only, for an intended integrity change on this branch.",
+  "dna": "rentals",
+  "dnaHash": "uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy",
+  "dnaVersion": "experimental-private-messaging-1",
+  "integrityZomes": {
+    "rentals_integrity": { "sha256": "bd6032fd5777ac2592425afcff52654c6a422a0cd3cf330805a26d77591403f4", "bytes": 3524005 },
+    "agent_linking_integrity": { "sha256": "084e4508996e628af1b154ed5b6d1ff1e22589c91a54035f8cc539689d888bc1", "bytes": 2280336 }
+  },
+  "toolchain": {
+    "rustc": "1.99.0 (b940084d7 2026-09-28)",
+    "rustcCommit": "b940084d7eb6a299eb4bfeb8e34901bc051e7ac4",
+    "target": "wasm32-unknown-unknown",
+    "hc": "0.7.1"
+  },
+  "buildConfig": "hh-canonical-1-b0b52d7c6854",
+  "supportedConductor": { "holochain": "0.7.1" },
+  "basedOn": {
+    "dnaVersion": "experimental-private-locations-1",
+    "dnaHash": "uhC0kUoqXkQdsKHOn8sh2oidvbLsnozMkD8MoD_ib-2z5OneQ80Be",
+    "note": "agent_linking_integrity is byte-identical to Alpha 1.1 and private-locations; rentals_integrity changed (PrivateMessage, PrivateMessageReceipt, ConversationReadMarker and their links; BookingMessage removed; empty notes and dispute categories enforced)."
+  }
+}

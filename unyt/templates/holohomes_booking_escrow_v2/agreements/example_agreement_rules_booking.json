@@ -1,0 +1,107 @@
+{
+  "title": "HoloHomes booking HH-0001 escrow v2 (example; HoloHomes creates one per booking)",
+  "input_rules": [
+    {
+      "name": "guest_spender_allocations",
+      "instruction": {
+        "ProvidedBy": "guest_spender"
+      }
+    },
+    {
+      "name": "guest_instruction",
+      "instruction": {
+        "ProvidedBy": "guest_signal"
+      }
+    },
+    {
+      "name": "host_instruction",
+      "instruction": {
+        "ProvidedBy": "host_signal"
+      }
+    },
+    {
+      "name": "previous_execution",
+      "instruction": {
+        "Custom": "GetPreviousExecution"
+      }
+    },
+    {
+      "name": "terms",
+      "instruction": {
+        "Fixed": {
+          "booking_ref": "uhCkk_BOOKING_REQUEST_ACTION_HASH",
+          "terms_hash": "uhCkk_PAYMENT_TERMS_ACTION_HASH",
+          "terms_version": "2",
+          "host": "uhCAk_HOST_AGENT_KEY",
+          "guest": "uhCAk_GUEST_AGENT_KEY",
+          "fee_receiver": "uhCAk_HOLOHOMES_FEE_ACCOUNT",
+          "accommodation": "150",
+          "deposit": "50",
+          "service_fee": "5",
+          "total": "200",
+          "host_payout": "145",
+          "late_cancel_host_amount": "75",
+          "payment_deadline": "2027-01-08T12:00:00",
+          "lock_deadline": "2027-01-08T12:10:00",
+          "cancel_deadline": "2027-01-08T15:00:00",
+          "check_in_at": "2027-01-15T15:00:00",
+          "check_out_at": "2027-01-18T11:00:00",
+          "host_settle_after": "2027-01-19T11:00:00",
+          "inspection_ends": "2027-01-19T11:00:00",
+          "claim_response_until": "2027-01-22T11:00:00",
+          "policy": "flexible_v1",
+          "unit": "0"
+        }
+      }
+    },
+    {
+      "name": "resolution_host_amount",
+      "instruction": {
+        "ExecutorProvided": null
+      }
+    }
+  ],
+  "executor_rules": {
+    "AuthorizedExecutor": "uhCAk_HOLOHOMES_TEST_EXECUTOR"
+  },
+  "roles": [
+    {
+      "ct_role_id": "guest_spender",
+      "display_name": "Guest payment",
+      "description": "The booking guest commits the booking total (HHT) to the escrow.",
+      "qualification": {
+        "Authorized": [
+          "uhCAk_GUEST_AGENT_KEY"
+        ]
+      }
+    },
+    {
+      "ct_role_id": "guest_signal",
+      "display_name": "Guest instructions",
+      "description": "The guest's signed checkout, cancel, dispute or accept_claim signal.",
+      "qualification": {
+        "Authorized": [
+          "uhCAk_GUEST_AGENT_KEY"
+        ]
+      }
+    },
+    {
+      "ct_role_id": "host_signal",
+      "display_name": "Host instructions",
+      "description": "The host's signed checkout, cancel, dispute, release_deposit or claim_deposit signal.",
+      "qualification": {
+        "Authorized": [
+          "uhCAk_HOST_AGENT_KEY"
+        ]
+      }
+    }
+  ],
+  "tags": [
+    {
+      "Public": "holohomes"
+    }
+  ],
+  "permissions": {
+    "Default": null
+  }
+}

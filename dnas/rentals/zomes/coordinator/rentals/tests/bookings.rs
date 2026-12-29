@@ -113,7 +113,7 @@ async fn reviews_are_rejected_by_validation_before_check_out() {
         .await;
     await_consistency(&cells).await.unwrap();
 
-    // The coordinator does not check dates, so this rejection comes from integrity validation.
+    // Coordinator pre-check and integrity validation both reject reviews before check-out.
     assert_error_contains(
         guest
             .call_fallible::<_, Record>(
@@ -122,6 +122,6 @@ async fn reviews_are_rejected_by_validation_before_check_out() {
                 review_input(&future_stay, 5),
             )
             .await,
-        "after check-out",
+        "checked out",
     );
 }

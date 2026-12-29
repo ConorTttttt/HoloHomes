@@ -1,0 +1,120 @@
+{
+  "type": "object",
+  "properties": {
+    "unyt_allocation": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "receiver": {
+            "type": "string"
+          },
+          "amounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "receiver",
+          "amounts",
+          "sources"
+        ]
+      }
+    },
+    "locked": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "carryover": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "type": "string"
+        },
+        "booking_ref": {
+          "type": "string"
+        },
+        "terms_hash": {
+          "type": "string"
+        },
+        "guest_checkout": {
+          "type": "boolean"
+        },
+        "host_checkout": {
+          "type": "boolean"
+        },
+        "disputes": {
+          "type": "array"
+        },
+        "claim": {
+          "type": "string"
+        },
+        "claim_category": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase",
+        "booking_ref"
+      ]
+    },
+    "computed_values": {
+      "type": "object",
+      "properties": {
+        "booking_ref": {
+          "type": "string"
+        },
+        "terms_hash": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "phase": {
+          "type": "string"
+        },
+        "paid_host": {
+          "type": "string"
+        },
+        "paid_guest": {
+          "type": "string"
+        },
+        "paid_fee": {
+          "type": "string"
+        },
+        "locked": {
+          "type": "string"
+        },
+        "executed_at": {
+          "type": "string"
+        },
+        "terms_version": {
+          "const": "2"
+        }
+      },
+      "required": [
+        "booking_ref",
+        "outcome",
+        "phase"
+      ]
+    }
+  },
+  "required": [
+    "unyt_allocation",
+    "carryover",
+    "computed_values"
+  ]
+}
