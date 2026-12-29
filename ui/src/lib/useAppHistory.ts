@@ -32,6 +32,8 @@ export function useAppHistory<T>(
   }, [key]);
 
   useEffect(() => {
+    // The app restores scroll positions itself; the browser's guess would arrive later and undo it.
+    window.history.scrollRestoration = 'manual';
     const handlePop = (e: PopStateEvent) => {
       const entry = (e.state as { hhPlace?: Entry<T> } | null)?.hhPlace;
       if (!entry || !current.current) return;

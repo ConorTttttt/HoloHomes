@@ -503,8 +503,8 @@ export function GuestArrivalGuideModal({
                         <p className="font-medium text-[#231D1A]">{addrStatus.reason}</p>
                         {arrivalInfo.eligibility.eligibility === 'AwaitingPayment' && (
                           <p className="text-[#6B625C]">
-                            Pay for this stay in Trips, and your host’s device will then encrypt and
-                            deliver the exact address.
+                            To see the exact address, complete your escrow payment in Trips. Your host’s device then
+                            sends it to you privately.
                           </p>
                         )}
                         {arrivalInfo.eligibility.eligibility === 'PendingRequest' && (

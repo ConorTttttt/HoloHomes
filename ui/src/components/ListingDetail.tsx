@@ -473,7 +473,7 @@ export function ListingDetail({
       </div>
 
       {/* Main 2-Column Content + Sticky Booking Card */}
-      <div className="order-3 grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_410px]">
+      <div className="isolate order-3 grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_410px]">
         {/* Left column */}
         <div className="space-y-8">
           {/* Host & Property Specs */}
@@ -1002,7 +1002,7 @@ export function ListingDetail({
                           ? `${formatRangeShort(checkInUs, checkOutUs)} (${nights} nts)`
                           : checkInUs
                             ? `Check-in: ${unixUsToIsoDate(checkInUs)}`
-                            : 'Click check-in & check-out'}
+                            : 'Choose check-in and check-out'}
                       </span>
                       <div className="flex items-center gap-2.5">
                         <span className="inline-flex items-center gap-1">

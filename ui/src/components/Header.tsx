@@ -144,7 +144,7 @@ export function Header({
           </div>
         </div>
 
-        <div className="mx-auto hidden h-16 max-w-[1600px] items-center justify-between gap-2 px-3 md:flex sm:gap-6 sm:px-6 lg:gap-8 lg:px-8">
+        <div className="mx-auto hidden h-16 max-w-[1600px] items-center justify-between gap-2 px-3 md:flex md:px-4 lg:gap-8 lg:px-8">
           {/* Zone 1: Brand wordmark */}
           <button
             type="button"
@@ -156,7 +156,7 @@ export function Header({
           </button>
 
           {/* Zone 2: Clean single-line navigation links */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-3.5 lg:gap-6 xl:gap-7">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-3 lg:gap-6 xl:gap-7 max-lg:[&>button]:text-[13px]">
             <button
               type="button"
               onClick={() => onSelectView('explore')}
@@ -252,7 +252,7 @@ export function Header({
                   : 'text-[#6B625C] hover:text-[#231D1A]'
               }`}
             >
-              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+              <Wallet className="hidden h-3.5 w-3.5 lg:block" aria-hidden="true" />
               <span>Wallet</span>
             </button>
           </nav>
