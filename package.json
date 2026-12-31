@@ -14,11 +14,16 @@
     "test": "npm run build:happ && cargo test"
   },
   "devDependencies": {
-    "@holochain/hc-spin": "^0.700.0",
-    "concurrently": "^10.0.5",
+    "@holochain/hc-spin": "0.700.0",
+    "concurrently": "^10.1.0",
     "get-port-cli": "^3.0.0"
   },
   "engines": {
     "node": ">=24.0.0"
+  },
+  "overrides": {
+    "@holochain/client": "0.21.0",
+    "electron": "^42.11.18",
+    "nanoid@>=4": "^5.1.16"
   }
 }

@@ -1,84 +1,78 @@
+use std::collections::BTreeMap;
+
 use hdk::prelude::*;
 use rentals_integrity::*;
 
-use crate::{decode_entry, must_get_record};
+use crate::{decode_entry, guest_error, must_get_record};
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AddListingPhotoInput {
     pub listing_hash: ActionHash,
-    pub storage_url: String,
-    pub content_hash: String,
+    #[serde(with = "serde_bytes")]
+    pub jpeg: Vec<u8>,
+    #[serde(default)]
     pub caption: String,
-    pub sort_order: u32,
-    pub is_cover: bool,
+    pub sort_order: u8,
 }
 
-/// Adds photo metadata to a listing.
-///
-/// The image bytes are stored outside the DHT. This entry records the
-/// storage location and content hash so clients can retrieve and verify it.
+/// Adds a photo to a listing, replacing any already at the same `sort_order`.
 #[hdk_extern]
-pub fn add_listing_photo(input: AddListingPhotoInput) -> ExternResult<Record> {
+pub fn add_listing_photo(input: AddListingPhotoInput) -> ExternResult<ActionHash> {
     let listing_record = must_get_record(input.listing_hash.clone(), true)?;
-    let listing: Listing = decode_entry(&listing_record)?;
-
-    if listing.status == ListingStatus::Archived {
-        return Err(wasm_error!(WasmErrorInner::Guest(
-            "Cannot add photos to an archived listing".into()
-        )));
-    }
-
     if listing_record.action().author() != &agent_info()?.agent_initial_pubkey {
-        return Err(wasm_error!(WasmErrorInner::Guest(
-            "Only the listing host can add photos".into()
-        )));
+        return Err(guest_error("Only the listing host can add photos"));
     }
-
-    let photo = ListingPhoto {
+    let photo_hash = create_entry(&EntryTypes::ListingPhoto(ListingPhoto {
         listing_hash: input.listing_hash.clone(),
-        storage_url: input.storage_url,
-        content_hash: input.content_hash,
+        jpeg: input.jpeg,
         caption: input.caption,
         sort_order: input.sort_order,
-        is_cover: input.is_cover,
-    };
-
-    let photo_hash = create_entry(&EntryTypes::ListingPhoto(photo))?;
-
+    }))?;
     create_link(
         input.listing_hash,
         photo_hash.clone(),
         LinkTypes::ListingToPhotos,
-        (),
+        LinkTag::new(vec![input.sort_order]),
     )?;
-
-    must_get_record(photo_hash, true)
+    Ok(photo_hash)
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct GetListingPhotosInput {
+    pub listing_hash: ActionHash,
+    /// Fetch at most this many. Search results only need the cover.
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct ListingPhotos {
+    /// In display order, cover first.
+    pub photos: Vec<ListingPhoto>,
+    /// How many the listing has, whatever `limit` was.
+    pub total: u32,
+}
+
+/// A listing's photos. Each slot holds one photo, so there are never more than `MAX_PHOTOS`.
 #[hdk_extern]
-pub fn get_listing_photos(listing_hash: ActionHash) -> ExternResult<Vec<ListingPhoto>> {
-    let links = get_links(
-        LinkQuery::try_new(listing_hash, LinkTypes::ListingToPhotos)?,
+pub fn get_listing_photos(input: GetListingPhotosInput) -> ExternResult<ListingPhotos> {
+    let mut links = get_links(
+        LinkQuery::try_new(input.listing_hash, LinkTypes::ListingToPhotos)?,
         GetStrategy::Network,
     )?;
+    links.sort_by(|a, b| a.timestamp.cmp(&b.timestamp));
+    let slots: BTreeMap<Vec<u8>, ActionHash> = links
+        .into_iter()
+        .filter_map(|link| Some((link.tag.0, link.target.into_action_hash()?)))
+        .collect();
 
+    let total = slots.len() as u32;
+    let limit = input.limit.unwrap_or(u32::from(MAX_PHOTOS)) as usize;
     let mut photos = Vec::new();
-
-    for link in links {
-        let Some(photo_hash) = link.target.into_action_hash() else {
-            continue;
-        };
-
-        let Some(record) = get(photo_hash, GetOptions::default())? else {
-            continue;
-        };
-
-        if let Ok(photo) = decode_entry::<ListingPhoto>(&record) {
-            photos.push(photo);
+    for hash in slots.into_values().take(limit) {
+        if let Some(record) = get(hash, GetOptions::default())? {
+            photos.push(decode_entry(&record)?);
         }
     }
-
-    photos.sort_by_key(|photo| (photo.sort_order, !photo.is_cover));
-
-    Ok(photos)
+    Ok(ListingPhotos { photos, total })
 }

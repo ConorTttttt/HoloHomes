@@ -1,11 +1,11 @@
 use geo_utils::{
-    geohash, geohash_index_cells, h3_cell, h3_index_cells, GeoError, GeoPoint,
+    geohash, geohash_index_cells, h3_cell, h3_index_cells, public_location, GeoError, GeoPoint,
     LISTING_GEOHASH_PRECISION, LISTING_H3_RESOLUTION,
 };
 use hdk::prelude::*;
 use rentals_integrity::*;
 
-use crate::{decode_entry, guest_error, link_strategy, must_get_record, records_for_links};
+use crate::{decode_entry, guest_error, link_strategy, must_get_record, records_for_links, rentals_entry};
 
 pub(crate) fn geo_error(e: GeoError) -> WasmError {
     guest_error(e.to_string())
@@ -15,14 +15,19 @@ pub(crate) fn geo_error(e: GeoError) -> WasmError {
 pub struct CreateListingInput {
     pub title: String,
     pub description: String,
+    /// Where the home really is. Only its area is published; see `ListingAddress`.
     pub location: GeoPoint,
+    /// The street address, door code and so on, for guests the host accepts.
+    #[serde(default)]
+    pub address: String,
     pub max_guests: u32,
 }
 
-/// Creates a listing and files it under its geohash and H3 index cells.
+/// Publishes a listing under the area it is in, and files it under that area's geohash and H3
+/// index cells. The exact location and address go in a private entry on this device.
 #[hdk_extern]
 pub fn create_listing(input: CreateListingInput) -> ExternResult<Record> {
-    let location = input.location;
+    let location = public_location(input.location).map_err(geo_error)?;
     let listing = Listing {
         title: input.title,
         description: input.description,
@@ -35,6 +40,12 @@ pub fn create_listing(input: CreateListingInput) -> ExternResult<Record> {
         status: ListingStatus::Active,
     };
     let listing_hash = create_entry(&EntryTypes::Listing(listing))?;
+    create_entry(&EntryTypes::ListingAddress(ListingAddress {
+        listing_hash: listing_hash.clone(),
+        address: input.address,
+        location: input.location,
+        salt: random_bytes(32)?.into_vec(),
+    }))?;
 
     let tag = GeoIndexTag { location }
         .to_link_tag()
@@ -62,6 +73,21 @@ pub fn create_listing(input: CreateListingInput) -> ExternResult<Record> {
         (),
     )?;
     must_get_record(listing_hash, true)
+}
+
+/// The exact address of one of this agent's own listings, from its source chain.
+pub(crate) fn my_listing_address(listing_hash: &ActionHash) -> ExternResult<Option<ListingAddress>> {
+    let filter = ChainQueryFilter::new()
+        .action_type(ActionType::Create)
+        .include_entries(true);
+    for record in query(filter)? {
+        if let Some(EntryTypes::ListingAddress(address)) = rentals_entry(&record)? {
+            if &address.listing_hash == listing_hash {
+                return Ok(Some(address));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// The newest version of a listing, given its original create action.
@@ -129,7 +155,6 @@ fn listings_for_host(host: AgentPubKey, local_only: bool) -> ExternResult<Vec<Li
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct UpdateListingInput {
     pub original_listing_hash: ActionHash,
-    pub previous_listing_hash: ActionHash,
     pub title: String,
     pub description: String,
     pub max_guests: u32,
@@ -139,15 +164,15 @@ pub struct UpdateListingInput {
 /// Updates everything except the location, which is fixed so the geo index stays correct.
 #[hdk_extern]
 pub fn update_listing(input: UpdateListingInput) -> ExternResult<Record> {
-    let previous: Listing = decode_entry(&must_get_record(input.previous_listing_hash.clone(), false)?)?;
+    let original: Listing = decode_entry(&must_get_record(input.original_listing_hash.clone(), false)?)?;
     let updated = Listing {
         title: input.title,
         description: input.description,
         max_guests: input.max_guests,
         status: input.status,
-        ..previous
+        ..original
     };
-    let updated_hash = update_entry(input.previous_listing_hash, &updated)?;
+    let updated_hash = update_entry(input.original_listing_hash.clone(), &updated)?;
     create_link(
         input.original_listing_hash,
         updated_hash.clone(),

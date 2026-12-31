@@ -28,7 +28,7 @@ fn vault_sign(vault_key: &SigningKey, vault_agent: &AgentPubKey, app_agent: &Age
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
+async fn linked_flowsta_key_is_shown_on_reviews_until_revoked() {
     let (conductors, cells) = setup(2).await;
     let (host, guest) = (conductors.get(0).unwrap(), conductors.get(1).unwrap());
     let guest_agent = cells[1].agent_pubkey().clone();
@@ -78,7 +78,7 @@ async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
     // A review from the signed-in guest carries the attestation.
     let listing = create_listing(host, &cells[0], "Belem house", 38.6970, -9.2060).await;
     await_consistency(&cells).await.unwrap();
-    let stay = request_booking(guest, &cells[1], &listing, -4, -2).await;
+    let (stay, check_out) = request_booking_ending_soon(guest, &cells[1], &listing).await;
     await_consistency(&cells).await.unwrap();
     let _: Record = host
         .call(
@@ -88,6 +88,7 @@ async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
         )
         .await;
     await_consistency(&cells).await.unwrap();
+    wait_until(check_out).await;
     let review: Record = guest
         .call(
             &cells[1].zome("rentals"),
@@ -106,10 +107,9 @@ async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
     let reviews: ListingReviews = host
         .call(&cells[0].zome("rentals"), "get_reviews_for_listing", listing.clone())
         .await;
-    assert_eq!(reviews.reviews[0].flowsta_identity, Some(vault_agent.clone()));
-    assert_eq!(reviews.summary.verified_review_count, 1);
+    assert_eq!(reviews.reviews[0].linked_identity, Some(vault_agent.clone()));
 
-    // Revoking the attestation removes the verified badge.
+    // Revoking the attestation removes it from the review.
     let _: ActionHash = guest
         .call(&guest_linking, "revoke_link", attestation_hash)
         .await;
@@ -121,6 +121,5 @@ async fn flowsta_vault_sign_in_is_verified_and_shown_on_reviews() {
     let reviews: ListingReviews = host
         .call(&cells[0].zome("rentals"), "get_reviews_for_listing", listing)
         .await;
-    assert_eq!(reviews.reviews[0].flowsta_identity, None);
-    assert_eq!(reviews.summary.verified_review_count, 0);
+    assert_eq!(reviews.reviews[0].linked_identity, None);
 }

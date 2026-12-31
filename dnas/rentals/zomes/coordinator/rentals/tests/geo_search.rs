@@ -43,9 +43,9 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
     let guest = conductors.get(1).unwrap();
     let guest_zome = cells[1].zome("rentals");
 
-    // Roughly 0.45 km, 0.9 km, 6.2 km and 275 km from the search centre.
+    // The centres of their areas are roughly 1.5, 1.8, 6.5 and 275 km from the search centre.
     let baixa = create_listing(host, &cells[0], "Baixa loft", 38.7110, -9.1390).await;
-    create_listing(host, &cells[0], "Alfama flat", 38.7139, -9.1300).await;
+    create_listing(host, &cells[0], "Estrela flat", 38.7135, -9.1605).await;
     create_listing(host, &cells[0], "Belem house", 38.6970, -9.2060).await;
     create_listing(host, &cells[0], "Porto apartment", 41.1496, -8.6110).await;
     await_consistency(&cells).await.unwrap();
@@ -55,7 +55,7 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
             .call(&guest_zome, "search_listings", search(3.0, method))
             .await;
         assert!(nearby.coverage_complete, "{method:?}");
-        assert_eq!(titles(&nearby), ["Baixa loft", "Alfama flat"], "{method:?}");
+        assert_eq!(titles(&nearby), ["Baixa loft", "Estrela flat"], "{method:?}");
         for m in &nearby.matches {
             assert!(m.haversine_km <= 3.0);
             let relative_gap = (m.euclidean_km - m.haversine_km).abs() / m.haversine_km;
@@ -67,7 +67,7 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
             .await;
         assert_eq!(
             titles(&wider),
-            ["Baixa loft", "Alfama flat", "Belem house"],
+            ["Baixa loft", "Estrela flat", "Belem house"],
             "{method:?}"
         );
     }
@@ -78,8 +78,7 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
             &cells[0].zome("rentals"),
             "update_listing",
             UpdateListingInput {
-                original_listing_hash: baixa.clone(),
-                previous_listing_hash: baixa,
+                original_listing_hash: baixa,
                 title: "Baixa loft".into(),
                 description: "No longer available".into(),
                 max_guests: 4,
@@ -91,5 +90,5 @@ async fn guests_find_nearby_listings_by_geohash_and_h3() {
     let after_archive: SearchListingsOutput = guest
         .call(&guest_zome, "search_listings", search(3.0, SearchMethod::Both))
         .await;
-    assert_eq!(titles(&after_archive), ["Alfama flat"]);
+    assert_eq!(titles(&after_archive), ["Estrela flat"]);
 }

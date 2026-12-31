@@ -5,11 +5,13 @@ use std::path::Path;
 use geo_utils::GeoPoint;
 use holochain::prelude::*;
 use holochain::sweettest::*;
-use rentals::booking::{BookingView, RequestBookingInput, RespondToBookingInput};
+use rentals::booking::{BookingInbox, BookingView, RequestBookingInput, RespondToBookingInput};
 use rentals::listing::CreateListingInput;
 use rentals_integrity::BookingDecision;
 
 pub const DAY_MICROS: i64 = 86_400_000_000;
+pub const TEST_ADDRESS: &str = "12 Example Street, second floor";
+
 
 /// One conductor per agent, each running the packed rentals DNA.
 pub async fn setup(agents: usize) -> (SweetConductorBatch, Vec<SweetCell>) {
@@ -54,6 +56,7 @@ pub async fn create_listing_with_guests(
                 title: title.into(),
                 description: format!("{title}, a test listing"),
                 location: GeoPoint { lat, lng },
+                address: TEST_ADDRESS.into(),
                 max_guests,
             },
         )
@@ -86,6 +89,48 @@ pub async fn request_booking(
         )
         .await;
     record.action_address().clone()
+}
+
+/// Requests a one-night stay that ends in a minute, the soonest a host may still accept: long
+/// enough for the request and answer to reach everyone. Returns the request and its check-out.
+pub async fn request_booking_ending_soon(
+    conductor: &SweetConductor,
+    cell: &SweetCell,
+    listing_hash: &ActionHash,
+) -> (ActionHash, Timestamp) {
+    let check_out = Timestamp::from_micros(Timestamp::now().as_micros() + 60_000_000);
+    let input = RequestBookingInput {
+        check_in: Timestamp::from_micros(check_out.as_micros() - DAY_MICROS),
+        check_out,
+        ..booking_input(listing_hash, 0, 0)
+    };
+    let record: Record = conductor
+        .call(&cell.zome("rentals"), "request_booking", input)
+        .await;
+    (record.action_address().clone(), check_out)
+}
+
+pub async fn wait_until(time: Timestamp) {
+    let micros = time.as_micros() - Timestamp::now().as_micros();
+    tokio::time::sleep(std::time::Duration::from_micros(micros.max(0) as u64)).await;
+}
+
+/// The smallest thing validation accepts as a photo: headers for one grey pixel.
+pub fn tiny_jpeg() -> Vec<u8> {
+    vec![
+        0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0, 0xFF, 0xDA, 0, 8, 1, 1, 0, 0,
+        63, 0, 0xFF, 0xD9,
+    ]
+}
+
+pub async fn get_inbox(
+    conductor: &SweetConductor,
+    zome: &SweetZome,
+    listing_hash: &ActionHash,
+) -> BookingInbox {
+    conductor
+        .call(zome, "get_booking_requests_for_listing", listing_hash.clone())
+        .await
 }
 
 pub async fn get_booking(

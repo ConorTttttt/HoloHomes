@@ -15,12 +15,33 @@ pub struct Review {
     /// 1 to 5 stars.
     pub rating: u8,
     pub text: String,
-    /// An attestation linking the reviewer to a Flowsta Vault identity, if they signed in with one.
+    /// An attestation linking the reviewer to a Flowsta Vault identity, if they linked one.
     pub identity_link_hash: Option<ActionHash>,
 }
 
-/// Everything here is checkable from DHT data, so a review that passes is provably from a
-/// guest whose booking the host accepted, written after that stay ended.
+/// Carried on every `ListingToReviews` link, so a rating needs no further lookups and a reader
+/// can tell which links are about the same booking. Only one review per booking counts.
+#[derive(Serialize, Deserialize, SerializedBytes, Debug, Clone, PartialEq)]
+pub struct ReviewTag {
+    pub booking_request_hash: ActionHash,
+    pub rating: u8,
+}
+
+impl ReviewTag {
+    pub fn to_link_tag(&self) -> Result<LinkTag, SerializedBytesError> {
+        crate::encode_link_tag(self.clone())
+    }
+
+    pub fn from_link_tag(tag: &LinkTag) -> Result<Self, SerializedBytesError> {
+        crate::decode_link_tag(tag)
+    }
+}
+
+/// Everything here is checkable from DHT data, so a review that passes is from the guest of a
+/// booking the host accepted, dated after that stay ended.
+///
+/// That does not make it honest. Holochain does not compare an author's timestamps with real
+/// time, and nothing stops a host from accepting bookings made with a second key of their own.
 pub fn validate_review(
     action: &TypedAction<EntryCreationData>,
     review: &Review,
@@ -34,7 +55,7 @@ pub fn validate_review(
         "Reviews are limited to {MAX_REVIEW_CHARS} characters"
     );
 
-    let (request_record, request) = check!(must_get_booking_request(&review.booking_request_hash)?);
+    let (request_record, _) = check!(must_get_booking_request(&review.booking_request_hash)?);
     reject_if!(
         request_record.action().author() != action.author(),
         "Only the guest who made the booking can review it"
@@ -48,9 +69,8 @@ pub fn validate_review(
         response.decision != BookingDecision::Accepted,
         "Only accepted bookings can be reviewed"
     );
-    // The action timestamp is signed by the author and checked by the network, unlike a clock read.
     reject_if!(
-        action.timestamp() < request.check_out,
+        !matches!(response.stay, Some(stay) if action.timestamp() >= stay.check_out),
         "Reviews can only be written after check-out"
     );
 

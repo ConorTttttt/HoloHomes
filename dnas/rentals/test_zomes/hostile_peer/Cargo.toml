@@ -1,0 +1,15 @@
+[package]
+name = "hostile_peer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "hostile_peer"
+
+[dependencies]
+hdk = { workspace = true }
+serde = { workspace = true }
+serde_bytes = { workspace = true }
+holochain_serialized_bytes = { workspace = true }

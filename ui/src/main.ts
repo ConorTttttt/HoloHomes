@@ -17,10 +17,10 @@ import {
   type RatingOverview,
   type SearchMethod,
 } from './api';
-import { searchPlaces, reverseGeocode, type Place } from './geocode';
-import { resolvePhotoUrl, storePhoto } from './photo-storage';
+import { searchPlaces, type Place } from './geocode';
+import { MAX_PHOTOS, photoUrl, preparePhoto, releasePhotos } from './photos';
 import { geohashBounds } from './geo';
-import { signInWithSimulatedVault, signInWithVault, vaultStatusText } from './identity';
+import { SIMULATED_VAULT_ENABLED, signInWithSimulatedVault, signInWithVault, vaultStatusText } from './identity';
 
 const DAY_MS = 86_400_000;
 
@@ -28,15 +28,23 @@ const DAY_MS = 86_400_000;
 
 const $ = <T extends HTMLElement>(selector: string, root: ParentNode = document) =>
   root.querySelector(selector) as T;
-const esc = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+/** Everything from another peer goes through this before `innerHTML`, whatever type it claims to be. */
+const esc = (text: unknown) =>
+  String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const b64 = (hash: Uint8Array) => encodeHashToBase64(hash);
 const short = (hash: Uint8Array) => `${b64(hash).slice(0, 12)}…`;
 const distance = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(2)} km`);
 const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
 const dayToMicros = (isoDate: string) => Date.parse(isoDate) * 1000;
-const microsToDay = (micros: number) => new Date(micros / 1000).toISOString().slice(0, 10);
-const stars = (rating: number) => '★'.repeat(rating) + '☆'.repeat(5 - rating);
+/** Never throws: one absurd date from another peer must not stop a whole page from rendering. */
+const microsToDay = (micros: number) => {
+  const date = new Date(Number(micros) / 1000);
+  return Number.isNaN(date.getTime()) ? 'unknown date' : date.toISOString().slice(0, 10);
+};
+const stars = (rating: number) => {
+  const filled = Math.min(5, Math.max(0, Math.round(Number(rating)) || 0));
+  return '★'.repeat(filled) + '☆'.repeat(5 - filled);
+};
 
 function toast(message: string, isError = false) {
   const note = document.createElement('div');
@@ -74,11 +82,11 @@ $('#app').innerHTML = `
     <div id="identity"></div>
   </header>
   <div class="location-bar">
-    <div class="place-search">
-      <input id="place-query" type="text" placeholder="Search a postcode, city, or address…" autocomplete="off" />
+    <form class="place-search" id="place-search">
+      <input id="place-query" type="search" placeholder="City, postcode or address, then Enter" aria-label="Find a place" autocomplete="off" />
       <ul id="place-results" hidden></ul>
-    </div>
-    <p class="hint">Click the map to fine-tune · <span id="picked">…</span></p>
+    </form>
+    <p class="hint">Or click the map · <span id="picked">…</span><br />Place searches are sent to photon.komoot.io, and the map loads from openstreetmap.org.</p>
   </div>
   <main>
     <section class="map-panel">
@@ -133,7 +141,9 @@ $('#app').innerHTML = `
       <div data-panel="host" hidden>
         <form id="listing-form" class="card">
           <h3>New listing</h3>
-          <p class="meta">Search your property's address, postcode, or city above — or click the map — to set where it is.</p>
+          <p class="meta">Click your home on the map. Only its area is published, as shown on the map: about 2.5 km across, and the same for every home in it.</p>
+          <label>Exact address <input name="address" maxlength="500" autocomplete="off" placeholder="Street, number, floor" /></label>
+          <p class="meta">The address and exact spot stay on this device. A guest gets them, encrypted, when you accept their booking. Don't put them in the title, description or photos, which everyone can see.</p>
           <label>Title <input name="listingTitle" required maxlength="120" placeholder="Sunny loft in Baixa" /></label>
           <label>Description <textarea name="description" maxlength="5000"></textarea></label>
           <label>Max guests <input name="guests" type="number" min="1" max="50" value="2" /></label>
@@ -142,11 +152,11 @@ $('#app').innerHTML = `
             <input
               name="photos"
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
+              accept="image/*"
               multiple
             />
           </label>
-          <p class="meta">Choose up to 10 photos. The first photo is used as the cover.</p>
+          <p class="meta">Choose up to ${MAX_PHOTOS} photos. The first is the cover. Location data is removed from them.</p>
           <p id="listing-preview" class="meta"></p>
           <button>Publish listing</button>
         </form>
@@ -190,7 +200,7 @@ map.on('click', (event: L.LeafletMouseEvent) => {
   });
 });
 
-let reverseGeocodeAbort: AbortController | undefined;
+const publicAreaLayer = L.layerGroup().addTo(map);
 
 function pick(point: GeoPoint, recenter = false) {
   picked = point;
@@ -206,45 +216,43 @@ function pick(point: GeoPoint, recenter = false) {
   showPicked();
 }
 function showPicked() {
-  const coords = `${picked.lat.toFixed(5)}, ${picked.lng.toFixed(5)}`;
-  $('#picked').textContent = coords;
-
-  reverseGeocodeAbort?.abort();
-  const controller = (reverseGeocodeAbort = new AbortController());
-  reverseGeocode(picked.lat, picked.lng, controller.signal).then((label) => {
-    if (controller.signal.aborted) return;
-    $('#picked').textContent = label ? `${label} (${coords})` : coords;
-  });
-
-  if (!api) return;
-  api
-    .encodeLocation(picked)
-    .then(({ geohash, h3_cell }) => {
-      $('#listing-preview').innerHTML = `Will be stored as geohash <code>${geohash}</code> · H3 <code>${h3_cell}</code>`;
-    })
-    .catch(() => {});
+  $('#picked').textContent = `${picked.lat.toFixed(5)}, ${picked.lng.toFixed(5)}`;
+  if (api) void showPublicArea();
 }
+
+const hosting = () => !$<HTMLElement>('[data-panel="host"]').hidden;
+
+/** On the Host tab, outlines what a listing at the picked point would publish. */
+async function showPublicArea() {
+  const point = picked;
+  const encoded = hosting() ? await api.encodeLocation(point).catch(() => null) : null;
+  if (point !== picked) return;
+  publicAreaLayer.clearLayers();
+  if (encoded && hosting()) publicAreaLayer.addLayer(areaOutline(encoded.h3_cell, '#2f7d4f'));
+}
+
+const areaOutline = (h3Cell: string, color: string) =>
+  L.polygon(cellToBoundary(h3Cell), { color, weight: 2, fillOpacity: 0.12 });
 
 // ── Place search (postcode / city / address → coordinates) ─────────────
 
 const placeQuery = $<HTMLInputElement>('#place-query');
 const placeResults = $<HTMLUListElement>('#place-results');
 let placeSearchAbort: AbortController | undefined;
-let placeSearchTimer: ReturnType<typeof setTimeout> | undefined;
 
 function closePlaceResults() {
   placeResults.hidden = true;
   placeResults.innerHTML = '';
 }
 
-placeQuery.addEventListener('input', () => {
-  clearTimeout(placeSearchTimer);
+$('#place-search').addEventListener('submit', (event) => {
+  event.preventDefault();
   const query = placeQuery.value.trim();
-  if (query.length < 3) {
-    closePlaceResults();
-    return;
-  }
-  placeSearchTimer = setTimeout(() => runPlaceSearch(query), 300);
+  if (query) void runPlaceSearch(query);
+});
+placeQuery.addEventListener('input', () => {
+  placeSearchAbort?.abort();
+  closePlaceResults();
 });
 
 placeQuery.addEventListener('keydown', (event) => {
@@ -309,6 +317,7 @@ document.querySelectorAll<HTMLButtonElement>('.tabs button').forEach((tab) =>
     document.querySelectorAll<HTMLElement>('[data-panel]').forEach((panel) => {
       panel.hidden = panel.dataset.panel !== tab.dataset.tab;
     });
+    if (api) void showPublicArea();
     if (tab.dataset.tab === 'host') loadMyListings();
     if (tab.dataset.tab === 'trips') loadMyTrips();
     setTimeout(() => map.invalidateSize(), 0);
@@ -322,7 +331,7 @@ async function renderIdentity() {
   const links = await api.getIdentityLinks(api.myAgent);
   if (links.length > 0) {
     area.innerHTML = `
-      <span class="chip ok" title="${b64(links[0].linked_agent)}">✓ Flowsta identity ${short(links[0].linked_agent)}</span>
+      <span class="chip" title="${b64(links[0].linked_agent)}">Linked key ${short(links[0].linked_agent)}</span>
       <button class="ghost" id="revoke">Unlink</button>`;
     $<HTMLButtonElement>('#revoke').onclick = (e) =>
       busy(e.currentTarget as HTMLButtonElement, async () => {
@@ -334,15 +343,16 @@ async function renderIdentity() {
   }
   area.innerHTML = `
     <span class="chip" id="vault-status">Checking Flowsta Vault…</span>
-    <button id="vault-signin">Sign in with Flowsta Vault</button>
-    <button class="ghost" id="fake-signin" title="Uses a throwaway key instead of a real Vault">Simulate Vault (dev)</button>`;
+    <button id="vault-signin" title="Publicly links this app's key to your Flowsta key">Link Flowsta Vault</button>
+    ${SIMULATED_VAULT_ENABLED ? '<button class="ghost" id="fake-signin" title="Uses a throwaway key instead of a real Vault">Simulate Vault (dev)</button>' : ''}`;
   vaultStatusText().then((text) => ($('#vault-status').textContent = text));
   $<HTMLButtonElement>('#vault-signin').onclick = (e) =>
     busy(e.currentTarget as HTMLButtonElement, async () => {
       await signInWithVault(api);
-      toast('Signed in with Flowsta Vault');
+      toast('Flowsta key linked');
       await renderIdentity();
     });
+  if (!SIMULATED_VAULT_ENABLED) return;
   $<HTMLButtonElement>('#fake-signin').onclick = (e) =>
     busy(e.currentTarget as HTMLButtonElement, async () => {
       await signInWithSimulatedVault(api);
@@ -401,11 +411,13 @@ function drawSearch(matches: ListingMatch[], radiusKm: number, cells: { geohash_
       searchLayer.addLayer(L.polygon(cellToBoundary(cell), { color: '#d98b1f', weight: 1, fillOpacity: 0.04 }));
     }
   }
-  for (const match of matches) {
-    const { lat, lng } = match.listing.location;
-    searchLayer.addLayer(
-      L.circleMarker([lat, lng], { radius: 8, color: '#d6453d', fillOpacity: 0.9 }).bindPopup(esc(match.listing.title)),
-    );
+  // Listings in the same area publish the same point, so draw each area once.
+  const areas = new Map<string, string[]>();
+  for (const { listing } of matches) {
+    areas.set(listing.h3_cell, [...(areas.get(listing.h3_cell) ?? []), listing.title]);
+  }
+  for (const [cell, titles] of areas) {
+    searchLayer.addLayer(areaOutline(cell, '#d6453d').bindPopup(titles.map(esc).join('<br />')));
   }
   map.fitBounds(circle.getBounds(), { maxZoom: 16 });
 }
@@ -415,7 +427,6 @@ const currentMatches = new Map<string, ListingMatch>();
 
 let detailListingHash: string | null = null;
 let detailBusyRanges: BusyRange[] = [];
-let detailPhotos: ListingPhoto[] = [];
 let detailCalendarMonth = new Date();
 let detailCheckIn: string | null = null;
 let detailCheckOut: string | null = null;
@@ -439,10 +450,33 @@ function overlapsBusy(checkIn: number, checkOut: number, ranges: BusyRange[]) {
   return ranges.some((r) => checkIn < r.check_out && r.check_in < checkOut);
 }
 
+function cardSlide(photo: ListingPhoto, title: string, active = true) {
+  return `<img class="listing-card-slide${active ? ' active' : ''}" src="${photoUrl(photo.jpeg)}" alt="${esc(photo.caption || title)}" draggable="false" />`;
+}
+
+/** Adds the photos after the cover to a search result, the first time someone looks for them. */
+async function loadCardPhotos(gallery: HTMLElement) {
+  if (gallery.dataset.loaded) return;
+  gallery.dataset.loaded = 'true';
+  const match = currentMatches.get(gallery.closest<HTMLElement>('[data-listing]')!.dataset.listing!);
+  if (!match) return;
+  try {
+    const { photos } = await api.getListingPhotos(match.listing_hash);
+    if (!gallery.isConnected) return;
+    $('.listing-card-slides', gallery).insertAdjacentHTML(
+      'beforeend',
+      photos.slice(1).map((photo) => cardSlide(photo, match.listing.title, false)).join(''),
+    );
+  } catch {
+    delete gallery.dataset.loaded;
+  }
+}
+
 async function renderResults(matches: ListingMatch[]) {
   const results = $('#results');
   currentMatches.clear();
   detailListingHash = null;
+  releasePhotos();
 
   if (matches.length === 0) {
     results.innerHTML =
@@ -458,48 +492,14 @@ async function renderResults(matches: ListingMatch[]) {
 
       const bookedNow = isBookedRightNow(match.busy_ranges);
 
-      let photos: { url: string; caption: string }[] = [];
-
-      try {
-        const listingPhotos = await api.getListingPhotos(match.listing_hash);
-
-        const resolved = await Promise.all(
-          listingPhotos
-            .sort((a, b) => {
-              if (a.is_cover !== b.is_cover) return a.is_cover ? -1 : 1;
-              return a.sort_order - b.sort_order;
-            })
-            .map(async (photo) => ({
-              photo,
-              url: await resolvePhotoUrl(photo.storage_url),
-            })),
-        );
-
-        photos = resolved
-          .filter(({ url }) => url)
-          .map(({ photo, url }) => ({
-            url: url!,
-            caption: photo.caption,
-          }));
-      } catch {
-        // Keep the listing visible even if photos cannot be resolved.
-      }
+      // Just the cover: the rest load when someone asks for them (`loadCardPhotos`).
+      const { photos, total } = await api
+        .getListingPhotos(match.listing_hash, 1)
+        // Keep the listing visible even if its photos cannot be loaded.
+        .catch(() => ({ photos: [], total: 0 }));
 
       const photoSlides = photos.length
-        ? photos
-            .map(
-              (photo, index) => `
-                <img
-                  class="listing-card-slide${index === 0 ? ' active' : ''}"
-                  src="${esc(photo.url)}"
-                  alt="${esc(photo.caption || listing.title)}"
-                  data-photo-index="${index}"
-                  draggable="false"
-                  loading="${index === 0 ? 'eager' : 'lazy'}"
-                />
-              `,
-            )
-            .join('')
+        ? photos.map((photo) => cardSlide(photo, listing.title)).join('')
         : `
             <div class="listing-card-no-photo">
               <span>No photo</span>
@@ -519,7 +519,7 @@ async function renderResults(matches: ListingMatch[]) {
             </div>
 
             ${
-              photos.length > 1
+              total > 1
                 ? `
                   <button
                     type="button"
@@ -535,7 +535,7 @@ async function renderResults(matches: ListingMatch[]) {
                     aria-label="Next photo"
                   >›</button>
 
-                  <span class="listing-photo-count">1 / ${photos.length}</span>
+                  <span class="listing-photo-count">1 / ${total}</span>
                 `
                 : ''
             }
@@ -552,7 +552,7 @@ async function renderResults(matches: ListingMatch[]) {
             </p>
 
             <p class="listing-card-location">
-              ${distance(match.haversine_km)} away · up to ${listing.max_guests} guests
+              About ${distance(match.haversine_km)} away · up to ${esc(listing.max_guests)} guests
             </p>
 
             ${
@@ -705,7 +705,6 @@ async function openListingDetail(listingHash: string) {
 
   detailListingHash = listingHash;
   detailBusyRanges = match.busy_ranges;
-  detailPhotos = await api.getListingPhotos(decodeHashFromBase64(listingHash));
   detailCalendarMonth = new Date();
   detailCalendarMonth.setUTCDate(1);
   detailCheckIn = null;
@@ -714,12 +713,10 @@ async function openListingDetail(listingHash: string) {
   const results = $('#results');
   const listing = match.listing;
 
-  const resolvedPhotos = await Promise.all(
-    detailPhotos.map(async (photo) => ({
-      photo,
-      url: await resolvePhotoUrl(photo.storage_url),
-    })),
-  );
+  const { photos } = await api
+    .getListingPhotos(match.listing_hash)
+    .catch(() => ({ photos: [] as ListingPhoto[] }));
+  if (detailListingHash !== listingHash) return;
 
   results.innerHTML = `
     <div class="detail-shell">
@@ -735,16 +732,15 @@ async function openListingDetail(listingHash: string) {
 
       <article class="card">
         ${
-          detailPhotos.length
+          photos.length
             ? `
               <div class="detail-photo-gallery">
-                ${resolvedPhotos
-                  .filter(({ url }) => url)
+                ${photos
                   .map(
-                    ({ photo, url }) => `
+                    (photo) => `
                       <figure class="detail-photo">
                         <img
-                          src="${esc(url!)}"
+                          src="${photoUrl(photo.jpeg)}"
                           alt="${esc(photo.caption || listing.title)}"
                           loading="lazy"
                         />
@@ -769,9 +765,9 @@ async function openListingDetail(listingHash: string) {
         }
 
         <div class="detail-location">
-          <span>${distance(match.haversine_km)} away</span>
-          <span>Up to ${listing.max_guests} guests</span>
-          <span>${listing.location.lat.toFixed(4)}, ${listing.location.lng.toFixed(4)}</span>
+          <span>About ${distance(match.haversine_km)} away</span>
+          <span>Up to ${esc(listing.max_guests)} guests</span>
+          <span>The host shares the exact address when they accept</span>
         </div>
 
         <div class="detail-section">
@@ -800,7 +796,7 @@ async function openListingDetail(listingHash: string) {
                   name="guests"
                   type="number"
                   min="1"
-                  max="${listing.max_guests}"
+                  max="${esc(listing.max_guests)}"
                   value="1"
                   required
                 />
@@ -812,7 +808,7 @@ async function openListingDetail(listingHash: string) {
               </label>
             </div>
 
-            <p class="meta booking-warning" hidden></p>
+            <p class="meta">Only the host can read your dates and message. If they accept, the dates become public on this calendar, next to this app's key for you.</p>
 
             <div class="detail-actions">
               <button type="submit">Request booking</button>
@@ -851,7 +847,8 @@ const SWIPE_THRESHOLD_PX = 40;
 let suppressCardClickUntil = 0;
 let photoSwipe: { gallery: HTMLElement; pointerId: number; x: number; y: number } | null = null;
 
-function stepCardPhoto(gallery: HTMLElement, direction: 1 | -1) {
+async function stepCardPhoto(gallery: HTMLElement, direction: 1 | -1) {
+  await loadCardPhotos(gallery);
   const slides = gallery.querySelectorAll<HTMLImageElement>('.listing-card-slide');
   if (slides.length < 2) return;
 
@@ -872,7 +869,7 @@ $('#results').addEventListener('pointerdown', (event) => {
   const target = event.target as HTMLElement;
   if (!event.isPrimary || target.closest('button')) return;
   const gallery = target.closest<HTMLElement>('.listing-card-gallery');
-  if (!gallery || gallery.querySelectorAll('.listing-card-slide').length < 2) return;
+  if (!gallery?.querySelector('.listing-photo-nav')) return;
   photoSwipe = { gallery, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
 });
 
@@ -885,7 +882,7 @@ $('#results').addEventListener('pointerup', (event) => {
   const dy = event.clientY - y;
   if (Math.abs(dx) < SWIPE_THRESHOLD_PX || Math.abs(dx) <= Math.abs(dy)) return;
 
-  stepCardPhoto(gallery, dx < 0 ? 1 : -1);
+  void stepCardPhoto(gallery, dx < 0 ? 1 : -1);
   suppressCardClickUntil = Date.now() + 400;
 });
 
@@ -913,7 +910,7 @@ $('#results').addEventListener('click', (event) => {
     actionButton?.dataset.action === 'next-photo'
   ) {
     const gallery = actionButton.closest<HTMLElement>('.listing-card-gallery');
-    if (gallery) stepCardPhoto(gallery, actionButton.dataset.action === 'next-photo' ? 1 : -1);
+    if (gallery) void stepCardPhoto(gallery, actionButton.dataset.action === 'next-photo' ? 1 : -1);
     return;
   }
 
@@ -1002,62 +999,6 @@ $('#results').addEventListener('submit', (event) => {
 });
 
 
-/** Warns (and blocks submit) when the chosen dates overlap a busy range already known
- * from the last search. The host's own accept step still enforces this for real — this
- * is just an earlier, friendlier heads-up. */
-$('#results').addEventListener('input', (event) => {
-  const form = (event.target as HTMLElement).closest<HTMLFormElement>('form.book');
-  if (!form) return;
-  const listingHash = form.closest<HTMLElement>('[data-listing]')!.dataset.listing!;
-  const match = currentMatches.get(listingHash);
-  const warning = $<HTMLElement>('.booking-warning', form);
-  const submit = $<HTMLButtonElement>('button', form);
-  if (!match || !form.checkIn.value || !form.checkOut.value) {
-    warning.hidden = true;
-    submit.disabled = false;
-    return;
-  }
-  const overlap = overlapsBusy(dayToMicros(form.checkIn.value), dayToMicros(form.checkOut.value), match.busy_ranges);
-  warning.hidden = !overlap;
-  warning.textContent = overlap ? 'These dates overlap a confirmed booking — the host will likely decline.' : '';
-  submit.disabled = overlap;
-});
-
-$('#results').addEventListener('submit', (event) => {
-  const form = event.target as HTMLFormElement;
-  if (!form.classList.contains('book')) return;
-  event.preventDefault();
-  const listingHash = form.closest<HTMLElement>('[data-listing]')!.dataset.listing!;
-  const checkIn = dayToMicros(form.checkIn.value);
-  const checkOut = dayToMicros(form.checkOut.value);
-  const match = currentMatches.get(listingHash);
-  if (match && overlapsBusy(checkIn, checkOut, match.busy_ranges)) {
-    toast('These dates overlap a confirmed booking for this listing.', true);
-    return;
-  }
-  busy($<HTMLButtonElement>('button', form), async () => {
-    await api.requestBooking({
-      listing_hash: decodeHashFromBase64(listingHash),
-      check_in: checkIn,
-      check_out: checkOut,
-      guests: Number(form.guests.value),
-      message: form.message.value,
-    });
-    toast('Booking requested. The host sees it under Host → My listings.');
-  });
-});
-
-$('#results').addEventListener(
-  'toggle',
-  (event) => {
-    const details = event.target as HTMLDetailsElement;
-    if (!details.classList.contains('reviews') || !details.open) return;
-    const listingHash = decodeHashFromBase64(details.closest<HTMLElement>('[data-listing]')!.dataset.listing!);
-    renderReviews(listingHash, $('.reviews-body', details));
-  },
-  true,
-);
-
 async function renderReviews(listingHash: ActionHash, target: HTMLElement) {
   try {
     const { reviews, summary } = await api.getReviewsForListing(listingHash);
@@ -1068,13 +1009,12 @@ async function renderReviews(listingHash: ActionHash, target: HTMLElement) {
     target.classList.remove('muted');
     target.innerHTML = `
       <p class="meta"><span class="stars">${stars(Math.round(summary.average_rating ?? 0))}</span>
-        ${summary.average_rating?.toFixed(1)} from ${summary.review_count} review(s), ${summary.verified_review_count} Flowsta-verified</p>
+        ${summary.average_rating?.toFixed(1)} from ${summary.review_count} review(s). Reviews come from accepted bookings, but the app can't tell whether a host booked their own place.</p>
       ${reviews
         .map(
           (view) => `
           <div class="request">
             <span class="stars">${stars(view.review.rating)}</span>
-            ${view.flowsta_identity ? `<span class="verified" title="${b64(view.flowsta_identity)}">✓ verified identity</span>` : ''}
             <p>${esc(view.review.text)}</p>
             <p class="meta">by ${short(view.reviewer)} on ${microsToDay(view.created_at)}</p>
           </div>`,
@@ -1093,34 +1033,27 @@ listingForm.addEventListener('submit', (event) => {
   busy($<HTMLButtonElement>('button', listingForm), async () => {
     const connectedApi = await apiReady;
     const photoInput = $<HTMLInputElement>('input[name="photos"]', listingForm);
-    const files = Array.from(photoInput.files ?? []).slice(0, 10);
+    // Before publishing anything, so an unreadable photo doesn't leave half a listing behind.
+    const photos = await Promise.all(Array.from(photoInput.files ?? []).slice(0, MAX_PHOTOS).map(preparePhoto));
 
     const listingRecord = await connectedApi.createListing({
       title: listingForm.listingTitle.value,
       description: listingForm.description.value,
       location: picked,
+      address: listingForm.address.value.trim(),
       max_guests: Number(listingForm.guests.value),
     });
 
     const listingHash = listingRecord.signed_action.hashed.hash;
 
-    for (const [index, file] of files.entries()) {
-      const stored = await storePhoto(file);
-
-      await connectedApi.addListingPhoto({
-        listing_hash: listingHash,
-        storage_url: stored.storageUrl,
-        content_hash: stored.contentHash,
-        caption: '',
-        sort_order: index,
-        is_cover: index === 0,
-      });
+    for (const [index, jpeg] of photos.entries()) {
+      await connectedApi.addListingPhoto({ listing_hash: listingHash, jpeg, caption: '', sort_order: index });
     }
 
     listingForm.reset();
     toast(
-      files.length
-        ? `Listing published with ${files.length} photo${files.length === 1 ? '' : 's'}`
+      photos.length
+        ? `Listing published with ${photos.length} photo${photos.length === 1 ? '' : 's'}`
         : 'Listing published',
     );
     await loadMyListings();
@@ -1140,7 +1073,7 @@ async function loadMyListings() {
     }
     const sections = await Promise.all(
       myListings.map(async (view, index) => {
-        const requests = await api.getBookingRequestsForListing(view.listing_hash);
+        const { bookings, hidden_pending } = await api.getBookingRequestsForListing(view.listing_hash);
         const archived = view.listing.status === 'Archived';
         return `
           <article class="card" data-index="${index}">
@@ -1148,8 +1081,9 @@ async function loadMyListings() {
               <h3>${esc(view.listing.title)} ${archived ? '<span class="chip">archived</span>' : ''}</h3>
               <button class="ghost" data-action="toggle-status">${archived ? 'Reactivate' : 'Archive'}</button>
             </div>
-            <p class="meta">${view.listing.location.lat.toFixed(4)}, ${view.listing.location.lng.toFixed(4)} · up to ${view.listing.max_guests} guests</p>
-            ${requests.length === 0 ? '<p class="meta">No booking requests yet.</p>' : requests.map(renderRequest).join('')}
+            <p class="meta">Up to ${esc(view.listing.max_guests)} guests</p>
+            ${bookings.length === 0 ? '<p class="meta">No booking requests yet.</p>' : bookings.map(renderRequest).join('')}
+            ${hidden_pending ? `<p class="meta">${hidden_pending} more waiting. They appear as you answer these.</p>` : ''}
           </article>`;
       }),
     );
@@ -1160,18 +1094,27 @@ async function loadMyListings() {
 }
 
 function bookingStatus(view: BookingView) {
-  const status = view.response?.decision ?? 'Pending';
+  const status = esc(view.decision ?? 'Pending');
   return `<span class="status-${status}">${status}</span>`;
 }
 
+const nights = (stay: BusyRange) => `${microsToDay(stay.check_in)} → ${microsToDay(stay.check_out)}`;
+
+function bookingSummary({ details, stay }: BookingView) {
+  if (!details) return 'This request could not be read';
+  const changed = stay && (stay.check_in !== details.stay.check_in || stay.check_out !== details.stay.check_out);
+  return `${nights(details.stay)} · ${esc(details.guests)} guest(s)${
+    changed ? `<br /><strong class="status-Declined">The host accepted different dates: ${nights(stay)}. Don't rely on this booking.</strong>` : ''
+  }`;
+}
+
 function renderRequest(view: BookingView) {
-  const guest = view.request_record.signed_action.hashed.content.header.author;
+  const accept = view.details ? '<button data-action="Accepted">Accept and share address</button> ' : '';
   return `
     <div class="request" data-request="${b64(view.request_hash)}">
-      <p class="meta">${bookingStatus(view)} · ${microsToDay(view.request.check_in)} → ${microsToDay(view.request.check_out)}
-        · ${view.request.guests} guest(s) · from ${short(guest)}</p>
-      ${view.request.message ? `<p>“${esc(view.request.message)}”</p>` : ''}
-      ${view.response ? '' : `<button data-action="Accepted">Accept</button> <button class="ghost" data-action="Declined">Decline</button>`}
+      <p class="meta">${bookingStatus(view)} · ${bookingSummary(view)} · from ${short(view.guest)}</p>
+      ${view.details?.message ? `<p>“${esc(view.details.message)}”</p>` : ''}
+      ${view.decision ? '' : `${accept}<button class="ghost" data-action="Declined">Decline</button>`}
     </div>`;
 }
 
@@ -1184,7 +1127,6 @@ $('#my-listings').addEventListener('click', (event) => {
     busy(button, async () => {
       await api.updateListing({
         original_listing_hash: view.listing_hash,
-        previous_listing_hash: view.record.signed_action.hashed.hash,
         title: view.listing.title,
         description: view.listing.description,
         max_guests: view.listing.max_guests,
@@ -1206,6 +1148,15 @@ $('#my-listings').addEventListener('click', (event) => {
 
 $('#refresh-trips').addEventListener('click', () => loadMyTrips());
 
+/** The address and note only this guest can read. */
+function renderReply({ reply }: BookingView) {
+  if (!reply) return '';
+  const { address, note } = reply;
+  return `
+    ${address ? `<p><strong>Address:</strong> ${esc(address.address || 'not given')} (${Number(address.location.lat).toFixed(5)}, ${Number(address.location.lng).toFixed(5)})</p>` : ''}
+    ${note ? `<p>“${esc(note)}”</p>` : ''}`;
+}
+
 async function loadMyTrips() {
   const container = $('#my-trips');
   try {
@@ -1217,13 +1168,14 @@ async function loadMyTrips() {
     }
     const cards = await Promise.all(
       bookings.map(async (view) => {
-        const listingRecord = await connectedApi.getListing(view.request.listing_hash);
+        const listingRecord = await connectedApi.getListing(view.listing_hash);
         const title = listingRecord ? decodeEntry<Listing>(listingRecord).title : 'Listing not synced yet';
-        const canReview = view.response?.decision === 'Accepted';
+        const canReview = view.decision === 'Accepted' && !!view.stay && view.stay.check_out <= Date.now() * 1000;
         return `
           <article class="card" data-request="${b64(view.request_hash)}">
             <h3>${esc(title)}</h3>
-            <p class="meta">${bookingStatus(view)} · ${microsToDay(view.request.check_in)} → ${microsToDay(view.request.check_out)} · ${view.request.guests} guest(s)</p>
+            <p class="meta">${bookingStatus(view)} · ${bookingSummary(view)}</p>
+            ${renderReply(view)}
             ${
               canReview
                 ? `<form class="review">

@@ -1,4 +1,4 @@
-use geo_utils::{geohash, h3_cell, GeoPoint, LISTING_GEOHASH_PRECISION, LISTING_H3_RESOLUTION};
+use geo_utils::{geohash, h3_cell, public_location, GeoPoint, LISTING_GEOHASH_PRECISION, LISTING_H3_RESOLUTION};
 use hdi::prelude::*;
 
 pub const MAX_TITLE_CHARS: usize = 120;
@@ -10,8 +10,9 @@ pub const MAX_GUESTS_LIMIT: u32 = 50;
 pub struct Listing {
     pub title: String,
     pub description: String,
-    /// Public on the DHT. Hosts who want privacy should publish an approximate point and
-    /// share the exact address once a booking is accepted.
+    /// Public on the DHT, so validation only accepts the centre of the listing's H3 cell
+    /// (`geo_utils::public_location`), never the home itself. The exact address lives in the
+    /// host's private `ListingAddress` and is sent, encrypted, to guests they accept.
     pub location: GeoPoint,
     /// Geohash of `location` at `LISTING_GEOHASH_PRECISION`. Validation recomputes it.
     pub geohash: String,
@@ -19,6 +20,20 @@ pub struct Listing {
     pub h3_cell: String,
     pub max_guests: u32,
     pub status: ListingStatus,
+}
+
+/// Where a listing really is. A private entry: it never leaves the host's own device, except
+/// encrypted inside the `HostReply` to a guest they accept.
+#[hdk_entry_helper]
+#[derive(Clone, PartialEq)]
+pub struct ListingAddress {
+    pub listing_hash: ActionHash,
+    pub address: String,
+    pub location: GeoPoint,
+    /// Random. The hash of a private entry is public, and without this anyone could confirm a
+    /// guessed address by hashing it.
+    #[serde(with = "serde_bytes")]
+    pub salt: Vec<u8>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,7 +57,11 @@ pub fn validate_listing(listing: &Listing) -> ExternResult<ValidateCallbackResul
         listing.max_guests == 0 || listing.max_guests > MAX_GUESTS_LIMIT,
         "max_guests must be between 1 and {MAX_GUESTS_LIMIT}"
     );
-    check!(listing.location.check().map_err(|e| e.to_string()));
+    let expected_location = check!(public_location(listing.location).map_err(|e| e.to_string()));
+    reject_if!(
+        listing.location != expected_location,
+        "A listing must publish its area, not its exact location"
+    );
 
     // Recomputing both encodings stops a host from filing a listing under the wrong place.
     let expected_geohash = check!(

@@ -89,10 +89,8 @@ button:disabled { opacity: 0.5; cursor: progress; }
 
 .card.currently-booked { opacity: 0.6; background: #faf9f6; }
 .card.currently-booked h3 { color: var(--muted); }
-.booking-warning { color: var(--accent); font-weight: 600; }
 
 .stars { color: #e0a100; letter-spacing: 1px; }
-.verified { color: var(--ok); font-weight: 600; font-size: 0.8rem; }
 .status-Accepted { color: var(--ok); font-weight: 600; }
 .status-Declined { color: var(--accent); font-weight: 600; }
 .status-Pending { color: var(--muted); font-weight: 600; }

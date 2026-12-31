@@ -1,6 +1,5 @@
 use geo_utils::{geohash_index_cells, h3_index_cells, CellIndex, GeoPoint};
 use hdi::prelude::*;
-use holochain_serialized_bytes::UnsafeBytes;
 
 use crate::{invalid, must_get_listing, LinkTypes};
 
@@ -23,12 +22,11 @@ pub struct GeoIndexTag {
 
 impl GeoIndexTag {
     pub fn to_link_tag(&self) -> Result<LinkTag, SerializedBytesError> {
-        let bytes = SerializedBytes::try_from(self.clone())?;
-        Ok(LinkTag::new(bytes.bytes().clone()))
+        crate::encode_link_tag(self.clone())
     }
 
     pub fn from_link_tag(tag: &LinkTag) -> Result<Self, SerializedBytesError> {
-        Self::try_from(SerializedBytes::from(UnsafeBytes::from(tag.0.clone())))
+        crate::decode_link_tag(tag)
     }
 }
 

@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use geo_utils::{
-    euclidean_km, geohash, geohash_search_plan, h3_cell, h3_search_plan, haversine_km, GeoPoint,
+    euclidean_km, geohash, geohash_search_plan, h3_cell, h3_search_plan, haversine_km, public_location, GeoPoint,
     LISTING_GEOHASH_PRECISION, LISTING_H3_RESOLUTION,
 };
 use hdk::prelude::*;
 use rentals_integrity::*;
 
-use crate::booking::{busy_ranges_for_listing, ranges_overlap, BusyRange};
+use crate::booking::busy_ranges_for_listing;
 use crate::listing::{geo_error, latest_listing_record};
 use crate::review::{rating_overview, RatingOverview};
 use crate::{decode_entry, link_strategy};
@@ -56,12 +56,13 @@ pub struct ListingMatch {
     /// The latest version of the listing.
     pub record: Record,
     pub listing: Listing,
+    /// Distances are to the centre of the listing's area; the home may be a kilometre or so off.
     pub haversine_km: f64,
     pub euclidean_km: f64,
     pub rating: RatingOverview,
     /// This listing's accepted booking date ranges, so a guest can see what's already
     /// taken without a separate call. Empty if nothing has been accepted yet.
-    pub busy_ranges: Vec<BusyRange>,
+    pub busy_ranges: Vec<Stay>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -151,10 +152,11 @@ pub fn search_listings(input: SearchListingsInput) -> ExternResult<SearchListing
         if let (Some(check_in), Some(check_out)) =
             (input.available_check_in, input.available_check_out)
         {
-            let unavailable = busy_ranges
-                .iter()
-                .any(|r| ranges_overlap(r.check_in, r.check_out, check_in, check_out));
-            if unavailable {
+            let wanted = Stay {
+                check_in,
+                check_out,
+            };
+            if busy_ranges.iter().any(|taken| taken.overlaps(&wanted)) {
                 continue;
             }
         }
@@ -220,9 +222,11 @@ pub fn distance_between(input: DistanceInput) -> ExternResult<DistanceOutput> {
 pub struct LocationEncoding {
     pub geohash: String,
     pub h3_cell: String,
+    /// The point the listing would publish in place of `location`.
+    pub public_location: GeoPoint,
 }
 
-/// The geohash and H3 cell a listing at `location` would get, for previews in the UI.
+/// What a listing at `location` would make public, for previews in the UI.
 #[hdk_extern]
 pub fn encode_location(location: GeoPoint) -> ExternResult<LocationEncoding> {
     Ok(LocationEncoding {
@@ -230,5 +234,6 @@ pub fn encode_location(location: GeoPoint) -> ExternResult<LocationEncoding> {
         h3_cell: h3_cell(location, LISTING_H3_RESOLUTION)
             .map_err(geo_error)?
             .to_string(),
+        public_location: public_location(location).map_err(geo_error)?,
     })
 }

@@ -1,15 +1,13 @@
 /**
- * Turns free text (a postcode, city, or address) into coordinates, and coordinates back
- * into a readable place name, via Photon (https://photon.komoot.io) — a free OpenStreetMap
- * geocoder that, unlike Nominatim, sends `Access-Control-Allow-Origin: *`, so it can be
- * called straight from the browser with no backend proxy.
+ * Turns free text (a postcode, city, or address) into coordinates via Photon
+ * (https://photon.komoot.io), a free OpenStreetMap geocoder that can be called from the browser.
  *
- * This is only ever a convenience for picking a `GeoPoint`. Nothing here is stored on the
- * DHT — listings only ever carry lat/lng, never an address string.
+ * Whatever is typed is sent to a third party, and for a host that can be their home address. So
+ * nothing is sent until the user submits a search, the UI says where it goes, and points picked
+ * on the map are never looked up.
  *
- * The public instance is rate-limited and meant for exactly this kind of light, interactive
- * use (https://photon.komoot.io/); a production deployment should run its own instance or
- * use a paid provider instead.
+ * The public instance is rate-limited and meant for light, interactive use; a production
+ * deployment should run its own.
  */
 
 const PHOTON_URL = 'https://photon.komoot.io';
@@ -53,17 +51,4 @@ export async function searchPlaces(query: string, limit = 5, signal?: AbortSigna
   if (!response.ok) throw new Error(`Geocoding search failed (${response.status})`);
   const data = (await response.json()) as PhotonResponse;
   return data.features.map(toPlace);
-}
-
-/** The place name at a point, or null if Photon has nothing there or the request fails. */
-export async function reverseGeocode(lat: number, lng: number, signal?: AbortSignal): Promise<string | null> {
-  try {
-    const url = `${PHOTON_URL}/reverse?lat=${lat}&lon=${lng}`;
-    const response = await fetch(url, { signal });
-    if (!response.ok) return null;
-    const data = (await response.json()) as PhotonResponse;
-    return data.features[0] ? formatLabel(data.features[0].properties) : null;
-  } catch {
-    return null;
-  }
 }

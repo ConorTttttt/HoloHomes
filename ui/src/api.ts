@@ -30,6 +30,7 @@ export type BookingDecision = 'Accepted' | 'Declined';
 export type Listing = {
   title: string;
   description: string;
+  /** The centre of the listing's area, never the home itself. */
   location: GeoPoint;
   geohash: string;
   h3_cell: string;
@@ -37,20 +38,15 @@ export type Listing = {
   status: ListingStatus;
 };
 
-export type ListingPhoto = {
-  listing_hash: ActionHash;
-  storage_url: string;
-  content_hash: string;
-  caption: string;
-  sort_order: number;
-  is_cover: boolean;
-};
+/** `jpeg` is untrusted bytes, but validation has checked it is a small JPEG. */
+export type ListingPhoto = { listing_hash: ActionHash; jpeg: Uint8Array; caption: string; sort_order: number };
+export type ListingPhotos = { photos: ListingPhoto[]; total: number };
 
 export type ListingView = { listing_hash: ActionHash; record: HcRecord; listing: Listing };
 
 export type RatingOverview = { review_count: number; average_rating: number | null };
 
-/** A booking someone else already had accepted. Carries no guest identity. */
+/** Nights that are taken. Timestamps are microseconds since the Unix epoch. */
 export type BusyRange = { check_in: number; check_out: number };
 
 export type ListingMatch = ListingView & {
@@ -76,24 +72,24 @@ export type SearchFilters = {
   available_check_out?: number | null;
 };
 
-/** Timestamps are microseconds since the Unix epoch. */
-export type BookingRequest = {
-  listing_hash: ActionHash;
-  check_in: number;
-  check_out: number;
-  guests: number;
-  message: string;
-};
+export type BookingDetails = { stay: BusyRange; guests: number; message: string };
 
-export type BookingResponse = { request_hash: ActionHash; decision: BookingDecision; note: string };
+export type HostReply = { note: string; address: { address: string; location: GeoPoint } | null };
 
 export type BookingView = {
   request_hash: ActionHash;
-  request_record: HcRecord;
-  request: BookingRequest;
+  listing_hash: ActionHash;
+  guest: AgentPubKey;
+  /** Null when the guest sent something that could not be read as a booking. */
+  details: BookingDetails | null;
   response_hash: ActionHash | null;
-  response: BookingResponse | null;
+  decision: BookingDecision | null;
+  /** The nights the host accepted. A dishonest one can accept other nights than `details` asks for. */
+  stay: BusyRange | null;
+  reply: HostReply | null;
 };
+
+export type BookingInbox = { bookings: BookingView[]; hidden_pending: number };
 
 export type Review = {
   booking_request_hash: ActionHash;
@@ -108,12 +104,13 @@ export type ReviewView = {
   review: Review;
   reviewer: AgentPubKey;
   created_at: number;
-  flowsta_identity: AgentPubKey | null;
+  /** Another key the reviewer controls. Not evidence of who they are. */
+  linked_identity: AgentPubKey | null;
 };
 
 export type ListingReviews = {
   reviews: ReviewView[];
-  summary: { review_count: number; average_rating: number | null; verified_review_count: number };
+  summary: RatingOverview;
 };
 
 export type IdentityLink = { action_hash: ActionHash; linked_agent: AgentPubKey };
@@ -153,12 +150,11 @@ export class Api {
   }
 
   // Listings and search
-  createListing(input: { title: string; description: string; location: GeoPoint; max_guests: number }) {
+  createListing(input: { title: string; description: string; location: GeoPoint; address: string; max_guests: number }) {
     return this.call<HcRecord>('rentals', 'create_listing', input);
   }
   updateListing(input: {
     original_listing_hash: ActionHash;
-    previous_listing_hash: ActionHash;
     title: string;
     description: string;
     max_guests: number;
@@ -172,18 +168,11 @@ export class Api {
   getMyListings() {
     return this.call<ListingView[]>('rentals', 'get_my_listings');
   }
-  addListingPhoto(input: {
-    listing_hash: ActionHash;
-    storage_url: string;
-    content_hash: string;
-    caption: string;
-    sort_order: number;
-    is_cover: boolean;
-  }) {
-    return this.call<HcRecord>('rentals', 'add_listing_photo', input);
+  addListingPhoto(input: ListingPhoto) {
+    return this.call<ActionHash>('rentals', 'add_listing_photo', input);
   }
-  getListingPhotos(listingHash: ActionHash) {
-    return this.call<ListingPhoto[]>('rentals', 'get_listing_photos', listingHash);
+  getListingPhotos(listingHash: ActionHash, limit: number | null = null) {
+    return this.call<ListingPhotos>('rentals', 'get_listing_photos', { listing_hash: listingHash, limit });
   }
   searchListings(input: { center: GeoPoint; radius_km: number; method: SearchMethod } & SearchFilters) {
     return this.call<SearchOutput>('rentals', 'search_listings', {
@@ -197,21 +186,21 @@ export class Api {
     });
   }
   encodeLocation(location: GeoPoint) {
-    return this.call<{ geohash: string; h3_cell: string }>('rentals', 'encode_location', location);
+    return this.call<{ geohash: string; h3_cell: string; public_location: GeoPoint }>('rentals', 'encode_location', location);
   }
   getBusyRangesForListing(listingHash: ActionHash) {
     return this.call<BusyRange[]>('rentals', 'get_busy_ranges_for_listing', listingHash);
   }
 
   // Bookings
-  requestBooking(input: BookingRequest) {
+  requestBooking(input: { listing_hash: ActionHash; guests: number; message: string } & BusyRange) {
     return this.call<HcRecord>('rentals', 'request_booking', input);
   }
   respondToBooking(input: { request_hash: ActionHash; decision: BookingDecision; note: string }) {
     return this.call<HcRecord>('rentals', 'respond_to_booking', input);
   }
   getBookingRequestsForListing(listingHash: ActionHash) {
-    return this.call<BookingView[]>('rentals', 'get_booking_requests_for_listing', listingHash);
+    return this.call<BookingInbox>('rentals', 'get_booking_requests_for_listing', listingHash);
   }
   getMyBookings() {
     return this.call<BookingView[]>('rentals', 'get_my_bookings');

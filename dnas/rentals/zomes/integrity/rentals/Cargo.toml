@@ -10,6 +10,7 @@ name = "rentals_integrity"
 [dependencies]
 hdi = { workspace = true }
 serde = { workspace = true }
+serde_bytes = { workspace = true }
 holochain_serialized_bytes = { workspace = true }
 geo_utils = { workspace = true }
 identity_attestation = { workspace = true }

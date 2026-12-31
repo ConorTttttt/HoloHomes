@@ -2,6 +2,7 @@ pub mod booking;
 pub mod listing;
 pub mod photo;
 pub mod review;
+mod sealed;
 pub mod search;
 
 use hdk::prelude::*;

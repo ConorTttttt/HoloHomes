@@ -1,4 +1,4 @@
-//! Geospatial helpers for HoloAirBNB: geohash and H3 encoding, search-cell planning,
+//! Geospatial helpers for HoloHomes: geohash and H3 encoding, search-cell planning,
 //! and Haversine / Euclidean distances.
 //!
 //! The `rentals` integrity zome calls these from `validate()`, so everything here must stay
@@ -14,11 +14,12 @@ use serde::{Deserialize, Serialize};
 /// Mean Earth radius (IUGG), in kilometres.
 pub const EARTH_RADIUS_KM: f64 = 6371.0088;
 
-/// Geohash precision stored on each listing (cells of roughly 5 m).
-pub const LISTING_GEOHASH_PRECISION: usize = 9;
+/// Geohash precision stored on each listing (cells of roughly 1.2 × 0.6 km).
+pub const LISTING_GEOHASH_PRECISION: usize = 6;
 
-/// H3 resolution stored on each listing (hexagon edges of roughly 175 m).
-pub const LISTING_H3_RESOLUTION: Resolution = Resolution::Nine;
+/// H3 resolution stored on each listing, and how precisely its location is published:
+/// hexagons of about 5 km², with edges of roughly 1.2 km. See `public_location`.
+pub const LISTING_H3_RESOLUTION: Resolution = Resolution::Seven;
 
 /// Geohash lengths each listing is indexed under, coarse to fine.
 /// Cells at the equator: 3 ≈ 156 km, 4 ≈ 39 × 20 km, 5 ≈ 4.9 km, 6 ≈ 1.2 × 0.6 km.
@@ -119,6 +120,16 @@ pub fn h3_cell(point: GeoPoint, resolution: Resolution) -> Result<CellIndex, Geo
     point.check()?;
     let latlng = LatLng::new(point.lat, point.lng).map_err(|e| GeoError::H3(format!("{e:?}")))?;
     Ok(latlng.to_cell(resolution))
+}
+
+/// The only location a listing may publish: the centre of the `LISTING_H3_RESOLUTION` cell
+/// that contains it. Every property in the cell publishes exactly the same point, so it says
+/// which neighbourhood a home is in and nothing about where in the neighbourhood.
+///
+/// Applying this twice changes nothing, which is how validation recognises a rounded point.
+pub fn public_location(point: GeoPoint) -> Result<GeoPoint, GeoError> {
+    let center = LatLng::from(h3_cell(point, LISTING_H3_RESOLUTION)?);
+    GeoPoint::new(center.lat(), center.lng())
 }
 
 /// The geohash cells a listing at `point` is indexed under, one per `GEOHASH_INDEX_PRECISIONS`.
@@ -353,6 +364,24 @@ mod tests {
     }
 
     /// The core guarantee of both search plans: no point inside the radius is missed.
+    #[test]
+    fn public_location_hides_the_exact_point_and_is_stable() {
+        for lat in (-89..=89).step_by(7) {
+            for lng in (-180..=180).step_by(9) {
+                let home = point(lat as f64 + 0.123456, (lng as f64 + 0.654321).min(180.0));
+                let public = public_location(home).unwrap();
+                assert_eq!(public_location(public).unwrap(), public, "{home:?}");
+                assert_ne!(public, home);
+                assert!(haversine_km(home, public) < 2.0, "{home:?} -> {public:?}");
+            }
+        }
+        // Next-door neighbours are indistinguishable.
+        assert_eq!(
+            public_location(point(38.7110, -9.1390)).unwrap(),
+            public_location(point(38.7111, -9.1391)).unwrap()
+        );
+    }
+
     #[test]
     fn search_plans_cover_every_point_within_radius() {
         let centers = [

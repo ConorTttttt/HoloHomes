@@ -150,9 +150,9 @@ async fn search_filters_by_available_dates_and_reports_busy_ranges() {
     // Compared against the request as actually stored, not a fresh `days_from_now(20)`:
     // `Timestamp::now()` moves between calls, so recomputing "now" here would not
     // reliably match the value baked into the booking many seconds ago.
-    let accepted_booking = get_booking(guest, &guest_zome, &accepted).await;
-    assert_eq!(busy[0].check_in, accepted_booking.request.check_in);
-    assert_eq!(busy[0].check_out, accepted_booking.request.check_out);
+    let accepted_stay = get_booking(guest, &guest_zome, &accepted).await.details.unwrap().stay;
+    assert_eq!(busy[0].check_in, accepted_stay.check_in);
+    assert_eq!(busy[0].check_out, accepted_stay.check_out);
     let _ = pending;
 }
 
@@ -171,12 +171,13 @@ async fn search_reports_rating() {
     assert_eq!(unrated.matches[0].rating.review_count, 0);
     assert_eq!(unrated.matches[0].rating.average_rating, None);
 
-    let stay = request_booking(guest, &cells[1], &listing, -4, -2).await;
+    let (stay, check_out) = request_booking_ending_soon(guest, &cells[1], &listing).await;
     await_consistency(&cells).await.unwrap();
     let _: Record = host
         .call(&host_zome, "respond_to_booking", response_input(&stay, BookingDecision::Accepted))
         .await;
     await_consistency(&cells).await.unwrap();
+    wait_until(check_out).await;
     let _: Record = guest
         .call(
             &guest_zome,

@@ -12,6 +12,9 @@ import type { Api } from './api';
 
 const FLOWSTA_CLIENT_ID = import.meta.env.VITE_FLOWSTA_CLIENT_ID as string | undefined;
 
+/** Whether to offer `signInWithSimulatedVault`. Off unless a developer asks for it in ui/.env. */
+export const SIMULATED_VAULT_ENABLED = import.meta.env.DEV && import.meta.env.VITE_SIMULATED_VAULT === 'true';
+
 /** The raw 39-byte keys, sorted and concatenated: the payload Flowsta Vault signs. */
 function sortedAgentPair(a: AgentPubKey, b: AgentPubKey): Uint8Array {
   const compare = (x: Uint8Array, y: Uint8Array) => {
@@ -41,7 +44,7 @@ export async function signInWithVault(api: Api): Promise<ActionHash> {
 
 /**
  * Development stand-in for the Vault: a throwaway Ed25519 key signs exactly what the Vault
- * would. It proves nothing about a real person; it only lets you try the verified-review flow
+ * would. It lets you try linking
  * without installing Flowsta Vault.
  */
 export async function signInWithSimulatedVault(api: Api): Promise<ActionHash> {

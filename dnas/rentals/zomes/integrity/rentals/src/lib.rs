@@ -1,9 +1,10 @@
-//! Integrity zome for HoloAirBNB: listings, their geohash/H3 index, bookings and reviews.
+//! Integrity zome for HoloHomes: listings, their geohash/H3 index, bookings and reviews.
 //!
 //! Anything compiled into this crate, including `geo_utils` and `identity_attestation`,
 //! is part of the DNA hash. Changing it creates a new, separate network.
 
 use hdi::prelude::*;
+use holochain_serialized_bytes::UnsafeBytes;
 
 /// Unwraps a `Result<T, String>`, turning `Err(reason)` into an `Invalid` validation result.
 macro_rules! check {
@@ -29,6 +30,7 @@ pub mod geo_index;
 pub mod listing;
 pub mod photo;
 pub mod review;
+pub mod sealed;
 
 pub use booking::*;
 pub use geo_index::*;
@@ -37,6 +39,7 @@ pub use identity_attestation;
 pub use listing::*;
 pub use photo::*;
 pub use review::*;
+pub use sealed::*;
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -44,6 +47,8 @@ pub use review::*;
 #[unit_enum(UnitEntryTypes)]
 pub enum EntryTypes {
     Listing(Listing),
+    #[entry_type(visibility = "private")]
+    ListingAddress(ListingAddress),
     ListingPhoto(ListingPhoto),
     BookingRequest(BookingRequest),
     BookingResponse(BookingResponse),
@@ -59,7 +64,7 @@ pub enum LinkTypes {
     H3CellToListing,
     /// Host agent → listing create action.
     HostToListings,
-    /// Listing create action → photo metadata entry.
+    /// Listing create action → photo. Tag: one byte, the photo's `sort_order`.
     ListingToPhotos,
     /// Listing create action → each of its update actions.
     ListingUpdates,
@@ -69,7 +74,10 @@ pub enum LinkTypes {
     GuestToBookingRequests,
     /// Booking request → the host's response.
     BookingRequestToResponse,
-    /// Listing create action → review.
+    /// Listing create action → the host's response accepting a booking. Tag: the `Stay`. This is
+    /// the listing's calendar, and only the host can add to it.
+    ListingToStays,
+    /// Listing create action → review. Tag: `ReviewTag`.
     ListingToReviews,
     /// Booking request → its review.
     BookingRequestToReview,
@@ -180,6 +188,15 @@ fn validate_entry_content(
 ) -> ExternResult<ValidateCallbackResult> {
     match entry {
         EntryTypes::Listing(listing) => validate_listing(listing),
+        // Private, so other nodes never see one: this only runs on the host's own device.
+        EntryTypes::ListingAddress(address) => {
+            reject_if!(
+                address.address.chars().count() > MAX_ADDRESS_CHARS,
+                "Addresses are limited to {MAX_ADDRESS_CHARS} characters"
+            );
+            check!(address.location.check().map_err(|e| e.to_string()));
+            Ok(ValidateCallbackResult::Valid)
+        }
         EntryTypes::ListingPhoto(photo) => validate_listing_photo(photo),
         EntryTypes::BookingRequest(request) => validate_booking_request(action, request),
         EntryTypes::BookingResponse(response) => validate_booking_response(action, response),
@@ -201,11 +218,16 @@ fn validate_update(
             let Ok(Some(previous)) = previous_record.entry().to_app_option::<Listing>() else {
                 return invalid("A listing can only replace a listing");
             };
+            reject_if!(
+                !matches!(previous_record.action().data, ActionData::Create(_)),
+                "Listing updates must update the original listing"
+            );
             validate_listing_update(&listing, &previous)
         }
         EntryTypes::BookingRequest(_) => {
-            invalid("Booking requests cannot be edited; withdraw the request and send a new one")
+            invalid("Booking requests cannot be edited")
         }
+        EntryTypes::ListingAddress(_) => invalid("Listing addresses cannot be edited"),
         EntryTypes::BookingResponse(_) => invalid("Booking responses are final"),
         EntryTypes::Review(_) => invalid("Reviews cannot be edited"),
         EntryTypes::ListingPhoto(_) => {
@@ -225,9 +247,11 @@ fn validate_delete(action: TypedAction<DeleteData>) -> ExternResult<ValidateCall
         "Only the original author can delete this entry"
     );
     match entry {
-        EntryTypes::Listing(_)
-        | EntryTypes::ListingPhoto(_)
-        | EntryTypes::BookingRequest(_) => Ok(ValidateCallbackResult::Valid),
+        EntryTypes::Listing(_) | EntryTypes::ListingAddress(_) | EntryTypes::ListingPhoto(_) => {
+            Ok(ValidateCallbackResult::Valid)
+        }
+        // Hosts and reviews refer back to requests, so a guest cannot pull one out from under them.
+        EntryTypes::BookingRequest(_) => invalid("Booking requests are permanent"),
         EntryTypes::BookingResponse(_) => invalid("Booking responses are permanent"),
         EntryTypes::Review(_) => invalid("Reviews are permanent"),
     }
@@ -275,6 +299,10 @@ fn validate_create_link(
                     || photo_record.action().author() != &author,
                 "Only the listing host can add photos to their listing"
             );
+            reject_if!(
+                action.tag.0 != [photo.sort_order],
+                "The photo link tag must carry the photo's sort_order"
+            );
 
             Ok(ValidateCallbackResult::Valid)
         }
@@ -287,6 +315,12 @@ fn validate_create_link(
             reject_if!(
                 original.action().author() != &author || update.action().author() != &author,
                 "Only the host can link updates to their listing"
+            );
+            // Otherwise a host could swap a listing, with its reviews and its place in the geo
+            // index, for a different one somewhere else.
+            reject_if!(
+                !matches!(&update.action().data, ActionData::Update(data) if data.original_action_address == base),
+                "ListingUpdates links must target an update of that same listing"
             );
             Ok(ValidateCallbackResult::Valid)
         }
@@ -322,9 +356,38 @@ fn validate_create_link(
             );
             Ok(ValidateCallbackResult::Valid)
         }
+        LinkTypes::ListingToStays => {
+            let (record, response) = check!(must_get_booking_response(&target)?);
+            reject_if!(
+                action.base_address != AnyLinkableHash::from(response.listing_hash),
+                "Stay links must start from the booked listing"
+            );
+            reject_if!(
+                record.action().author() != &author,
+                "Only the host can add stays to their listing's calendar"
+            );
+            let Some(stay) = response.stay else {
+                return invalid("Only accepted bookings appear on a listing's calendar");
+            };
+            let expected = check!(stay.to_link_tag().map_err(|e| format!("{e:?}")));
+            reject_if!(
+                action.tag != expected,
+                "The stay link tag must carry the accepted stay"
+            );
+            Ok(ValidateCallbackResult::Valid)
+        }
         LinkTypes::ListingToReviews => {
             let (record, review) = check!(must_get_review(&target)?);
             let (_, request) = check!(must_get_booking_request(&review.booking_request_hash)?);
+            let expected = ReviewTag {
+                booking_request_hash: review.booking_request_hash,
+                rating: review.rating,
+            };
+            let expected = check!(expected.to_link_tag().map_err(|e| format!("{e:?}")));
+            reject_if!(
+                action.tag != expected,
+                "The review link tag must carry the review's booking and rating"
+            );
             reject_if!(
                 action.base_address != AnyLinkableHash::from(request.listing_hash),
                 "Review links must start from the reviewed listing"
@@ -367,6 +430,22 @@ fn validate_delete_link(
         "Only the link's author can delete it"
     );
     Ok(ValidateCallbackResult::Valid)
+}
+
+// ── Link tags ───────────────────────────────────────────────────────────
+
+pub(crate) fn encode_link_tag<T>(value: T) -> Result<LinkTag, SerializedBytesError>
+where
+    SerializedBytes: TryFrom<T, Error = SerializedBytesError>,
+{
+    Ok(LinkTag::new(SerializedBytes::try_from(value)?.bytes().clone()))
+}
+
+pub fn decode_link_tag<T>(tag: &LinkTag) -> Result<T, SerializedBytesError>
+where
+    T: TryFrom<SerializedBytes, Error = SerializedBytesError>,
+{
+    T::try_from(SerializedBytes::from(UnsafeBytes::from(tag.0.clone())))
 }
 
 // ── Fetching referenced entries ─────────────────────────────────────────

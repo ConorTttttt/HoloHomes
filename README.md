@@ -1,4 +1,4 @@
-# HoloAirBNB
+# HoloHomes
 
 A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.0 / hdi 0.8.0).
 
@@ -6,9 +6,13 @@ A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.0 / hdi 0.8.0).
   at several precisions of each.
 - Guests search by radius using a geohash neighbourhood, an H3 `grid_disk`, or both. Results
   are ranked by **Haversine** distance, and **Euclidean** distance is returned alongside.
+- A listing publishes only its **area**. The exact address goes, encrypted, to guests the host
+  accepts.
 - Guests request bookings, hosts accept or decline, and guests review stays once they've ended.
-- Sign-in is through **Flowsta Vault**, the same identity system ProofPoll uses. A signed-in
-  guest's reviews carry a verifiable identity attestation.
+  Only the two of them can read a request.
+- Users can link a **Flowsta Vault** key, the same identity system ProofPoll uses.
+
+Read [Privacy and security limits](#privacy-and-security-limits) before putting real homes on it.
 
 Payments are out of scope for now.
 
@@ -20,10 +24,12 @@ crates/
   identity_attestation/   Flowsta-compatible IsSamePerson attestation + signature checks
 dnas/rentals/
   workdir/dna.yaml
-  zomes/integrity/rentals/        Listing, BookingRequest, BookingResponse, Review + validation
+  zomes/integrity/rentals/        listings, photos, bookings, reviews + validation
   zomes/integrity/agent_linking/  IsSamePerson entry + validation
   zomes/coordinator/rentals/      listings, search, bookings, reviews (+ Sweettests in tests/)
   zomes/coordinator/agent_linking/ create_external_link, get_linked_agents, revoke_link
+  test_zomes/hostile_peer/        test only: writes data the app never would
+ui/                       Vite + TypeScript + Leaflet
 workdir/happ.yaml
 ```
 
@@ -31,6 +37,7 @@ workdir/happ.yaml
 
 ```bash
 nix develop                 # Holonix main-0.7: hc, holochain, rust, node 24
+npm start                   # two agents, each with its own window
 npm run build:happ          # build zomes to wasm and pack workdir/holo_airbnb.happ
 npm run test:geo            # geo unit tests (fast, no conductor)
 npm test                    # build, pack, then run everything including Sweettests
@@ -39,10 +46,19 @@ npm test                    # build, pack, then run everything including Sweette
 The first Sweettest build compiles the `holochain` crate and takes around 10 minutes.
 On a machine with little free RAM, cap the parallel jobs: `CARGO_BUILD_JOBS=4 npm test`.
 
+`tests/hostile_peers.rs` replays attacks that once worked, through a modified peer. Run it after
+any change to validation. Changing an integrity zome changes the DNA hash, which after release
+means a new, empty network.
+
+`@holochain/client` and `hc-spin` are pinned: client 0.21.2 and later send capability grants in a
+form that the Holochain 0.7.0 conductor used here rejects.
+
 ## Location search
 
-Every listing stores its exact `location`, its geohash at precision 9 and its H3 cell at
-resolution 9. Validation recomputes both, so a host can't file a listing under the wrong place.
+A listing's public `location` is the centre of the H3 resolution 7 cell its home is in, an area
+about 2.5 km across. Every home in that cell publishes the same point, and validation rejects
+anything finer. The listing also stores the geohash (precision 6) and H3 cell (resolution 7) of
+that point, which validation recomputes. So distances are approximate, by up to about 1.5 km.
 
 It is also linked from index cells at several levels, and each link tag carries the location:
 
@@ -52,7 +68,7 @@ It is also linked from index cells at several levels, and each link tag carries 
 | H3 | resolution 3, 5, 7 | `h3.<cell>` |
 
 Validation also checks those links: they must come from the host, start at one of the
-listing's own cells, and carry its real location.
+listing's own cells, and carry its published location.
 
 `search_listings { center, radius_km, method: Geohash | H3 | Both }` works like this:
 
@@ -84,25 +100,58 @@ Lisbon, Oslo, Sydney, Reykjavik, and the antimeridian.
 
 ## Bookings and reviews
 
+Requests and replies are encrypted between the guest's and host's agent keys (NaCl box, X25519 with
+XSalsa20-Poly1305). The host's address is kept as a private entry on their own source chain until
+they accept a booking.
+
 What the network enforces, because it's in integrity validation:
-- A booking request points at a listing's original create action. The guest isn't the host, the
-  stay is 1–365 nights, and there are 1–50 guests.
-- Only the listing's host can author a `BookingResponse`. Responses and reviews can't be edited
-  or deleted.
+- A booking request points at a listing's original create action, isn't from the host, and is at
+  most 12 KB. Nobody else can read it, so validation can't check what's inside; the host's
+  coordinator does, and shows anything unreadable as a request that can only be declined. Nor can
+  it check that a host accepted the dates the guest asked for; the UI warns the guest if not.
+- Requests, responses and reviews can't be edited or deleted.
+- Only the listing's host can author a `BookingResponse`. Accepting publishes the stay: 1–365
+  nights, at most 730 days ahead.
 - A review must be written by the guest who made the booking, for a booking the host accepted.
   Its action timestamp must fall after check-out, and the rating must be 1–5.
 - If a review carries `identity_link_hash`, that attestation must include the reviewer and both
   of its signatures must verify.
-- A listing's location can never change.
+- A listing's location can never change, and an update must be of that same listing, by its host.
+- Photos are JPEGs of at most 400 KB and 2048 px a side, with no Exif or similar block in the header, from the host.
 
-What the coordinator checks on a best-effort basis:
+What the coordinator does on a best-effort basis:
 - **Double booking.** When a host accepts, the coordinator checks the host's own source chain
   for overlapping accepted bookings. Only the host can author valid responses, so this local read
   is complete for a single device.
-- **One review per booking.** Two devices racing could both pass this check, because validation
-  can't prove that no other review exists.
+- **One review per booking.** Validation can't prove that no other review exists, so extra ones
+  can be written, but readers count only one per booking.
+- **Flooding.** The host sees at most 5 unanswered requests per guest and 100 in total, with a
+  count of the rest.
 
-## Identity and sign-in (Flowsta Vault)
+## Privacy and security limits
+
+What everyone on the network can see:
+- Titles, descriptions, photos and areas of listings, and reviews.
+- That an agent key asked about a listing, when, and roughly how long the message was. If accepted, the stay's dates too, which the
+  calendar and review rules need. Keys aren't names, but one key's activity can be linked together,
+  and to a Flowsta key if its owner links one.
+- DHT data can't be reliably erased. Archiving hides a listing; it doesn't delete it.
+
+What it can't prevent:
+- **Made-up stays.** A host can create a second key, book their own place, and review it. Agents
+  set their own timestamps, so the stay needn't even have passed. Ratings aren't evidence that
+  someone stayed there.
+- **Many keys.** Limits are per key and keys are free, so a determined attacker can still fill an
+  inbox. A membrane is the fix if the network shouldn't be open to everyone.
+- **Fake listings.** Nothing checks that a host has the home, or that the area is right.
+- **Leaked keys.** Encryption has no forward secrecy: whoever gets an agent's key can read all of
+  its past requests and replies.
+
+Outside services: map tiles come from openstreetmap.org, which sees your IP address and the parts
+of the map you view. Place searches go to photon.komoot.io, but only when submitted; points picked
+on the map aren't looked up. A Content-Security-Policy in `ui/index.html` blocks everything else.
+
+## Linking a Flowsta key
 
 ProofPoll's sign-in comes from [Flowsta Vault](https://github.com/WeAreFlowsta/flowsta-vault-app),
 a desktop key manager, via the [`@flowsta/holochain`](https://github.com/WeAreFlowsta/flowsta-sdk)
@@ -124,7 +173,7 @@ import { linkFlowstaIdentity, getVaultStatus } from '@flowsta/holochain';
 import { decodeHashFromBase64, encodeHashToBase64 } from '@holochain/client';
 
 const { payload } = await linkFlowstaIdentity({
-  appName: 'HoloAirBNB',
+  appName: 'HoloHomes',
   clientId: import.meta.env.VITE_FLOWSTA_CLIENT_ID,   // register at dev.flowsta.com
   localAgentPubKey: encodeHashToBase64(myAgentPubKey),
 });
@@ -141,13 +190,13 @@ await client.callZome({
 ```
 
 `create_review` attaches the guest's newest active attestation automatically.
-`get_reviews_for_listing` reports each reviewer's `flowsta_identity` and a
-`verified_review_count`. Revoking the attestation removes the badge.
+`get_reviews_for_listing` reports it as each review's `linked_identity`, until the guest revokes it.
 
 **What this proves, and what it doesn't:**
-- **It proves** that the reviewer's agent key and a Flowsta identity were controlled by the same
-  person when they linked. It also gives one identity across devices, which raises the cost of
-  sock-puppet reviews.
+- **It proves** that the reviewer's agent key and the linked key were controlled by the same person
+  when they linked.
+- **It doesn't prove** that the other key came from Flowsta. The Vault adds no signature of its
+  own, so anyone can generate a key and link it. The UI therefore shows no "verified" badge.
 - **It doesn't prove** legal identity. It isn't KYC or a government ID check. That would need a
   verifiable-credential issuer layered on top.
 
@@ -158,11 +207,13 @@ not on this DNA.
 Browser notes: Safari, Brave and phones can't reach the Vault on localhost. The SDK offers relay
 login for those cases.
 
+Set `VITE_SIMULATED_VAULT=true` in `ui/.env` to try linking without a Vault. It only works in
+development builds.
+
 ## Not done yet
 
-- A UI. Qwik (as in ProofPoll) or Svelte, packaged with Kangaroo-Electron.
-- Cancellations, host-to-guest reviews, and messaging, which could use ProofPoll's encrypted-entry
-  pattern.
+- Packaging, for example with Kangaroo-Electron.
+- Cancellations, host-to-guest reviews, and messaging.
 - Sharding very busy coarse index cells.
 - Flagging reviews from agents linked to the host's own identity.
 - A membrane, if the network shouldn't be open to everyone.

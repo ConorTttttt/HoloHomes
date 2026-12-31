@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Any script on this page can act as the user, so only the app's own files may run. Beyond the
+      app itself this allows: the local conductor and Flowsta Vault, map tiles, place search.
+      'wasm-unsafe-eval' lets the Holochain client's libsodium load; it does not allow eval().
+      Inline styles are for Leaflet, Vite and style attributes; they cannot run code.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' ws://localhost:* http://127.0.0.1:27777 http://127.0.0.1:27778 http://127.0.0.1:27779 https://photon.komoot.io; base-uri 'none'; form-action 'none'"
+    />
     <title>HoloHomes</title>
   </head>
   <body>

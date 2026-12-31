@@ -31,10 +31,9 @@ async fn guest_books_host_accepts_and_guest_reviews() {
     let listing = create_listing(host, &cells[0], "Baixa loft", 38.7110, -9.1390).await;
     await_consistency(&cells).await.unwrap();
 
-    // A stay that ended yesterday.
-    let stay = request_booking(guest, &cells[1], &listing, -3, -1).await;
+    let (stay, check_out) = request_booking_ending_soon(guest, &cells[1], &listing).await;
     // Another guest wants overlapping dates.
-    let overlapping = request_booking(other, &cells[2], &listing, -2, 0).await;
+    let (overlapping, _) = request_booking_ending_soon(other, &cells[2], &listing).await;
     await_consistency(&cells).await.unwrap();
 
     // Only the host can answer a request.
@@ -75,6 +74,7 @@ async fn guest_books_host_accepts_and_guest_reviews() {
         "only review your own bookings",
     );
 
+    wait_until(check_out).await;
     let _: Record = guest
         .call(&guest_zome, "create_review", review_input(&stay, 5))
         .await;
@@ -91,7 +91,7 @@ async fn guest_books_host_accepts_and_guest_reviews() {
         .await;
     assert_eq!(reviews.summary.review_count, 1);
     assert_eq!(reviews.summary.average_rating, Some(5.0));
-    assert_eq!(reviews.summary.verified_review_count, 0);
+    assert_eq!(reviews.reviews[0].linked_identity, None);
     assert_eq!(&reviews.reviews[0].reviewer, cells[1].agent_pubkey());
 }
 
@@ -102,6 +102,17 @@ async fn reviews_are_rejected_by_validation_before_check_out() {
 
     let listing = create_listing(host, &cells[0], "Alfama flat", 38.7139, -9.1300).await;
     await_consistency(&cells).await.unwrap();
+    // A stay that is already over cannot be requested.
+    assert_error_contains(
+        guest
+            .call_fallible::<_, Record>(
+                &cells[1].zome("rentals"),
+                "request_booking",
+                booking_input(&listing, -4, -2),
+            )
+            .await,
+        "in the past",
+    );
     let future_stay = request_booking(guest, &cells[1], &listing, 1, 3).await;
     await_consistency(&cells).await.unwrap();
     let _: Record = host

@@ -3148,6 +3148,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hostile_peer"
+version = "0.1.0"
+dependencies = [
+ "hdk",
+ "holochain_serialized_bytes",
+ "serde",
+ "serde_bytes",
+]
+
+[[package]]
 name = "hostname"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6234,9 +6244,11 @@ dependencies = [
  "hdk",
  "holochain",
  "holochain_serialized_bytes",
+ "hostile_peer",
  "identity_attestation",
  "rentals_integrity",
  "serde",
+ "serde_bytes",
  "tokio",
 ]
 
@@ -6249,6 +6261,7 @@ dependencies = [
  "holochain_serialized_bytes",
  "identity_attestation",
  "serde",
+ "serde_bytes",
 ]
 
 [[package]]

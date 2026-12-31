@@ -9,13 +9,15 @@ members = [
   "crates/*",
   "dnas/*/zomes/coordinator/*",
   "dnas/*/zomes/integrity/*",
+  # Only for tests; not listed in dna.yaml, so never part of the app.
+  "dnas/*/test_zomes/*",
 ]
 resolver = "2"
 
 [workspace.dependencies]
 hdi = "=0.8.0"
 hdk = "=0.7.0"
-holochain_serialized_bytes = "*"
+holochain_serialized_bytes = "=0.0.57"
 serde = "1.0"
 serde_bytes = "0.11"
 tokio = "1.49"
@@ -46,3 +48,6 @@ path = "dnas/rentals/zomes/coordinator/agent_linking"
 
 [workspace.dependencies.agent_linking_integrity]
 path = "dnas/rentals/zomes/integrity/agent_linking"
+
+[workspace.dependencies.hostile_peer]
+path = "dnas/rentals/test_zomes/hostile_peer"

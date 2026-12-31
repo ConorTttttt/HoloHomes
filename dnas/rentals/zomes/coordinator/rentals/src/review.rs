@@ -1,9 +1,14 @@
+use std::collections::HashSet;
+
 use hdk::prelude::*;
 use identity_attestation::IsSamePersonEntry;
 use rentals_integrity::*;
 
-use crate::booking::booking_response_record;
+use crate::booking::booking_response;
 use crate::{call_local_zome, decode_entry, guest_error, must_get_record, records_for_links};
+
+/// Reviews returned for one listing, newest first. The rating still counts all of them.
+pub const MAX_REVIEWS_SHOWN: usize = 100;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct CreateReviewInput {
@@ -12,12 +17,11 @@ pub struct CreateReviewInput {
     pub text: String,
 }
 
-/// Reviews a stay. If the guest has signed in with Flowsta Vault, their newest identity
-/// attestation is attached so readers can see the review comes from a verified identity.
+/// Reviews a stay. If the guest has linked a Flowsta key, their newest attestation is attached.
 ///
 /// Validation enforces that the reviewer made the booking, the host accepted it, and check-out
-/// has passed. The one-review-per-booking check here is best effort: two devices racing can
-/// both pass it, since validation cannot prove that no other review exists.
+/// has passed. It cannot prove that no other review exists, so the check here is a courtesy;
+/// what stops a guest reviewing twice is that readers count one review per booking.
 #[hdk_extern]
 pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
     let me = agent_info()?.agent_initial_pubkey;
@@ -26,7 +30,7 @@ pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
         return Err(guest_error("You can only review your own bookings"));
     }
     let request: BookingRequest = decode_entry(&request_record)?;
-    let response_record = booking_response_record(&input.booking_request_hash)?
+    let (booking_response_hash, _) = booking_response(&input.booking_request_hash)?
         .ok_or_else(|| guest_error("The host has not responded to this booking yet"))?;
 
     let existing = get_links(
@@ -42,17 +46,21 @@ pub fn create_review(input: CreateReviewInput) -> ExternResult<Record> {
 
     let review = Review {
         booking_request_hash: input.booking_request_hash.clone(),
-        booking_response_hash: response_record.action_address().clone(),
+        booking_response_hash,
         rating: input.rating,
         text: input.text,
         identity_link_hash: my_identity_link(&me)?,
     };
     let review_hash = create_entry(&EntryTypes::Review(review))?;
+    let tag = ReviewTag {
+        booking_request_hash: input.booking_request_hash.clone(),
+        rating: input.rating,
+    };
     create_link(
         request.listing_hash,
         review_hash.clone(),
         LinkTypes::ListingToReviews,
-        (),
+        tag.to_link_tag().map_err(|e| wasm_error!(e))?,
     )?;
     create_link(
         input.booking_request_hash,
@@ -83,61 +91,78 @@ pub struct ReviewView {
     pub review: Review,
     pub reviewer: AgentPubKey,
     pub created_at: Timestamp,
-    /// The Flowsta Vault identity attested for the reviewer, if that attestation still stands.
-    pub flowsta_identity: Option<AgentPubKey>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-pub struct RatingSummary {
-    pub review_count: u32,
-    pub average_rating: Option<f64>,
-    pub verified_review_count: u32,
+    /// Another key the reviewer has shown they control, if that attestation still stands. This is
+    /// not evidence of who they are: Flowsta does not sign its users' keys, so nothing here can
+    /// tell a Flowsta Vault key from one made up on the spot.
+    pub linked_identity: Option<AgentPubKey>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ListingReviews {
     /// Newest first.
     pub reviews: Vec<ReviewView>,
-    pub summary: RatingSummary,
+    pub summary: RatingOverview,
 }
 
-/// A lighter rating readout for search results: just the count and average, skipping the
-/// per-review Flowsta identity lookups `get_reviews_for_listing` does.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy)]
 pub struct RatingOverview {
     pub review_count: u32,
     pub average_rating: Option<f64>,
 }
 
-pub(crate) fn rating_overview(listing_hash: &ActionHash) -> ExternResult<RatingOverview> {
-    let links = get_links(
-        LinkQuery::try_new(listing_hash.clone(), LinkTypes::ListingToReviews)?,
+/// The reviews that count for a listing: one per booking, and none dated in the future.
+///
+/// A guest can write several reviews of one stay, or link one review many times, and validation
+/// cannot stop them. Link tags say which booking each is for, so all but the first are dropped
+/// here, without fetching anything.
+fn counted_reviews(listing_hash: ActionHash) -> ExternResult<Vec<(Link, ReviewTag)>> {
+    let now = sys_time()?;
+    let mut links = get_links(
+        LinkQuery::try_new(listing_hash, LinkTypes::ListingToReviews)?,
         GetStrategy::Network,
     )?;
-    let mut total = 0u32;
-    let mut count = 0u32;
-    for record in records_for_links(links, false)? {
-        let review: Review = decode_entry(&record)?;
-        total += review.rating as u32;
-        count += 1;
+    // Ties broken by hash so every reader picks the same one.
+    links.sort_by(|a, b| {
+        (a.timestamp, &a.create_link_hash).cmp(&(b.timestamp, &b.create_link_hash))
+    });
+    let mut bookings = HashSet::new();
+    Ok(links
+        .into_iter()
+        .filter(|link| link.timestamp <= now)
+        .filter_map(|link| {
+            let tag = ReviewTag::from_link_tag(&link.tag).ok()?;
+            bookings
+                .insert(tag.booking_request_hash.clone())
+                .then_some((link, tag))
+        })
+        .collect())
+}
+
+fn overview(counted: &[(Link, ReviewTag)]) -> RatingOverview {
+    let total: f64 = counted.iter().map(|(_, tag)| f64::from(tag.rating)).sum();
+    RatingOverview {
+        review_count: counted.len() as u32,
+        average_rating: (!counted.is_empty()).then(|| total / counted.len() as f64),
     }
-    Ok(RatingOverview {
-        review_count: count,
-        average_rating: (count > 0).then(|| total as f64 / count as f64),
-    })
+}
+
+pub(crate) fn rating_overview(listing_hash: &ActionHash) -> ExternResult<RatingOverview> {
+    Ok(overview(&counted_reviews(listing_hash.clone())?))
 }
 
 #[hdk_extern]
 pub fn get_reviews_for_listing(listing_hash: ActionHash) -> ExternResult<ListingReviews> {
-    let links = get_links(
-        LinkQuery::try_new(listing_hash, LinkTypes::ListingToReviews)?,
-        GetStrategy::Network,
-    )?;
+    let mut counted = counted_reviews(listing_hash)?;
+    let summary = overview(&counted);
+    counted.reverse();
+    counted.truncate(MAX_REVIEWS_SHOWN);
+
     let mut reviews = Vec::new();
+    let links = counted.into_iter().map(|(link, _)| link).collect();
     for record in records_for_links(links, false)? {
         let review: Review = decode_entry(&record)?;
         let reviewer = record.action().author().clone();
-        let flowsta_identity = match &review.identity_link_hash {
+        let linked_identity = match &review.identity_link_hash {
             Some(link_hash) => active_identity(link_hash, &reviewer)?,
             None => None,
         };
@@ -146,21 +171,9 @@ pub fn get_reviews_for_listing(listing_hash: ActionHash) -> ExternResult<Listing
             review,
             reviewer,
             created_at: record.action().timestamp(),
-            flowsta_identity,
+            linked_identity,
         });
     }
-    reviews.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-
-    let review_count = reviews.len() as u32;
-    let total: u32 = reviews.iter().map(|view| view.review.rating as u32).sum();
-    let summary = RatingSummary {
-        review_count,
-        average_rating: (review_count > 0).then(|| total as f64 / review_count as f64),
-        verified_review_count: reviews
-            .iter()
-            .filter(|view| view.flowsta_identity.is_some())
-            .count() as u32,
-    };
     Ok(ListingReviews { reviews, summary })
 }
 
