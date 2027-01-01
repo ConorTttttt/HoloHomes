@@ -1,4 +1,4 @@
-# HoloAirBNB
+# HomesDemo
 
 A peer-to-peer rental booking hApp on **Holochain 0.7** (hdk 0.7.0 / hdi 0.8.0).
 
@@ -31,7 +31,7 @@ workdir/happ.yaml
 
 ```bash
 nix develop                 # Holonix main-0.7: hc, holochain, rust, node 24
-npm run build:happ          # build zomes to wasm and pack workdir/holo_airbnb.happ
+npm run build:happ          # build zomes to wasm and pack workdir/homesdemo.happ
 npm run test:geo            # geo unit tests (fast, no conductor)
 npm test                    # build, pack, then run everything including Sweettests
 ```
@@ -124,7 +124,7 @@ import { linkFlowstaIdentity, getVaultStatus } from '@flowsta/holochain';
 import { decodeHashFromBase64, encodeHashToBase64 } from '@holochain/client';
 
 const { payload } = await linkFlowstaIdentity({
-  appName: 'HoloAirBNB',
+  appName: 'HomesDemo',
   clientId: import.meta.env.VITE_FLOWSTA_CLIENT_ID,   // register at dev.flowsta.com
   localAgentPubKey: encodeHashToBase64(myAgentPubKey),
 });

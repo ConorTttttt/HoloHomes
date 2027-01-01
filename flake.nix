@@ -1,5 +1,5 @@
 {
-  description = "HoloAirBNB - peer-to-peer rental booking hApp";
+  description = "HomesDemo - peer-to-peer rental booking hApp";
 
   inputs = {
     # Pin the versioned branch, not `main`: holonix `main` tracks the 0.8 dev line.
