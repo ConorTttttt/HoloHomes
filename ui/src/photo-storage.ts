@@ -1,5 +1,4 @@
-// Keeps the app's former name: renaming the database would orphan photos already stored in it.
-const DB_NAME = 'holohomes-photo-storage';
+const DB_NAME = 'homesdemo-photo-storage';
 const DB_VERSION = 1;
 const STORE_NAME = 'photos';
 
