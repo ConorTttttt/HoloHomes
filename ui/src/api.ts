@@ -132,7 +132,7 @@ export class Api {
 
     if (!launcher) {
       throw new Error(
-        'HoloHomes must be launched by hc-spin so the Holochain app interface is available.',
+        'HomesDemo must be launched by hc-spin so the Holochain app interface is available.',
       );
     }
 
