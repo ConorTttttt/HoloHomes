@@ -375,8 +375,8 @@ export function OnboardingModal({
         <div className="flex items-center justify-between border-b border-[#E8E2D9] px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-editorial text-lg font-semibold">
-              <span className="text-[#2B2320]">Holo</span>
-              <span className="text-[#B86B21]">Homes</span>
+              <span className="text-[#2B2320]">Homes</span>
+              <span className="text-[#B86B21]">Demo</span>
             </span>
             <span
               data-testid="onboarding-step-badge"
