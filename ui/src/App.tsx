@@ -1188,6 +1188,8 @@ export default function App() {
 
   const handleSelectDestination = (place: Place) => {
     setDestinationLabel(place.label);
+    // Mark the search as loading now, so the map waits for the new matches before it fits to them.
+    if (place.lat !== center.lat || place.lng !== center.lng) setLoadingSearch(true);
     setCenter({ lat: place.lat, lng: place.lng });
     setSelectedListingHash(null);
     setFitBoundsVersion((v) => v + 1);
