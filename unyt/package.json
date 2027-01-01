@@ -1,8 +1,8 @@
 {
-  "name": "holohomes-unyt",
+  "name": "homesdemo-unyt",
   "private": true,
   "type": "module",
-  "description": "HoloHomes <-> Unyt Smart Agreement integration: devnet, executor service, shared client and integration tests",
+  "description": "HomesDemo <-> Unyt Smart Agreement integration: devnet, executor service, shared client and integration tests",
   "scripts": {
     "fetch": "bash devnet/fetch-unyt.sh",
     "devnet": "node devnet/devnet.ts",

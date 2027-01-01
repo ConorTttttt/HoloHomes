@@ -7,7 +7,7 @@
 #
 #   bash unyt/devnet/rehearse-network.sh <new rehearsal directory>
 #
-# HH_DIST          canonical build directory (default ./dist: holo_airbnb.happ + holohomes-manifest.json)
+# HH_DIST          canonical build directory (default ./dist: homesdemo.happ + homesdemo-manifest.json)
 # HH_WRONG_HAPP    optional: another build's hApp, which must be refused by join and by the operator
 # HH_OLD_NETWORK   optional: an operator data directory from an earlier network; the operator must
 #                  refuse it without changing it (checked by listing every file before and after)
@@ -24,7 +24,7 @@ R="${1:?usage: rehearse-network.sh <new rehearsal directory>}"
 if [ -e "$R" ] && [ -n "$(ls -A "$R" 2>/dev/null)" ]; then echo "$R exists and is not empty: give a new directory (nothing is deleted)"; exit 2; fi
 mkdir -p "$R"; R="$(cd "$R" && pwd)"
 DIST="$(cd "${HH_DIST:-$REPO/dist}" && pwd)"
-HAPP="$DIST/holo_airbnb.happ"; MANIFEST="$DIST/holohomes-manifest.json"
+HAPP="$DIST/homesdemo.happ"; MANIFEST="$DIST/homesdemo-manifest.json"
 PORT="${HH_REHEARSAL_PORT:-47399}"
 cd "$U"
 pids=()
@@ -61,11 +61,11 @@ node devnet/network-node.ts operator --listen 127.0.0.1:$PORT --public-url http:
 waitline "$R/op.log" 'network ready' 400
 NET="$R/op/network.json"
 [ "$(json "$NET" schema)" = 2 ] || fail "network.json schema"
-[ "$(json "$NET" holohomes.happSha256)" = "$(json "$MANIFEST" happ.sha256)" ] || fail "network.json hApp checksum is not the manifest's"
-[ "$(json "$NET" holohomes.dnaIdentity)" = "$(node "$REPO/scripts/dna-identity.mjs" --field dnaHash)" ] || fail "network.json DNA identity is not canonical"
-[ "$(json "$NET" holohomes.verified)" = true ] || fail "network.json does not record a verified hApp"
+[ "$(json "$NET" homesdemo.happSha256)" = "$(json "$MANIFEST" happ.sha256)" ] || fail "network.json hApp checksum is not the manifest's"
+[ "$(json "$NET" homesdemo.dnaIdentity)" = "$(node "$REPO/scripts/dna-identity.mjs" --field dnaHash)" ] || fail "network.json DNA identity is not canonical"
+[ "$(json "$NET" homesdemo.verified)" = true ] || fail "network.json does not record a verified hApp"
 [ "$(grep -c -iE 'secret|signingKey|privateKey|capSecret' "$NET")" = 0 ] || fail "network.json holds secret-looking fields"
-echo "network.json: schema 2, hApp $(json "$NET" holohomes.happSha256 | cut -c1-16)…, DNA identity $(json "$NET" holohomes.dnaIdentity), cell DNA on this network $(json "$NET" holohomesDnaHash), seed $(json "$NET" networkSeed); no secrets"
+echo "network.json: schema 2, hApp $(json "$NET" homesdemo.happSha256 | cut -c1-16)…, DNA identity $(json "$NET" homesdemo.dnaIdentity), cell DNA on this network $(json "$NET" homesdemoDnaHash), seed $(json "$NET" networkSeed); no secrets"
 
 node devnet/preflight.ts --role host --network "$NET" --happ "$HAPP" --data "$R/host" > "$R/preflight-host.log" 2>&1 \
   || { cat "$R/preflight-host.log"; fail "host preflight"; }
@@ -88,8 +88,8 @@ for who in host guest; do
 done
 node devnet/diagnose.ts --name operator --data "$R/op" --out "$R/diagnostics-operator.json" > "$R/diagnose-operator.log" 2>&1 || fail "diagnose operator"
 if grep -lE 'privateKey|capSecret|signingKey|"token"|127\.0\.0\.1|'"$HOME" "$R"/diagnostics-*.json; then fail "a diagnostic report holds private data"; fi
-[ "$(json "$R/diagnostics-guest.json" live.holohomes.bookings.0.status)" != undefined ] || fail "the guest's report lists no booking"
-[ "$(json "$R/diagnostics-operator.json" live.holohomes.executorWork.0.status)" != undefined ] || fail "the operator's report lists no executor work"
+[ "$(json "$R/diagnostics-guest.json" live.homesdemo.bookings.0.status)" != undefined ] || fail "the guest's report lists no booking"
+[ "$(json "$R/diagnostics-operator.json" live.homesdemo.executorWork.0.status)" != undefined ] || fail "the operator's report lists no executor work"
 echo "diagnostics: guest $(grep -E '^    guest' "$R/diagnose-guest.log" | head -1 | xargs); host $(grep -E '^    host' "$R/diagnose-host.log" | head -1 | xargs); operator $(grep -E 'executor:' "$R/diagnose-operator.log" | xargs); no private data in the reports"
 
 # Restart the guest node: it must reuse its key and apps.
@@ -103,13 +103,13 @@ kill -TERM $G2; wait $G2 2>/dev/null
 
 # --- Refusals ---
 # A network description from before canonical builds (no hApp identity).
-node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1]));delete j.schema;delete j.holohomes;fs.writeFileSync(process.argv[2],JSON.stringify(j))' "$NET" "$R/old-format-network.json"
+node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1]));delete j.schema;delete j.homesdemo;fs.writeFileSync(process.argv[2],JSON.stringify(j))' "$NET" "$R/old-format-network.json"
 refused "network.json without hApp identity" "$R/refuse-old-format.log" 'created before canonical builds' \
   node devnet/network-node.ts join --network "$R/old-format-network.json" --name late --data "$R/late" --happ "$HAPP"
 [ ! -e "$R/late" ] || fail "a refused join created its data directory"
 
 if [ -n "${HH_WRONG_HAPP:-}" ]; then
-  refused "join with another build's hApp" "$R/refuse-wrong-happ.log" "HoloHomes hApp is not the network's" \
+  refused "join with another build's hApp" "$R/refuse-wrong-happ.log" "HomesDemo hApp is not the network's" \
     node devnet/network-node.ts join --network "$NET" --name stranger --data "$R/stranger" --happ "$HH_WRONG_HAPP"
   [ ! -e "$R/stranger" ] || fail "a refused join created its data directory"
   refused "operator with an hApp that has no build manifest" "$R/refuse-unverified.log" 'has no matching build manifest' \
@@ -118,7 +118,7 @@ fi
 
 # A participant whose installed apps belong to another network (cell DNA differs): through npm,
 # from another directory, with relative paths, which must resolve from where the command was typed.
-node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1]));j.holohomesDnaHash="uhC0kAAAAnotTheNetworksDnaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";fs.writeFileSync(process.argv[2],JSON.stringify(j))' "$NET" "$R/wrong-network.json"
+node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1]));j.homesdemoDnaHash="uhC0kAAAAnotTheNetworksDnaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";fs.writeFileSync(process.argv[2],JSON.stringify(j))' "$NET" "$R/wrong-network.json"
 refused "installed DNA differs from the network's" "$R/refuse-intruder.log" "installed apps do not match the network" \
   bash -c "cd '$R' && npm --prefix '$REPO' run net:join -w unyt -- --network wrong-network.json --name intruder --data intruder --connection-file intruder/devnet.json --happ '$HAPP'"
 [ -d "$R/intruder/conductor" ] && [ ! -e "$U/intruder" ] || fail "relative --data was not resolved from the caller's directory"
@@ -155,7 +155,7 @@ refused "operator restart with another --seed" "$R/refuse-seed.log" 'would be an
 
 if [ -n "${HH_OLD_NETWORK:-}" ]; then
   before=$(snapshot "$HH_OLD_NETWORK")
-  refused "operator on an earlier network's data" "$R/refuse-old-network.log" 'created before canonical builds|holds a network of another HoloHomes hApp' \
+  refused "operator on an earlier network's data" "$R/refuse-old-network.log" 'created before canonical builds|holds a network of another HomesDemo hApp' \
     node devnet/network-node.ts operator --listen 127.0.0.1:$PORT --public-url http://127.0.0.1:$PORT --data "$HH_OLD_NETWORK" --happ "$HAPP" --manifest "$MANIFEST"
   [ "$(snapshot "$HH_OLD_NETWORK")" = "$before" ] || fail "the old network data changed"
   echo "old network data unchanged ($before)"

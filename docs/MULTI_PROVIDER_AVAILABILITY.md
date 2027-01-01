@@ -11,9 +11,9 @@ bootstrap/relay server.
 
 | Node | hApp | Cells | Notes |
 |---|---|---|---|
-| Host | `holo_airbnb_media.happ` | rentals, media | publishes the photographs through the shipped client layer (`DistributedMediaStorage`) |
-| Provider A, provider B | `holo_airbnb_media_provider.happ` | **media only** | own identity, conductor and storage; no rentals cell (no listings, bookings, messages or arrival information); no Unyt cell (no executor authority). Checked per trial. |
-| Guests 1–3 | `holo_airbnb_media.happ` | rentals, media | each brand new, with an empty cache and empty arc, so bytes must come from someone else |
+| Host | `homesdemo_media.happ` | rentals, media | publishes the photographs through the shipped client layer (`DistributedMediaStorage`) |
+| Provider A, provider B | `homesdemo_media_provider.happ` | **media only** | own identity, conductor and storage; no rentals cell (no listings, bookings, messages or arrival information); no Unyt cell (no executor authority). Checked per trial. |
+| Guests 1–3 | `homesdemo_media.happ` | rentals, media | each brand new, with an empty cache and empty arc, so bytes must come from someone else |
 
 Each guest waits for its own transport address before reading, as the launcher does
 (docs/RESTART_RECOVERY.md). Every variant read is verified chunk by chunk and as a whole against
@@ -82,12 +82,12 @@ What the numbers mean:
 so every node that has gossiped with a holder eventually holds every published chunk. Steps 2–3
 observe exactly that: each provider held every verified variant.
 
-**Not enforceable.** Nothing lets HoloHomes require that *N* nodes hold a chunk, or that a given
+**Not enforceable.** Nothing lets HomesDemo require that *N* nodes hold a chunk, or that a given
 provider keeps one:
 
 * Holochain publishes an op to the authorities for its location and relies on gossip after that.
   There is no replication-factor setting a DNA or a conductor can require, and no receipt-based
-  "stored by N peers" check that HoloHomes can make a precondition of anything.
+  "stored by N peers" check that HomesDemo can make a precondition of anything.
   (Validation receipts exist, but they prove validation by some authority, not retention.)
 * A provider's arc is its own choice (its conductor's configuration). A provider can shrink it,
   wipe its data, or simply stop.
@@ -106,7 +106,7 @@ answers; never a substitute image).
 
 ## 5. What reliable replication would need (proposal, not implemented)
 
-No mandatory central storage service is introduced. If HoloHomes wants an enforceable minimum
+No mandatory central storage service is introduced. If HomesDemo wants an enforceable minimum
 replica count, the requirement is:
 
 > Before a listing shows a photograph as "available", at least *k* independent providers have

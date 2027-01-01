@@ -163,12 +163,12 @@ test('v2 terms build a v2 agreement whose Fixed terms the v2 template reads', ()
   assert.equal(t.inspection_ends, '2027-01-19T11:00:00');
   assert.equal(t.claim_response_until, '2027-01-22T11:00:00');
   // Every field the v2 template requires is present.
-  const sig = JSON.parse(readFileSync(new URL('../../templates/holohomes_booking_escrow_v2/runtime_input_signature.json', import.meta.url), 'utf8'));
+  const sig = JSON.parse(readFileSync(new URL('../../templates/homesdemo_booking_escrow_v2/runtime_input_signature.json', import.meta.url), 'utf8'));
   for (const k of sig.properties.inputs.properties.terms.required) assert.ok(k in t, `missing ${k}`);
   const sa = buildEscrowAgreement(view, TEMPLATE_V2);
   assert.deepEqual(verifyEscrowAgreement(view, { ...sa, id: 'x' } as never, TEMPLATE_V2), []);
-  assert.equal(escrowTemplateTitle(2), 'holohomes_booking_escrow_v2');
-  assert.equal(escrowTemplateTitle(undefined), 'holohomes_booking_escrow');
+  assert.equal(escrowTemplateTitle(2), 'homesdemo_booking_escrow_v2');
+  assert.equal(escrowTemplateTitle(undefined), 'homesdemo_booking_escrow');
 });
 
 function rave(outcome: EscrowOutcome, alloc: [string, string][], locked?: string, carryover: Record<string, unknown> = {}, termsVersion = '2'): UnytTransaction {

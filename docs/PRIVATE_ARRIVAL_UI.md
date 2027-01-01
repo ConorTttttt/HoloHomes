@@ -62,7 +62,7 @@ All screenshots below use **fictional addresses and demo codes** captured from t
 |---|---|---|
 | Frontend unit tests (`ui`) | `npm run test --workspace ui` | **140 / 140 passed** (0 failed, ~3.6s) |
 | TypeScript & Vite production build | `npm run build --workspace ui` (`tsc && vite build`) | **Passed** (0 TS errors, built cleanly in 3.11s) |
-| Playwright mock E2E suite | `HOLOHOMES_E2E_DIR=/mnt/holochain/hh-work/.e2e-mock-final-2 bash scripts/e2e.sh mock` | **16 / 16 passed** in 1.8m (`mock-private-arrival.spec.ts` 6/6, `mock-property-offers.spec.ts` 8/8, `mock-wallet.spec.ts` 2/2) |
+| Playwright mock E2E suite | `HOMESDEMO_E2E_DIR=/mnt/holochain/hh-work/.e2e-mock-final-2 bash scripts/e2e.sh mock` | **16 / 16 passed** in 1.8m (`mock-private-arrival.spec.ts` 6/6, `mock-property-offers.spec.ts` 8/8, `mock-wallet.spec.ts` 2/2) |
 
 Covered mock scenarios:
 - Host wizard public resolution selection (`7` / `6` / `5`), rural/sparse warning, immutability notice, dual preview, explicit confirmation, and zero leaks on public listing detail.
@@ -75,12 +75,12 @@ Covered mock scenarios:
 
 ## 6. Live Verification Results (Experimental DNA)
 
-Live verification was executed against the experimental rentals DNA (`holo_airbnb.happ` built on `feat/private-property-locations`, using Holochain `0.7.1` and independent agent conductors with Unyt escrow):
+Live verification was executed against the experimental rentals DNA (`homesdemo.happ` built on `feat/private-property-locations`, using Holochain `0.7.1` and independent agent conductors with Unyt escrow):
 
 | Verification | Command | Result |
 |---|---|---|
-| 3-conductor + separate executor private arrival suite | `HH_HAPP=/mnt/holochain/hh-work/holohomes-private/dist/holo_airbnb.happ node --import tsx --test unyt/test/live/15-private-arrival.test.ts` | **2 / 2 passed** (`PRIV 1`: public listing carries area only & remote guest discovers it in 60s; `PRIV 2`: nothing shared before escrow lock, `ask_host_for_arrival_info` delivers sealed Address & Access in 181ms/39ms after lock, executor refused, ledgers untouched) |
-| Live browser E2E against experimental hApp & Unyt devnet | `e2e/tests/live-06-private-arrival.spec.ts` via `scripts/e2e.sh live` | Spec added; initial run (`HH_HAPP=…/holo_airbnb.happ`) verified host `setPrivatePropertyDetails`, `setAccessDetails`, public listing non-leakage, booking request, and escrow acceptance before hitting a test-helper argument mismatch (`waitForBookingInTripsTab`); full post-fix re-run deferred to avoid OOM contention with sibling agent `holohomes-messaging` running `sweet-all.sh` while system swap is full (`19 GiB / 19 GiB`) |
+| 3-conductor + separate executor private arrival suite | `HH_HAPP=/mnt/holochain/hh-work/homesdemo-private/dist/homesdemo.happ node --import tsx --test unyt/test/live/15-private-arrival.test.ts` | **2 / 2 passed** (`PRIV 1`: public listing carries area only & remote guest discovers it in 60s; `PRIV 2`: nothing shared before escrow lock, `ask_host_for_arrival_info` delivers sealed Address & Access in 181ms/39ms after lock, executor refused, ledgers untouched) |
+| Live browser E2E against experimental hApp & Unyt devnet | `e2e/tests/live-06-private-arrival.spec.ts` via `scripts/e2e.sh live` | Spec added; initial run (`HH_HAPP=…/homesdemo.happ`) verified host `setPrivatePropertyDetails`, `setAccessDetails`, public listing non-leakage, booking request, and escrow acceptance before hitting a test-helper argument mismatch (`waitForBookingInTripsTab`); full post-fix re-run deferred to avoid OOM contention with sibling agent `homesdemo-messaging` running `sweet-all.sh` while system swap is full (`19 GiB / 19 GiB`) |
 
 ---
 
@@ -101,4 +101,4 @@ Live verification was executed against the experimental rentals DNA (`holo_airbn
 - **Delivered copies cannot be recalled from a guest**: Deleting/withdrawing deliveries on cancellation removes active access in the UI (`NoLongerAvailable`), but a guest who already decrypted and viewed/copied an address or code retains what they saw. Hosts should rotate reusable door/key-safe codes between stays.
 - **Public messages & listing text**: `BookingRequest.message`, `BookingMessage.body`, and listing titles/descriptions are public or non-arrival entries; hosts and guests should never type private street addresses or codes into listing descriptions or pre-confirmation messages.
 - **External geocoder & opt-in external map links**: Host location searches/reverse-geocoding contact Komoot Photon (disclosed in `HostLocationPicker`), and clicking an external map provider inside the Arrival Guide's **Open directions** disclosure sends the property's coordinates to that chosen provider (no automatic coordinate transfer occurs).
-- **Mock browser storage in development mode**: In `npm run dev` / mock preview mode (`MockHolochainAdapter`), simulated mock private properties are persisted in `localStorage` (`holohomes:dht-mock:v3`) because there is no conductor. In live Holochain mode (`HolochainAdapter`), private property details and access codes are never stored in `localStorage`, `sessionStorage`, IndexedDB, browser URLs, or application logs.
+- **Mock browser storage in development mode**: In `npm run dev` / mock preview mode (`MockHolochainAdapter`), simulated mock private properties are persisted in `localStorage` (`homesdemo:dht-mock:v3`) because there is no conductor. In live Holochain mode (`HolochainAdapter`), private property details and access codes are never stored in `localStorage`, `sessionStorage`, IndexedDB, browser URLs, or application logs.

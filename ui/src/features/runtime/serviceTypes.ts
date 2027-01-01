@@ -127,7 +127,7 @@ export interface ApplicationReadinessState {
 }
 
 export interface ComponentDiagnosticItem {
-  component: 'holohomes' | 'identity' | 'wallet' | 'media' | 'network' | 'optional_service';
+  component: 'homesdemo' | 'identity' | 'wallet' | 'media' | 'network' | 'optional_service';
   id: string;
   label: string;
   status: string;

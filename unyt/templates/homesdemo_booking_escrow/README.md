@@ -1,12 +1,12 @@
-# holohomes_booking_escrow
+# homesdemo_booking_escrow
 
-One Smart Agreement per HoloHomes booking. It holds the guest's payment (accommodation, security deposit and
+One Smart Agreement per HomesDemo booking. It holds the guest's payment (accommodation, security deposit and
 service fee) in a Unyt lock. It then pays out according to the booking's fixed terms when the guest or host signals
-checkout, cancellation or a dispute. The "logical agreements" HoloHomes_Booking_v1, Settlement_v1, Refund_v1 and
+checkout, cancellation or a dispute. The "logical agreements" HomesDemo_Booking_v1, Settlement_v1, Refund_v1 and
 Dispute_v1 are execution paths of this one stateful agreement. One agreement means one lock, so there is never any
 need to move a lock between agreements.
 
-Built for the HoloHomes Test network (HHT test credits, no real monetary value). The network has one HHT unit per
+Built for the HomesDemo Test network (HHT test credits, no real monetary value). The network has one HHT unit per
 fiat currency (HHT-GBP, HHT-EUR, HHT-USD); each booking's escrow runs in exactly one of them, `terms.unit`, and
 refuses a payment parked in any other unit. See
 [docs/UNYT_INTEGRATION.md](../../../docs/UNYT_INTEGRATION.md) for the overall design.
@@ -62,16 +62,16 @@ A run with nothing to do throws, so it records nothing.
 
 ## Trust assumptions
 
-- **Executor** (`AuthorizedExecutor`, required by Unyt for `locked`): the HoloHomes test executor.
+- **Executor** (`AuthorizedExecutor`, required by Unyt for `locked`): the HomesDemo test executor.
   - It decides *when* the agreement runs.
   - In a dispute, it chooses the award. That award is the only `ExecutorProvided` value, and the script bounds it.
   - It cannot change who is paid or the amounts. Those come from the `Fixed` terms and the signals the guest and host
     signed.
   - If it stops running, funds stay locked until it, or a replacement holding the same key, runs again. Replacing
     the executor is not implemented.
-- **Terms**: the guest writes the `Fixed` terms into the agreement when creating it. HoloHomes clients check them
+- **Terms**: the guest writes the `Fixed` terms into the agreement when creating it. HomesDemo clients check them
   against the host-signed `PaymentTerms` entry before paying, and the executor checks them before running. Unyt
-  itself cannot see HoloHomes data.
+  itself cannot see HomesDemo data.
 - **Time**: deadlines are compared with `executed_timestamp`, which Unyt bounds to the executor's action time.
 
 ## Example agreement

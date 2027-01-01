@@ -1,5 +1,5 @@
 {
-  "title": "HoloHomes booking HH-0001 escrow (example; HoloHomes creates one per booking)",
+  "title": "HomesDemo booking HH-0001 escrow (example; HomesDemo creates one per booking)",
   "input_rules": [
     { "name": "guest_spender_allocations", "instruction": { "ProvidedBy": "guest_spender" } },
     { "name": "guest_instruction", "instruction": { "ProvidedBy": "guest_signal" } },
@@ -13,7 +13,7 @@
           "terms_hash": "uhCkk_PAYMENT_TERMS_ACTION_HASH",
           "host": "uhCAk_HOST_AGENT_KEY",
           "guest": "uhCAk_GUEST_AGENT_KEY",
-          "fee_receiver": "uhCAk_HOLOHOMES_FEE_ACCOUNT",
+          "fee_receiver": "uhCAk_HOMESDEMO_FEE_ACCOUNT",
           "accommodation": "150",
           "deposit": "50",
           "service_fee": "5",
@@ -29,7 +29,7 @@
     },
     { "name": "resolution_host_amount", "instruction": { "ExecutorProvided": null } }
   ],
-  "executor_rules": { "AuthorizedExecutor": "uhCAk_HOLOHOMES_TEST_EXECUTOR" },
+  "executor_rules": { "AuthorizedExecutor": "uhCAk_HOMESDEMO_TEST_EXECUTOR" },
   "roles": [
     {
       "ct_role_id": "guest_spender",
@@ -50,6 +50,6 @@
       "qualification": { "Authorized": ["uhCAk_HOST_AGENT_KEY"] }
     }
   ],
-  "tags": [{ "Public": "holohomes" }],
+  "tags": [{ "Public": "homesdemo" }],
   "permissions": { "Default": null }
 }

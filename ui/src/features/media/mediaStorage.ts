@@ -10,13 +10,13 @@ import {
   type StoredMediaRecord,
 } from './types';
 
-const DB_NAME = 'holohomes-photo-storage';
+const DB_NAME = 'homesdemo-photo-storage';
 const DB_VERSION = 2;
 const STORE_LEGACY_PHOTOS = 'photos';
 const STORE_VARIANTS = 'variants';
 const STORE_METADATA = 'metadata';
 
-const LOCAL_CATEGORY_KEY_PREFIX = 'holohomes.photo-categories.v1';
+const LOCAL_CATEGORY_KEY_PREFIX = 'homesdemo.photo-categories.v1';
 
 type LegacyStoredPhoto = {
   contentHash: string;

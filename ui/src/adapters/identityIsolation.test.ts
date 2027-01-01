@@ -40,12 +40,12 @@ test('preferences and saved stays are kept per identity', () => {
 test('state saved before identities were separated goes to one identity only', () => {
   const storage = memoryStorage();
   storage.setItem(
-    'holohomes.hc.local-prefs.v1',
+    'homesdemo.hc.local-prefs.v1',
     JSON.stringify({ preferredCurrency: 'EUR', savedListingHashes: ['uhCkkOld'], savedTripLists: [] }),
   );
   const first = loadLocalState(GUEST, storage);
   assert.deepEqual(first.savedListingHashes, ['uhCkkOld']);
-  assert.equal(storage.getItem('holohomes.hc.local-prefs.v1'), null, 'the shared key is removed');
+  assert.equal(storage.getItem('homesdemo.hc.local-prefs.v1'), null, 'the shared key is removed');
   const second = loadLocalState(HOST, storage);
   assert.deepEqual(second.savedListingHashes, [], 'a second identity does not inherit it');
 });

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HOLOHOMES_BACKGROUND_WRITES, HOLOHOMES_WRITES, laneCall, WriteLane, WriteLanes } from '../../lib/writeLane.ts';
+import { HOMESDEMO_BACKGROUND_WRITES, HOMESDEMO_WRITES, laneCall, WriteLane, WriteLanes } from '../../lib/writeLane.ts';
 
 /** A call that finishes when told to, recording when it ran. */
 function gate(log: string[], name: string) {
@@ -84,7 +84,7 @@ test('reads bypass the lane; writes are classified by extern and chain', async (
   const lanes = new WriteLanes();
   const log: string[] = [];
   const write = gate(log, 'write');
-  const kinds = { writes: HOLOHOMES_WRITES, background: HOLOHOMES_BACKGROUND_WRITES };
+  const kinds = { writes: HOMESDEMO_WRITES, background: HOMESDEMO_BACKGROUND_WRITES };
   const w = laneCall(lanes, 'rentals:me', 'record_booking_event', kinds, write.run);
   const read = await laneCall(lanes, 'rentals:me', 'get_booking', kinds, async () => 'read while a write runs');
   assert.equal(read, 'read while a write runs');
@@ -94,8 +94,8 @@ test('reads bypass the lane; writes are classified by extern and chain', async (
   await w;
   // Without lanes (Node tools, the executor), calls run directly.
   assert.equal(await laneCall(null, 'rentals:me', 'record_booking_event', kinds, async () => 'direct'), 'direct');
-  assert.ok(HOLOHOMES_BACKGROUND_WRITES.has('sync_private_messages') && HOLOHOMES_WRITES.has('sync_private_messages'));
-  for (const fn of HOLOHOMES_BACKGROUND_WRITES) assert.ok(HOLOHOMES_WRITES.has(fn), `${fn} is a write`);
+  assert.ok(HOMESDEMO_BACKGROUND_WRITES.has('sync_private_messages') && HOMESDEMO_WRITES.has('sync_private_messages'));
+  for (const fn of HOMESDEMO_BACKGROUND_WRITES) assert.ok(HOMESDEMO_WRITES.has(fn), `${fn} is a write`);
 });
 
 test('the person waits for at most the one write already running, however much background work is queued', async () => {

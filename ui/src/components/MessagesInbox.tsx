@@ -1,5 +1,5 @@
 import { Lock, MessageSquare, RefreshCw } from 'lucide-react';
-import type { ActionHash, BookingView, Listing, ListingPhoto } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, BookingView, Listing, ListingPhoto } from '../adapters/HomesDemoAdapter';
 import type { ConversationSummary } from '../adapters/privateMessaging';
 import { formatRangeShort } from '../lib/dates';
 import { PhotoImg } from './PhotoImg';

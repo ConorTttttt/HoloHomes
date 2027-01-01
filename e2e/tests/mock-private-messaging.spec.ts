@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { navigateView, selectTripsTab, dismissWelcomeGuide } from '../helpers/holohomes.ts';
+import { navigateView, selectTripsTab, dismissWelcomeGuide } from '../helpers/homesdemo.ts';
 
 /**
  * Private messaging in the integrated UI (mock adapter): enquiries, booking conversations reached
@@ -25,7 +25,7 @@ const tripActions = (page: Page) => page.getByTestId(`open-arrival-guide-${ACCEP
 
 async function switchAgent(page: Page, agent: string) {
   await page.evaluate((a) => {
-    const helper = (window as unknown as { __HOLOHOMES_MOCK_TEST__?: { switchAgent: (x: string) => void } }).__HOLOHOMES_MOCK_TEST__;
+    const helper = (window as unknown as { __HOMESDEMO_MOCK_TEST__?: { switchAgent: (x: string) => void } }).__HOMESDEMO_MOCK_TEST__;
     if (!helper) throw new Error('mock test hook missing');
     helper.switchAgent(a);
   }, agent);

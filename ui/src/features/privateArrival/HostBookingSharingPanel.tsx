@@ -9,7 +9,7 @@ import {
   Send,
   ShieldAlert,
 } from 'lucide-react';
-import type { ActionHash, HoloHomesAdapter } from '../../adapters/HoloHomesAdapter';
+import type { ActionHash, HomesDemoAdapter } from '../../adapters/HomesDemoAdapter';
 import type { HostSharingStatus } from '../../adapters/privateLocation';
 import {
   describeHostItemStatus,
@@ -26,7 +26,7 @@ const TONE_PILL: Record<StatusTone, string> = {
 };
 
 type HostBookingSharingPanelProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   requestHash: ActionHash;
   onConfigurePrivateDetails?: () => void;
   onToast: (message: string, isError?: boolean) => void;

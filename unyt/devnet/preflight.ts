@@ -1,10 +1,10 @@
 /**
- * Preflight for one machine of a supervised HoloHomes Test network (docs/PHYSICAL_NETWORK_TEST.md).
+ * Preflight for one machine of a supervised HomesDemo Test network (docs/PHYSICAL_NETWORK_TEST.md).
  * Checks, without starting or changing anything, that this machine can run its role:
  *
- *   npm run preflight -w unyt -- --role operator --happ <dir>/holo_airbnb.happ --data <dir> [--listen 0.0.0.0:47300]
- *   npm run preflight -w unyt -- --role host  --network network.json --happ <dir>/holo_airbnb.happ --data <dir>
- *   npm run preflight -w unyt -- --role guest --network network.json --happ <dir>/holo_airbnb.happ --data <dir>
+ *   npm run preflight -w unyt -- --role operator --happ <dir>/homesdemo.happ --data <dir> [--listen 0.0.0.0:47300]
+ *   npm run preflight -w unyt -- --role host  --network network.json --happ <dir>/homesdemo.happ --data <dir>
+ *   npm run preflight -w unyt -- --role guest --network network.json --happ <dir>/homesdemo.happ --data <dir>
  *
  * Runtime (Node, Holochain 0.7.1, the bootstrap server on the operator), the distributed artefacts
  * (SHA256SUMS, the build manifest, the canonical DNA identity), the pinned Unyt hApp, free storage
@@ -103,13 +103,13 @@ if (!participant) {
   record('Unyt agreement library', head === want ? 'pass' : 'fail', head === want ? `at ${want!.slice(0, 7)}` : 'missing or not at the pinned commit: run `npm run fetch -w unyt`');
 }
 
-// ── Distributed HoloHomes artefacts ────────────────────────────────────────────────────────
+// ── Distributed HomesDemo artefacts ────────────────────────────────────────────────────────
 // release/dna-identity.json unless an experimental identity is declared (scripts/dna-identity.mjs).
 const canonical = readJson(identityFile()) as { dnaHash: string; dnaVersion: string };
-const happ = fromCaller(arg('--happ') ?? path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'));
+const happ = fromCaller(arg('--happ') ?? path.join(REPO_ROOT, 'dist', 'homesdemo.happ'));
 let happSha: string | null = null;
 if (!existsSync(happ)) {
-  record('HoloHomes hApp', 'fail', `no hApp at ${arg('--happ') ?? 'dist/holo_airbnb.happ'}: pass --happ <distributed holo_airbnb.happ>`);
+  record('HomesDemo hApp', 'fail', `no hApp at ${arg('--happ') ?? 'dist/homesdemo.happ'}: pass --happ <distributed homesdemo.happ>`);
 } else {
   happSha = sha256File(happ);
   // Beside the hApp (a canonical build directory) or one level up (the distribution package).
@@ -128,9 +128,9 @@ if (!existsSync(happ)) {
   } else {
     record('SHA256SUMS', 'warn', 'no SHA256SUMS beside the hApp or in the package; checked against the manifest only');
   }
-  const manifestFile = arg('--manifest') ? fromCaller(arg('--manifest')!) : path.join(path.dirname(happ), 'holohomes-manifest.json');
+  const manifestFile = arg('--manifest') ? fromCaller(arg('--manifest')!) : path.join(path.dirname(happ), 'homesdemo-manifest.json');
   if (!existsSync(manifestFile)) {
-    record('Build manifest', participant ? 'warn' : 'fail', participant ? 'no holohomes-manifest.json beside the hApp; the network checks the hApp sha256' : 'the operator needs holohomes-manifest.json beside the hApp, or --manifest');
+    record('Build manifest', participant ? 'warn' : 'fail', participant ? 'no homesdemo-manifest.json beside the hApp; the network checks the hApp sha256' : 'the operator needs homesdemo-manifest.json beside the hApp, or --manifest');
   } else {
     const m = readJson(manifestFile);
     const matches = m.happ?.sha256 === happSha;
@@ -148,22 +148,22 @@ if (!existsSync(happ)) {
 }
 
 // ── Network description (participants) ─────────────────────────────────────────────────────
-let network: { schema?: number; name?: string; bootstrapUrl?: string; networkSeed?: string; holohomes?: { happSha256?: string; dnaIdentity?: string | null } } | null = null;
+let network: { schema?: number; name?: string; bootstrapUrl?: string; networkSeed?: string; homesdemo?: { happSha256?: string; dnaIdentity?: string | null } } | null = null;
 if (participant) {
   const nf = arg('--network') ? fromCaller(arg('--network')!) : null;
   if (!nf || !existsSync(nf)) {
     record('network.json', 'fail', 'pass --network <the operator’s network.json>');
   } else {
     network = readJson(nf);
-    if ((network!.schema ?? 1) < 2 || !network!.holohomes) {
+    if ((network!.schema ?? 1) < 2 || !network!.homesdemo) {
       record('network.json', 'fail', 'created before canonical builds (format 1); ask the operator for the current network.json');
     } else {
-      const sameHapp = happSha !== null && network!.holohomes.happSha256 === happSha;
-      const sameDna = network!.holohomes.dnaIdentity === canonical.dnaHash;
+      const sameHapp = happSha !== null && network!.homesdemo.happSha256 === happSha;
+      const sameDna = network!.homesdemo.dnaIdentity === canonical.dnaHash;
       record('network.json', sameHapp && sameDna ? 'pass' : 'fail', [
         `${network!.name ?? 'network'}`,
-        sameHapp ? 'hApp matches' : `hApp differs (network runs ${short(network!.holohomes.happSha256)}, this machine has ${short(happSha)})`,
-        sameDna ? 'canonical DNA' : `network DNA ${network!.holohomes.dnaIdentity} is not the canonical ${canonical.dnaHash}`,
+        sameHapp ? 'hApp matches' : `hApp differs (network runs ${short(network!.homesdemo.happSha256)}, this machine has ${short(happSha)})`,
+        sameDna ? 'canonical DNA' : `network DNA ${network!.homesdemo.dnaIdentity} is not the canonical ${canonical.dnaHash}`,
       ].join('; '));
     }
   }
@@ -186,15 +186,15 @@ const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', parti
 
 // ── Data directory: new, or this network's ────────────────────────────────────────────────
 {
-  const marker = path.join(dataDir, 'holohomes-node.json');
+  const marker = path.join(dataDir, 'homesdemo-node.json');
   const descriptor = path.join(dataDir, 'network.json');
   const shown = arg('--data') ?? path.relative(process.env.INIT_CWD ?? process.cwd(), dataDir);
   if (!existsSync(dataDir) || !existsSync(path.join(dataDir, 'conductor'))) {
     record('Data directory', 'pass', `${shown}: new (this machine's identity and storage will be created there)`);
   } else if (participant && existsSync(marker)) {
     const m = readJson(marker);
-    const same = network && m.networkSeed === network.networkSeed && m.happSha256 === network.holohomes?.happSha256 && m.name === role;
-    const sameNetwork = network && m.networkSeed === network.networkSeed && m.happSha256 === network.holohomes?.happSha256;
+    const same = network && m.networkSeed === network.networkSeed && m.happSha256 === network.homesdemo?.happSha256 && m.name === role;
+    const sameNetwork = network && m.networkSeed === network.networkSeed && m.happSha256 === network.homesdemo?.happSha256;
     record(
       'Data directory',
       same ? 'pass' : 'fail',
@@ -206,7 +206,7 @@ const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', parti
     );
   } else if (!participant && existsSync(descriptor)) {
     const d = readJson(descriptor);
-    const same = d.holohomes?.happSha256 === happSha;
+    const same = d.homesdemo?.happSha256 === happSha;
     record('Data directory', same ? 'pass' : 'fail', same ? `${shown}: an existing network of this build (it will be restarted, same seed ${d.networkSeed})` : `${shown} holds a network of another build: keep it, and use a new --data directory`);
   } else {
     record('Data directory', 'fail', `${shown} holds a conductor that cannot be identified (from before canonical builds): keep it, and use a new --data directory`);
@@ -250,10 +250,10 @@ async function main() {
   }
 
   if (flag('--json')) {
-    console.log(JSON.stringify({ schema: 'holohomes-preflight/1', role, at: new Date().toISOString(), results }, null, 2));
+    console.log(JSON.stringify({ schema: 'homesdemo-preflight/1', role, at: new Date().toISOString(), results }, null, 2));
   } else {
     const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' } as const;
-    console.log(`HoloHomes preflight (${role})`);
+    console.log(`HomesDemo preflight (${role})`);
     for (const r of results) console.log(`  ${mark[r.status]}  ${r.check.padEnd(30)} ${r.detail}`);
     const fails = results.filter(r => r.status === 'fail').length;
     const warns = results.filter(r => r.status === 'warn').length;

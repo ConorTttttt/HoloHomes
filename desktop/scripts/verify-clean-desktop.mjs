@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Clean-environment verification of the packaged HoloHomes Linux desktop app, run from an
+ * Clean-environment verification of the packaged HomesDemo Linux desktop app, run from an
  * extracted .deb outside the repository.
  *
  *   node desktop/scripts/verify-clean-desktop.mjs --deb <file.deb> --root <new empty dir>
@@ -11,7 +11,7 @@
  *
  * Every launch uses:
  *   - PATH=/usr/bin:/bin (no nvm, Cargo, Rust, Nix or repo tools), a clean HOME and XDG_* dirs
- *   - the extracted /opt/holohomes-desktop as working tree: no repo checkout, no Vite server, no ?devnet
+ *   - the extracted /opt/homesdemo-desktop as working tree: no repo checkout, no Vite server, no ?devnet
  *   - a loopback mirror of the pinned Unyt release (the app checks its SHA-256)
  *
  * Checks:
@@ -63,11 +63,11 @@ mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 console.log('[verify-clean] Extracting', DEB_FILE, 'into', EXTRACT_ROOT);
 execFileSync('dpkg-deb', ['-x', DEB_FILE, EXTRACT_ROOT]);
-const APP_DIR = path.join(EXTRACT_ROOT, 'opt/holohomes-desktop');
-const APP_BIN = path.join(APP_DIR, 'holohomes-desktop-bin');
+const APP_DIR = path.join(EXTRACT_ROOT, 'opt/homesdemo-desktop');
+const APP_BIN = path.join(APP_DIR, 'homesdemo-desktop-bin');
 if (!existsSync(APP_BIN)) throw new Error(`Packaged binary missing: ${APP_BIN}`);
 
-const expectedRentalsDna = JSON.parse(readFileSync(path.join(REPO, 'dist/holohomes-manifest.json'), 'utf8')).dna.hash;
+const expectedRentalsDna = JSON.parse(readFileSync(path.join(REPO, 'dist/homesdemo-manifest.json'), 'utf8')).dna.hash;
 const expectedMediaDna = JSON.parse(readFileSync(path.join(REPO, 'dist/media-manifest.json'), 'utf8')).dna.hash;
 
 let unytHits = 0;
@@ -107,7 +107,7 @@ function cleanProfile(name) {
     XDG_CURRENT_DESKTOP: process.env.XDG_CURRENT_DESKTOP ?? '',
     XDG_SESSION_DESKTOP: process.env.XDG_SESSION_DESKTOP ?? '',
     DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? '',
-    HOLOHOMES_UNYT_DOWNLOAD_URL: unytUrl,
+    HOMESDEMO_UNYT_DOWNLOAD_URL: unytUrl,
     LANG: process.env.LANG ?? 'C.UTF-8',
   };
   return { home, xdg, env };
@@ -192,11 +192,11 @@ try {
   if (body.includes('Lisbon Sun-Lit Loft')) throw new Error('Demo seed listing appeared in the packaged app');
   if (/[?&]devnet=/.test(l1.win.url())) throw new Error(`Packaged app loaded a devnet URL: ${l1.win.url()}`);
 
-  const cachedUnyt = path.join(fresh.xdg.data, 'holohomes/bundles/unyt/v1.0.0-dev.1/unyt.happ');
+  const cachedUnyt = path.join(fresh.xdg.data, 'homesdemo/bundles/unyt/v1.0.0-dev.1/unyt.happ');
   if (!existsSync(cachedUnyt)) throw new Error(`Expected verified unyt.happ at ${cachedUnyt}`);
   if (unytHits !== 1) throw new Error(`Expected 1 Unyt download, got ${unytHits}`);
-  const encFile = path.join(fresh.xdg.config, 'holohomes/credentials/keystore-passphrase.enc');
-  const metaFile = path.join(fresh.xdg.config, 'holohomes/credentials/keystore-credential-meta.json');
+  const encFile = path.join(fresh.xdg.config, 'homesdemo/credentials/keystore-passphrase.enc');
+  const metaFile = path.join(fresh.xdg.config, 'homesdemo/credentials/keystore-credential-meta.json');
   if (!existsSync(encFile) || !existsSync(metaFile)) throw new Error('Expected OS-keyring encrypted passphrase files');
   metrics.fresh.credentialMeta = JSON.parse(readFileSync(metaFile, 'utf8'));
 
@@ -215,7 +215,7 @@ try {
   const ts1 = Date.now();
   await l1.app.close();
   metrics.fresh.shutdownMs = Date.now() - ts1;
-  const lockFile = path.join(fresh.xdg.data, 'holohomes/holohomes-desktop.lock');
+  const lockFile = path.join(fresh.xdg.data, 'homesdemo/homesdemo-desktop.lock');
   if (existsSync(lockFile)) throw new Error(`Instance lock not released: ${lockFile}`);
   console.log('[verify-clean] ✓ fresh participant', JSON.stringify({ readyMs: metrics.fresh.readyMs, backend: metrics.fresh.credentials }));
 
@@ -248,7 +248,7 @@ try {
   if (snap4.phase !== 'ready') throw new Error(`Manual passphrase did not unlock: ${snap4.phase} ${snap4.error ?? ''}`);
   await l3.app.close();
   if (grepTree(plain.home, MANUAL_PASSPHRASE)) throw new Error('Manual passphrase was written to disk');
-  if (existsSync(path.join(plain.xdg.config, 'holohomes/credentials/keystore-passphrase.enc'))) throw new Error('A basic_text passphrase file was written');
+  if (existsSync(path.join(plain.xdg.config, 'homesdemo/credentials/keystore-passphrase.enc'))) throw new Error('A basic_text passphrase file was written');
   console.log('[verify-clean] ✓ basic_text refused; manual session passphrase unlocks and is never stored', JSON.stringify(metrics.basicText));
 
   writeFileSync(path.join(VERIFY_ROOT, 'clean-metrics.json'), JSON.stringify(metrics, null, 2));

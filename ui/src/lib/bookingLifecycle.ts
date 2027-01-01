@@ -7,7 +7,7 @@ import { formatDeadline } from './dates';
  * for the calling agent, at call time. Everything here only turns that answer into labels,
  * groupings and sentences, so every screen says the same thing about the same booking.
  */
-import type { ActionHash, BookingView } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, BookingView } from '../adapters/HomesDemoAdapter';
 import type { PaymentStatus } from '../../../unyt/lib/escrow.ts';
 
 export type LifecycleStatus =
@@ -283,7 +283,7 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
       return g ? 'The host declined this request. Nothing was charged.' : 'You declined this request.';
     case 'AcceptedNoEscrow':
       return g
-        ? 'Your host accepted. Payment is arranged directly with the host; HoloHomes holds no money for this stay.'
+        ? 'Your host accepted. Payment is arranged directly with the host; HomesDemo holds no money for this stay.'
         : 'You accepted without escrow. The dates are reserved; payment is arranged directly with the guest.';
     case 'Synchronising':
       return 'The booking was accepted. Its payment details have not reached this device yet, so nothing can be paid or cancelled until they do.';

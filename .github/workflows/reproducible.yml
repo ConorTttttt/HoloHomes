@@ -41,7 +41,7 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            checkout: holohomes
+            checkout: homesdemo
           # Another runner image and a deeper checkout path. Not a path with spaces here: inside
           # `nix develop` the C compiler wrapper splits NIX_LDFLAGS (which holds the checkout path)
           # on whitespace, so host build scripts cannot link. The rustup build covers spaces.
@@ -69,12 +69,12 @@ jobs:
         with:
           name: repro-nix-${{ matrix.runner }}
           path: |
-            ${{ matrix.checkout }}/dist/holo_airbnb.happ
+            ${{ matrix.checkout }}/dist/homesdemo.happ
             ${{ matrix.checkout }}/dist/rentals.dna
             ${{ matrix.checkout }}/dist/wasm/*.wasm
-            ${{ matrix.checkout }}/dist/holohomes-manifest.json
-            ${{ matrix.checkout }}/dist/holo_airbnb_media.happ
-            ${{ matrix.checkout }}/dist/holo_airbnb_media_provider.happ
+            ${{ matrix.checkout }}/dist/homesdemo-manifest.json
+            ${{ matrix.checkout }}/dist/homesdemo_media.happ
+            ${{ matrix.checkout }}/dist/homesdemo_media_provider.happ
             ${{ matrix.checkout }}/dist/media.dna
             ${{ matrix.checkout }}/dist/media-manifest.json
           retention-days: 7

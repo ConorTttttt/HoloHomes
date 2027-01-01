@@ -1,6 +1,6 @@
 # Alpha operator guide
 
-For the person who runs a supervised HoloHomes Alpha 1 test network: the **operator**. The operator's machine runs:
+For the person who runs a supervised HomesDemo Alpha 1 test network: the **operator**. The operator's machine runs:
 - the bootstrap and relay server that participants connect through;
 - the Unyt network;
 - the **escrow executor**, the trusted test service that locks, settles and refunds bookings.
@@ -35,7 +35,7 @@ only the LAN. A network started with `net:operator` has no pricing oracle, so no
 
 | File | From | To |
 |---|---|---|
-| `holohomes-0.1.0-alpha.1.tar.gz` and its `.sha256` | the supervisor who built it ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)) | every machine |
+| `homesdemo-0.1.0-alpha.1.tar.gz` and its `.sha256` | the supervisor who built it ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)) | every machine |
 | `network.json` | written by your node when the network starts | host and guest |
 | the hApp sha256 and the DNA identity | the package's `README.txt` | everyone, a second way (for example in the invitation), so a swapped file is noticed |
 
@@ -48,23 +48,23 @@ machine's zome-call signing keys; for you, that includes the executor's.
 ## 1. Prepare the machine (once)
 
 ```bash
-git clone https://github.com/ConorTttttt/HoloHomes.git holohomes
-cd holohomes
+git clone https://github.com/ConorTttttt/HoloHomes.git homesdemo
+cd homesdemo
 git checkout <release commit>             # the "Source commit" in the package README.txt
 nix develop                               # Holochain 0.7.1, Node 24, kitsune2-bootstrap-srv
 npm ci
 npm run fetch -w unyt                     # the pinned Unyt release, sha256-checked
 
 # The package, in the checkout:
-sha256sum -c holohomes-0.1.0-alpha.1.tar.gz.sha256
-tar -xzf holohomes-0.1.0-alpha.1.tar.gz
-(cd holohomes-0.1.0-alpha.1 && sha256sum -c SHA256SUMS)
+sha256sum -c homesdemo-0.1.0-alpha.1.tar.gz.sha256
+tar -xzf homesdemo-0.1.0-alpha.1.tar.gz
+(cd homesdemo-0.1.0-alpha.1 && sha256sum -c SHA256SUMS)
 ```
 
 Every later command runs in the checkout, inside `nix develop`, with:
 
 ```bash
-A=holohomes-0.1.0-alpha.1/artefacts
+A=homesdemo-0.1.0-alpha.1/artefacts
 ```
 
 Use a checkout made for the test. The network tools write their connection file to `unyt/.devnet/` in the checkout,
@@ -73,7 +73,7 @@ which a developer's own devnet also uses.
 ## 2. Preflight
 
 ```bash
-npm run preflight -w unyt -- --role operator --happ $A/holo_airbnb.happ --data hh-alpha1-operator
+npm run preflight -w unyt -- --role operator --happ $A/homesdemo.happ --data hh-alpha1-operator
 ```
 
 Every line must read `PASS`; fix any `FAIL` first ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#preflight)). Preflight
@@ -94,7 +94,7 @@ Open TCP 47300 in the firewall for the test machines only. Then, with your LAN a
 
 ```bash
 npm run net:operator -w unyt -- --public-url http://192.168.1.10:47300 \
-  --happ $A/holo_airbnb.happ --manifest $A/holohomes-manifest.json \
+  --happ $A/homesdemo.happ --manifest $A/homesdemo-manifest.json \
   --data hh-alpha1-operator --no-executor
 ```
 
@@ -102,8 +102,8 @@ npm run net:operator -w unyt -- --public-url http://192.168.1.10:47300 \
 
 ```
 [operator] network ready. Give participants …/hh-alpha1-operator/network.json (no secrets).
-[operator]   network seed holohomes-test-…; HoloHomes DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
-[operator]   HoloHomes hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
+[operator]   network seed homesdemo-test-…; HomesDemo DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
+[operator]   HomesDemo hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
 ```
 
 Check that the DNA is `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`, then send
@@ -127,7 +127,7 @@ with the same keys, data and network.
 # What the executor sees and what it is waiting for (changes no booking or payment):
 npm run recovery:status -w unyt -- --devnet "$PWD/hh-alpha1-operator/devnet.json"
 
-# A diagnostic report of this node (reads only; writes holohomes-diagnostics-operator-<time>.json):
+# A diagnostic report of this node (reads only; writes homesdemo-diagnostics-operator-<time>.json):
 npm run diagnose -w unyt -- --name operator --data hh-alpha1-operator
 ```
 
@@ -137,10 +137,10 @@ safe: it works out from the records what has already happened before running any
 ([EXECUTOR_RUNBOOK.md](EXECUTOR_RUNBOOK.md)).
 
 Optionally, open the operator's own view in a browser. Point the UI at your connection file, then open
-`http://localhost:5173/?devnet=holohomes-ops`:
+`http://localhost:5173/?devnet=homesdemo-ops`:
 
 ```bash
-HOLOHOMES_DEVNET_DIR="$PWD/hh-alpha1-operator" npm run dev -w ui
+HOMESDEMO_DEVNET_DIR="$PWD/hh-alpha1-operator" npm run dev -w ui
 ```
 
 Disputes are resolved there.

@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const baseURL = process.env.HOLOHOMES_UI_URL || 'http://localhost:5173';
+const baseURL = process.env.HOMESDEMO_UI_URL || 'http://localhost:5173';
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_BIN;
 
 export default defineConfig({

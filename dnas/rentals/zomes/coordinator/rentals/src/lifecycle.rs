@@ -115,7 +115,7 @@ pub enum LifecycleStatus {
     Withdrawn,
     /// The host declined.
     Declined,
-    /// The host accepted a booking without escrow. Payment is arranged outside HoloHomes.
+    /// The host accepted a booking without escrow. Payment is arranged outside HomesDemo.
     AcceptedNoEscrow,
     /// The host accepted, but this reader cannot yet tell whether payment terms apply.
     Synchronising,
@@ -280,7 +280,7 @@ pub struct BookingLifecycle {
     /// The escrow's money state. `None` without escrow, or while that is still unknown.
     pub payment_status: Option<PaymentStatus>,
     pub escrow: EscrowApplicability,
-    /// The latest executor outcome recorded on HoloHomes, e.g. `settled`.
+    /// The latest executor outcome recorded on HomesDemo, e.g. `settled`.
     pub last_outcome: Option<String>,
     pub viewer: ViewerRole,
     pub cancelled_by: Option<Party>,
@@ -545,7 +545,10 @@ fn escrow_lifecycle(
     // v2: payable while at least the start margin remains, so a payment is never started that
     // cannot lock in time.
     let payable = match v2 {
-        Some(_) => now.as_micros() + crate::bookings_v2::PAYMENT_START_MARGIN_MICROS <= t.payment_deadline.as_micros(),
+        Some(_) => {
+            now.as_micros() + crate::bookings_v2::PAYMENT_START_MARGIN_MICROS
+                <= t.payment_deadline.as_micros()
+        }
         None => !deadline_passed,
     };
     let latest = |pred: &dyn Fn(&BookingEventKind) -> bool| {
@@ -693,12 +696,16 @@ fn escrow_lifecycle(
             Some(t.payment_deadline),
         ),
         L::InspectionPending => match v2 {
-            Some(v) if now > v.inspection_ends || s.deposit_release_requested => (true, Some(v.inspection_ends.min(now))),
+            Some(v) if now > v.inspection_ends || s.deposit_release_requested => {
+                (true, Some(v.inspection_ends.min(now)))
+            }
             Some(_) if s.deposit_claim.is_some() => (true, s.deposit_claim.as_ref().map(|c| c.2)),
             _ => (false, None),
         },
         L::DepositClaimed => match v2 {
-            Some(v) if now > v.claim_response_until || s.claim_accepted => (true, Some(v.claim_response_until.min(now))),
+            Some(v) if now > v.claim_response_until || s.claim_accepted => {
+                (true, Some(v.claim_response_until.min(now)))
+            }
             _ => (false, None),
         },
         L::DepositDisputed => (true, dispute_at),
@@ -757,14 +764,14 @@ fn escrow_lifecycle(
         PaymentStatus::FundsLocked | PaymentStatus::SettlementPending
     );
     let stay_window_open = v2.is_none_or(|v| {
-        now.as_micros() >= v.check_in_at.as_micros() - EARLY_CHECK_IN_MICROS && now <= v.check_out_at
+        now.as_micros() >= v.check_in_at.as_micros() - EARLY_CHECK_IN_MICROS
+            && now <= v.check_out_at
     });
     a.can_check_in = s.payment_status == PaymentStatus::FundsLocked
         && matches!(status, L::Confirmed | L::CheckedIn)
         && !my_checked_in
         && stay_window_open;
-    a.can_check_out =
-        open && matches!(
+    a.can_check_out = open && matches!(
             status,
             L::Confirmed | L::CheckedIn | L::CheckedOut | L::SettlementPending
         ) && !my_checked_out
@@ -776,7 +783,8 @@ fn escrow_lifecycle(
         let no_claim = s.deposit_claim.is_none() && !s.deposit_release_requested;
         a.can_release_deposit = me == Party::Host && in_inspection && no_claim;
         a.can_claim_deposit = me == Party::Host && in_inspection && no_claim;
-        let answering = status == L::DepositClaimed && now <= v.claim_response_until && !s.claim_accepted;
+        let answering =
+            status == L::DepositClaimed && now <= v.claim_response_until && !s.claim_accepted;
         a.can_accept_claim = me == Party::Guest && answering;
         a.can_dispute_claim = me == Party::Guest && answering;
     }
@@ -835,7 +843,11 @@ fn escrow_cancellation_estimate(
         let total = amount(&t.total);
         let late = by == Party::Guest && now > t.cancel_deadline;
         let gross = if late {
-            amount(view.late_cancel_host_payout.as_deref().unwrap_or(&t.late_cancel_host_amount))
+            amount(
+                view.late_cancel_host_payout
+                    .as_deref()
+                    .unwrap_or(&t.late_cancel_host_amount),
+            )
         } else {
             0
         };
@@ -937,7 +949,9 @@ fn review_eligibility(
         }
         L::CancellationPending => no("This booking is being cancelled"),
         L::Disputed => no("Reviews open once the dispute on this booking is resolved"),
-        L::PaymentReconciling => no("This booking was never confirmed, so there is no stay to review"),
+        L::PaymentReconciling => {
+            no("This booking was never confirmed, so there is no stay to review")
+        }
         _ if now < input.request.check_out => {
             no("You can only leave a review after your stay has checked out.")
         }
@@ -952,7 +966,12 @@ fn review_eligibility(
             no("This booking's dispute was resolved without a stay taking place")
         }
         // v2: the stay settled at checkout; the deposit inspection does not hold reviews back.
-        L::Completed | L::Cancelled | L::AcceptedNoEscrow | L::InspectionPending | L::DepositClaimed | L::DepositDisputed => ReviewEligibility {
+        L::Completed
+        | L::Cancelled
+        | L::AcceptedNoEscrow
+        | L::InspectionPending
+        | L::DepositClaimed
+        | L::DepositDisputed => ReviewEligibility {
             eligible: true,
             reason: None,
             already_reviewed: false,
@@ -1406,14 +1425,22 @@ mod tests {
             check_out_at: req.check_out,
             lock_deadline: m(lock_min),
             inspection_ends: Timestamp::from_micros(req.check_out.as_micros() + 24 * 3_600_000_000),
-            claim_response_until: Timestamp::from_micros(req.check_out.as_micros() + 96 * 3_600_000_000),
+            claim_response_until: Timestamp::from_micros(
+                req.check_out.as_micros() + 96 * 3_600_000_000,
+            ),
             host_payout: "145".into(),
         });
         t
     }
     fn case_with(req: BookingRequest, terms: PaymentTerms, events: &[Ev]) -> Case {
         let payment = payment_view(&req, terms, events, at(0.0), false);
-        Case { req, decision: accepted(), escrow: EscrowApplicability::Escrow, payment: Some(payment), reviewed: false }
+        Case {
+            req,
+            decision: accepted(),
+            escrow: EscrowApplicability::Escrow,
+            payment: Some(payment),
+            reviewed: false,
+        }
     }
 
     #[test]
@@ -1424,13 +1451,19 @@ mod tests {
         for who in [guest(), host()] {
             let lc = c.as_(&who);
             assert_eq!(lc.status, LifecycleStatus::PaymentReconciling, "{lc:?}");
-            assert!(lc.holds_dates && !lc.stay_confirmed && !lc.actions.can_pay, "{lc:?}");
+            assert!(
+                lc.holds_dates && !lc.stay_confirmed && !lc.actions.can_pay,
+                "{lc:?}"
+            );
         }
         // Too little time left to start a payment (under the 2 minute margin): not payable,
         // but not reconciling either until the deadline itself passes.
         let tight = case_with(request(2.0), terms_v2(&request(2.0), 1.0, 11.0), &[]).as_(&guest());
         assert_eq!(tight.status, LifecycleStatus::AwaitingPayment);
-        assert!(!tight.actions.can_pay, "a payment is never started that cannot lock in time");
+        assert!(
+            !tight.actions.can_pay,
+            "a payment is never started that cannot lock in time"
+        );
         let open = case_with(request(2.0), terms_v2(&request(2.0), 30.0, 40.0), &[]).as_(&guest());
         assert!(open.actions.can_pay);
         // The lock lands in the grace: confirmed.
@@ -1445,7 +1478,10 @@ mod tests {
         let c = case_with(
             request(2.0),
             terms_v2(&request(2.0), -5.0, 5.0),
-            &[Ev(guest(), -0.004, authorised()), Ev(executor(), -0.001, locked)],
+            &[
+                Ev(guest(), -0.004, authorised()),
+                Ev(executor(), -0.001, locked),
+            ],
         );
         let g = c.as_(&guest());
         assert_eq!(g.status, LifecycleStatus::Confirmed, "{g:?}");
@@ -1820,7 +1856,11 @@ mod tests {
         let s = derive_state_from(
             &t,
             &host(),
-            facts.iter().map(|(a, t, k)| EventFact { author: a, kind: k, at: *t }),
+            facts.iter().map(|(a, t, k)| EventFact {
+                author: a,
+                kind: k,
+                at: *t,
+            }),
             at(0.4),
         );
         assert_eq!(
@@ -1852,7 +1892,11 @@ mod tests {
         let s = derive_state_from(
             &t,
             &host(),
-            facts.iter().map(|(a, k)| EventFact { author: a, kind: k, at: at(0.1) }),
+            facts.iter().map(|(a, k)| EventFact {
+                author: a,
+                kind: k,
+                at: at(0.1),
+            }),
             at(0.4),
         );
         assert_eq!(s.unyt_agreement.as_deref(), Some("a"));

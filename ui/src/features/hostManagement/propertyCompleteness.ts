@@ -2,7 +2,7 @@
  * Honest property setup checklist derived solely from reliable existing listing fields.
  * Never produces arbitrary booking-performance percentages or blocks publishing for optional items.
  */
-import type { BusyRange, Listing, ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { BusyRange, Listing, ListingPhoto } from '../../adapters/HomesDemoAdapter';
 
 export type CompletenessTarget =
   | 'edit-details'

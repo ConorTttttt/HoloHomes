@@ -1,5 +1,5 @@
 /**
- * Transport-agnostic optional service discovery and health evaluation for HoloHomes Standalone.
+ * Transport-agnostic optional service discovery and health evaluation for HomesDemo Standalone.
  *
  * Supports future optional application services (such as shared media distribution) regardless of
  * architecture:
@@ -90,7 +90,7 @@ export interface ServiceDiscoveryContext {
   network: NetworkDescriptorV2 | null;
   agentPubKey: string | null;
   installedApps: AppInfo[];
-  /** The participant's own HoloHomes app, when provisioned. */
+  /** The participant's own HomesDemo app, when provisioned. */
   participantAppId?: string | null;
   /** The media cell DNA hash the joined network expects (network.json `media.dnaHash`). */
   expectedMediaDnaHash?: string | null;
@@ -297,14 +297,14 @@ export class ConductorOptionalCellAdapter implements ServiceDiscoveryAdapter {
     }
 
     // Reconcile with docs/MEDIA_LAUNCHER_INTERFACE.md: auto-discover an optional provisioned
-    // `media` role on any installed HoloHomes app without hardcoding a media DNA hash.
+    // `media` role on any installed HomesDemo app without hardcoding a media DNA hash.
     // The expected media DNA hash comes from the joined network's descriptor, so another media version is
     // reported as incompatible rather than used.
     for (const app of ctx.installedApps) {
-      if (!app.installed_app_id.startsWith('holohomes-')) continue;
+      if (!app.installed_app_id.startsWith('homesdemo-')) continue;
       if (!hasProvisionedRole(app, 'media')) continue;
       checkApp(
-        'holohomes-media-role',
+        'homesdemo-media-role',
         'media',
         'Shared media cell',
         app.installed_app_id,
@@ -318,10 +318,10 @@ export class ConductorOptionalCellAdapter implements ServiceDiscoveryAdapter {
     // The network offers shared media but this participant's app was installed without the media role
     // (before media, or from the rentals-only bundle). Reported, never "repaired" by reinstalling.
     const own = ctx.participantAppId ? ctx.installedApps.find(a => a.installed_app_id === ctx.participantAppId) : undefined;
-    if (ctx.expectedMediaDnaHash && own && !hasProvisionedRole(own, 'media') && !seenIds.has('holohomes-media-role')) {
-      seenIds.add('holohomes-media-role');
+    if (ctx.expectedMediaDnaHash && own && !hasProvisionedRole(own, 'media') && !seenIds.has('homesdemo-media-role')) {
+      seenIds.add('homesdemo-media-role');
       configs.push({
-        serviceId: 'holohomes-media-role',
+        serviceId: 'homesdemo-media-role',
         capability: 'media',
         displayName: 'Shared media cell',
         required: false,

@@ -20,9 +20,9 @@ import {
   selectTripsTab,
   submitBookingRequest,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
-const manualExecutor = process.env.HOLOHOMES_E2E_EXECUTOR === 'manual';
+const manualExecutor = process.env.HOMESDEMO_E2E_EXECUTOR === 'manual';
 
 test.describe('Live: host offers and accepted booking terms', () => {
   test.skip(manualExecutor, 'needs the automatic devnet executor (scripts/e2e.sh live)');

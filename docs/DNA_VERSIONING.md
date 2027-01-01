@@ -1,6 +1,6 @@
 # DNA versioning
 
-The HoloHomes DNA hash decides who is on the same network: peers whose DNA hashes differ never see each
+The HomesDemo DNA hash decides who is on the same network: peers whose DNA hashes differ never see each
 other's data. This page describes what changes the DNA hash, how each version is recorded, the one-time
 Alpha 1.1 change, and the procedures for changing the integrity code (a new DNA) and the coordinators
 (the same DNA).
@@ -15,7 +15,7 @@ Alpha 1.1 change, and the procedures for changing the integrity code (a new DNA)
 
 Formatting counts. `cargo fmt` on the integrity crates moves panic locations, and so changes the
 DNA; that is why CI formats only the coordinator crates. A network's seed turns the DNA identity into
-that network's cell DNA hash (`network.json` → `holohomesDnaHash`); the identity itself is the
+that network's cell DNA hash (`network.json` → `homesdemoDnaHash`); the identity itself is the
 seedless hash.
 
 ## Versions
@@ -30,6 +30,12 @@ seedless hash.
 
 The integrity source of alpha-1 and alpha-1.1 is identical. The hash changed once, with the owner's authorisation (2026-12-17), because the wasm no longer contains machine paths. No validation rule,
 entry type or link type changed.
+
+The HomesDemo rename changed the experimental booking-agreements DNA that this branch builds, from
+`uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690` to
+`uhC0kTZP8-TK_nLPD3bLYB3sUlWHwXGnGS8-pDMOLGC5ig86AnjP4`
+(`release/experimental/booking-agreements-v2-dna-identity.json`). Nothing moves across: data folders, browser storage,
+invitations, app ids and escrow agreement titles were renamed too. Settle or abandon any test escrow with the older build.
 
 ## What the one-time change means for existing data
 

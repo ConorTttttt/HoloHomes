@@ -10,8 +10,8 @@ import { BOOKING_STATUSES, ESCROW_OUTCOMES, PAYMENT_STATUSES } from '../../lib/e
 
 const repo = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
 const PAYMENT_RS = repo('dnas/rentals/zomes/coordinator/rentals/src/payment.rs');
-const RHAI = repo('unyt/templates/holohomes_booking_escrow/execution_code.rhai');
-const RHAI_V2 = repo('unyt/templates/holohomes_booking_escrow_v2/execution_code.rhai');
+const RHAI = repo('unyt/templates/homesdemo_booking_escrow/execution_code.rhai');
+const RHAI_V2 = repo('unyt/templates/homesdemo_booking_escrow_v2/execution_code.rhai');
 const INTEGRITY_PAYMENT_RS = repo('dnas/rentals/zomes/integrity/rentals/src/payment.rs');
 
 /** The variant names of `pub enum <name> { ... }` in Rust source (unit variants, doc comments skipped). */

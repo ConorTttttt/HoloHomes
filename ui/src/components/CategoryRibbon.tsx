@@ -15,7 +15,7 @@ import {
   Users,
   Waves,
 } from 'lucide-react';
-import type { ListingCategory } from '../adapters/HoloHomesAdapter';
+import type { ListingCategory } from '../adapters/HomesDemoAdapter';
 import { SORT_OPTIONS, type SortOption } from '../lib/pricing';
 
 const CATEGORIES: { key: 'All' | ListingCategory; label: string; Icon: typeof Compass }[] = [

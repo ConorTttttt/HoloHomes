@@ -1,4 +1,4 @@
-# HoloHomes — Property Media Storage Architecture & Decentralised Investigation
+# HomesDemo — Property Media Storage Architecture & Decentralised Investigation
 
 Branch: `feat/property-media`
 
@@ -9,7 +9,7 @@ Branch: `feat/property-media`
 An end-to-end audit of `dnas/rentals/zomes/integrity/rentals/src/photo.rs`, `dnas/rentals/zomes/coordinator/rentals/src/photo.rs`, `ui/src/lib/photo-storage.ts`, `ui/src/components/PhotoImg.tsx`, `ui/src/adapters/HolochainAdapter.ts`, and `ui/src/adapters/MockHolochainAdapter.ts` established the following facts:
 
 1. **Where image bytes are stored**:
-   - In the real `HolochainAdapter` (`ui/src/adapters/HolochainAdapter.ts`), image bytes are stored **exclusively inside the uploader's local browser IndexedDB** (`holohomes-photo-storage`, object store `photos`, keyed by SHA-256 hex digest).
+   - In the real `HolochainAdapter` (`ui/src/adapters/HolochainAdapter.ts`), image bytes are stored **exclusively inside the uploader's local browser IndexedDB** (`homesdemo-photo-storage`, object store `photos`, keyed by SHA-256 hex digest).
    - Seeded mock listings (`ui/src/adapters/seedData.ts`) reference Vite static asset URLs (`/src/assets/images/*.jpg`) bundled inside the UI build.
 2. **Can another browser profile on the same machine retrieve uploaded bytes?**
    - **No.** IndexedDB is partitioned per browser profile / origin container. Another browser profile receives the `ListingPhoto` entry from Holochain with `storage_url: "local://<sha256>"`, finds nothing in its own IndexedDB, and receives `null` from `resolvePhotoUrl`.
@@ -44,14 +44,14 @@ To decouple React components from storage mechanics and allow seamless drop-in o
 - Defined typed `MediaStorage` interface (`ui/src/features/media/types.ts`) and implemented:
   - **`IndexedDbMediaStorage`** (`ui/src/features/media/mediaStorage.ts`, DB v2): preserves the legacy v1 `photos` store, adds `variants` (`${contentHash}:${variant}` for `thumbnail` / `card` / `gallery` / `fullscreen`) and `metadata` stores (tracking dimensions, byte sizes, and `temporary` flag for abandoned draft cleanup).
   - **`MemoryMediaStorage`**: in-memory `MediaStorage` for deterministic unit tests.
-- Extended `HoloHomesAdapter` cleanly with backward-compatible optional methods (`storeProcessedPhoto`, `markPhotosPublished`, `cleanupTemporaryPhotos`, `replaceListingPhotos`, `getMediaStorageCapabilities`) and `variant` parameter on `resolvePhotoUrl(storageUrl, variant)`.
+- Extended `HomesDemoAdapter` cleanly with backward-compatible optional methods (`storeProcessedPhoto`, `markPhotosPublished`, `cleanupTemporaryPhotos`, `replaceListingPhotos`, `getMediaStorageCapabilities`) and `variant` parameter on `resolvePhotoUrl(storageUrl, variant)`.
 - Updated `PhotoImg.tsx` to load responsive variants cleanly, display an honest `"Photo unavailable"` state (`data-testid="photo-unavailable"`) when another profile/device lacks bytes, and **never substitute stock photography**.
 
 ---
 
 ## 3. Decentralised Media Storage Investigation (5 Approaches × 12 Criteria)
 
-Evaluating how HoloHomes on **Holochain 0.7.1** should distribute public property photographs between independent agents:
+Evaluating how HomesDemo on **Holochain 0.7.1** should distribute public property photographs between independent agents:
 
 - **Approach A — Holochain-Native Single-Entry CAS / DHT Entries**: Store processed image blobs (`150 KB–350 KB`) as single Holochain app entries (`EntryVisibility::Public`) content-addressed on the rentals or companion DHT.
 - **Approach B — Chunked Image Storage with SHA-256 Verification (Companion `media_blobs` DNA)**: Split optimised image variants into fixed `128 KB–256 KB` chunks (`MediaChunk`) linked from a `MediaManifest` (`root_hash`, `chunk_hashes[]`, `mime_type`, `width`, `height`), fetched lazily by variant (`thumbnail` first) and verified byte-for-byte via SHA-256.
@@ -73,7 +73,7 @@ Evaluating how HoloHomes on **Holochain 0.7.1** should distribute public propert
 | **Removal limitations** | DHT gossip history is append-only (`delete_entry` marks tombstone, old copies may exist in peers) | Same DHT append-only nature (must warn hosts like `HOST_PROPERTY_MANAGEMENT`) | Same DHT append-only nature | Provider `DELETE` actually removes uncached server copies | Transparently distinguishes DHT archival/unlink from remote deletion |
 | **Caching** | Holochain `GetStrategy::Local` only | Holochain local store + IndexedDB cache | Built-in Holochain store + optional UI cache | Browser HTTP cache + IndexedDB | **Multi-tier**: IndexedDB variant cache (`thumbnail`/`card`/`gallery`/`fullscreen`) |
 | **Central infrastructure dependency** | None (pure P2P) | **None** (pure P2P) | None (pure P2P) | High if sole transport; optional if fallback | **Zero mandatory central server**; 100% P2P capable |
-| **Holochain `0.7.1` compatibility** | Native `hdi = 0.8.1` / `hdk = 0.7.1` | Native `hdi = 0.8.1` / `hdk = 0.7.1` | **Verify crate version**: many community releases target Holochain 0.3–0.5; porting chunking rules in-house (~150 LOC) avoids `hdi` mismatch | Standard browser `fetch()` + `AbortSignal` | **100% compatible** with HoloHomes workspace `hdi 0.8.1` / `hdk 0.7.1` |
+| **Holochain `0.7.1` compatibility** | Native `hdi = 0.8.1` / `hdk = 0.7.1` | Native `hdi = 0.8.1` / `hdk = 0.7.1` | **Verify crate version**: many community releases target Holochain 0.3–0.5; porting chunking rules in-house (~150 LOC) avoids `hdi` mismatch | Standard browser `fetch()` + `AbortSignal` | **100% compatible** with HomesDemo workspace `hdi 0.8.1` / `hdk 0.7.1` |
 | **Desktop & mobile suitability** | Poor on mobile (heavy WASM memory spikes for MB entries) | Good (small chunks + lazy `thumbnail`/`card` variants fit mobile RAM) | Fair–Good (needs variant wrapper for mobile) | Excellent bandwidth efficiency on mobile | **Best** (mobile downloads ~1–10 KB WebP cards, lazy 2400 px fullscreen only on tap) |
 
 ---

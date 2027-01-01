@@ -3,7 +3,7 @@ import type {
   BookingView,
   Listing,
   ListingPhoto,
-} from '../../adapters/HoloHomesAdapter';
+} from '../../adapters/HomesDemoAdapter';
 import {
   currentDevnet,
   currentStandaloneSession,
@@ -170,7 +170,7 @@ export async function loadWalletSnapshot(
       transactions: [],
       historyScopeLabel: devnetConfigured
         ? 'Could not reach your Unyt wallet node. Ensure it is running and retry.'
-        : 'Connect to a HoloHomes network with Unyt enabled to view ledger balances and escrow history.',
+        : 'Connect to a HomesDemo network with Unyt enabled to view ledger balances and escrow history.',
       historyAvailable: false,
       lastRefreshedAt: null,
       errorMessage: devnetConfigured
@@ -225,7 +225,7 @@ export async function loadWalletSnapshot(
       historyScopeLabel: 'No supported currencies are configured on this network.',
       historyAvailable: false,
       lastRefreshedAt: null,
-      errorMessage: 'This network does not advertise any supported HoloHomes currencies.',
+      errorMessage: 'This network does not advertise any supported HomesDemo currencies.',
     };
   }
 
@@ -302,7 +302,7 @@ export async function loadWalletSnapshot(
   /** Every verified run of every booking, with its unit: what each released to this agent. */
   const verifiedRuns: { unit: string; execution: EscrowExecution & { problems: string[] } }[] = [];
 
-  // Collect escrow summaries, HoloHomes booking events, and verified Unyt RAVEs per agreement
+  // Collect escrow summaries, HomesDemo booking events, and verified Unyt RAVEs per agreement
   await Promise.all(
     resolvedBookings.map(async ({ booking, role, payment }) => {
       const { title, photoUrl } = resolveListingInfo(
@@ -328,7 +328,7 @@ export async function loadWalletSnapshot(
         try {
           executions = await fetchEscrowHistory(session.unyt, payment);
         } catch {
-          // Agreement RAVE history unavailable for this booking; HoloHomes events remain intact
+          // Agreement RAVE history unavailable for this booking; HomesDemo events remain intact
         }
       }
       const latest = executions.length ? [...executions].sort((a, b) => a.timestamp - b.timestamp)[executions.length - 1] : null;
@@ -493,7 +493,7 @@ export async function collectIncomingPayouts(params: {
   const outcome = await collectIncoming(session.unyt, {
     ids,
     select: tx => eligibleHashes.has(b64(tx.id)),
-    note: 'HoloHomes booking payout',
+    note: 'HomesDemo booking payout',
     onProgress: (current, total, raveHash) => onProgress?.({ current, total, raveHash }),
   });
 

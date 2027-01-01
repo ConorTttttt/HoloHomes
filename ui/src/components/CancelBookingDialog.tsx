@@ -6,10 +6,10 @@ import { lifecycleOf } from '../lib/bookingLifecycle';
 import { getEscrowSession } from '../unyt/session';
 import { raw } from '../../../unyt/lib/transactor.ts';
 import { sendEscrowSignal } from '../../../unyt/lib/escrow.ts';
-import type { BookingView, HoloHomesAdapter, Listing } from '../adapters/HoloHomesAdapter';
+import type { BookingView, HomesDemoAdapter, Listing } from '../adapters/HomesDemoAdapter';
 
 type Props = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   booking: BookingView;
   listing: Listing | undefined;
   viewer: 'guest' | 'host';
@@ -21,8 +21,8 @@ type Props = {
 
 /**
  * The one cancellation dialog for guests and hosts. The coordinator's lifecycle says which route
- * applies: an ordinary cancellation (no escrow payment: a HoloHomes record releases the dates),
- * or an escrow cancellation (a signal to the Unyt agreement, mirrored on HoloHomes, with the
+ * applies: an ordinary cancellation (no escrow payment: a HomesDemo record releases the dates),
+ * or an escrow cancellation (a signal to the Unyt agreement, mirrored on HomesDemo, with the
  * money moved later by the escrow executor). Amounts shown are estimates until it does.
  */
 export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose, onDone, onError }: Props) {
@@ -126,7 +126,7 @@ export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose
                 <dd className="text-right font-semibold">{money(est.guest_refund)}</dd>
                 <dt className="text-[#6B625C]">To the host</dt>
                 <dd className="text-right">{money(est.host_amount)}</dd>
-                <dt className="text-[#6B625C]">HoloHomes fee</dt>
+                <dt className="text-[#6B625C]">HomesDemo fee</dt>
                 <dd className="text-right">{money(est.fee_amount)}</dd>
               </dl>
             ) : (
@@ -142,7 +142,7 @@ export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose
             {est.requires_executor && (
               <p className="flex items-start gap-1.5 rounded-lg border border-[#E8E2D9] bg-white p-2 text-[#4A423D]">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
-                The money is moved by the trusted HoloHomes test executor, not by this click. Until it runs, the booking shows
+                The money is moved by the trusted HomesDemo test executor, not by this click. Until it runs, the booking shows
                 "Cancellation pending" and nothing has been refunded. Amounts are in HHT test credits, with no real monetary value.
               </p>
             )}
@@ -160,7 +160,7 @@ export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose
             <p className="mt-2 text-xs text-[#6B625C]" data-testid="cancel-no-money">
               {lc.payment_status === 'Unpaid'
                 ? 'Nothing has been paid into the escrow yet, so no money moves. The dates are released straight away.'
-                : 'No escrow payment is attached to this booking: HoloHomes moves no money. Settle any refund directly between guest and host.'}
+                : 'No escrow payment is attached to this booking: HomesDemo moves no money. Settle any refund directly between guest and host.'}
             </p>
           </div>
         )}

@@ -5,7 +5,7 @@
  * from raw `response.decision`, so unpaid escrow acceptances or synchronising bookings
  * are never counted as confirmed upcoming or current stays.
  */
-import type { ActionHash, BookingView, ListingView } from '../../adapters/HoloHomesAdapter';
+import type { ActionHash, BookingView, ListingView } from '../../adapters/HomesDemoAdapter';
 import { lifecycleOf } from '../../lib/bookingLifecycle';
 
 export type HostPropertyFilter = 'all' | 'live' | 'hidden';

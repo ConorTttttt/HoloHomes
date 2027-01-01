@@ -63,7 +63,7 @@ const hashOf = (r: unknown): ActionHash =>
   (r as { signed_action: { hashed: { hash: ActionHash } } }).signed_action.hashed.hash;
 
 const setOnline = async (p: Participant, online: boolean) => {
-  for (const app of [`unyt-${p.name}`, `holohomes-${p.name}`]) {
+  for (const app of [`unyt-${p.name}`, `homesdemo-${p.name}`]) {
     await retry(`${online ? 'enable' : 'disable'} ${app}`, () =>
       online
         ? stack.conductor.admin.enableApp({ installed_app_id: app })
@@ -210,7 +210,7 @@ test('Stages 1-6: pre-auth, orphan payment resume, executor outage during lock, 
   const end = await balances(stack, [otherAgent], '0');
   assert.equal(toMicros(end.guest), toMicros(start.guest));
   assert.equal(toMicros(end.host), toMicros(start.host));
-  assert.equal(toMicros(end['holohomes-ops']), toMicros(start['holohomes-ops']));
+  assert.equal(toMicros(end['homesdemo-ops']), toMicros(start['homesdemo-ops']));
   assert.equal(toMicros(end['failover-exec']), toMicros(start['failover-exec']));
 });
 
@@ -245,7 +245,7 @@ test('Stages 7-12 + full conductor restart: checkout, inspection, damage claim, 
   };
   const agreement = b64(
     await stack.guest.unyt.createSmartAgreement({
-      title: `HoloHomes v2 recovery ${ref}`,
+      title: `HomesDemo v2 recovery ${ref}`,
       code_template_id: svc.service.code_template,
       executor_rules: { AuthorizedExecutor: b64(stack.ops.key) },
       roles: [
@@ -261,7 +261,7 @@ test('Stages 7-12 + full conductor restart: checkout, inspection, damage claim, 
         { name: 'terms', instruction: { Fixed: terms } },
         { name: 'resolution_host_amount', instruction: 'ExecutorProvided' },
       ],
-      tags: [{ Public: 'holohomes' }],
+      tags: [{ Public: 'homesdemo' }],
       permissions: { Default: null },
     }),
   );
@@ -332,7 +332,7 @@ test('Stages 7-12 + full conductor restart: checkout, inspection, damage claim, 
     return (
       toMicros(e.host) - toMicros(start.host) === 295n * 1_000_000n &&
       toMicros(e.guest) - toMicros(start.guest) === -300n * 1_000_000n &&
-      toMicros(e['holohomes-ops']) - toMicros(start['holohomes-ops']) === 5n * 1_000_000n
+      toMicros(e['homesdemo-ops']) - toMicros(start['homesdemo-ops']) === 5n * 1_000_000n
     ) || null;
   }, 40, 1500);
   // Idempotent second collection

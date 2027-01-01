@@ -14,13 +14,13 @@ The folders on the development machine at the time (names relative to its worksp
 
 | Location | What it is | Branch | State at integration |
 |---|---|---|---|
-| the parent folder | The original prototype (a separate repository): vanilla TS UI with Leaflet. Not the HoloHomes hApp. | `main`, a feature branch | Uncommitted UI edits, backups and images. Not touched. |
-| `holohomes/` | The HoloHomes repo (`conortttttt/holohomes`), main worktree | `feat/escrow-recovery` | Uncommitted escrow-recovery work (16 modified, 8 new files). A devnet, executor and Vite run from it. Not touched. |
-| `holohomes-wallet/` | Worktree of the HoloHomes repo, used by Antigravity | `feat/wallet-onboarding` | Uncommitted wallet, onboarding, e2e and toolchain work, actively edited. Not touched. |
+| the parent folder | The original prototype (a separate repository): vanilla TS UI with Leaflet. Not the HomesDemo hApp. | `main`, a feature branch | Uncommitted UI edits, backups and images. Not touched. |
+| `holohomes/` | The HomesDemo repo (`conortttttt/holohomes`), main worktree | `feat/escrow-recovery` | Uncommitted escrow-recovery work (16 modified, 8 new files). A devnet, executor and Vite run from it. Not touched. |
+| `holohomes-wallet/` | Worktree of the HomesDemo repo, used by Antigravity | `feat/wallet-onboarding` | Uncommitted wallet, onboarding, e2e and toolchain work, actively edited. Not touched. |
 | `holohomes-integration/` | This worktree | `integration/alpha-1` | Created from `a497ed2`. |
 | an exported prototype | Not a git repository | — | Not used. |
 
-### Branches (HoloHomes repo)
+### Branches (HomesDemo repo)
 
 History is linear. Every feature branch is an ancestor of, or equal to, `a497ed2`:
 
@@ -56,7 +56,7 @@ The recovery work was reviewed against its milestone before integration:
 | Executor reconciliation | Complete. `runExecutorPass` reconciles verified RAVEs before any run; stateless across restarts. |
 | Restart handling | Complete. Live TESTs 14 (guest and host restart) and 15 (conductor process killed and restarted). |
 | Interrupted payment recovery | Complete. Orphaned parked payments are found by the executor and backfilled by the guest (`resumeAuthorisation`); never parked twice. |
-| Duplicate execution prevention | Complete. Unyt consumes each input once; HoloHomes events are idempotent per RAVE. TESTs 7 and 8. |
+| Duplicate execution prevention | Complete. Unyt consumes each input once; HomesDemo events are idempotent per RAVE. TESTs 7 and 8. |
 | Recipient receipt handling | Complete. Receivers collect their own payouts once (`completeReceipts`). TEST 6. |
 | Legacy agreement compatibility | Complete. No new template; profile `v1 original_executor_only`; integrity untouched. TEST 12. |
 | Recovery status presentation | Complete. Derived `RecoveryStatus`, notices and only money-neutral actions in `EscrowPanel`. |
@@ -76,7 +76,7 @@ The recovery work was reviewed against its milestone before integration:
 | 7 | `PaymentStatus` was defined twice (UI and Unyt client); status and outcome lists were unchecked mirrors of the Rust enums and the Rhai script. | One definition, derived from runtime lists; contract tests read `payment.rs`, `lifecycle.rs` and the Rhai script. | `3a1bed3` |
 | 8 | Preferences, saved stays and trip lists were stored under one browser key, so devnet identities (and anyone switching identity) saw each other's. | Stored per agent key, with a one-time migration of the old key. | `1916080` |
 | 9 | Float addition of amounts in the dev panel's dispute hint. | Exact `addAmounts`. | `3a1bed3` |
-| 10 | `sweep.timestamp` (a cargo-sweep marker) was tracked; README and docs used machine-specific paths, the old HoloAirBNB name, a wrong Flowsta `appName` and stale UI labels and "not done" items. | Untracked, cleaned and rewritten. | `554d450`, `d6bc050`, docs commit |
+| 10 | `sweep.timestamp` (a cargo-sweep marker) was tracked; README and docs used machine-specific paths, the app's old name, a wrong Flowsta `appName` and stale UI labels and "not done" items. | Untracked, cleaned and rewritten. | `554d450`, `d6bc050`, docs commit |
 
 ### Found during integration, fixed in stabilisation
 
@@ -102,7 +102,7 @@ Defect 11 was found in the first milestone and fixed in the second; see [Stabili
 | Cancellation eligibility and estimate | `derive_lifecycle` / `escrow_cancellation_estimate` | UI uses the estimate (fallback only for old coordinators); fixture test |
 | Review eligibility | `review_eligibility` in `lifecycle.rs` | UI reads `lifecycle.review`; no UI re-derivation |
 | Timestamps | Holochain `Timestamp` (µs since epoch) | UI and Unyt client use µs numbers throughout (`nowMicros`, `US_PER_DAY`); RAVE timestamps are read with `Number()` |
-| Agent identity | Agent public key (same key for HoloHomes and Unyt) | UI preferences and notifications scoped per key |
+| Agent identity | Agent public key (same key for HomesDemo and Unyt) | UI preferences and notifications scoped per key |
 
 The listing page's price breakdown (`calculateDetailedStayPricing`) is a labelled **estimate** (nightly rules,
 discounts, a 2% network fee, a cleaning fee). Since the stabilisation milestone it is computed in exact micro-units
@@ -162,7 +162,7 @@ an editor exhausted a 30 GB machine.
 
 First milestone; the current live results are under [Stabilisation test results](#stabilisation-test-results).
 
-Live suites run against real Holochain 0.7.1 conductors with the Unyt sandbox, the HoloHomes escrow template and a
+Live suites run against real Holochain 0.7.1 conductors with the Unyt sandbox, the HomesDemo escrow template and a
 running executor (`npm run test:live -w unyt`, here one file per process, 5 GB cap; `09` with 6 GB):
 
 | Suite | Tests | Result |
@@ -373,10 +373,10 @@ No branch had new commits to integrate. The wallet work is still uncommitted in 
 | `c6384fc` | `unyt/lib/topology.ts`: one conductor process per participant, isolated network, propagation measurement, memory sampling, executor loop as its own process; `executor.ts` takes `--devnet <file>` and stops cleanly on SIGTERM |
 | `259aec9` | Live suite `13`: the booking journey across conductors (NET 1–7) |
 | `da213fd` | Defect 12: participant records that wait on a dependency still propagating are retried (`retryTransientCommit`); a payment that is parked but not recorded raises `PaymentNotRecordedError` |
-| `c8e6126` | Defect 13: test conductors poll the bootstrap server at least every 30 s (`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS`); a failed executor start kills its process; closing a conductor is idempotent and bounded |
+| `c8e6126` | Defect 13: test conductors poll the bootstrap server at least every 30 s (`HOMESDEMO_BOOTSTRAP_POLL_MAX_MS`); a failed executor start kills its process; closing a conductor is idempotent and bounded |
 | `8850db2` | Live suite `14`: interruptions, restarts, competing guests and convergence (INT 1–10); `test:live` runs `01`–`12`, `test:network` runs `13` and `14` |
 | `9772e1d` | CI: a `network-unyt` job runs suites 13 and 14 and uploads the propagation and memory report; the live job runs `01`–`08` and `10`–`12` |
-| `1b95fef` | Defect 20: the UI's HoloHomes calls and `acceptWithEscrow` retry a write refused only because a record is still propagating |
+| `1b95fef` | Defect 20: the UI's HomesDemo calls and `acceptWithEscrow` retry a write refused only because a record is still propagating |
 | `d16de41` | `unyt/devnet/network-node.ts`: `net:operator` and `net:join` for participants on separate machines, with [NETWORK_TOPOLOGY.md](NETWORK_TOPOLOGY.md) and its one-machine rehearsal (defect 21) |
 | `85ddd95` | Defect 22: the network suites always stop their conductors, even when the report cannot be written |
 | Last commit | Documentation: [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md), this report, and the pricing, limitation, recovery and Alpha 1 updates |
@@ -396,7 +396,7 @@ loosening an assertion. Run 5 passed all ten tests. In it:
 
 - A guest, host or executor that was offline caught up on its return. Nothing was paid, locked, settled or refunded
   twice. No reader ever saw an escrow booking as free, or a money action on a booking without terms.
-- A crash between Unyt executing a settlement and HoloHomes recording it was recorded on restart, 65 s later, without a
+- A crash between Unyt executing a settlement and HomesDemo recording it was recorded on restart, 65 s later, without a
   second execution.
 - Two guests on separate conductors competed for the same nights: exactly one acceptance succeeded. Unpaid, it expired
   on every conductor, and the nights went to the other guest.
@@ -414,15 +414,15 @@ after 1.1 s, against 602 s before the fix on one conductor.
 
 | # | Found | Kind | Resolution |
 |---|---|---|---|
-| 12 | **The guest's payment failed after its money was parked.** Suite 14, INT 2: the guest paid seconds after the host's conductor came back online. Holochain refused the `PaymentAuthorised` record with `DepMissingFromDht` ("may be retried"): validating it needs the host's terms, which the guest could read but not yet fetch as validated. The spend was already parked on Unyt, so `authorisePayment` threw after the money had moved, and the payment view kept no agreement reference. The executor still found the parked payment and locked it (INT 2 ended Confirmed/FundsLocked on every conductor). | Product (Unyt client) | `retryTransientCommit` retries exactly this error, for up to 60 s with back-off. If recording still fails, `PaymentNotRecordedError` says the money is in escrow, must not be paid again, and that "Resume payment" records it. `resumeAuthorisation` and the HoloHomes mirrors of checkout, cancel and dispute signals retry the same way. Unit tests: `transient-commit.test.ts`. |
-| 13 | **A restarted executor was unreachable for minutes.** A restarted conductor comes back under a new network identity (kitsune2's iroh transport does not keep it), and its peers learn the new address at their next bootstrap poll. That poll backs off to 5 minutes by default. In run 2 the executor received nothing for over 2 minutes after each restart, so locks, settlements and refunds waited. With the 30 s cap it locked 68 s after a restart (runs 3 and 5). | Network configuration (Holochain 0.7.1 defaults) | Test networks (the harness, `net:operator`, `net:join`) cap the poll at 30 s (`coreBootstrap.backoffMaxMs`, `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS`). Waits that need a restarted node are bounded by the poll interval plus 5 minutes. See [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts). |
+| 12 | **The guest's payment failed after its money was parked.** Suite 14, INT 2: the guest paid seconds after the host's conductor came back online. Holochain refused the `PaymentAuthorised` record with `DepMissingFromDht` ("may be retried"): validating it needs the host's terms, which the guest could read but not yet fetch as validated. The spend was already parked on Unyt, so `authorisePayment` threw after the money had moved, and the payment view kept no agreement reference. The executor still found the parked payment and locked it (INT 2 ended Confirmed/FundsLocked on every conductor). | Product (Unyt client) | `retryTransientCommit` retries exactly this error, for up to 60 s with back-off. If recording still fails, `PaymentNotRecordedError` says the money is in escrow, must not be paid again, and that "Resume payment" records it. `resumeAuthorisation` and the HomesDemo mirrors of checkout, cancel and dispute signals retry the same way. Unit tests: `transient-commit.test.ts`. |
+| 13 | **A restarted executor was unreachable for minutes.** A restarted conductor comes back under a new network identity (kitsune2's iroh transport does not keep it), and its peers learn the new address at their next bootstrap poll. That poll backs off to 5 minutes by default. In run 2 the executor received nothing for over 2 minutes after each restart, so locks, settlements and refunds waited. With the 30 s cap it locked 68 s after a restart (runs 3 and 5). | Network configuration (Holochain 0.7.1 defaults) | Test networks (the harness, `net:operator`, `net:join`) cap the poll at 30 s (`coreBootstrap.backoffMaxMs`, `HOMESDEMO_BOOTSTRAP_POLL_MAX_MS`). Waits that need a restarted node are bounded by the poll interval plus 5 minutes. See [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts). |
 | 14 | Three conductors installing at once exceeded a 5 GB cap (about 2 GB each); the kernel killed the run | Test harness | Participants are installed one after another, and conductors run with `MALLOC_ARENA_MAX=2` (about 1.1–1.4 GB each) |
 | 15 | A failed executor start left that executor running, so two loops could act on one key; stopping a conductor twice hung the topology's shutdown | Test harness | A failed start kills its process; closing a conductor's admin socket is idempotent and bounded |
 | 16 | The convergence check skipped any booking with no agreement reference, so a locked booking whose authorisation was never recorded (defect 12) dropped out of the accounts. The conservation check caught it. | Test weakness | A booking without an agreement must be unpaid. An orphaned payment is recorded by the returning guest (`resumeAuthorisation`), as its booking screen offers, and then accounted. |
-| 17 | Assumptions carried over from single-conductor runs: "never free" asserted before the acceptance arrived; Unyt outcomes read as soon as the HoloHomes lifecycle said Confirmed (the two DHTs sync separately); the executor's ledger read while its conductor was stopped; `AcceptedNoEscrow` expected for a past stay (correctly `Completed`) | Test assumptions | Corrected; every invariant still applies once the information it needs has arrived |
+| 17 | Assumptions carried over from single-conductor runs: "never free" asserted before the acceptance arrived; Unyt outcomes read as soon as the HomesDemo lifecycle said Confirmed (the two DHTs sync separately); the executor's ledger read while its conductor was stopped; `AcceptedNoEscrow` expected for a past stay (correctly `Completed`) | Test assumptions | Corrected; every invariant still applies once the information it needs has arrived |
 | 18 | The executor's log did not distinguish running an agreement from recording it | Observability | `executor: <booking> agreement executed` is logged before `→ <outcome> recorded`, so a test can prove nothing ran twice |
 | 19 | `PRICING.md` and `KNOWN_LIMITATIONS.md` described the pre-`hh-pricing-v2` rules | Documentation | Rewritten |
-| 20 | **A host who accepted a request seconds after it arrived could be refused.** Found by the network-node rehearsal: the host read the guest's request and accepted at once. Holochain refused the acceptance with `DepMissingFromDht`, because the request was not yet validated on the host's conductor. In the UI the host would have seen a raw error, though nothing had been written and the same acceptance succeeds moments later. The live suites' helpers retried acceptances, which hid it. | Product (UI and client) | The UI's HoloHomes calls (`ui/src/api.ts`) and `acceptWithEscrow` retry exactly this error for up to 30 s. Such a call wrote nothing, and neither coordinator acts before its commit (signals come from `post_commit`), so a retry cannot duplicate anything. Unit tests in `ui/src/api.test.ts` and `transient-commit.test.ts`. |
+| 20 | **A host who accepted a request seconds after it arrived could be refused.** Found by the network-node rehearsal: the host read the guest's request and accepted at once. Holochain refused the acceptance with `DepMissingFromDht`, because the request was not yet validated on the host's conductor. In the UI the host would have seen a raw error, though nothing had been written and the same acceptance succeeds moments later. The live suites' helpers retried acceptances, which hid it. | Product (UI and client) | The UI's HomesDemo calls (`ui/src/api.ts`) and `acceptWithEscrow` retry exactly this error for up to 30 s. Such a call wrote nothing, and neither coordinator acts before its commit (signals come from `post_commit`), so a retry cannot duplicate anything. Unit tests in `ui/src/api.test.ts` and `transient-commit.test.ts`. |
 | 21 | `net:join` and `net:operator` resolved relative paths from `unyt/`, not from where the command was typed, so the documented commands pointed at the wrong files | Tooling | Paths given on the command line resolve from npm's `INIT_CWD`; the rehearsal joins through npm with relative paths |
 | 22 | When writing the JSON report failed (run 6: the report directory did not exist), the suites' teardown threw before stopping the network, leaving three conductors and the bootstrap server running inside the test's service | Test harness | The report directory is created, and the network is stopped in a `finally`, whatever fails before it |
 
@@ -471,7 +471,7 @@ The code reproduces the Alpha 1 DNA hash, but only with the compiler the referen
 rustc emits different wasm for every zome. The wasm also embeds absolute paths of the build machine, so another user's
 build is expected to differ even with rustc 1.99.0. CI builds in `nix develop`, so its hApp has the second hash. Its
 tests are still consistent, because they all use the hApp CI built. Alpha 1 testers must therefore receive the built
-`holo_airbnb.happ`; building it themselves would put them on another network. Making the hash reproducible anywhere
+`homesdemo.happ`; building it themselves would put them on another network. Making the hash reproducible anywhere
 (pinning rustc in `flake.nix`, remapping paths) changes the DNA hash once, and is left as a release decision
 ([KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md#data-model-and-build)).
 
@@ -501,7 +501,7 @@ wait until the information they need had arrived. None removed an assertion.
 
 ### Alpha 1 readiness
 
-**Verdict: ready for a supervised Alpha 1 on a HoloHomes Test network, on these conditions.**
+**Verdict: ready for a supervised Alpha 1 on a HomesDemo Test network, on these conditions.**
 
 What is now shown:
 
@@ -562,7 +562,7 @@ Details: [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md), [DNA_VERSIONING.md](D
 | `rentals.wasm` (coordinator) | `f55436171a23315d35f2b0c4919c0ff96678b83dea9396d7a6dc3ce5c7a5d200` (6,116,337 bytes) |
 | `agent_linking.wasm` (coordinator) | `e9d6905e81f610b222a460b649e23eb077d2a030ae2fa40771dda3efa1756c4a` (3,907,207 bytes) |
 | `rentals.dna` (packed DNA) | `4c5fe9eeddb08a7c490fe4584495063e6f09a5a169217b57cc43fa1e11dd6b1c` |
-| `holo_airbnb.happ` (packed hApp) | `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184` |
+| `homesdemo.happ` (packed hApp) | `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184` |
 | Source | zome source as at `ac8cd0f` (unchanged in this milestone); artefacts built from `b8f453e` and later |
 
 The DNA hash is the DNA's identity; the hApp sha256 covers the whole package, coordinators included. Both are recorded
@@ -630,7 +630,7 @@ Two problems found by earlier runs of this rehearsal, both fixed in `e17164d`:
 
 ### Regression
 
-All runs on 2026-12-17 on the canonical build: the live and network suites installed `dist/holo_airbnb.happ`
+All runs on 2026-12-17 on the canonical build: the live and network suites installed `dist/homesdemo.happ`
 (sha256 `66ca3d8c…`, recorded in each network report). Run in `nix develop` (rustc 1.99.0, holochain 0.7.1), one
 heavy job at a time, each in its own memory-capped service (6 GB, swap off, `CARGO_BUILD_JOBS=2`).
 
@@ -731,7 +731,7 @@ version is in `live-03`: two host tabs press Collect together, one collects and 
 
 The wallet UI is complete for a **development wallet**. It works with agents whose conductor already runs the Unyt
 cell: the devnet launcher's agents, or a tester's own conductor after `net:join`, which installs Unyt and writes the
-connection file a Vite dev build reads. A standard install of the HoloHomes hApp has no Unyt cell and no way to
+connection file a Vite dev build reads. A standard install of the HomesDemo hApp has no Unyt cell and no way to
 create one. In that case the wallet reports that no wallet is connected; it does not show preview figures.
 **Standalone wallet provisioning** (installing and keying Unyt for an ordinary user) is not in Alpha 1. See
 [WALLET_UI.md §5](WALLET_UI.md).
@@ -776,7 +776,7 @@ in the bundle but works only without a launcher or devnet session, and it is lab
 
 `npm run build:canonical` at `f1eb1cb` (rustc 1.99.0) reproduced DNA `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`.
 The hApp (`66ca3d8c…`), `rentals.dna` and all four wasm files are byte-identical to the `2186c9f` build. Only
-`holohomes-manifest.json` differs, because it records the source commit. No DNA input changed since `2186c9f`.
+`homesdemo-manifest.json` differs, because it records the source commit. No DNA input changed since `2186c9f`.
 
 ### GitHub Actions
 
@@ -793,7 +793,7 @@ created. The Nix devShell's `$out` path broke `rust-lld` when the checkout path 
 
 ### Regression on the integrated branch
 
-All runs on 2026-12-17 on the canonical hApp (`dist/holo_airbnb.happ`), one heavy job at a time in a 6 GB service
+All runs on 2026-12-17 on the canonical hApp (`dist/homesdemo.happ`), one heavy job at a time in a 6 GB service
 with swap off. Counts are unique tests on the integrated branch, not the sum of the two branches.
 
 | Check | Result |
@@ -853,7 +853,7 @@ distribution package for a supervised test across separate machines.
 - `scripts/package-alpha.sh`: the distribution package, built from a canonical build and re-checked before packing.
   It refuses private files and personal paths. The tarball is reproducible: packaging the same build twice gives
   the same bytes.
-- The manifest's `supportedConductor` now states the runtime HoloHomes needs (Holochain 0.7.1). It used to record
+- The manifest's `supportedConductor` now states the runtime HomesDemo needs (Holochain 0.7.1). It used to record
   the conductor on the build machine's PATH.
 
 ### Unyt redistribution

@@ -1,4 +1,4 @@
-# Pricing in HoloHomes (Alpha 1)
+# Pricing in HomesDemo (Alpha 1)
 
 Escrow bookings are priced by one set of rules, **`hh-pricing-v2`**, implemented twice and pinned to
 the same numbers: the coordinator's `price_stay` (`dnas/rentals/zomes/coordinator/rentals/src/pricing.rs`)
@@ -21,7 +21,7 @@ across every boundary. No floating point is used for any amount that is paid.
    micro-units with one rule on both sides, `round(price × 10⁶)`, and is never rounded again. Prices
    above 10⁹ units are refused (exact in i128 and in a JavaScript number).
 2. **Nights** are whole days from check-in to check-out, rounded down: at least one, at most 3660.
-   Night *i* is the calendar date `check_in + i days`. HoloHomes dates are UTC midnights that name
+   Night *i* is the calendar date `check_in + i days`. HomesDemo dates are UTC midnights that name
    the property's calendar date, so no time zone or daylight-saving rule is applied; a stay across a
    clock change has the same nights as any other.
 3. **A night's rate** is the listing's custom price for that date if it has one; otherwise, on a
@@ -66,7 +66,7 @@ separate conductors.
 
 ## Cancellation and refund policy matrix
 
-The escrow script (`unyt/templates/holohomes_booking_escrow/execution_code.rhai`) decides every
+The escrow script (`unyt/templates/homesdemo_booking_escrow/execution_code.rhai`) decides every
 payout; the coordinator's estimate (`escrow_cancellation_estimate`) and the UI show the same numbers.
 Policies: Flexible (`flexible_v1`: free until 1 day before check-in, 50% late), Moderate
 (`moderate_v1`: 5 days, 50%), Strict (`strict_v1`: 7 days, 100%).

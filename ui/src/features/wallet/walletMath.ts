@@ -1,5 +1,5 @@
 import { DISPUTE_CATEGORY_LABELS } from '../../adapters/privateMessaging';
-import type { BookingView } from '../../adapters/HoloHomesAdapter';
+import type { BookingView } from '../../adapters/HomesDemoAdapter';
 import { lifecycleOf } from '../../lib/bookingLifecycle';
 import {
   microsToDecimalString,
@@ -135,16 +135,16 @@ export function describeEscrowState(
   const lc = lifecycleOf(booking);
   const ps = payment.state.payment_status;
   const currency = payment.terms.currency;
-  const closedOnHoloHomes = ps === 'Settled' || ps === 'Refunded' || ps === 'PartiallyRefunded';
+  const closedOnHomesDemo = ps === 'Settled' || ps === 'Refunded' || ps === 'PartiallyRefunded';
 
-  // Unyt has run the escrow to completion but HoloHomes has not recorded it yet (recovery's
+  // Unyt has run the escrow to completion but HomesDemo has not recorded it yet (recovery's
   // "Synchronising"). The money has left the lock: it is in the receivers' incoming payouts or
   // already in their ledgers, so counting it here as held or pending would count it twice.
-  if (record?.executed && !closedOnHoloHomes && parseMicros(record.stillLocked) === 0n && ps !== 'Unpaid' && ps !== 'PaymentFailed') {
+  if (record?.executed && !closedOnHomesDemo && parseMicros(record.stillLocked) === 0n && ps !== 'Unpaid' && ps !== 'PaymentFailed') {
     return {
       plainExplanation:
-        'The escrow service has already paid this booking out on Unyt; HoloHomes is catching up. Anything paid to you is listed under payouts to collect or in your balance.',
-      expectedNextAction: 'Nothing to do: HoloHomes records the settlement shortly',
+        'The escrow service has already paid this booking out on Unyt; HomesDemo is catching up. Anything paid to you is listed under payouts to collect or in your balance.',
+      expectedNextAction: 'Nothing to do: HomesDemo records the settlement shortly',
       bucket: 'settled_or_closed',
       isOutstanding: false,
       lockedAmount: '0',
@@ -403,7 +403,7 @@ function normalizeTimestampMs(rawTs: unknown): number | null {
 
 /**
  * Extracts collectible incoming RAVE payouts addressed to `agentKey`, linking each to its
- * matching HoloHomes booking by smart agreement hash when available.
+ * matching HomesDemo booking by smart agreement hash when available.
  */
 export function extractIncomingPayouts(params: {
   incomingRaves: UnytTransaction[];
@@ -694,13 +694,13 @@ function outcomeToTxMeta(
         direction: 'locked',
         status: 'disputed',
       };
-    // Booking agreements v2 (holohomes_booking_escrow_v2).
+    // Booking agreements v2 (homesdemo_booking_escrow_v2).
     case 'accommodation_settled':
       return role === 'host'
         ? {
             type: 'accommodation_payout',
             title: 'Accommodation payout released',
-            description: 'Accommodation paid out after the HoloHomes fee; the deposit stays locked for inspection.',
+            description: 'Accommodation paid out after the HomesDemo fee; the deposit stays locked for inspection.',
             amount: ex.paid_host,
             direction: 'in',
             status: 'completed',
@@ -847,7 +847,7 @@ export function mapBookingEventToTransaction(params: {
       listingHash: booking.request.listing_hash,
       listingTitle,
       referenceId: spendHash,
-      source: 'holohomes_escrow',
+      source: 'homesdemo_escrow',
     };
   }
 
@@ -871,7 +871,7 @@ export function mapBookingEventToTransaction(params: {
       listingHash: booking.request.listing_hash,
       listingTitle,
       referenceId: ex.unyt_rave,
-      source: 'holohomes_escrow',
+      source: 'homesdemo_escrow',
       breakdown: {
         host: ex.paid_host,
         guest: ex.paid_guest,
@@ -902,7 +902,7 @@ export function mapBookingEventToTransaction(params: {
       listingHash: booking.request.listing_hash,
       listingTitle,
       referenceId: eventHash,
-      source: 'holohomes_escrow',
+      source: 'homesdemo_escrow',
     };
   }
 
@@ -924,7 +924,7 @@ export function mapBookingEventToTransaction(params: {
       listingHash: booking.request.listing_hash,
       listingTitle,
       referenceId: eventHash,
-      source: 'holohomes_escrow',
+      source: 'homesdemo_escrow',
     };
   }
 
@@ -949,7 +949,7 @@ export function mapBookingEventToTransaction(params: {
       listingHash: booking.request.listing_hash,
       listingTitle,
       referenceId: eventHash,
-      source: 'holohomes_escrow',
+      source: 'homesdemo_escrow',
     };
   }
 
@@ -1141,7 +1141,7 @@ export function mapUnytHistoryToTransactions(
 export function deduplicateTransactions(items: WalletTransaction[]): WalletTransaction[] {
   const sourceRank: Record<WalletTransaction['source'], number> = {
     unyt_rave: 4,
-    holohomes_escrow: 3,
+    homesdemo_escrow: 3,
     unyt_incoming: 2,
     unyt_history: 1,
   };

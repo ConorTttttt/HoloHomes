@@ -1,5 +1,5 @@
 {
-  description = "HoloHomes - peer-to-peer rental booking hApp";
+  description = "HomesDemo - peer-to-peer rental booking hApp";
 
   inputs = {
     # Pin the versioned branch, not `main`: holonix `main` tracks the 0.8 dev line.
@@ -13,7 +13,7 @@
     flake-parts.follows = "holonix/flake-parts";
 
     # The canonical zome compiler (docs/REPRODUCIBLE_BUILDS.md). Holonix pins rustc 1.95.0 for
-    # building holochain itself; HoloHomes' wasm is built with rustc 1.99.0, the compiler every live
+    # building holochain itself; HomesDemo' wasm is built with rustc 1.99.0, the compiler every live
     # suite has run against. A separate input, so the conductor, hc and lair builds are unchanged.
     rust-overlay.url = "github:oxalica/rust-overlay";
     rust-overlay.inputs.nixpkgs.follows = "holonix/nixpkgs";

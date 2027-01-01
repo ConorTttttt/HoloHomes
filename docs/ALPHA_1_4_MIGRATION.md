@@ -1,7 +1,7 @@
-# HoloHomes Alpha 1.3 → Alpha 1.4 Migration & Compatibility
+# HomesDemo Alpha 1.3 → Alpha 1.4 Migration & Compatibility
 
 **Branch:** `integration/alpha-1.4`  
-**Experimental v2 Rentals DNA:** `uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`  
+**Experimental v2 Rentals DNA:** `uhC0kTZP8-TK_nLPD3bLYB3sUlWHwXGnGS8-pDMOLGC5ig86AnjP4` (before the HomesDemo rename: `uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`, a separate network)  
 **Alpha 1.3 Rentals DNA (preserved untouched):** see `release/dna-identity.json` on `integration/alpha-1.3` (`c2a49a8`)  
 **Shared Media DNA (unchanged):** `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`
 

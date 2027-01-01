@@ -55,18 +55,18 @@ test('resolveHolochainRuntime prefers bundled executable and rejects incompatibl
 test('resolveAppBundles verifies packaged hApp checksums and handles absent optional media', () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'hh-bundles-'));
   try {
-    const res = path.join(tmp, 'holohomes');
+    const res = path.join(tmp, 'homesdemo');
     mkdirSync(path.join(res, 'ui', 'dist'), { recursive: true });
     mkdirSync(path.join(res, 'bundles'), { recursive: true });
     writeFileSync(path.join(res, 'ui', 'dist', 'index.html'), '<html></html>');
     const happBytes = 'rentals-happ-payload';
-    writeFileSync(path.join(res, 'bundles', 'holo_airbnb.happ'), happBytes);
+    writeFileSync(path.join(res, 'bundles', 'homesdemo.happ'), happBytes);
     writeFileSync(
       path.join(res, 'bundles', 'rentals-dna-identity.json'),
       JSON.stringify({ dnaHash: 'uhC0k-rentals', dnaVersion: 'exp-1', experimental: true }),
     );
     writeFileSync(
-      path.join(res, 'bundles', 'holohomes-manifest.json'),
+      path.join(res, 'bundles', 'homesdemo-manifest.json'),
       JSON.stringify({ happ: { sha256: sha(happBytes) }, dna: { hash: 'uhC0k-rentals' } }),
     );
     writeFileSync(path.join(res, 'app-meta.json'), JSON.stringify({ version: '0.1.0-alpha.3' }));
@@ -78,7 +78,7 @@ test('resolveAppBundles verifies packaged hApp checksums and handles absent opti
     assert.equal(resolved.experimental, true);
 
     // Tampering with hApp causes verification failure.
-    writeFileSync(path.join(res, 'bundles', 'holo_airbnb.happ'), 'tampered');
+    writeFileSync(path.join(res, 'bundles', 'homesdemo.happ'), 'tampered');
     assert.throws(() => resolveAppBundles({ packagedResourcesDir: res }), /SHA-256 verification/i);
   } finally {
     rmSync(tmp, { recursive: true, force: true });

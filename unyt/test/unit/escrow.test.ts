@@ -135,7 +135,7 @@ test('verifyEscrowAgreement accepts the real agreement and names every tampering
 
   const anyExecutor = { ...good, executor_rules: { Any: null } } as SmartAgreementExt;
   assert.deepEqual(verifyEscrowAgreement(view, anyExecutor, TEMPLATE), ['agreement names another executor']);
-  assert.deepEqual(verifyEscrowAgreement(view, good, fake('uhCkk', 10)), ['agreement does not use the HoloHomes escrow template']);
+  assert.deepEqual(verifyEscrowAgreement(view, good, fake('uhCkk', 10)), ['agreement does not use the HomesDemo escrow template']);
 });
 
 function fixtureRave(outcome: string, allocations: [string, string][], locked?: string, unit = '1'): UnytTransaction {

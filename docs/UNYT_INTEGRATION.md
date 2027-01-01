@@ -1,9 +1,9 @@
-# HoloHomes × Unyt: booking payments through Smart Agreements
+# HomesDemo × Unyt: booking payments through Smart Agreements
 
-HoloHomes bookings can be paid in **HHT** (HoloHomes Test Credits) on a private **HoloHomes Test** Unyt
+HomesDemo bookings can be paid in **HHT** (HomesDemo Test Credits) on a private **HomesDemo Test** Unyt
 network. There is one HHT unit per listing currency (**HHT-GBP**, **HHT-EUR**, **HHT-USD**), and a booking is paid
 in the unit of its listing's currency. The guest's payment is held by a **Unyt Smart Agreement**. That agreement locks the money, then settles,
-refunds or holds it for a dispute, according to terms the host signed on HoloHomes.
+refunds or holds it for a dispute, according to terms the host signed on HomesDemo.
 
 > **Test network only.** HHT has no real monetary value. The escrow is run by a **trusted test
 > executor**, not by a trustless protocol. The cancellation policies are demo policies.
@@ -12,7 +12,7 @@ refunds or holds it for a dispute, according to terms the host signed on HoloHom
 
 | Claim | Status | Evidence |
 |---|---|---|
-| The released Unyt hApp runs, unmodified, next to HoloHomes on each participant's conductor. Each participant uses the same agent key in both. | **Verified live** | every test in `unyt/test/live` |
+| The released Unyt hApp runs, unmodified, next to HomesDemo on each participant's conductor. Each participant uses the same agent key in both. | **Verified live** | every test in `unyt/test/live` |
 | Guest, host and executor work on **independent conductors** (own process, storage, keystore, keys and apps) over a private network: quote, terms, payment, lock, settlement, receipts, refunds and reconciliation | **Verified live** | `13`, `14`; [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md) |
 | A participant offline, crashed or cut off recovers from its persisted data and converges; nothing runs twice and value is conserved | **Verified live** | `14` |
 | HHT-GBP, HHT-EUR and HHT-USD are real Unyt mutual-credit units, each with its own 1,000 credit limit per participant and zero fees | **Verified live** | `unyt/devnet/phase-a-smoke.ts`; `07` credit limits; reconciliation test |
@@ -21,8 +21,8 @@ refunds or holds it for a dispute, according to terms the host signed on HoloHom
 | The guest's 205 HHT leaves their ledger and is held in a Unyt `locked` balance, enforced by Unyt's RAVE validation and conservation rules | **Verified live** | `02` host-cancel test (guest at −205 while locked); the lock RAVE carries `locked: 205` |
 | Settlement, refunds, partial refunds, dispute awards and deposit returns are Unyt RAVEs that receivers collect into their ledgers | **Verified live** | tests `01`–`05` check exact ledger deltas |
 | Only the named executor can run the agreement. Only the guest can pay into it or signal for the guest. Only the host can signal for the host. | **Enforced by Unyt** | `04` unauthorised settlement |
-| Who may write terms and events; terms are immutable and match the listing's policy | **Enforced by HoloHomes validation** | `04`; Rust unit tests in the integrity zome |
-| The agreement's terms equal the host-signed HoloHomes terms | **Checked by clients and the executor, not by Unyt.** Unyt cannot read HoloHomes data. | `04` tamper test; `verifyEscrowAgreement` |
+| Who may write terms and events; terms are immutable and match the listing's policy | **Enforced by HomesDemo validation** | `04`; Rust unit tests in the integrity zome |
+| The agreement's terms equal the host-signed HomesDemo terms | **Checked by clients and the executor, not by Unyt.** Unyt cannot read HomesDemo data. | `04` tamper test; `verifyEscrowAgreement` |
 | When the agreement runs, and the award in a dispute | **Trusted executor** | see the trust model below |
 | Executor replacement or failover, migrating an open lock, production key management | **Not possible on the pinned Unyt release**: one `AuthorizedExecutor` per agreement, fixed at creation | [UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md) |
 | After a crash or outage, the executor records what already ran and runs only what is due, exactly once | **Verified live** | `09` TESTs 1–8, 15 |
@@ -38,26 +38,26 @@ Unit tests in `unyt/test/unit` use fixtures and say so. They are not evidence of
   each participant's conductor (devnet and suites 01-12: one conductor for every agent;
   suites 13-14 and network-node.ts: one conductor per participant)
   ┌───────────────────────────────────────────────────────────────────┐
-  │ HoloHomes hApp (rentals DNA)       Unyt hApp (alliance DNA, as released)
+  │ HomesDemo hApp (rentals DNA)       Unyt hApp (alliance DNA, as released)
   │  Listing, BookingRequest/Response   HHT-GBP/EUR/USD units, credit limits, fees
-  │  EscrowService  (executor's offer)  template holohomes_booking_escrow
+  │  EscrowService  (executor's offer)  template homesdemo_booking_escrow
   │  PaymentTerms   (host-signed)       one Smart Agreement per booking
   │  BookingEvent   (timeline)          parked spends/signals, RAVEs, ledgers
   └───────────────────────────────────────────────────────────────────┘
-     same agent key in both cells: a HoloHomes host *is* the Unyt receiver
+     same agent key in both cells: a HomesDemo host *is* the Unyt receiver
 ```
 
 There is no server, database, custodial wallet or blockchain. Each participant signs their own actions on their own
-chain. The executor is an ordinary agent; the devnet calls it `holohomes-ops`.
+chain. The executor is an ordinary agent; the devnet calls it `homesdemo-ops`.
 
 **Why a separate hApp instead of a bridge DNA:**
-- Unyt's DNA is used exactly as released, so HoloHomes inherits its validation unchanged.
-- HoloHomes refers to Unyt objects by hash (`unyt_agreement`, `unyt_rave`).
+- Unyt's DNA is used exactly as released, so HomesDemo inherits its validation unchanged.
+- HomesDemo refers to Unyt objects by hash (`unyt_agreement`, `unyt_rave`).
 
 The cost is that neither DNA's validation can read the other. The checks that span both are done by clients and
 the executor (see below).
 
-### HoloHomes data model (`dnas/rentals/zomes/integrity/rentals/src/payment.rs`)
+### HomesDemo data model (`dnas/rentals/zomes/integrity/rentals/src/payment.rs`)
 
 | Entry | Author | Purpose |
 |---|---|---|
@@ -110,7 +110,7 @@ The test network is set up by its progenitor (`unyt/lib/network.ts`):
 - a credit-limit agreement with a fixed 1,000 limit in each unit;
 - a fee agreement with no unit fees, so payments carry no fees.
 
-The escrow is one template, `unyt/templates/holohomes_booking_escrow` (Rhai). Its README has the full behaviour
+The escrow is one template, `unyt/templates/homesdemo_booking_escrow` (Rhai). Its README has the full behaviour
 table. The spec's four logical agreements (Booking, Settlement, Refund and Dispute v1) are execution paths of this
 one stateful agreement. With one lock per booking, nothing ever needs moving between agreements.
 
@@ -152,7 +152,7 @@ side of that lifecycle.
 Cancellation, disputes and failures:
 - **Before payment.** The ordinary `cancel_booking` works, the dates are released and no money moves.
 - **After payment.** `cancel_booking` is refused, and the cancellation goes through the escrow so the policy applies.
-  `sendEscrowSignal(…, 'cancel')` first parks the signal in the agreement. It then mirrors it on HoloHomes with
+  `sendEscrowSignal(…, 'cancel')` first parks the signal in the agreement. It then mirrors it on HomesDemo with
   `record_escrow_cancellation`, which is idempotent and can be re-sent by the cancelling party. From then until
   the executor's outcome is recorded, the booking is **Cancellation pending**: the money is still locked, the
   dates are still held, and nothing is shown as refunded. The executor applies the policy:
@@ -168,7 +168,7 @@ Cancellation, disputes and failures:
 
 ### Demo cancellation policies
 
-| HoloHomes policy | Escrow policy | Free cancellation until | Late guest cancellation |
+| HomesDemo policy | Escrow policy | Free cancellation until | Late guest cancellation |
 |---|---|---|---|
 | Flexible | `flexible_v1` | 1 day before check-in | host keeps 50% of the nights |
 | Moderate | `moderate_v1` | 5 days before | host keeps 50% |
@@ -181,13 +181,13 @@ refunds. The full matrix is in [PRICING.md](PRICING.md#cancellation-and-refund-p
 
 ## Trust model: the executor
 
-The executor is the HoloHomes test service, named in the `EscrowService` and in every agreement's
+The executor is the HomesDemo test service, named in the `EscrowService` and in every agreement's
 `AuthorizedExecutor`.
 
 **It can:**
 - decide when an agreement runs, which means it could delay or withhold a run;
 - choose the award in a dispute, within the script's bounds;
-- record outcomes on HoloHomes.
+- record outcomes on HomesDemo.
 
 **It cannot:**
 - run the escrow in a way the script refuses;
@@ -195,7 +195,7 @@ The executor is the HoloHomes test service, named in the `EscrowService` and in 
   terms allow;
 - move the guest's money before the guest parks it;
 - forge the guest's or host's signals;
-- record a HoloHomes outcome that doesn't match a RAVE without clients noticing. `escrowHistory` re-reads every RAVE
+- record a HomesDemo outcome that doesn't match a RAVE without clients noticing. `escrowHistory` re-reads every RAVE
   of the agreement from Unyt and checks it against the terms, and the UI flags mismatches.
 
 **If it disappears:**
@@ -217,7 +217,7 @@ The executor keeps no state of its own. Each pass does five things for each book
 1. finds the agreement, including one whose guest never recorded `PaymentAuthorised` (a payment parked to it on Unyt);
 2. verifies the agreement;
 3. **reconciles first**: it reads the agreement's RAVEs from Unyt (`get_raves_for_smart_agreement`), verifies each
-   against the terms and its author, and records any `EscrowExecuted` that HoloHomes lacks. One event per RAVE;
+   against the terms and its author, and records any `EscrowExecuted` that HomesDemo lacks. One event per RAVE;
 4. runs the agreement unless it is closed with nothing parked; a run with nothing to do is refused by the script;
 5. reconciles again.
 
@@ -229,7 +229,7 @@ While the executor is offline, bookings stay in their pending state (payment pro
 settlement pending, dispute open). After two minutes the UI adds that the executor may be offline and nothing has
 moved yet. See [BOOKING_LIFECYCLE.md](BOOKING_LIFECYCLE.md#executor-outage).
 The live reconciliation test checks the following:
-- HoloHomes events ≡ Unyt RAVEs for every booking;
+- HomesDemo events ≡ Unyt RAVEs for every booking;
 - each RAVE matches its terms;
 - host and fee-receiver ledgers equal what the RAVEs paid them;
 - guest + host + fee receiver + open locks = 0, because mutual credit is zero-sum.
@@ -244,10 +244,10 @@ The live reconciliation test checks the following:
 What it does:
 - The devnet names a dedicated `price-oracle` agent as the network's `pricing_oracle` in the Unyt global definition.
 - `unyt/lib/price-oracle.ts` fetches `holotoken` in USD, GBP and EUR from CoinGecko's free `simple/price` endpoint
-  every 5 minutes (`HOLOHOMES_ORACLE_INTERVAL_MS`), refuses stale (> 1 h), future-dated or implausible quotes, and
+  every 5 minutes (`HOMESDEMO_ORACLE_INTERVAL_MS`), refuses stale (> 1 h), future-dated or implausible quotes, and
   publishes them with Unyt's own `create_conversion_table`. A failed fetch keeps the previous sheet.
 - Sheet layout: `reference_unit` USD, `forex_rates` GBP/EUR, an empty `data` map (HHT has no market price), and the
-  HOT prices in `additional_data` as JSON tagged `holohomes-demo-price/v1`, `asset: "HOT (stand-in for HoloFuel)"`.
+  HOT prices in `additional_data` as JSON tagged `homesdemo-demo-price/v1`, `asset: "HOT (stand-in for HoloFuel)"`.
 - When the host accepts, the client reads the latest sheet and passes the price in the listing's currency. The zome
   stores it in the immutable `PaymentTerms.price_reference`: sheet hash, source, asset, currency, unit price,
   `total_equivalent` (= total ÷ unit price, 6 dp) and `priced_at`. Integrity validation recomputes the conversion
@@ -265,7 +265,7 @@ second source (needs a key) and compared against CoinGecko before publishing.
 
 Release upgrade checklist:
 1. Replace `fetchHotPrices` with an actual HoloFuel price source; change `DEMO_ASSET`, `DEMO_SOURCE` and the
-   `holohomes-demo-price/v1` kind (the zome stores source and asset, so old and new terms stay distinguishable).
+   `homesdemo-demo-price/v1` kind (the zome stores source and asset, so old and new terms stay distinguishable).
 2. Run the oracle as a properly managed key, or use Holo's pricing oracle agent in the global definition.
 3. Remove the "Demo pricing" labels in `ui/src/unyt/EscrowPanel.tsx` and `DevEscrowPanel.tsx`.
 4. Decide whether the agreement should enforce the price (e.g. a `Query` input on the sheet) rather than show it.
@@ -275,7 +275,7 @@ Release upgrade checklist:
 Requirements:
 - Holochain **0.7.1**, `kitsune2-bootstrap-srv`, Node ≥ 22, and Rust with the wasm32 target.
 - The released Unyt DNA is built with hdk 0.7.1 and fails to `init` on a 0.7.0 conductor ("missing field `access`").
-  The reverse is also true. For that reason HoloHomes now builds with hdk 0.7.1 / hdi 0.8.1, its lockfile pinned to
+  The reverse is also true. For that reason HomesDemo now builds with hdk 0.7.1 / hdi 0.8.1, its lockfile pinned to
   the same Holochain sub-crate versions as Unyt's.
 - `nix develop` provides holochain, hc and lair 0.7.1 (`flake.nix` pins Holonix's conductor to the 0.7.1 tag).
   Outside Nix: `cargo install holochain --version =0.7.1 --locked --root <dir>`, then set `HOLOCHAIN_BIN` to it.
@@ -284,22 +284,22 @@ Requirements:
 ```bash
 npm ci
 npm run fetch -w unyt          # unyt.happ v1.0.0-dev.1 (sha256-checked), smart_agreement_library @ b1b5b60
-npm run build:happ             # HoloHomes wasm + workdir/holo_airbnb.happ
+npm run build:happ             # HomesDemo wasm + workdir/homesdemo.happ
 
 npm run test -w unyt           # unit tests (fixtures only)
 npm run test:live -w unyt      # 21 live tests on real Unyt, ~10 min (set HC_TMP to a roomy disk)
 npm run smoke -w unyt          # network, one payment, the library's lockbox agreement
 
-npm run devnet -w unyt         # local HoloHomes Test network + executor (Ctrl-C to stop)
+npm run devnet -w unyt         # local HomesDemo Test network + executor (Ctrl-C to stop)
 npm run dev -w ui              # then open, in separate windows:
 #   http://localhost:5173/?devnet=host           Hosting → Requests → "Accept with HHT escrow"
 #   http://localhost:5173/?devnet=guest          Trips → booking → "Pay 205 HHT-GBP", "Check out"
-#   http://localhost:5173/?devnet=holohomes-ops  DEV panel: run executor, resolve disputes
+#   http://localhost:5173/?devnet=homesdemo-ops  DEV panel: run executor, resolve disputes
 ```
 
 The devnet seeds two listings, both Flexible:
-- "Example HoloHomes Cottage" at £50/night, paid in HHT-GBP;
-- "Example HoloHomes Apartment (EUR)" at €60/night, paid in HHT-EUR.
+- "Example HomesDemo Cottage" at £50/night, paid in HHT-GBP;
+- "Example HomesDemo Apartment (EUR)" at €60/night, paid in HHT-EUR.
 - To show an executor outage, start the devnet with `npm run devnet -w unyt -- --no-executor`, then start and stop
   `npm run executor -w unyt` separately.
 - To resolve a dispute from the command line, run
@@ -342,7 +342,7 @@ Dev-only safeguards:
   the executor, and migrating an open lock are **not possible on `unyt-sandbox v1.0.0-dev.1`**. The capability matrix
   verifies this, and lists the upstream Unyt changes that would allow them. Reconciliation, verification and receipt
   recovery are implemented ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md)).
-- **Cross-DNA validation is impossible.** HoloHomes validation cannot check Unyt, and vice versa. The terms ↔
+- **Cross-DNA validation is impossible.** HomesDemo validation cannot check Unyt, and vice versa. The terms ↔
   agreement link is checked by clients and the executor (`verifyEscrowAgreement`, `verifyExecution`).
 - **Eventual consistency.** Status lags the network by seconds (1–3 s typical between independent conductors,
   measured in `13`/`14`). Actions that need the other party's view to have

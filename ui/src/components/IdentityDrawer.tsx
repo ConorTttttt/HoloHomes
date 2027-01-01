@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { shortKey } from './Header';
-import type { AgentPubKey, IdentityLink } from '../adapters/HoloHomesAdapter';
+import type { AgentPubKey, IdentityLink } from '../adapters/HomesDemoAdapter';
 
 type IdentityDrawerProps = {
   open: boolean;
@@ -204,7 +204,7 @@ export function IdentityDrawer({
               </li>
               <li className="flex items-start gap-2">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1F6E4A]" aria-hidden="true" />
-                <span>You stay in control — disconnect anytime without sharing personal documents with HoloHomes.</span>
+                <span>You stay in control — disconnect anytime without sharing personal documents with HomesDemo.</span>
               </li>
             </ul>
           </section>

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * One-command development demonstration workflow for HoloHomes + live Unyt escrow wallet:
+ * One-command development demonstration workflow for HomesDemo + live Unyt escrow wallet:
  *   1. Resolves a compatible Holochain (>= 0.7.1) conductor binary without modifying globals.
  *   2. Picks free ports (defaulting to 47201/47202/5173 when available).
- *   3. Starts the Unyt + HoloHomes devnet (with executor and price oracle unless flags omit them).
+ *   3. Starts the Unyt + HomesDemo devnet (with executor and price oracle unless flags omit them).
  *   4. Starts the Vite React frontend.
  *   5. Prints ready session URLs for Guest, Host, and Executor, plus test agent keys.
  *   6. Handles startup failures and cleans up child processes on SIGINT/SIGTERM.
@@ -17,11 +17,11 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEVNET_JSON = path.join(
-  process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(REPO_ROOT, 'unyt', '.devnet'),
+  process.env.HOMESDEMO_DEVNET_DIR ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR) : path.join(REPO_ROOT, 'unyt', '.devnet'),
   'devnet.json',
 );
-// The devnet runs HH_HAPP when set (e.g. dist/holo_airbnb.happ from npm run build:canonical).
-const HOLOHOMES_HAPP = process.env.HH_HAPP ? path.resolve(process.env.HH_HAPP) : path.join(REPO_ROOT, 'workdir', 'holo_airbnb.happ');
+// The devnet runs HH_HAPP when set (e.g. dist/homesdemo.happ from npm run build:canonical).
+const HOMESDEMO_HAPP = process.env.HH_HAPP ? path.resolve(process.env.HH_HAPP) : path.join(REPO_ROOT, 'workdir', 'homesdemo.happ');
 const UNYT_HAPP = path.join(REPO_ROOT, 'unyt', 'vendor', 'unyt.happ');
 
 function checkNodeVersion() {
@@ -110,8 +110,8 @@ async function waitForHttpReady(url, child, timeoutMs = 30_000) {
 
 checkNodeVersion();
 
-if (!existsSync(HOLOHOMES_HAPP)) {
-  console.error(`[demo] Missing ${HOLOHOMES_HAPP}. Run: npm run build:happ`);
+if (!existsSync(HOMESDEMO_HAPP)) {
+  console.error(`[demo] Missing ${HOMESDEMO_HAPP}. Run: npm run build:happ`);
   process.exit(1);
 }
 if (!existsSync(UNYT_HAPP)) {
@@ -121,8 +121,8 @@ if (!existsSync(UNYT_HAPP)) {
 
 const holochainBin = resolveHolochainBin();
 const holochainVer = execFileSync(holochainBin, ['--version'], { encoding: 'utf8' }).trim();
-const adminPort = await pickPort(process.env.HOLOHOMES_DEVNET_ADMIN_PORT, 47201);
-const appPort = await pickPort(process.env.HOLOHOMES_DEVNET_APP_PORT, 47202);
+const adminPort = await pickPort(process.env.HOMESDEMO_DEVNET_ADMIN_PORT, 47201);
+const appPort = await pickPort(process.env.HOMESDEMO_DEVNET_APP_PORT, 47202);
 const uiPort = await pickPort(process.env.UI_PORT, 5173);
 
 const passthroughFlags = process.argv.slice(2).filter(a => a === '--no-executor' || a === '--no-oracle');
@@ -173,8 +173,8 @@ try {
     env: {
       ...process.env,
       HOLOCHAIN_BIN: holochainBin,
-      HOLOHOMES_DEVNET_ADMIN_PORT: String(adminPort),
-      HOLOHOMES_DEVNET_APP_PORT: String(appPort),
+      HOMESDEMO_DEVNET_ADMIN_PORT: String(adminPort),
+      HOMESDEMO_DEVNET_APP_PORT: String(appPort),
     },
   });
   children.push(devnetProc);
@@ -208,20 +208,20 @@ try {
   await waitForHttpReady(baseUrl, uiProc);
 
   console.log('\n============================================================');
-  console.log('HoloHomes + Live Unyt Devnet Demo Ready');
+  console.log('HomesDemo + Live Unyt Devnet Demo Ready');
   console.log('============================================================');
   console.log('WARNING: Local devnet only. HHT test credits have no real monetary value.');
   console.log('         Open Guest, Host, and Executor in separate browser profiles/contexts:\n');
   console.log(`  Guest   : ${baseUrl}/?devnet=guest`);
   console.log(`  Host    : ${baseUrl}/?devnet=host`);
-  console.log(`  Executor: ${baseUrl}/?devnet=holohomes-ops\n`);
+  console.log(`  Executor: ${baseUrl}/?devnet=homesdemo-ops\n`);
   console.log('Test identities (1,000 credit limit in HHT-GBP, HHT-EUR, HHT-USD):');
   console.log(`  guest         : ${devnet.agents.guest.pubKey}`);
   console.log(`  host          : ${devnet.agents.host.pubKey}`);
-  console.log(`  holohomes-ops : ${devnet.agents['holohomes-ops'].pubKey}`);
+  console.log(`  homesdemo-ops : ${devnet.agents['homesdemo-ops'].pubKey}`);
   console.log('\nSeeded listings (search "London" + expand to 500 km):');
-  console.log('  - Example HoloHomes Cottage (£50/night, HHT-GBP)');
-  console.log('  - Example HoloHomes Apartment (EUR) (€60/night, HHT-EUR)');
+  console.log('  - Example HomesDemo Cottage (£50/night, HHT-GBP)');
+  console.log('  - Example HomesDemo Apartment (EUR) (€60/night, HHT-EUR)');
   console.log('\nPress Ctrl+C to stop all services cleanly.');
   console.log('============================================================\n');
 

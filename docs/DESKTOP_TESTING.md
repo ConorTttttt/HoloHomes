@@ -1,6 +1,6 @@
-# HoloHomes Desktop Testing & Verification Report (Alpha 1.3)
+# HomesDemo Desktop Testing & Verification Report (Alpha 1.3)
 
-All tests below ran on branch `feat/desktop-application` (`/mnt/holochain/hh-work/holohomes-desktop`, based on `origin/integration/alpha-1.2` `ddf5ec7`) against the actual packaged Linux x86_64 `.deb` executable extracted to `/mnt/holochain/hh-tmp/clean-desktop-verify/root`.
+All tests below ran on branch `feat/desktop-application` (`/mnt/holochain/hh-work/homesdemo-desktop`, based on `origin/integration/alpha-1.2` `ddf5ec7`) against the actual packaged Linux x86_64 `.deb` executable extracted to `/mnt/holochain/hh-tmp/clean-desktop-verify/root`.
 
 > **Scope & honesty note.** Testing was performed on one Linux x86_64 host over loopback networking using HHT test credits and a trusted test executor. Windows, macOS, physical multi-machine WAN networks, and AppImage remain untested/unbuilt.
 
@@ -35,10 +35,10 @@ Executed against the `.deb` extracted via `dpkg-deb -x` with:
 | `gnome_libsecret` automatic provisioning (with `XDG_CURRENT_DESKTOP`) | **PASS** | Saved encrypted `credentials/keystore-passphrase.enc`; `backendLabel: "GNOME Keyring (Secret Service / libsecret)"` |
 | First-run Unyt download & SHA-256 verification | **PASS** | Streamed `5,279,232` bytes into XDG `bundles/unyt/v1.0.0-dev.1/unyt.happ`; checksum matched |
 | Zero demo listings on empty placeholder | **PASS** | No mock seed listings rendered before joining a community |
-| Diagnostics privacy redaction | **PASS** | Schema `holohomes-desktop-diagnostics/1`, 7 redacted categories, zero clean `HOME` path leak |
-| Clean shutdown & lock release (Launch 1) | **PASS** | 559 ms, `holohomes-desktop.lock` removed |
+| Diagnostics privacy redaction | **PASS** | Schema `homesdemo-desktop-diagnostics/1`, 7 redacted categories, zero clean `HOME` path leak |
+| Clean shutdown & lock release (Launch 1) | **PASS** | 559 ms, `homesdemo-desktop.lock` removed |
 | Returning launch reuses cached `unyt.happ` | **PASS** | 718 ms; HTTP mirror hit count stayed **`1`** (no re-download) |
-| Clean shutdown & lock release (Launch 2) | **PASS** | 118 ms, `holohomes-desktop.lock` removed |
+| Clean shutdown & lock release (Launch 2) | **PASS** | 118 ms, `homesdemo-desktop.lock` removed |
 
 ---
 
@@ -98,7 +98,7 @@ Two independent isolated profiles (`desktop-host`, `desktop-guest`) launched fro
 - [06-explore-and-distributed-gallery.png](screenshots/desktop/06-explore-and-distributed-gallery.png) — Guest Explore view with distributed property photos
 - [07-travel-wallet-and-settlement.png](screenshots/desktop/07-travel-wallet-and-settlement.png) — Connected Travel Wallet, all green status pills, settled `-155 HHT-GBP` balance
 - [08-desktop-settings-storage-diagnostics.png](screenshots/desktop/08-desktop-settings-storage-diagnostics.png) — Desktop Settings showing `GNOME Keyring (Secret Service / libsecret)`, storage breakdown, cache clear & privacy-redacted export
-- [09-about-holohomes.png](screenshots/desktop/09-about-holohomes.png) — About HoloHomes modal with shell, runtime & Unyt licence info
+- [09-about-homesdemo.png](screenshots/desktop/09-about-homesdemo.png) — About HomesDemo modal with shell, runtime & Unyt licence info
 
 ---
 

@@ -1,8 +1,8 @@
 //! The canonical booking lifecycle across agents, on real conductors.
 //!
-//! The escrow executor here is a fourth agent that records its outcomes on HoloHomes, exactly
+//! The escrow executor here is a fourth agent that records its outcomes on HomesDemo, exactly
 //! as the real executor does after running the Unyt agreement. No Unyt network runs in these
-//! tests: they check what HoloHomes derives from the signed records (the Unyt side is covered
+//! tests: they check what HomesDemo derives from the signed records (the Unyt side is covered
 //! by `unyt/test/live`). Dates in the past give deterministic deadlines without a fake clock.
 
 use std::collections::BTreeMap;
@@ -242,7 +242,7 @@ fn ts_in(secs: i64) -> Timestamp {
 }
 
 /// Scenario A (successful escrow booking), J (a fresh client reconstructs the state) and
-/// G's HoloHomes half (an executor that has not run yet never reads as confirmed or settled).
+/// G's HomesDemo half (an executor that has not run yet never reads as confirmed or settled).
 #[cfg(feature = "legacy-alpha-1-3-tests")]
 #[tokio::test(flavor = "multi_thread")]
 async fn escrow_booking_from_request_to_settlement_and_review() {

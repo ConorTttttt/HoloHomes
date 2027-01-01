@@ -1,6 +1,6 @@
 # Multi-conductor testing
 
-Live suites `13` and `14` run HoloHomes and Unyt with the guest, host and escrow executor on
+Live suites `13` and `14` run HomesDemo and Unyt with the guest, host and escrow executor on
 **independent conductors**: separate processes, persistent storage, keystores, agent keys and app
 installations. They test what live suites `01`–`12` cannot: on those every agent shares one
 conductor, so a participant can read another's data immediately from shared local storage. Here
@@ -15,8 +15,8 @@ How a test network is put together, on one machine or several, is in
 |---|---|---|
 | Process | `holochain` conductor process; the executor loop is a separate `node` process | — |
 | Storage | data directory (`<root>/<node>/data`), restarted from disk in the restart tests | — |
-| Identity | in-process lair keystore and agent key; the same key is the participant's HoloHomes and Unyt identity | — |
-| Apps | `unyt-<name>` and `holohomes-<name>`, installed on its own conductor only | the packed hApps and their network seed |
+| Identity | in-process lair keystore and agent key; the same key is the participant's HomesDemo and Unyt identity | — |
+| Apps | `unyt-<name>` and `homesdemo-<name>`, installed on its own conductor only | the packed hApps and their network seed |
 | Network | its own peer store and DHT share | one private `kitsune2-bootstrap-srv` (bootstrap and relay) |
 
 The test process holds one websocket client per participant, as each participant's UI would, and
@@ -56,7 +56,7 @@ period, and that is not exercised here.
 | Stop and restart a conductor | SIGTERM, then the same command | A participant closing the app or going offline | Everything committed |
 | Crash a conductor | SIGKILL | A crash or power loss | Everything committed (Holochain's databases are transactional) |
 | Freeze a conductor | SIGSTOP, then SIGCONT | A temporary disconnection: peers' requests to it time out; it resumes with its stale view and must catch up | Everything, including in-memory state |
-| Stop the executor process | SIGTERM or SIGKILL of `executor.ts` | Executor service down or crashed between Unyt and HoloHomes writes | Its conductor's data; the loop keeps no state |
+| Stop the executor process | SIGTERM or SIGKILL of `executor.ts` | Executor service down or crashed between Unyt and HomesDemo writes | Its conductor's data; the loop keeps no state |
 | Freeze the bootstrap server | SIGSTOP | Discovery and relay outage | Peers' existing connections |
 
 **Limit:** a frozen conductor is a peer that has dropped off the network, not one that is still
@@ -89,11 +89,11 @@ gossip.
 No money was lost, duplicated or released early in either configuration. The executor simply acted
 later: an executor restart delays locks, settlements and refunds until its peers find it again.
 
-HoloHomes test networks (`lib/conductor.ts`, also used by `net:operator` and `net:join`) therefore
+HomesDemo test networks (`lib/conductor.ts`, also used by `net:operator` and `net:join`) therefore
 cap the poll interval (`coreBootstrap.backoffMaxMs`): at 30 s in Alpha 1, at 10 s since Alpha 1.1,
 together with a 20 s republish interval and a 15 s agent-info refresh
 ([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md) explains each and its measurements).
-`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=default` (or `300000`) restores the Holochain default. Suite 14 bounds every wait
+`HOMESDEMO_BOOTSTRAP_POLL_MAX_MS=default` (or `300000`) restores the Holochain default. Suite 14 bounds every wait
 that needs a restarted conductor by the configured interval plus 5 minutes, so that it can also run
 under the default. In Alpha 1 the complete suite passed only with the 30 s cap. Run 2 ran it under the
 default with the earlier, shorter bounds, and it failed in INT 3 and INT 4 for that reason.
@@ -121,12 +121,12 @@ systemd-run --user --scope -p MemoryMax=6G -p MemorySwapMax=0 \
 | `HC_TMP` | Where each run's conductors keep their data (a few hundred MB per run); kept after the run for inspection |
 | `HH_NET_REPORT_DIR` | Also write `network-<suite>.json` here: every propagation measurement, the topology's own timings, and each process's peak memory |
 | `MALLOC_ARENA_MAX` | Defaults to `2` for the harness's conductors; see Memory |
-| `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS` | Longest interval between a conductor's bootstrap polls (default 10000; `default` = Holochain's 300000); see Restarts |
-| `HOLOHOMES_REQUEST_TIMEOUT_S` | `network.request_timeout_s` (default: Holochain's 60; see NETWORK_RELIABILITY.md for why it is not lowered) |
-| `HOLOHOMES_MIN_PUBLISH_INTERVAL_MS` | `tuning_params.min_publish_interval` (default 20000; Holochain's is 300000) |
-| `HOLOHOMES_AGENT_INFO_REFRESH_MS` | Agent-info re-sign interval via `coreSpace` (default 15000; Holochain re-signs about every 15 minutes) |
-| `HOLOHOMES_GOSSIP_INITIATE_MS`, `HOLOHOMES_GOSSIP_JITTER_MS` | kitsune2 gossip initiation (unset: Holochain's 120 s + 10 s); the same on every node |
-| `HOLOHOMES_ZERO_ARC_NODES` | Comma-separated node names that run with arc 0 |
+| `HOMESDEMO_BOOTSTRAP_POLL_MAX_MS` | Longest interval between a conductor's bootstrap polls (default 10000; `default` = Holochain's 300000); see Restarts |
+| `HOMESDEMO_REQUEST_TIMEOUT_S` | `network.request_timeout_s` (default: Holochain's 60; see NETWORK_RELIABILITY.md for why it is not lowered) |
+| `HOMESDEMO_MIN_PUBLISH_INTERVAL_MS` | `tuning_params.min_publish_interval` (default 20000; Holochain's is 300000) |
+| `HOMESDEMO_AGENT_INFO_REFRESH_MS` | Agent-info re-sign interval via `coreSpace` (default 15000; Holochain re-signs about every 15 minutes) |
+| `HOMESDEMO_GOSSIP_INITIATE_MS`, `HOMESDEMO_GOSSIP_JITTER_MS` | kitsune2 gossip initiation (unset: Holochain's 120 s + 10 s); the same on every node |
+| `HOMESDEMO_ZERO_ARC_NODES` | Comma-separated node names that run with arc 0 |
 
 Each run's directory holds every conductor's `conductor.log`, the bootstrap server's log and
 `network-report.json`. CI runs both suites in the `network-unyt` job (scheduled, or by hand with
@@ -160,7 +160,7 @@ the `network` input) and uploads the reports and logs.
 | Guest offline during acceptance (both kinds) | INT 1 |
 | Host offline after accepting | INT 2 |
 | Executor (conductor and process) offline before the lock | INT 3 |
-| Executor crash during settlement, after Unyt ran it and before HoloHomes recorded it | INT 4 |
+| Executor crash during settlement, after Unyt ran it and before HomesDemo recorded it | INT 4 |
 | Guest offline while the executor refunds its cancellation | INT 5 |
 | Delayed propagation (guest frozen while the host accepts) | INT 6 |
 | Temporary disconnection (host frozen while the guest pays and the executor locks); bootstrap server down | INT 7 |
@@ -232,8 +232,8 @@ its teardown failed writing the report (defect 22, fixed). Every time below is f
 | INT 1, guest offline during acceptance | Both requests reached the host (0.2 s without escrow, 2.6 s with escrow). Both were accepted while the guest's conductor was stopped, and the escrow terms reached the executor in 3.0 s. The guest came back in 2.7 s. It then read the no-escrow acceptance in 1.6 s and the escrow acceptance (`AwaitingPayment`) in 1.6 s. States the guest saw: `Requested` → `AcceptedNoEscrow` without escrow, `AwaitingPayment` only with escrow. |
 | INT 2, host offline after accepting | The host accepted and stopped at once. For 90 s the guest saw the request as undecided (`Requested`) and nothing else. The acceptance reached the guest 6.2 s after the host's conductor came back. The guest paid, recorded on the first attempt, and read `Confirmed` 5.8 s later. The host read `Confirmed` in 0.08 s. Its Unyt cell had the verified lock after 60 s. |
 | INT 3, executor offline before the lock | The executor's process and conductor were stopped. The guest authorised payment, and the authorisation reached the host in 0.1 s. Guest and host both read `AuthorisationPending`, never `Confirmed`. The executor's conductor answered again 3.0 s after restarting, and its process restarted too. Guest and host read `Confirmed` 68 s later. The verified history has one lock. |
-| INT 4, executor crash mid-settlement | The checkout reached the executor, which ran the settlement on Unyt in 0.17 s. The executor was then killed (SIGKILL) before HoloHomes recorded it. After restarting, the executor recorded the settlement 64.9 s later without running it again: the log shows no second execution. Guest and host read `Completed` at 65 s. Host, guest and executor each collected their payout once, and the balance changes match the verified record. |
-| INT 5, guest offline during a refund | The guest cancelled and stopped. The cancellation reached the executor on Unyt in 1.3 s, and on HoloHomes in 0.7 s. The executor refunded, and the host read `Cancelled` in 1.5 s. On returning, the guest read the refunded cancellation in 1.5 s. It collected the refund once, 60 s later (the refund had to reach its own Unyt cell). The dates were released on every conductor. |
+| INT 4, executor crash mid-settlement | The checkout reached the executor, which ran the settlement on Unyt in 0.17 s. The executor was then killed (SIGKILL) before HomesDemo recorded it. After restarting, the executor recorded the settlement 64.9 s later without running it again: the log shows no second execution. Guest and host read `Completed` at 65 s. Host, guest and executor each collected their payout once, and the balance changes match the verified record. |
+| INT 5, guest offline during a refund | The guest cancelled and stopped. The cancellation reached the executor on Unyt in 1.3 s, and on HomesDemo in 0.7 s. The executor refunded, and the host read `Cancelled` in 1.5 s. On returning, the guest read the refunded cancellation in 1.5 s. It collected the refund once, 60 s later (the refund had to reach its own Unyt cell). The dates were released on every conductor. |
 | INT 6, delayed propagation | The guest's conductor was frozen (SIGSTOP) while the host accepted with escrow, and the terms reached the executor in 2.2 s. On resuming, the guest read `AwaitingPayment` in 0.24 s. It never saw a free booking. |
 | INT 7, temporary disconnection | The host's conductor was frozen for 12.8 s while the guest paid and the executor locked: the guest read `Confirmed` in 12.4 s. The host read `Confirmed` 3.3 s after it was thawed, and had the verified lock. With the bootstrap server frozen, a new listing still reached the guest in 3.6 s over existing connections. |
 | INT 8, everything restarted | Executor, host and guest were stopped, then started on their persisted data. Their cells answered after 68 s, 68 s and 2.6 s. The first full read of every booking and ledger was identical to the snapshot taken before the stop (1.5 s). The executor's startup pass reported `{"idle":2,"skipped_closed":2}`: nothing to redo. |

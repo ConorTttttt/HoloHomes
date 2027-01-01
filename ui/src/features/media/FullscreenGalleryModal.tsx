@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-react';
-import type { HoloHomesAdapter, ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { HomesDemoAdapter, ListingPhoto } from '../../adapters/HomesDemoAdapter';
 import { PhotoImg } from '../../components/PhotoImg';
 import type { PhotoCategory } from './types';
 
@@ -9,7 +9,7 @@ type FullscreenGalleryModalProps = {
   photos: readonly ListingPhoto[];
   initialIndex: number;
   listingTitle: string;
-  adapter?: HoloHomesAdapter;
+  adapter?: HomesDemoAdapter;
   onClose: () => void;
 };
 

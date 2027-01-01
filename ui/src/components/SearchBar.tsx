@@ -32,7 +32,7 @@ import {
   type FlexDaysOption,
   type FlexLengthOption,
 } from '../lib/pricing';
-import type { GeoPoint } from '../adapters/HoloHomesAdapter';
+import type { GeoPoint } from '../adapters/HomesDemoAdapter';
 
 const QUICK_DESTINATIONS: Place[] = [
   { label: 'Lisbon, Portugal', lat: 38.7075, lng: -9.1364 },

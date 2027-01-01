@@ -1,4 +1,4 @@
-import type { ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { ListingPhoto } from '../../adapters/HomesDemoAdapter';
 
 const SAMPLE_ASSET_PREFIX = '/src/assets/images/';
 

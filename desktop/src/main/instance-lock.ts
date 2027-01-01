@@ -47,7 +47,7 @@ function readExistingLock(lockFile: string): InstanceLockPayload | null {
 }
 
 /**
- * Acquires an atomic exclusive lockfile for a participant profile directory so two HoloHomes
+ * Acquires an atomic exclusive lockfile for a participant profile directory so two HomesDemo
  * desktop instances never open the same Holochain conductor databases concurrently.
  * Automatically reclaims stale locks whose owning PID is no longer alive on this host.
  */
@@ -98,7 +98,7 @@ export function acquireInstanceLock(
       const existing = readExistingLock(target);
       if (existing && existing.pid !== pid && existing.hostname === os.hostname() && aliveCheck(existing.pid)) {
         throw new Error(
-          `HoloHomes is already running for profile "${existing.profile}" (process ${existing.pid}). ` +
+          `HomesDemo is already running for profile "${existing.profile}" (process ${existing.pid}). ` +
             'Close the existing window or launch with a separate --profile name for isolated testing.',
         );
       }

@@ -27,7 +27,7 @@ export function SettlementNotice({ currency, escrowAvailable, compact = false }:
       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
       <div className="min-w-0 space-y-1 leading-snug">
         <p>
-          <strong className="font-semibold text-[#231D1A]">How you pay:</strong> prices are in {currency}. On the HoloHomes test
+          <strong className="font-semibold text-[#231D1A]">How you pay:</strong> prices are in {currency}. On the HomesDemo test
           network a stay is paid in <strong className="font-semibold text-[#231D1A]">{unit} test credits</strong> (one {unit}{' '}
           for each 1 {currency}), through escrow, after the host accepts.
         </p>

@@ -305,7 +305,7 @@ export function HostLocationPicker({
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
             <span>
               Address searches and pin lookups are sent to Komoot’s Photon service (OpenStreetMap) to resolve your area
-              name. HoloHomes keeps your exact pin and street address private on your device.
+              name. HomesDemo keeps your exact pin and street address private on your device.
             </span>
           </p>
 

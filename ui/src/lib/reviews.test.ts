@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { visibleReviews, orders } from './reviews';
-import type { ReviewView } from '../adapters/HoloHomesAdapter';
+import type { ReviewView } from '../adapters/HomesDemoAdapter';
 
 test('review order is stable across ties, filters are combined, and input is unchanged', () => {
   const data = [3, 5, 3].map(

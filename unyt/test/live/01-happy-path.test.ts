@@ -1,5 +1,5 @@
 /**
- * The example booking end to end on real Unyt: Example HoloHomes Cottage, 3 nights × 50 HHT,
+ * The example booking end to end on real Unyt: Example HomesDemo Cottage, 3 nights × 50 HHT,
  * 50 HHT deposit, 5 HHT fee, 205 HHT total. Settles host +150, guest deposit back, fee +5.
  */
 import assert from 'node:assert/strict';
@@ -61,7 +61,7 @@ test('example booking: quote, accept, lock 205 HHT, settle 150 / 50 / 5', async 
   const end = await balances(stack);
   assert.deepEqual(
     Object.fromEntries(Object.entries(end).map(([k, v]) => [k, Number(v)])),
-    { host: 150, guest: -155, 'holohomes-ops': 5 },
+    { host: 150, guest: -155, 'homesdemo-ops': 5 },
     `ledgers after settlement: ${JSON.stringify(end)}`,
   );
 

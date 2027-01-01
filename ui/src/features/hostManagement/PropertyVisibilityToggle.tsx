@@ -10,7 +10,7 @@ type PropertyVisibilityToggleProps = {
 
 /**
  * Accessible visibility switch for a hosted property.
- * - Live (`Active`): green switch ON, green status dot, "Live on HoloHomes".
+ * - Live (`Active`): green switch ON, green status dot, "Live on HomesDemo".
  * - Hidden (`Archived`): grey switch OFF, amber status dot, "Hidden from guests".
  */
 export function PropertyVisibilityToggle({
@@ -20,7 +20,7 @@ export function PropertyVisibilityToggle({
   busy = false,
   onToggle,
 }: PropertyVisibilityToggleProps) {
-  const statusLabel = isLive ? 'Live on HoloHomes' : 'Hidden from guests';
+  const statusLabel = isLive ? 'Live on HomesDemo' : 'Hidden from guests';
 
   return (
     <div className="flex items-center justify-between gap-3">
@@ -59,7 +59,7 @@ export function PropertyVisibilityToggle({
         }`}
       >
         <span className="sr-only">
-          {isLive ? `Hide ${title} from guests` : `Show ${title} on HoloHomes`}
+          {isLive ? `Hide ${title} from guests` : `Show ${title} on HomesDemo`}
         </span>
         {busy ? (
           <Loader2

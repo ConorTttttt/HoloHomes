@@ -1,6 +1,6 @@
 # Alpha tester guide
 
-For hosts and guests taking part in a supervised HoloHomes Alpha 1 test. The person running the test (the
+For hosts and guests taking part in a supervised HomesDemo Alpha 1 test. The person running the test (the
 **operator**) gives you a package and a `network.json`, and tells you whether you are the **host** or the **guest**.
 
 ## Before you start: what this test is
@@ -16,7 +16,7 @@ For hosts and guests taking part in a supervised HoloHomes Alpha 1 test. The per
   Every participant's machine can read them, and they cannot be deleted. Do not put real personal details,
   addresses, phone numbers or anything private into listings, messages or reviews.
 - **The wallet is a test wallet.** It works because you join through the supported process below, which sets up your
-  Unyt account. HoloHomes cannot yet create a wallet for an ordinary installation.
+  Unyt account. HomesDemo cannot yet create a wallet for an ordinary installation.
 - **Temporary.** A later version with a new DNA needs a new network. Nothing from this test carries over.
 
 ## What you need
@@ -33,33 +33,33 @@ For hosts and guests taking part in a supervised HoloHomes Alpha 1 test. The per
 ## 1. Set up (once)
 
 ```bash
-git clone https://github.com/ConorTttttt/HoloHomes.git holohomes
-cd holohomes
+git clone https://github.com/ConorTttttt/HoloHomes.git homesdemo
+cd homesdemo
 git checkout <release commit>             # from the package README.txt, or from the operator
 nix develop                               # takes a while the first time
 npm ci
 npm run fetch -w unyt                     # the Unyt release, checked against its published sha256
 
 # Put the package and network.json from the operator in this folder, then:
-sha256sum -c holohomes-0.1.0-alpha.1.tar.gz.sha256
-tar -xzf holohomes-0.1.0-alpha.1.tar.gz
-(cd holohomes-0.1.0-alpha.1 && sha256sum -c SHA256SUMS)
+sha256sum -c homesdemo-0.1.0-alpha.1.tar.gz.sha256
+tar -xzf homesdemo-0.1.0-alpha.1.tar.gz
+(cd homesdemo-0.1.0-alpha.1 && sha256sum -c SHA256SUMS)
 ```
 
-Compare the hApp sha256 in `holohomes-0.1.0-alpha.1/README.txt` with the one the operator sent you separately. They
+Compare the hApp sha256 in `homesdemo-0.1.0-alpha.1/README.txt` with the one the operator sent you separately. They
 must be identical.
 
-In every new terminal, go to the `holohomes` folder, run `nix develop`, and set:
+In every new terminal, go to the `homesdemo` folder, run `nix develop`, and set:
 
 ```bash
-A=holohomes-0.1.0-alpha.1/artefacts
+A=homesdemo-0.1.0-alpha.1/artefacts
 ROLE=host                                 # or: ROLE=guest
 ```
 
 ## 2. Preflight
 
 ```bash
-npm run preflight -w unyt -- --role $ROLE --network network.json --happ $A/holo_airbnb.happ --data hh-alpha1-$ROLE
+npm run preflight -w unyt -- --role $ROLE --network network.json --happ $A/homesdemo.happ --data hh-alpha1-$ROLE
 ```
 
 You should see `PASS` on every line and `Ready.` at the end. Preflight changes nothing. If a line says `FAIL`, it
@@ -69,20 +69,20 @@ you are stuck.
 ## 3. Join the network
 
 ```bash
-npm run net:join -w unyt -- --network network.json --name $ROLE --happ $A/holo_airbnb.happ --data hh-alpha1-$ROLE
+npm run net:join -w unyt -- --network network.json --name $ROLE --happ $A/homesdemo.happ --data hh-alpha1-$ROLE
 ```
 
 This starts your node and creates your identity and storage in `hh-alpha1-$ROLE/`. It can take a minute:
 
 ```
-[join] joining HoloHomes Test through http://…:47300 as guest
+[join] joining HomesDemo Test through http://…:47300 as guest
 [join] waiting for the network's global definition (arrives from the operator over the network)…
 [join] waiting for the escrow services…
 [join] joined in 61 s as uhCAk…
 [join] UI: npm run dev -w ui, then http://localhost:5173/?devnet=guest. Ctrl-C to stop this node.
 ```
 
-Leave it running. In a **second terminal** (`nix develop`, in the `holohomes` folder):
+Leave it running. In a **second terminal** (`nix develop`, in the `homesdemo` folder):
 
 ```bash
 npm run dev -w ui
@@ -129,12 +129,12 @@ within a minute, and your bookings, messages and balances are still there.
    npm run diagnose -w unyt -- --name $ROLE --data hh-alpha1-$ROLE
    ```
 
-   It writes `holohomes-diagnostics-<role>-<time>.json` and prints a summary.
+   It writes `homesdemo-diagnostics-<role>-<time>.json` and prints a summary.
 
 3. **Open the file and read it** before sending it to the operator.
 
 **What the report contains:**
-- versions: HoloHomes, Holochain, Unyt, Node and your OS;
+- versions: HomesDemo, Holochain, Unyt, Node and your OS;
 - the network seed and whether your DNA is the canonical one;
 - whether your node is running, and how many peers it knows;
 - your bookings' states;

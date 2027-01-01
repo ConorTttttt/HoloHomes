@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { PhotoImg } from './PhotoImg';
-import type { ListingPhoto } from '../adapters/HoloHomesAdapter';
+import type { ListingPhoto } from '../adapters/HomesDemoAdapter';
 
 export function CompareGallery({
   title,

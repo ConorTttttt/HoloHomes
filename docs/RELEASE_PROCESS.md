@@ -1,6 +1,6 @@
 # Release process (supervised Alpha 1)
 
-How to produce, check and hand out the HoloHomes hApp for a supervised test network. There is no public
+How to produce, check and hand out the HomesDemo hApp for a supervised test network. There is no public
 release: nothing here publishes, tags or merges, and each of those needs the project owner's separate
 authorisation. Background: [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md) (how the build is made
 reproducible), [DNA_VERSIONING.md](DNA_VERSIONING.md) (when the DNA may change),
@@ -9,13 +9,13 @@ reproducible), [DNA_VERSIONING.md](DNA_VERSIONING.md) (when the DNA may change),
 ## What is distributed
 
 One package, made from the canonical build by `bash scripts/package-alpha.sh` (step 4):
-`holohomes-<version>.tar.gz` and its `.sha256`.
+`homesdemo-<version>.tar.gz` and its `.sha256`.
 
 | In the package | Who needs it | Purpose |
 |---|---|---|
-| `artefacts/holo_airbnb.happ` | operator and every participant | the application |
+| `artefacts/homesdemo.happ` | operator and every participant | the application |
 | `artefacts/rentals.dna` | anyone checking | the DNA on its own (its hash is the DNA identity) |
-| `artefacts/holohomes-manifest.json` | operator; participants who want to check | what the hApp is: commit, DNA hash, every zome's sha256, toolchain, build configuration, supported conductor |
+| `artefacts/homesdemo-manifest.json` | operator; participants who want to check | what the hApp is: commit, DNA hash, every zome's sha256, toolchain, build configuration, supported conductor |
 | `artefacts/build-info.json` | anyone | build time and CI run; not part of what is verified |
 | `artefacts/dna-identity.json` | anyone | the canonical DNA identity the build must have |
 | `artefacts/unyt-requirements.json` | everyone | the Unyt release, its sha256 digests, licences and how it is fetched |
@@ -52,7 +52,7 @@ npm run build:canonical            # dist/, refuses a non-canonical toolchain, c
 npm run verify:reproducible        # two more builds of HEAD from other paths, byte-compared
 ```
 
-Then download the CI artefact `holohomes-canonical-<commit>` from the `Integration` run of the same commit,
+Then download the CI artefact `homesdemo-canonical-<commit>` from the `Integration` run of the same commit,
 and compare:
 
 ```bash
@@ -91,11 +91,11 @@ a second way too (for example in the invitation message), so a swapped file is n
 Testers check before installing:
 
 ```bash
-sha256sum -c holohomes-<version>.tar.gz.sha256
-tar -xzf holohomes-<version>.tar.gz && (cd holohomes-<version> && sha256sum -c SHA256SUMS)
-npm run preflight -w unyt -- --role <operator|host|guest> --happ holohomes-<version>/artefacts/holo_airbnb.happ …
+sha256sum -c homesdemo-<version>.tar.gz.sha256
+tar -xzf homesdemo-<version>.tar.gz && (cd homesdemo-<version> && sha256sum -c SHA256SUMS)
+npm run preflight -w unyt -- --role <operator|host|guest> --happ homesdemo-<version>/artefacts/homesdemo.happ …
 # or, in a checkout of the same commit (needs hc):
-npm run verify:artefacts -- --happ <dir>/holo_airbnb.happ --manifest <dir>/holohomes-manifest.json --identity
+npm run verify:artefacts -- --happ <dir>/homesdemo.happ --manifest <dir>/homesdemo-manifest.json --identity
 ```
 
 `verify:artefacts` unpacks the hApp, recomputes the DNA hash, and compares every zome with the manifest.
@@ -109,12 +109,12 @@ The operator starts a new network with the distributed files ([ALPHA_OPERATOR_GU
 
 ```bash
 npm run net:operator -w unyt -- --public-url http://<operator-ip>:47300 \
-  --happ <dir>/holo_airbnb.happ --manifest <dir>/holohomes-manifest.json --data <new directory>
+  --happ <dir>/homesdemo.happ --manifest <dir>/homesdemo-manifest.json --data <new directory>
 ```
 
 The operator refuses the hApp unless its sha256 matches the manifest's and the manifest's DNA is the
 canonical one. It writes `network.json` with the hApp's sha256, version, DNA identity and build
-configuration. Each participant joins with `--happ <dir>/holo_airbnb.happ`. A participant whose hApp
+configuration. Each participant joins with `--happ <dir>/homesdemo.happ`. A participant whose hApp
 differs is refused before anything is installed.
 
 ## 7. Afterwards

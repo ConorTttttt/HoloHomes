@@ -4,31 +4,31 @@
 # independent provider the spec starts is the only always-on photo holder), real standalone launchers
 # serving the production ui/dist, and five real photographs with sensitive metadata.
 #
-#   HOLOHOMES_STANDALONE_E2E_DIR=/mnt/holochain/hh-tmp/<new> HH_MEDIA_PHOTOS_DIR=<make-real-photos.py out> \
+#   HOMESDEMO_STANDALONE_E2E_DIR=/mnt/holochain/hh-tmp/<new> HH_MEDIA_PHOTOS_DIR=<make-real-photos.py out> \
 #     bash scripts/e2e-standalone-media.sh
 #
 # Heavy (operator + provider + up to two participant conductors + Chromium): run alone, under a memory cap.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-RUN_DIR="${HOLOHOMES_STANDALONE_E2E_DIR:?set HOLOHOMES_STANDALONE_E2E_DIR to a NEW directory}"
+RUN_DIR="${HOMESDEMO_STANDALONE_E2E_DIR:?set HOMESDEMO_STANDALONE_E2E_DIR to a NEW directory}"
 if [ -e "$RUN_DIR/operator" ]; then echo "$RUN_DIR was already used: give each run a new directory" >&2; exit 1; fi
 mkdir -p "$RUN_DIR"
 RUN_DIR="$(cd "$RUN_DIR" && pwd)"
 : "${HH_MEDIA_PHOTOS_DIR:?set HH_MEDIA_PHOTOS_DIR (python3 -I e2e/media-live/make-real-photos.py <dir> <photos...>)}"
 [ -f "$HH_MEDIA_PHOTOS_DIR/photos.json" ] || { echo "no photos.json in $HH_MEDIA_PHOTOS_DIR" >&2; exit 1; }
 
-for f in holo_airbnb.happ holohomes-manifest.json holo_airbnb_media.happ holo_airbnb_media_provider.happ media-manifest.json; do
+for f in homesdemo.happ homesdemo-manifest.json homesdemo_media.happ homesdemo_media_provider.happ media-manifest.json; do
   [ -f "$ROOT/dist/$f" ] || { echo "dist/$f missing: run npm run build:canonical first" >&2; exit 1; }
 done
 node "$ROOT/scripts/media-release.mjs" verify --dist "$ROOT/dist"
 [ -f "$ROOT/ui/dist/index.html" ] || npm --prefix "$ROOT" run build -w ui
 
-OP_PORT="${HOLOHOMES_OPERATOR_PORT:-47520}"
+OP_PORT="${HOMESDEMO_OPERATOR_PORT:-47520}"
 OP_DIR="$RUN_DIR/operator"
-export HOLOHOMES_STANDALONE_E2E_RUN_DIR="$RUN_DIR"
-export HOLOHOMES_OPERATOR_NETWORK_JSON="$OP_DIR/network.json"
-export HOLOHOMES_UI_URL="http://127.0.0.1:${HOLOHOMES_STANDALONE_PORT:-48730}"
+export HOMESDEMO_STANDALONE_E2E_RUN_DIR="$RUN_DIR"
+export HOMESDEMO_OPERATOR_NETWORK_JSON="$OP_DIR/network.json"
+export HOMESDEMO_UI_URL="http://127.0.0.1:${HOMESDEMO_STANDALONE_PORT:-48730}"
 export HH_MEDIA_PHOTOS_DIR
 echo "[e2e-standalone-media] run directory: $RUN_DIR"
 
@@ -44,10 +44,10 @@ trap cleanup EXIT
 
 setsid node "$ROOT/unyt/devnet/network-node.ts" operator \
   --listen "127.0.0.1:$OP_PORT" --public-url "http://127.0.0.1:$OP_PORT" \
-  --happ "$ROOT/dist/holo_airbnb.happ" --manifest "$ROOT/dist/holohomes-manifest.json" \
+  --happ "$ROOT/dist/homesdemo.happ" --manifest "$ROOT/dist/homesdemo-manifest.json" \
   --media-dist "$ROOT/dist" --data "$OP_DIR" >"$RUN_DIR/operator.log" 2>&1 &
 OP_PID=$!
-export HOLOHOMES_OPERATOR_PID="$OP_PID"
+export HOMESDEMO_OPERATOR_PID="$OP_PID"
 
 for _ in $(seq 1 240); do
   grep -q "test executor running" "$RUN_DIR/operator.log" 2>/dev/null && break

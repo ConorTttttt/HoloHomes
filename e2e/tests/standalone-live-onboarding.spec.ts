@@ -4,15 +4,15 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { navigateView } from '../helpers/holohomes.ts';
+import { navigateView } from '../helpers/homesdemo.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-const RUN_DIR = process.env.HOLOHOMES_STANDALONE_E2E_RUN_DIR || '/tmp/holohomes-standalone-e2e';
-const NETWORK_JSON_PATH = process.env.HOLOHOMES_OPERATOR_NETWORK_JSON || '';
+const RUN_DIR = process.env.HOMESDEMO_STANDALONE_E2E_RUN_DIR || '/tmp/homesdemo-standalone-e2e';
+const NETWORK_JSON_PATH = process.env.HOMESDEMO_OPERATOR_NETWORK_JSON || '';
 const SCREENSHOTS_DIR =
-  process.env.HOLOHOMES_SCREENSHOTS_DIR || path.join(REPO_ROOT, 'docs', 'screenshots');
+  process.env.HOMESDEMO_SCREENSHOTS_DIR || path.join(REPO_ROOT, 'docs', 'screenshots');
 
 async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -40,9 +40,9 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
       '--port',
       String(port),
       '--happ',
-      path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'),
+      path.join(REPO_ROOT, 'dist', 'homesdemo.happ'),
       '--manifest',
-      path.join(REPO_ROOT, 'dist', 'holohomes-manifest.json'),
+      path.join(REPO_ROOT, 'dist', 'homesdemo-manifest.json'),
       '--ui-dist',
       path.join(REPO_ROOT, 'ui', 'dist'),
     ],
@@ -62,7 +62,7 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
     );
     const onData = (chunk: Buffer) => {
       logs += chunk.toString();
-      if (logs.includes('HoloHomes Standalone ready at')) {
+      if (logs.includes('HomesDemo Standalone ready at')) {
         clearTimeout(timer);
         resolve();
       }
@@ -114,7 +114,7 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
   test('fresh participant completes 6-step onboarding, verifies live Unyt wallet, survives restart & disconnect, and isolates identities', async ({
     browser,
   }) => {
-    expect(NETWORK_JSON_PATH, 'HOLOHOMES_OPERATOR_NETWORK_JSON must be set').toBeTruthy();
+    expect(NETWORK_JSON_PATH, 'HOMESDEMO_OPERATOR_NETWORK_JSON must be set').toBeTruthy();
     const realNetwork = JSON.parse(readFileSync(NETWORK_JSON_PATH, 'utf8')) as {
       creditLimit: string;
       [key: string]: unknown;
@@ -148,15 +148,15 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
 
       // Step 3: Community invite — reject pre-canonical AND wrong-DNA (Alpha 1) invite first, then upload real network.json
       await expect(page1.getByTestId('onboarding-step-badge')).toContainText('Step 3 of 6');
-      const preCanonical = JSON.stringify({ ...realNetwork, schema: 1, holohomes: undefined });
+      const preCanonical = JSON.stringify({ ...realNetwork, schema: 1, homesdemo: undefined });
       await page1.getByTestId('invite-text-input').fill(preCanonical);
       await page1.getByTestId('verify-invite-btn').click();
       await expect(page1.getByTestId('invite-incompatible-alert')).toBeVisible();
 
       const alpha1Invite = JSON.stringify({
         ...realNetwork,
-        holohomes: {
-          ...(realNetwork.holohomes as Record<string, unknown>),
+        homesdemo: {
+          ...(realNetwork.homesdemo as Record<string, unknown>),
           dnaIdentity: 'uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4',
           version: '0.1.0-alpha.1',
         },
@@ -169,7 +169,7 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
       await page1.getByTestId('invite-file-input').setInputFiles(NETWORK_JSON_PATH);
       const trustSummary = page1.getByTestId('invite-trust-summary');
       await expect(trustSummary).toBeVisible({ timeout: 15_000 });
-      await expect(trustSummary).toContainText('HoloHomes Test');
+      await expect(trustSummary).toContainText('HomesDemo Test');
       await expect(trustSummary).toContainText(/(Experimental|Canonical) DNA verified/i);
       await expect(trustSummary).toContainText('Bootstrap reachable');
       await page1.screenshot({ path: path.join(SCREENSHOTS_DIR, 'standalone-03-community-trust.png') });
@@ -180,7 +180,7 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
       await page1.screenshot({ path: path.join(SCREENSHOTS_DIR, 'standalone-04-wallet-setup.png') });
       await page1.getByTestId('provision-wallet-btn').click();
 
-      // Provisioning starts real conductor, installs paired HoloHomes + Unyt cells, runs credit check
+      // Provisioning starts real conductor, installs paired HomesDemo + Unyt cells, runs credit check
       await expect(page1.getByTestId('onboarding-step-badge')).toContainText('Step 5 of 6', {
         timeout: 180_000,
       });
@@ -214,8 +214,8 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
       await page1.screenshot({ path: path.join(SCREENSHOTS_DIR, 'standalone-07-travel-wallet.png') });
 
       const diag = page1.getByTestId('connection-diagnostics-panel');
-      await expect(diag).toContainText('Connected to local HoloHomes cell');
-      await expect(diag).toContainText(/HoloHomes Test \((experimental DNA|canonical verified)/i);
+      await expect(diag).toContainText('Connected to local HomesDemo cell');
+      await expect(diag).toContainText(/HomesDemo Test \((experimental DNA|canonical verified)/i);
       await diag.getByRole('button', { name: 'View connection details' }).click();
       await expect(page1.getByTestId('connection-details-drawer')).toContainText('maya-traveller');
       await expect(page1.getByTestId('connection-details-drawer')).toContainText(/installed:/i);

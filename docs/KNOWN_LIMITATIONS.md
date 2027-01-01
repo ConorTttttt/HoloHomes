@@ -1,6 +1,6 @@
 # Known limitations (Alpha 1)
 
-HoloHomes Alpha 1 runs on a **private test network**. Everything below is a known, documented limitation of what is
+HomesDemo Alpha 1 runs on a **private test network**. Everything below is a known, documented limitation of what is
 built, not a defect waiting for a fix. Items marked **production blocker** must be resolved before real money or a
 public network is involved.
 
@@ -23,7 +23,7 @@ oracle agent. It is shown for information only and fixed into the terms when the
 
 ### The executor is trusted
 
-Every escrow agreement names **one** authorised executor key (the devnet's `holohomes-ops`). Unyt enforces that only
+Every escrow agreement names **one** authorised executor key (the devnet's `homesdemo-ops`). Unyt enforces that only
 this key can lock, settle, refund or return money, and the agreement's Rhai script fixes *who* is paid *how much*. The
 executor still decides:
 
@@ -34,7 +34,7 @@ executor still decides:
 
 If the executor key is lost, money already locked **stays locked**. The pinned Unyt runtime has no secondary
 executor, no executor rotation for an existing lock, and no participant timeout. This was verified live; see
-[UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md). HoloHomes deliberately does not add a shared key, a
+[UNYT_RECOVERY_CAPABILITIES.md](UNYT_RECOVERY_CAPABILITIES.md). HomesDemo deliberately does not add a shared key, a
 heartbeat-triggered release or any other mechanism that would *look* like recovery without being enforced.
 
 **Production blockers:** an upstream Unyt capability for independent recovery, executor key management (HSM or
@@ -42,7 +42,7 @@ managed lair, rotation, monitoring), and an arbitration process for disputes.
 
 ### Terms ↔ agreement binding is checked by clients, not by validation
 
-HoloHomes integrity validation fixes the signed `PaymentTerms`. That the Unyt agreement carries exactly those terms is
+HomesDemo integrity validation fixes the signed `PaymentTerms`. That the Unyt agreement carries exactly those terms is
 checked by the guest's client before paying and by the executor before running, not by either DNA's validation.
 
 ### Escrow is available on test networks only
@@ -68,7 +68,7 @@ started with `npm start` (hc-spin), contain no escrow UI and show ordinary booki
 
 ## Distributed consistency
 
-HoloHomes derives every booking's state (the *lifecycle*) at read time from the signed records **the reader's node
+HomesDemo derives every booking's state (the *lifecycle*) at read time from the signed records **the reader's node
 holds**. Nothing is stored as "the" state. This has consequences:
 
 - **Eventual consistency.** The guest and the host can briefly see different states while records gossip. A guest who
@@ -88,7 +88,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
 - **Escrow review rules are coordinator-enforced.** "No review before settlement" is checked by the coordinator, not by
   integrity validation. Enforcing it in validation needs an integrity change and so a new DNA hash.
 - **A participant returning from offline: seconds to about a minute, and longer with Holochain's defaults.**
-  Measured with live test 18 on HoloHomes test-network settings ([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md)):
+  Measured with live test 18 on HomesDemo test-network settings ([NETWORK_RELIABILITY.md](NETWORK_RELIABILITY.md)):
   after a 45 s drop-out a participant is caught up in 3–7 s in most trials, but in 1 of 5 on the stabilisation
   source it took 152 s (a message sent meanwhile arrived only with the next gossip round; not traced); after a 150 s outage in 23–47 s; after restarting their
   conductor, two-way messaging works again 26–27 s after the last participant started (5 of 5 trials; it was about
@@ -102,7 +102,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
   wrong money action. See also [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts).
 - **A write that builds on a record still arriving** (a listing just found, a request or acceptance still
   propagating) is refused by the coordinator before it writes anything. Both clients now retry it for up to 30 s
-  (`holoHomesRetryPolicy`; RESTART_RECOVERY.md, section 6), then show the original error. A full-arc node reads
+  (`homesDemoRetryPolicy`; RESTART_RECOVERY.md, section 6), then show the original error. A full-arc node reads
   only what it holds, so "found by search" does not mean "readable here" yet; past 30 s the person has to try
   again. Reads are not retried for missing records.
 - **A record written just before its author goes offline** may not have been published yet. Nobody else can read it
@@ -161,13 +161,13 @@ holds**. Nothing is stored as "the" state. This has consequences:
 | Signed terms are immutable and internally consistent: total = accommodation + deposit + fee; the fee, currency, unit, executor and fee receiver are the escrow service's; deadlines and the late-cancel amount follow the policy | **Integrity validation** | |
 | The terms' price is the listing's `hh-pricing-v2` price for the dates | **Coordinator** (the host's, when signing) and **the guest's client** (recomputes from the listing revision before paying) | Not validation: listing prices are floats in the schema. |
 | An escrow acceptance is never read as a booking without escrow | **Coordinator** (lifecycle derivation, per reader), from the host's signed acceptance tag and terms | The tag's author is validated, its content is not (adding that would change the DNA hash). |
-| The Unyt agreement matches the signed terms | **Clients and the executor** (`verifyEscrowAgreement`, `verifyExecution`) | Unyt cannot read HoloHomes and HoloHomes cannot read Unyt. |
+| The Unyt agreement matches the signed terms | **Clients and the executor** (`verifyEscrowAgreement`, `verifyExecution`) | Unyt cannot read HomesDemo and HomesDemo cannot read Unyt. |
 | Only the guest pays in and signals for the guest; only the host signals for the host; only the executor runs the agreement | **Unyt** | |
 | Payouts follow the script; value is conserved; a closed escrow pays nothing more | **Unyt** (RAVE validation, conservation) and the **script** | |
 | A payout is collected once, by its receiver | **Unyt** | |
 | Each due execution runs once, even after a crash | **Executor** (reconciles before running) and the **script** (phase checks) | Verified in live `09`, `14`. |
 | When the agreement runs; a dispute award (within the script's bounds) | **Trusted executor** | |
-| Only the executor records outcomes on HoloHomes, and never more than the total to host and fee | **Integrity validation** | Whether the record matches the RAVE is checked by clients (`verifyExecution`). |
+| Only the executor records outcomes on HomesDemo, and never more than the total to host and fee | **Integrity validation** | Whether the record matches the RAVE is checked by clients (`verifyExecution`). |
 | No double booking of a listing's nights | **Coordinator** (the host's own chain at acceptance) | One device per host key; see above. |
 | The calendar agrees with bookings | **Coordinator** (derived at read time; nothing stored) | Each conductor converges once it holds the records. |
 | Late or post-deadline payments are refused or returned | **Guest's client** (refuses to pay) and the **script** (returns it) | |
@@ -180,7 +180,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
 | Situation | What participants see | What happens to money |
 |---|---|---|
 | Executor offline or partitioned | `AwaitingExecution`, then `ExecutorUnavailable` after 2 minutes | Nothing moves. Parked payments stay parked; locks stay locked. On return, the executor reconciles from the records before running anything. |
-| Executor crashes mid-run | `Synchronising` (Unyt shows an execution HoloHomes has not recorded) | The outcome already exists on Unyt; the next pass records it and does not run again. |
+| Executor crashes mid-run | `Synchronising` (Unyt shows an execution HomesDemo has not recorded) | The outcome already exists on Unyt; the next pass records it and does not run again. |
 | Executor's conductor restarted | As "offline" until it is back and warmed up: about a minute measured before the restart fixes (68 s); participant restarts now take 26–27 s (RESTART_RECOVERY.md), executor restarts were not re-measured. Several minutes with Holochain's default bootstrap polling | Nothing moves until then; then it reconciles and runs what is due, once. |
 | Receiver offline at settlement | `ReceiptPending` for that receiver | The payout exists on Unyt; only the receiver's own client can collect it, once. |
 | Guest's client stops after paying | Executor finds the parked payment by agreement title | Locked under the script; the guest's next session backfills `PaymentAuthorised`. |
@@ -188,7 +188,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
 
 ## Identity and multiple devices
 
-- A HoloHomes identity is a Holochain agent key, and its Unyt account is the **same key**. Each device has its own key
+- A HomesDemo identity is a Holochain agent key, and its Unyt account is the **same key**. Each device has its own key
   unless the user moves the keystore.
 - **Flowsta Vault** links agent keys to one Flowsta identity, so reviews from several devices carry one verified
   identity. It does not merge bookings, wallets or preferences across keys.
@@ -221,9 +221,9 @@ holds**. Nothing is stored as "the" state. This has consequences:
 
   For the same reason, `rustfmt` must not be run on the integrity zomes, `geo_utils` or `identity_attestation`:
   moving source lines moves panic locations in the wasm (CI checks formatting on the coordinator crates only).
-- Installed identifiers keep their historical names for compatibility: the hApp is `holo_airbnb`
-  (`workdir/holo_airbnb.happ`), the DNA role is `rentals`, and the Rust crates are `rentals` and `rentals_integrity`.
-  User-facing text says HoloHomes.
+- Installed identifiers keep their historical names for compatibility: the hApp is `homesdemo`
+  (`workdir/homesdemo.happ`), the DNA role is `rentals`, and the Rust crates are `rentals` and `rentals_integrity`.
+  User-facing text says HomesDemo.
 - The Unyt hApp is pinned to the dev release `unyt-sandbox v1.0.0-dev.1` (sha256-verified by `npm run fetch -w unyt`).
 
 ## Testing infrastructure
@@ -267,7 +267,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
   then the payout is "ready to collect", not in the ledger. A second collection is refused by Unyt and credits nothing.
 - **Polling.** The wallet refreshes every 5 s while open (30 s otherwise) and on Refresh; RAVEs gossiped from another
   conductor can take a few seconds to appear.
-- **Ledger history** comes from Unyt's `get_history`, parsed defensively; HoloHomes booking events and the verified
+- **Ledger history** comes from Unyt's `get_history`, parsed defensively; HomesDemo booking events and the verified
   agreement RAVEs fill in what it does not say.
 - **Browser suites** run on one machine, one devnet conductor, Chromium only. `scripts/e2e.sh` needs Node 24, a
   Playwright-compatible Chromium (`PLAYWRIGHT_CHROMIUM_BIN`) and holochain 0.7.1; they are not yet run in CI.

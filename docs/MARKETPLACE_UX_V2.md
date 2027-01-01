@@ -1,4 +1,4 @@
-# HoloHomes marketplace UX for Alpha 1.4
+# HomesDemo marketplace UX for Alpha 1.4
 
 This UI starts at integration/alpha-1.3 commit `c2a49a8`. It keeps the existing network, agreement templates and executor. Only the UI, its tests and documentation change.
 
@@ -20,7 +20,7 @@ Saved notes are device-local plaintext in the browser or desktop profile's local
 
 ## Integration with booking agreements v2
 
-The TypeScript contract and GBP quote fixture are unchanged copies from `feat/booking-agreements-v2` commit `8b32e1d`. No additional financial calculations or backend writes are inferred from that document. The optional `HoloHomesAdapter.agreements` capability is absent on Alpha 1.3. The following work remains with the v2 integration.
+The TypeScript contract and GBP quote fixture are unchanged copies from `feat/booking-agreements-v2` commit `8b32e1d`. No additional financial calculations or backend writes are inferred from that document. The optional `HomesDemoAdapter.agreements` capability is absent on Alpha 1.3. The following work remains with the v2 integration.
 
 | Surface | Required connection |
 | --- | --- |

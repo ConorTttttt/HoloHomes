@@ -1,5 +1,5 @@
 /**
- * Complete accommodation pricing (hh-pricing-v2) on the real Unyt hApp and real HoloHomes
+ * Complete accommodation pricing (hh-pricing-v2) on the real Unyt hApp and real HomesDemo
  * conductors: the itemised quote a guest sees is the amount the host signs, the agreement locks
  * and the RAVEs pay; a cleaning fee is refunded on any cancellation before the stay; a changed
  * price must be reviewed again; and value is conserved across guest, host, fee receiver and lock.
@@ -100,15 +100,15 @@ test('the itemised quote is what the host signs, the agreement locks and settlem
   const lockRave = (await escrowHistory(stack.ops.unyt, locked)).at(-1)!;
   assert.deepEqual(lockRave.output.locked, { '0': '184' }, 'the amount shown is the amount locked');
   assert.deepEqual(lockRave.problems, []);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: -184, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: -184, 'homesdemo-ops': 0 });
 
   await sendEscrowSignal(ctx(stack.guest), locked, 'checkout');
   const settled = await executeUntil(stack, request, 'settled');
   assert.deepEqual((await escrowHistory(stack.ops.unyt, settled)).flatMap(h => h.problems), []);
   await collectAll([stack.guest, stack.host, stack.ops]);
   const d = await delta(stack, start);
-  assert.deepEqual(d, { host: 159, guest: -164, 'holohomes-ops': 5 });
-  assert.equal(d.host + d.guest + d['holohomes-ops'], 0, 'value is conserved');
+  assert.deepEqual(d, { host: 159, guest: -164, 'homesdemo-ops': 5 });
+  assert.equal(d.host + d.guest + d['homesdemo-ops'], 0, 'value is conserved');
 });
 
 test('a late guest cancellation refunds the cleaning fee and deposit: host 72, fee 5, guest 107 back', async () => {
@@ -132,7 +132,7 @@ test('a late guest cancellation refunds the cleaning fee and deposit: host 72, f
   await collectAll([stack.guest, stack.host, stack.ops]);
   const host = Number(expected.late_cancel_host_payout);
   const d = await delta(stack, start);
-  assert.deepEqual(d, { host, guest: -(host + 5), 'holohomes-ops': 5 });
+  assert.deepEqual(d, { host, guest: -(host + 5), 'homesdemo-ops': 5 });
   // The guest's refund is the cleaning fee, the deposit and the rest of the nights.
   assert.equal(rave.paid_guest, String(Number(expected.cleaning_fee) + Number(expected.deposit) + Number(expected.discounted_accommodation) - host));
 });
@@ -146,7 +146,7 @@ test('a host cancellation refunds everything, cleaning fee and service fee inclu
   await sendEscrowSignal(ctx(stack.host), locked, 'cancel');
   await executeUntil(stack, request, 'host_cancelled_full_refund');
   await collectAll([stack.guest]);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 test('a dispute award is bounded by accommodation (cleaning included) + deposit: award 100 of 179', async () => {
@@ -162,7 +162,7 @@ test('a dispute award is bounded by accommodation (cleaning included) + deposit:
   assert.deepEqual((await escrowHistory(stack.ops.unyt, resolved)).flatMap(h => h.problems), []);
   await collectAll([stack.guest, stack.host, stack.ops]);
   // Guest paid 184, gets 179 − 100 = 79 back; host 100; fee 5.
-  assert.deepEqual(await delta(stack, start), { host: 100, guest: -105, 'holohomes-ops': 5 });
+  assert.deepEqual(await delta(stack, start), { host: 100, guest: -105, 'homesdemo-ops': 5 });
 });
 
 test('a price change before acceptance must be reviewed: a payment for the price shown at request time is refused', async () => {
@@ -201,7 +201,7 @@ test('a price change before acceptance must be reviewed: a payment for the price
     authorisePayment(ctx(stack.guest), view, stack.service, { terms_hash: view.terms_hash, total: shown.total }),
     /differ from the ones you reviewed/,
   );
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 }, 'nothing was parked');
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 }, 'nothing was parked');
 
   // After reviewing the new terms the guest can pay exactly them.
   await authorisePayment(ctx(stack.guest), view, stack.service, { terms_hash: view.terms_hash, total: view.terms.total });
@@ -239,6 +239,6 @@ test('USD and EUR bookings price and lock in their own unit', async () => {
     await authorisePayment(ctx(stack.guest), view, svc.service);
     const locked = await executeUntil(stack, request, 'locked');
     assert.deepEqual((await escrowHistory(stack.ops.unyt, locked)).at(-1)!.output.locked, { [unit]: '184' });
-    assert.deepEqual(await delta(stack, start, [], unit), { host: 0, guest: -184, 'holohomes-ops': 0 });
+    assert.deepEqual(await delta(stack, start, [], unit), { host: 0, guest: -184, 'homesdemo-ops': 0 });
   }
 });

@@ -19,19 +19,19 @@ const EXPECTED_DNA = {
   experimental: isExperimental(ACTIVE_ID_FILE),
   sourceLabel: ACTIVE_ID_FILE,
 };
-const CANONICAL_HOLOHOMES_DNA_HASH = EXPECTED_DNA.dnaHash;
+const CANONICAL_HOMESDEMO_DNA_HASH = EXPECTED_DNA.dnaHash;
 
 function makeInviteJson(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'test-seed-1',
-    holohomesDnaHash: 'uhC0kSeededHH',
-    holohomes: {
+    homesdemoDnaHash: 'uhC0kSeededHH',
+    homesdemo: {
       happSha256: 'abc123',
-      dnaIdentity: CANONICAL_HOLOHOMES_DNA_HASH,
+      dnaIdentity: CANONICAL_HOMESDEMO_DNA_HASH,
       version: '0.1.0-alpha.1',
       buildConfig: 'hh-canonical-1',
       verified: true,
@@ -67,7 +67,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
     hasProvisionedWallet: false,
     participant: { handle: null, displayName: null, agentPubKey: null },
     network: null,
-    canonicalDnaHash: CANONICAL_HOLOHOMES_DNA_HASH,
+    canonicalDnaHash: CANONICAL_HOMESDEMO_DNA_HASH,
     expectedDna: EXPECTED_DNA,
     localHappSha256: 'abc123',
     creditStatus: 'not_requested',
@@ -92,8 +92,8 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
       return status;
     },
     async validateInvite(rawInvite) {
-      const parsed = JSON.parse(rawInvite) as { holohomes?: { dnaIdentity?: string } };
-      if (parsed.holohomes?.dnaIdentity !== CANONICAL_HOLOHOMES_DNA_HASH) {
+      const parsed = JSON.parse(rawInvite) as { homesdemo?: { dnaIdentity?: string } };
+      if (parsed.homesdemo?.dnaIdentity !== CANONICAL_HOMESDEMO_DNA_HASH) {
         return {
           valid: false,
           code: 'DNA_MISMATCH',
@@ -125,10 +125,10 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
           agentPubKey: 'uhCAkMayaPersistedKey',
         },
         network: {
-          name: 'HoloHomes Test',
+          name: 'HomesDemo Test',
           bootstrapUrl: 'http://127.0.0.1:47300',
           networkSeed: 'test-seed-1',
-          holohomesDnaHash: 'uhC0kSeededHH',
+          homesdemoDnaHash: 'uhC0kSeededHH',
           unytDnaHash: 'uhC0kSeededUnyt',
           canonicalVerified: true,
           creditLimit: '1000',
@@ -152,7 +152,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
         me: status.participant.agentPubKey ?? 'uhCAkMayaPersistedKey',
         appPort: 48202,
         network: {
-          name: 'HoloHomes Test',
+          name: 'HomesDemo Test',
           currencies: [
             { symbol: 'HHT-GBP', fiat: 'GBP', index: '0', name: 'GBP', testOnly: true },
             { symbol: 'HHT-EUR', fiat: 'EUR', index: '1', name: 'EUR', testOnly: true },
@@ -164,7 +164,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
           escrowServices: { GBP: 'uhCkkSvc' },
           executor: 'uhCAkExec',
         },
-        holohomes: { appId: 'holohomes-maya', token: [1], cells: [] },
+        homesdemo: { appId: 'homesdemo-maya', token: [1], cells: [] },
         unyt: { appId: 'unyt-maya', token: [2], cells: [] },
       };
     },
@@ -248,7 +248,7 @@ test('WalletConnectionService detects incompatible network and failed setup reco
   });
 
   const bad = await svc.provisionAndConnect({
-    rawInvite: makeInviteJson({ schema: 1, holohomes: undefined }),
+    rawInvite: makeInviteJson({ schema: 1, homesdemo: undefined }),
     handle: 'maya',
   });
   assert.equal(bad.state, 'IncompatibleNetwork');

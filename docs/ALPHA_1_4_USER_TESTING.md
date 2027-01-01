@@ -1,4 +1,4 @@
-# HoloHomes Alpha 1.4 — Supervised User Testing Guide
+# HomesDemo Alpha 1.4 — Supervised User Testing Guide
 
 > **TEST NETWORK ONLY.** All payments use `HHT-GBP`, `HHT-EUR`, or `HHT-USD` test credits, which
 > have **no monetary value**. The escrow executor is a trusted test operator running locally.
@@ -9,6 +9,9 @@
 ## 1. Installer & Checksums (Experimental Linux x86_64)
 
 Built from commit `257fb0d909d7d6dc9921cfec36e60173584980eb` (reproducible byte-identically from two checkout paths):
+
+These two packages predate the HomesDemo rename. Build a current one with `npm run desktop:package`; its files are named
+`homesdemo-desktop…` as in the commands below, and it runs on a new network.
 
 | Artefact | Path | Size | SHA-256 |
 |---|---|---:|---|
@@ -28,13 +31,13 @@ Alpha 1.4 uses **`.demo/alpha-1.4/`** by default and never touches an existing A
 
 ```bash
 # Verify installer checksum
-sha256sum -c holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb.sha256
+sha256sum -c homesdemo-desktop_0.1.0~alpha.4+experimental_amd64.deb.sha256
 
 # Option A: Install Debian package
-sudo apt install ./holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb
+sudo apt install ./homesdemo-desktop_0.1.0~alpha.4+experimental_amd64.deb
 
 # Option B: Or unpack portable archive
-tar xzf holohomes-desktop-0.1.0-alpha.4-experimental-linux-x64.tar.gz
+tar xzf homesdemo-desktop-0.1.0-alpha.4-experimental-linux-x64.tar.gz
 
 # Start isolated demo with 7 v2 sample listings and both desktop windows
 npm run demo:full -- --sample-listings
@@ -49,15 +52,15 @@ npm run demo:reset -- --confirm <demo-id>
 To use an unpacked portable binary or separate data directory:
 
 ```bash
-HOLOHOMES_DEMO_DIR=/mnt/holochain/hh-tmp/my-a14-demo \
-  npm run demo:full -- --sample-listings --app /path/to/holohomes-desktop
+HOMESDEMO_DEMO_DIR=/mnt/holochain/hh-tmp/my-a14-demo \
+  npm run demo:full -- --sample-listings --app /path/to/homesdemo-desktop
 ```
 
 ### Test-Credit Balances & Permissions
 
 - Each participant receives a mutual-credit limit of **5,000** per currency (`HHT-GBP`, `HHT-EUR`, `HHT-USD`), allowing spending down to `-5,000` in each currency independently.
 - On the devnet (`npm run devnet -w unyt`), the default test-credit limit is **1,000** per currency.
-- The **trusted test executor** (`holohomes-ops`) runs in the operator conductor and holds the sole key authorized to execute RAVEs for escrow locks it is named on.
+- The **trusted test executor** (`homesdemo-ops`) runs in the operator conductor and holds the sole key authorized to execute RAVEs for escrow locks it is named on.
 
 ---
 

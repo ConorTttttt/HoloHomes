@@ -1,7 +1,7 @@
 import { OfferForm } from '../features/booking/HostTerms';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, Lock, RotateCcw, Send, X } from 'lucide-react';
-import type { HoloHomesAdapter } from '../adapters/HoloHomesAdapter';
+import type { HomesDemoAdapter } from '../adapters/HomesDemoAdapter';
 import {
   MAX_MESSAGE_CHARS,
   MESSAGE_KIND_LABELS,
@@ -38,7 +38,7 @@ export function PrivateConversationDrawer({
   onRead,
   onToast,
 }: {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   conversation: OpenConversation;
   onClose: () => void;
   /** Opens another conversation (the enquiry that led to a booking). */

@@ -20,7 +20,7 @@ import type {
   ListingPhoto,
   ListingReviews,
   SavedTripList,
-} from '../adapters/HoloHomesAdapter';
+} from '../adapters/HomesDemoAdapter';
 
 type SavedViewProps = {
   agent: string;

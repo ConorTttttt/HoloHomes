@@ -2,13 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { ArrowUpDown, List, Map as MapIcon } from 'lucide-react';
 import {
   MockHolochainAdapter,
-  createHoloHomesAdapter,
+  createHomesDemoAdapter,
   isHolochainLauncherEnv,
   type ActionHash,
   type BookingView,
   type BusyRange,
   type GeoPoint,
-  type HoloHomesAdapter,
+  type HomesDemoAdapter,
   type IdentityLink,
   type Listing,
   type ListingCategory,
@@ -73,7 +73,7 @@ import {
   type DesktopLifecycleSnapshot,
 } from './features/desktop/desktopBridge';
 import { DesktopStartupScreen } from './features/desktop/DesktopStartupScreen';
-import { AboutHoloHomesModal } from './features/desktop/AboutHoloHomesModal';
+import { AboutHomesDemoModal } from './features/desktop/AboutHomesDemoModal';
 import {
   applyMockArrivalScenario,
   type MockArrivalScenarioId,
@@ -130,7 +130,7 @@ export default function App() {
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
   // Poll only the resolved identity. A placeholder's first poll can overwrite
   // persisted transitions before the real adapter has loaded its bookings.
-  const [adapter, setAdapter] = useState<HoloHomesAdapter | null>(null);
+  const [adapter, setAdapter] = useState<HomesDemoAdapter | null>(null);
   const [adapterAgentVersion, setAdapterAgentVersion] = useState(0);
   const [adapterError, setAdapterError] = useState<string | null>(null);
   const [adapterRetryCount, setAdapterRetryCount] = useState(0);
@@ -147,7 +147,7 @@ export default function App() {
   const [viewMode, setViewMode] = useState<'split' | 'list'>('split');
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
 
-  // Display currency, named trip lists, and compare state (persisted exclusively via HoloHomesAdapter)
+  // Display currency, named trip lists, and compare state (persisted exclusively via HomesDemoAdapter)
   const [currency, setCurrency] = useState<CurrencyCode>('GBP');
   const [savedTripLists, setSavedTripLists] = useState<SavedTripList[]>([]);
   const [saveModalListingHash, setSaveModalListingHash] = useState<ActionHash | null>(null);
@@ -302,7 +302,7 @@ export default function App() {
   useEffect(() => {
     let active = true;
     setAdapterError(null);
-    createHoloHomesAdapter()
+    createHomesDemoAdapter()
       .then((resolved) => {
         if (!active) return;
         if (!inLauncherEnv && resolved instanceof MockHolochainAdapter && typeof window !== 'undefined') {
@@ -316,7 +316,7 @@ export default function App() {
             applyMockArrivalScenario(resolved, scenario as MockArrivalScenarioId);
           }
           // Mock-only test hook for Playwright identity-switching & offline tests (never defined in live mode).
-          (window as unknown as Record<string, unknown>).__HOLOHOMES_MOCK_TEST__ = {
+          (window as unknown as Record<string, unknown>).__HOMESDEMO_MOCK_TEST__ = {
             switchAgent: (agent: string) => {
               ++bookingsGenRef.current;
               setTripTarget(undefined);
@@ -1446,7 +1446,7 @@ export default function App() {
   if (desktopBlocked) {
     const waitingSnap: DesktopLifecycleSnapshot = desktopLifecycle ?? {
       phase: 'starting_app',
-      message: 'Starting HoloHomes…',
+      message: 'Starting HomesDemo…',
       error: null,
       dependencyProgress: null,
       dependencyStatus: null,
@@ -2210,7 +2210,7 @@ export default function App() {
         onSkip={handleSkipOnboarding}
       />
 
-      <AboutHoloHomesModal
+      <AboutHomesDemoModal
         open={aboutModalOpen}
         info={desktopInfo}
         onClose={() => setAboutModalOpen(false)}

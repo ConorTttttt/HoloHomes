@@ -34,7 +34,7 @@
    - `extractIncomingPayouts` and `sumIncomingRavesByUnit` parse live `tx.details.RAVE.output.unyt_allocation`, `tx.details.RAVE.smart_agreement`, and `tx.timestamp`.
    - `mapUnytHistoryToTransactions` handles `{ items, low_boundary, end_of_chain }` pagination responses and live `Receipt`, `ParkedSpend`, `Parked`, and `RAVE` credit shapes.
 3. **`ui/src/unyt/session.ts` — Connection recovery (`forceReconnect`):**  
-   Added `resetEscrowSession()` and `getEscrowSession({ forceReconnect })` so stale WebSocket clients are closed cleanly and `/@holohomes-devnet/devnet.json` is re-read on reconnect or identity switch.
+   Added `resetEscrowSession()` and `getEscrowSession({ forceReconnect })` so stale WebSocket clients are closed cleanly and `/@homesdemo-devnet/devnet.json` is re-read on reconnect or identity switch.
 4. **`ui/src/features/wallet/walletService.ts` & `useWallet.ts` — Identity isolation, payout collection (`collectIncomingPayouts`), and live synchronisation:**
    - Enforced `session.me === agentKey` verification before surfacing any snapshot.
    - Implemented `collectIncomingPayouts` re-reading `getIncomingRaves()` first to skip already-collected claims (`skippedAlreadyCollected`), writing per-RAVE receipts via `createReceiptFromRave()`, handling partial failures independently, and linking claims to bookings.
@@ -47,13 +47,13 @@
 
 ## 3. Live Sessions, Full 19-Step Booking Journey & Conservation Evidence
 
-Verified via automated Playwright contexts on isolated ports (`HOLOHOMES_DEVNET_ADMIN_PORT=47401`, `HOLOHOMES_DEVNET_APP_PORT=47402`, `UI_PORT=5175`):
+Verified via automated Playwright contexts on isolated ports (`HOMESDEMO_DEVNET_ADMIN_PORT=47401`, `HOMESDEMO_DEVNET_APP_PORT=47402`, `UI_PORT=5175`):
 
 - **Guest session:** `http://localhost:5175/?devnet=guest`
 - **Host session:** `http://localhost:5175/?devnet=host`
 - **Executor session:** `http://localhost:5175/?devnet=holohomes-ops`
 
-### 3-Night Live `HHT-GBP` Booking Journey (`Example HoloHomes Cottage`, 50 HHT-GBP/night)
+### 3-Night Live `HHT-GBP` Booking Journey (`Example HomesDemo Cottage`, 50 HHT-GBP/night)
 
 | Stage | Guest Wallet (`HHT-GBP`) | Host Wallet (`HHT-GBP`) | Executor (`ops`) | Open Escrow Locks | Conservation (`guest + host + ops + locks`) |
 | --- | --- | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ All scenarios below ran against the live Unyt / `holochain 0.7.1` conductor (no 
 | **L. Disputed booking** | Playwright `live-02-scenarios.spec.ts` + Unyt `05-recovery.test.ts` | Dispute holds `155 HHT-GBP` locked; Executor resolves via `DevEscrowPanel` (`60` host, `90` guest, `5` fee); Guest (`-65` net) & Host (`+60`) collect via Wallet (`-65 + 60 + 5 + 0 = 0`) |
 | **M. Insufficient spending capacity** | Playwright `live-02-scenarios.spec.ts` (`600/night * 2 + 600 + 5 = 1,805 HHT-GBP > 1,000 limit`) + Unyt `03-edge-cases.test.ts` | `EscrowPaymentBreakdown` displays spending-capacity alert prior to authorisation; Unyt conductor also rejects over-limit authorisation |
 
-*Note on Scenario A Step 19:* Because live browser bookings created in the UI calendar pick future dates (`check_out` in the future), HoloHomes' coordinator rule correctly reports `You can only leave a review after your stay has checked out.` without adding production-unsafe time overrides. Review submission after past `check_out` remains covered by `ui/src/adapters/MockHolochainAdapter.test.ts` (`createReview rejects upcoming accepted stays before check_out and allows past stays`).
+*Note on Scenario A Step 19:* Because live browser bookings created in the UI calendar pick future dates (`check_out` in the future), HomesDemo' coordinator rule correctly reports `You can only leave a review after your stay has checked out.` without adding production-unsafe time overrides. Review submission after past `check_out` remains covered by `ui/src/adapters/MockHolochainAdapter.test.ts` (`createReview rejects upcoming accepted stays before check_out and allows past stays`).
 
 ---
 
@@ -105,12 +105,12 @@ All scenarios below ran against the live Unyt / `holochain 0.7.1` conductor (no 
 
 | Suite / Check | Command | Passed | Failed | Notes |
 | --- | --- | ---: | ---: | --- |
-| Live Playwright E2E suite | `HOLOHOMES_UI_URL=http://localhost:5175 npm run test:e2e:live` | 5 | 0 | `2.7m` against isolated devnet (`47401`/`47402`) on `holochain 0.7.1` |
+| Live Playwright E2E suite | `HOMESDEMO_UI_URL=http://localhost:5175 npm run test:e2e:live` | 5 | 0 | `2.7m` against isolated devnet (`47401`/`47402`) on `holochain 0.7.1` |
 | Existing Unyt live integration suite (`01`–`08`) | `HC_TMP=/tmp npm run test:live -w unyt` | 27 | 0 | `190.4s`, `skipped: 0`, `cancelled: 0` |
 | Frontend unit tests | `npm run test -w ui` | 67 | 0 | Covers wallet math/service, payment math, onboarding, lifecycle, adapters |
 | Unyt unit tests | `npm run test:unit -w unyt` | 9 | 0 | Covers micro-unit math, agreement verification, oracle quotes |
-| Mock Playwright E2E suite | `HOLOHOMES_UI_URL=http://localhost:5175 npm run test:e2e:mock` | 2 | 0 | Honest `no_wallet` mode & labeled `?walletScenario=` preview mode |
-| Frontend production build | `npm run build -w ui` | Pass | 0 | Built in `548ms`; `ui/dist/` verified free of `@holohomes-devnet` & `DevEscrowPanel` |
+| Mock Playwright E2E suite | `HOMESDEMO_UI_URL=http://localhost:5175 npm run test:e2e:mock` | 2 | 0 | Honest `no_wallet` mode & labeled `?walletScenario=` preview mode |
+| Frontend production build | `npm run build -w ui` | Pass | 0 | Built in `548ms`; `ui/dist/` verified free of `@homesdemo-devnet` & `DevEscrowPanel` |
 
 ---
 
@@ -118,7 +118,7 @@ All scenarios below ran against the live Unyt / `holochain 0.7.1` conductor (no 
 
 - **No Rust zomes, Smart Agreement templates, or executor financial policies were modified** in this worktree.
 - **Confirmed frontend/client findings:**
-  - Cross-agent Holochain P2P DHT gossip for newly settled Unyt RAVEs can take several seconds after HoloHomes marks a booking settled; `Wallet` uses bounded visibility-aware polling (5s while active with in-flight items, 30s idle) plus explicit Refresh/Collect synchronization so newly arrived RAVEs become collectible reliably.
+  - Cross-agent Holochain P2P DHT gossip for newly settled Unyt RAVEs can take several seconds after HomesDemo marks a booking settled; `Wallet` uses bounded visibility-aware polling (5s while active with in-flight items, 30s idle) plus explicit Refresh/Collect synchronization so newly arrived RAVEs become collectible reliably.
   - Because `EscrowPanel.tsx` auto-collects RAVEs for agreements currently mounted in `Trips`/`Hosting`, keeping a recipient on `Wallet` demonstrates explicit `"Collect pending payments"` batching, while visiting `Trips`/`Hosting` collects that specific booking's RAVE automatically and emits `notifyWalletMutation('escrow-receipt')`.
 - **Observations for the escrow-recovery work (merged into `integration/alpha-1` since):**
   - During `live-02-scenarios` (`Scenario L`), when the executor UI (`DevEscrowPanel`) submits a dispute resolution concurrently with the background executor pass loop, source-chain head contention can occur; retrying once resolves cleanly (already noted for backend executor recovery).
@@ -165,7 +165,7 @@ Sections 1–6 describe the wallet branch on its own. After the merge (`a41db86`
 | Live `01`–`03`, one devnet | `bash scripts/e2e.sh live` | 7 / 7 |
 | Live `04`, manual executor | `bash scripts/e2e.sh live-manual` | 1 / 1 |
 
-Each mode needs a new `HOLOHOMES_E2E_DIR`. The script refuses to reuse a directory, and it never touches
+Each mode needs a new `HOMESDEMO_E2E_DIR`. The script refuses to reuse a directory, and it never touches
 `unyt/.devnet`.
 
 The repeated-collection check presses Collect in two host tabs at once. One writes the receipt and the other reports
@@ -179,6 +179,6 @@ preview works only without a launcher or devnet session, and it is labelled as a
 ### Development wallet only
 
 All of this uses agents whose conductor already runs Unyt: the devnet launcher, or `net:join`. A standard install of
-HoloHomes has no Unyt cell, and the wallet then shows "no wallet". Standalone wallet provisioning is not part of
+HomesDemo has no Unyt cell, and the wallet then shows "no wallet". Standalone wallet provisioning is not part of
 Alpha 1 ([WALLET_UI.md §5](WALLET_UI.md)).
 

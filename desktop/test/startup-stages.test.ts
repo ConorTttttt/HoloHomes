@@ -47,7 +47,7 @@ function setup(controller: (emit: (e: StartupStageEvent) => void) => Record<stri
   ensureDesktopDirs(paths);
   const unyt = path.join(tmp, 'unyt.happ');
   writeFileSync(unyt, 'fake-unyt');
-  const happ = path.join(tmp, 'holo_airbnb.happ');
+  const happ = path.join(tmp, 'homesdemo.happ');
   writeFileSync(happ, 'fake-happ');
   const bundles: ResolvedAppBundles = {
     mode: 'development',
@@ -102,7 +102,7 @@ test('startup screen lists the seven steps in order', () => {
   assert.deepEqual(
     STARTUP_STAGES.map(s => s.label),
     [
-      'Starting HoloHomes',
+      'Starting HomesDemo',
       'Opening your identity',
       'Starting your local node',
       'Connecting to your community',
@@ -151,7 +151,7 @@ test('a returning participant moves through every step as the runtime reports it
   }
 });
 
-test('a wallet ledger that does not answer still opens HoloHomes, marked as limited', async () => {
+test('a wallet ledger that does not answer still opens HomesDemo, marked as limited', async () => {
   const { manager, cleanup } = setup(emit => ({
     initialize: async () => {
       emit({ stage: 'sync', status: 'degraded', detail: 'Still synchronising.' });

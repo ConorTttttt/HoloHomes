@@ -1,11 +1,11 @@
 /**
  * Live booking agreements v2 escrow validation on the REAL pinned Unyt DNA and REAL v2
- * HoloHomes DNA (docs/ALPHA_1_4_FINANCIAL_VALIDATION.md).
+ * HomesDemo DNA (docs/ALPHA_1_4_FINANCIAL_VALIDATION.md).
  *
- * Track 1 runs the full HoloHomes v2 flow (policy -> quote -> request -> accept -> lock ->
+ * Track 1 runs the full HomesDemo v2 flow (policy -> quote -> request -> accept -> lock ->
  * cancel/dispute/refusals) with the real clock.
  *
- * Track 2 runs the EXACT, unmodified production `holohomes_booking_escrow_v2` template directly
+ * Track 2 runs the EXACT, unmodified production `homesdemo_booking_escrow_v2` template directly
  * on the real pinned Unyt conductor with already-elapsed UTC timestamps for multi-day paths
  * (checkout after check_in_at, partial unlock leaving deposit locked for inspection, early and
  * automatic deposit release, damage claims, claim arbitration, zero-deposit settlement, expiry
@@ -41,7 +41,7 @@ const REPORT_PATH =
 
 interface ScenarioRecord {
   name: string;
-  track: 'full_holohomes_real_clock' | 'real_unyt_direct_deterministic_deadlines';
+  track: 'full_homesdemo_real_clock' | 'real_unyt_direct_deterministic_deadlines';
   currency: string;
   unit: string;
   initial_balances: Record<string, string>;
@@ -86,7 +86,7 @@ after(async () => {
         {
           generated_at: new Date().toISOString(),
           unyt_dna_hash: stack?.unytDnaHash ?? null,
-          template_title: 'holohomes_booking_escrow_v2',
+          template_title: 'homesdemo_booking_escrow_v2',
           code_template: stack?.codeTemplate ?? null,
           scenarios: report,
         },
@@ -306,7 +306,7 @@ async function createDirectV2Agreement(
   };
   const agreement = b64(
     await guest.unyt.createSmartAgreement({
-      title: `HoloHomes v2 direct ${ref}`,
+      title: `HomesDemo v2 direct ${ref}`,
       code_template_id: svc.service.code_template,
       executor_rules: { AuthorizedExecutor: b64(stack.ops.key) },
       roles: [
@@ -322,7 +322,7 @@ async function createDirectV2Agreement(
         { name: 'terms', instruction: { Fixed: terms } },
         { name: 'resolution_host_amount', instruction: 'ExecutorProvided' },
       ],
-      tags: [{ Public: 'holohomes' }],
+      tags: [{ Public: 'homesdemo' }],
       permissions: { Default: null },
     }),
   );
@@ -370,7 +370,7 @@ function recordScenario(entry: ScenarioRecord) {
   report.push(entry);
 }
 
-// ── Track 1: Full HoloHomes v2 DNA + real Unyt DNA + real clock ────────────────────────────
+// ── Track 1: Full HomesDemo v2 DNA + real Unyt DNA + real clock ────────────────────────────
 
 test('Track 1: v2 template registration and Scenario C lock/refusals across GBP, EUR, USD', async () => {
   for (const unit of HHT_UNITS) {
@@ -443,12 +443,12 @@ test('Track 1: v2 template registration and Scenario C lock/refusals across GBP,
     const dm = deltaMicros(startBal, endBal);
     assert.equal(dm.guest, '0');
     assert.equal(dm.host, '0');
-    assert.equal(dm['holohomes-ops'], '0');
+    assert.equal(dm['homesdemo-ops'], '0');
 
     const runs = await escrowHistory(stack.ops.unyt, done);
     recordScenario({
       name: `track1_lock_premature_checkout_host_cancel_${fiat}`,
-      track: 'full_holohomes_real_clock',
+      track: 'full_homesdemo_real_clock',
       currency: unit.currency,
       unit: unit.index,
       initial_balances: startBal,
@@ -550,12 +550,12 @@ test('Track 1: guest late cancellation and stay dispute (including low award < s
     const endLate = await balances(stack, [gLate], '0');
     const dmLate = deltaMicros(startLate, endLate);
     assert.equal(dmLate.host, String(120n * 1_000_000n));
-    assert.equal(dmLate['holohomes-ops'], String(5n * 1_000_000n));
+    assert.equal(dmLate['homesdemo-ops'], String(5n * 1_000_000n));
     assert.equal(dmLate[gLate.name], String(-125n * 1_000_000n));
     const lateRuns = await escrowHistory(stack.ops.unyt, doneLate);
     recordScenario({
       name: 'track1_guest_cancelled_late_GBP',
-      track: 'full_holohomes_real_clock',
+      track: 'full_homesdemo_real_clock',
       currency: 'HHT-GBP',
       unit: '0',
       initial_balances: startLate,
@@ -613,13 +613,13 @@ test('Track 1: guest late cancellation and stay dispute (including low award < s
   const endDisp = await balances(stack, [], '1');
   const dmDisp = deltaMicros(startDisp, endDisp);
   assert.equal(dmDisp.host, '0');
-  assert.equal(dmDisp['holohomes-ops'], String(2n * 1_000_000n));
+  assert.equal(dmDisp['homesdemo-ops'], String(2n * 1_000_000n));
   assert.equal(dmDisp.guest, String(-2n * 1_000_000n));
   const dispRuns = await escrowHistory(stack.ops.unyt, resolved);
   assert.deepEqual(dispRuns.flatMap(r => r.problems), []);
   recordScenario({
     name: 'track1_stay_dispute_low_award_EUR',
-    track: 'full_holohomes_real_clock',
+    track: 'full_homesdemo_real_clock',
     currency: 'HHT-EUR',
     unit: '1',
     initial_balances: startDisp,
@@ -703,7 +703,7 @@ test('Track 2: Scenario C checkout partial unlock + early deposit release across
       const dm = deltaMicros(startBal, endBal);
       assert.equal(dm[g.name], String(-275n * 1_000_000n), `${fiat} guest final cost = 275`);
       assert.equal(dm.host, String(270n * 1_000_000n), `${fiat} host payout = 270`);
-      assert.equal(dm['holohomes-ops'], String(5n * 1_000_000n), `${fiat} service fee = 5`);
+      assert.equal(dm['homesdemo-ops'], String(5n * 1_000_000n), `${fiat} service fee = 5`);
 
       const txs = await stack.ops.unyt.call<UnytTransaction[]>('get_raves_for_smart_agreement', raw(agreement));
       recordScenario({
@@ -781,7 +781,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     const dm1 = deltaMicros(s1, e1);
     assert.equal(dm1.host, String(310n * 1_000_000n));
     assert.equal(dm1[g1.name], String(-315n * 1_000_000n));
-    assert.equal(dm1['holohomes-ops'], String(5n * 1_000_000n));
+    assert.equal(dm1['homesdemo-ops'], String(5n * 1_000_000n));
     recordScenario({
       name: 'track2_partial_claim_accepted_GBP',
       track: 'real_unyt_direct_deterministic_deadlines',
@@ -846,7 +846,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     const dm2 = deltaMicros(s2, e2);
     assert.equal(dm2.host, String(295n * 1_000_000n));
     assert.equal(dm2[g2.name], String(-300n * 1_000_000n));
-    assert.equal(dm2['holohomes-ops'], String(5n * 1_000_000n));
+    assert.equal(dm2['homesdemo-ops'], String(5n * 1_000_000n));
     recordScenario({
       name: 'track2_deposit_claim_disputed_arbitration_USD',
       track: 'real_unyt_direct_deterministic_deadlines',
@@ -898,7 +898,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     const dm3 = deltaMicros(s3, e3);
     assert.equal(dm3.host, String(270n * 1_000_000n));
     assert.equal(dm3[g3.name], String(-275n * 1_000_000n));
-    assert.equal(dm3['holohomes-ops'], String(5n * 1_000_000n));
+    assert.equal(dm3['homesdemo-ops'], String(5n * 1_000_000n));
     recordScenario({
       name: 'track2_host_inactivity_auto_release_EUR',
       track: 'real_unyt_direct_deterministic_deadlines',
@@ -948,7 +948,7 @@ test('Track 2: partial damage claim, excessive claim refusal, guest accept, disp
     const dm4 = deltaMicros(s4, e4);
     assert.equal(dm4.host, String(270n * 1_000_000n));
     assert.equal(dm4[g4.name], String(-275n * 1_000_000n));
-    assert.equal(dm4['holohomes-ops'], String(5n * 1_000_000n));
+    assert.equal(dm4['homesdemo-ops'], String(5n * 1_000_000n));
     recordScenario({
       name: 'track2_zero_deposit_direct_settle_GBP',
       track: 'real_unyt_direct_deterministic_deadlines',

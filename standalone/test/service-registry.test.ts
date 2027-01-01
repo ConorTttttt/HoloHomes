@@ -25,12 +25,12 @@ const HAPP_SHA = '66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c1
 function makeDescriptor(overrides?: Partial<NetworkDescriptorV2>): NetworkDescriptorV2 {
   return {
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
-    networkSeed: 'holohomes-test-seed-1',
-    holohomesDnaHash: 'uhC0kSeededHoloHomesDna001',
-    holohomes: {
+    networkSeed: 'homesdemo-test-seed-1',
+    homesdemoDnaHash: 'uhC0kSeededHomesDemoDna001',
+    homesdemo: {
       happSha256: HAPP_SHA,
       dnaIdentity: EXPECTED_DNA,
       version: '0.1.0-alpha.1.1',
@@ -288,9 +288,9 @@ test('buildLauncherArchitectureSnapshot separates 7 responsibilities and keeps w
       handle: 'maya',
       displayName: 'Maya',
       agentPubKey: 'uhCAkMayaAgentKey123456',
-      holohomesAppId: 'holohomes-maya',
+      homesdemoAppId: 'homesdemo-maya',
       unytAppId: 'unyt-maya',
-      networkName: 'HoloHomes Test',
+      networkName: 'HomesDemo Test',
       networkSeed: 'seed-1',
       createdAt: 1,
       updatedAt: 2,
@@ -300,7 +300,7 @@ test('buildLauncherArchitectureSnapshot separates 7 responsibilities and keeps w
     canonicalDnaHash: EXPECTED_DNA,
     expectedDnaVersion: EXPECTED_VERSION,
     expectedDnaExperimental: EXPECTED_EXPERIMENTAL,
-    holohomesAppReady: true,
+    homesdemoAppReady: true,
     creditStatus: 'active' as const,
     appliedCreditLimits: { '0': '1000' },
     errorMessage: null,
@@ -362,8 +362,8 @@ test('buildLauncherArchitectureSnapshot separates 7 responsibilities and keeps w
   assert.equal(withDownMedia.media.ready, false);
 });
 
-test('ConductorOptionalCellAdapter auto-discovers optional provisioned media role on holohomes-* app (MEDIA_LAUNCHER_INTERFACE.md)', async () => {
-  const hhWithMedia = makeFakeApp('holohomes-maya', 'media');
+test('ConductorOptionalCellAdapter auto-discovers optional provisioned media role on homesdemo-* app (MEDIA_LAUNCHER_INTERFACE.md)', async () => {
+  const hhWithMedia = makeFakeApp('homesdemo-maya', 'media');
   const adapter = new ConductorOptionalCellAdapter();
   const found = await adapter.discover({
     dataDir: os.tmpdir(),
@@ -372,12 +372,12 @@ test('ConductorOptionalCellAdapter auto-discovers optional provisioned media rol
     installedApps: [hhWithMedia],
   });
   assert.equal(found.length, 1);
-  assert.equal(found[0].serviceId, 'holohomes-media-role');
+  assert.equal(found[0].serviceId, 'homesdemo-media-role');
   assert.equal(found[0].capability, 'media');
   assert.equal(found[0].required, false);
   assert.deepEqual(found[0].transport, {
     kind: 'holochain_cell',
-    appId: 'holohomes-maya',
+    appId: 'homesdemo-maya',
     roleName: 'media',
     sameAgentKey: true,
   });
@@ -401,7 +401,7 @@ test('ConductorOptionalCellAdapter auto-discovers optional provisioned media rol
     canonicalDnaHash: EXPECTED_DNA,
     expectedDnaVersion: EXPECTED_VERSION,
     expectedDnaExperimental: EXPECTED_EXPERIMENTAL,
-    holohomesAppReady: true,
+    homesdemoAppReady: true,
     creditStatus: 'active',
     appliedCreditLimits: { '0': '1000' },
     services: statuses,

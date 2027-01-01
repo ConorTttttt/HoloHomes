@@ -396,8 +396,8 @@ test('MSG 7: no message text in any signal; the unrelated peer holds the ciphert
   const cells = (await node.conductor.admin.listApps({})).flatMap(a =>
     Object.values(a.cell_info).flat().flatMap(c => ('value' in c && 'cell_id' in (c.value as object) ? [(c.value as { cell_id: [Uint8Array, Uint8Array] }).cell_id] : [])),
   );
-  const hhCell = cells.find(c => b64(c[0]) === net.holohomesDnaHash)!;
-  assert.ok(hhCell, "the stranger's HoloHomes cell");
+  const hhCell = cells.find(c => b64(c[0]) === net.homesdemoDnaHash)!;
+  assert.ok(hhCell, "the stranger's HomesDemo cell");
   const { value: held } = await waitFor(t, net, "the stranger's stored DHT data includes the sealed message", async () => {
     const dump = Buffer.from(encode(await node.conductor.admin.dumpFullState({ cell_id: hhCell }), { ignoreUndefined: true }));
     return dump.includes(Buffer.from(ciphertext)) && dump.includes(Buffer.from(entry.content_commitment)) ? dump : null;
@@ -474,7 +474,7 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   const checkIn = (Math.floor(nowMicros() / DAY) + 9) * DAY;
   // The stranger seeing the listing says nothing about the guest's node: a full-arc node reads
   // only what it holds itself (RESTART_RECOVERY.md, section 3.5), so wait on the guest's.
-  // request_booking then retries "Listing not found" on its own, bounded (holoHomesRetryPolicy).
+  // request_booking then retries "Listing not found" on its own, bounded (homesDemoRetryPolicy).
   await waitFor(t, net, 'the private listing reaches the guest', async () => (await net.guest.hh.call('get_listing', privateListing)) ?? null);
   const r = hashOf(await net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }));
   await waitFor(t, net, 'privacy-scan request reaches the host', async () => (await net.host.hh.getBooking(r))?.lifecycle);
@@ -520,7 +520,7 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   const locked = (await paymentSeen(t, net, net.guest, r, 'privacy-scan lock reaches the guest', x => x.state.payment_status === 'FundsLocked')).value;
   await sendEscrowSignal(ctx(net.guest), locked, 'dispute', DISPUTE_DETAIL, 'cleanliness');
   await arrives(t, net.host, booking(r), DISPUTE_DETAIL);
-  // The executor can see Disputed (from the Unyt instruction) before the HoloHomes event that
+  // The executor can see Disputed (from the Unyt instruction) before the HomesDemo event that
   // mirrors it arrives: wait for the public event itself, then check what it says.
   const disputed = await waitFor(t, net, 'the executor holds the public dispute event', async () => {
     const x = await net.ops.hh.getBookingPayment(r);
@@ -535,23 +535,23 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   const coordinateBytes = [ARRIVAL.lat, ARRIVAL.lng].map(x => Buffer.from(encode(x)));
   for (const who of [net.ops, guest2, stranger]) {
     const { value: held } = await waitFor(t, net, `${who.name}'s stored data holds this booking's records`, async () => {
-      const h = await heldState(who, net.holohomesDnaHash);
+      const h = await heldState(who, net.homesdemoDnaHash);
       return h.includes(Buffer.from(b64(r))) || h.includes(Buffer.from(r)) ? h : null;
     }, 240_000);
-    for (const m of markers) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HoloHomes data does not contain "${m}"`);
+    for (const m of markers) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HomesDemo data does not contain "${m}"`);
     // The messaging markers too, for the two that never took part in those conversations (guest 2
     // wrote one of them itself in MSG 5).
-    if (who !== guest2) for (const m of SECRETS) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HoloHomes data does not contain "${m}"`);
-    for (const [i, c] of coordinateBytes.entries()) assert.ok(!held.includes(c), `${who.name}'s HoloHomes data does not contain the exact ${i ? 'longitude' : 'latitude'}`);
-    for (const x of [ARRIVAL.lat, ARRIVAL.lng]) assert.ok(!held.includes(Buffer.from(String(x))), `${who.name}'s HoloHomes data does not contain ${x} as text`);
+    if (who !== guest2) for (const m of SECRETS) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HomesDemo data does not contain "${m}"`);
+    for (const [i, c] of coordinateBytes.entries()) assert.ok(!held.includes(c), `${who.name}'s HomesDemo data does not contain the exact ${i ? 'longitude' : 'latitude'}`);
+    for (const x of [ARRIVAL.lat, ARRIVAL.lng]) assert.ok(!held.includes(Buffer.from(String(x))), `${who.name}'s HomesDemo data does not contain ${x} as text`);
     const unyt = await heldState(who, net.unytDnaHash);
     for (const m of [DISPUTE_DETAIL, 'QUOKKA-DISPUTE-5521', ARRIVAL.code, ARRIVAL.street]) assert.ok(!unyt.includes(Buffer.from(m)), `${who.name}'s Unyt data does not contain "${m}"`);
-    t.diagnostic(`net privacy scan ${who.name}: HoloHomes ${held.length} bytes, Unyt ${unyt.length} bytes, no marker`);
+    t.diagnostic(`net privacy scan ${who.name}: HomesDemo ${held.length} bytes, Unyt ${unyt.length} bytes, no marker`);
   }
   // The guest's own conductor holds the plaintext only because it opened its deliveries: the scan
   // detects plaintext when it is there (positive control for the scanner itself).
-  const guestHeld = await heldState(net.guest, net.holohomesDnaHash);
+  const guestHeld = await heldState(net.guest, net.homesdemoDnaHash);
   t.diagnostic(`net privacy scan guest (control): ${guestHeld.length} bytes; plaintext street present in guest's own state: ${guestHeld.includes(Buffer.from(ARRIVAL.street))}`);
-  const hostHeld = await heldState(net.host, net.holohomesDnaHash);
+  const hostHeld = await heldState(net.host, net.homesdemoDnaHash);
   assert.ok(hostHeld.includes(Buffer.from(ARRIVAL.street)) || hostHeld.includes(Buffer.from(ARRIVAL.code)), "control: the host's own private entries contain the plaintext, so the scanner would find it");
 });

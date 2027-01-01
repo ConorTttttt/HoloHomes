@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ListingExtras } from '../adapters/HoloHomesAdapter';
+import type { ListingExtras } from '../adapters/HomesDemoAdapter';
 import { priceStay } from '../../../unyt/lib/pricing.ts';
 import { isoDateToUnixUs } from './dates';
 import {

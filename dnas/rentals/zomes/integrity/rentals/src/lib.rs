@@ -1,4 +1,4 @@
-//! Integrity zome for HoloAirBNB: listings, their geohash/H3 index, bookings and reviews.
+//! Integrity zome for HomesDemo: listings, their geohash/H3 index, bookings and reviews.
 //!
 //! Anything compiled into this crate, including `geo_utils` and `identity_attestation`,
 //! is part of the DNA hash. Changing it creates a new, separate network.

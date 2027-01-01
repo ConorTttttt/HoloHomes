@@ -1,7 +1,7 @@
 //! Privacy-preserving locations and authorised arrival information, on real conductors.
 //!
 //! Agents: 0 host, 1 guest, 2 escrow executor, 3 an unrelated agent. As in `lifecycle.rs`, the
-//! executor records its Unyt outcomes on HoloHomes directly; no Unyt network runs here.
+//! executor records its Unyt outcomes on HomesDemo directly; no Unyt network runs here.
 //! Run one test per process (memory): `cargo test --test private_locations <name>`.
 
 use std::collections::BTreeMap;

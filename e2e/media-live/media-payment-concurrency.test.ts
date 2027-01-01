@@ -9,7 +9,7 @@
  * with two currencies settling while media flows (MP 3). In every case the ledgers must reconcile
  * exactly and every receiver must hold exactly one receipt for its payout.
  *
- *   HH_HAPP=dist/holo_airbnb_media.happ HH_SEED_ROLES=rentals,media \
+ *   HH_HAPP=dist/homesdemo_media.happ HH_SEED_ROLES=rentals,media \
  *   HH_MEDIA_FIXTURES=<make-fixtures.py output> HC_TMP=/mnt/... \
  *   node --import tsx --test --test-concurrency=1 --test-timeout=2400000 e2e/media-live/media-payment-concurrency.test.ts
  *
@@ -294,21 +294,21 @@ async function settleAndReconcile(t: TestContext, bookings: { req: ActionHash; s
   const t1 = Date.now();
   // Receivers collect their own payouts (the executor process collects the fee itself).
   for (const u of units) {
-    const expected = { guest: '0', host: '0', 'holohomes-ops': '0' };
+    const expected = { guest: '0', host: '0', 'homesdemo-ops': '0' };
     for (const b of bookings.filter(x => String(x.locked.terms.unit_index) === u)) {
       expected.guest = addAmounts(expected.guest, b.locked.terms.deposit);
       expected.host = addAmounts(expected.host, b.locked.terms.accommodation);
-      expected['holohomes-ops'] = addAmounts(expected['holohomes-ops'], b.locked.terms.service_fee);
+      expected['homesdemo-ops'] = addAmounts(expected['homesdemo-ops'], b.locked.terms.service_fee);
     }
     const { value: now } = await waitFor(t, net, `${label} unit ${u}: every receiver collects`, async () => {
       for (const p of [net.guest, net.host]) await collectIncoming(p.unyt).catch(() => null);
       const cur = await balances(net, [], u);
-      const ok = (['guest', 'host', 'holohomes-ops'] as const).every(k => toMicros(subAmounts(cur[k], before[u][k])) === toMicros(expected[k]));
+      const ok = (['guest', 'host', 'homesdemo-ops'] as const).every(k => toMicros(subAmounts(cur[k], before[u][k])) === toMicros(expected[k]));
       return ok ? cur : null;
     }, 300_000);
-    const actual = Object.fromEntries((['guest', 'host', 'holohomes-ops'] as const).map(k => [k, subAmounts(now[k], before[u][k])]));
+    const actual = Object.fromEntries((['guest', 'host', 'homesdemo-ops'] as const).map(k => [k, subAmounts(now[k], before[u][k])]));
     t.diagnostic(`media-payment ${label} unit ${u}: expected ${JSON.stringify(expected)} actual ${JSON.stringify(actual)}`);
-    for (const k of ['guest', 'host', 'holohomes-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `${label} unit ${u} ${k}`);
+    for (const k of ['guest', 'host', 'homesdemo-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `${label} unit ${u} ${k}`);
   }
   for (const b of bookings) mark(b.steps, 'settled_to_reconciled', t1);
   // Exactly one settlement run and exactly one receipt per receiver: nothing paid twice under load.

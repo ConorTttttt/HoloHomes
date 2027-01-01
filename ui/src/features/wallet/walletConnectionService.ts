@@ -328,7 +328,7 @@ export class WalletConnectionService {
       return this.setSnapshot({
         state: 'SetupFailed',
         errorMessage:
-          'Automatic wallet setup requires the HoloHomes Standalone Launcher or a Unyt-enabled Holochain Launcher.',
+          'Automatic wallet setup requires the HomesDemo Standalone Launcher or a Unyt-enabled Holochain Launcher.',
       });
     }
 

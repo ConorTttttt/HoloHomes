@@ -8,7 +8,7 @@ import { acquireInstanceLock } from '../src/main/instance-lock.ts';
 test('acquireInstanceLock rejects duplicate live launches and releases cleanly', () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'hh-lock-'));
   try {
-    const lockFile = path.join(tmp, 'holohomes-desktop.lock');
+    const lockFile = path.join(tmp, 'homesdemo-desktop.lock');
     const first = acquireInstanceLock(lockFile, 'default', { pid: 1001, isAlive: () => true });
     assert.equal(existsSync(lockFile), true);
 
@@ -32,7 +32,7 @@ test('acquireInstanceLock rejects duplicate live launches and releases cleanly',
 test('acquireInstanceLock reclaims stale lockfiles from exited PIDs', () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'hh-lock-stale-'));
   try {
-    const lockFile = path.join(tmp, 'holohomes-desktop.lock');
+    const lockFile = path.join(tmp, 'homesdemo-desktop.lock');
     writeFileSync(
       lockFile,
       JSON.stringify({

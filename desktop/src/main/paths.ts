@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const APP_DIR_NAME = 'holohomes';
+export const APP_DIR_NAME = 'homesdemo';
 export const DEFAULT_PROFILE_NAME = 'default';
 
 export interface DesktopCliArgs {
@@ -65,17 +65,17 @@ export function parseDesktopCliArgs(argv: string[], env: NodeJS.ProcessEnv = pro
     return eq ? eq.slice(prefix.length) : undefined;
   };
 
-  const profile = sanitizeProfileName(readFlag('--profile') ?? env.HOLOHOMES_DESKTOP_PROFILE);
-  const explicitDataDir = readFlag('--data-dir') ?? env.HOLOHOMES_DESKTOP_DATA_DIR;
-  const invitePath = readFlag('--invite') ?? env.HOLOHOMES_INVITE_FILE;
-  const noMedia = argv.includes('--no-media') || env.HOLOHOMES_NO_MEDIA === '1';
-  const unytDownloadUrl = readFlag('--unyt-url') ?? env.HOLOHOMES_UNYT_DOWNLOAD_URL;
+  const profile = sanitizeProfileName(readFlag('--profile') ?? env.HOMESDEMO_DESKTOP_PROFILE);
+  const explicitDataDir = readFlag('--data-dir') ?? env.HOMESDEMO_DESKTOP_DATA_DIR;
+  const invitePath = readFlag('--invite') ?? env.HOMESDEMO_INVITE_FILE;
+  const noMedia = argv.includes('--no-media') || env.HOMESDEMO_NO_MEDIA === '1';
+  const unytDownloadUrl = readFlag('--unyt-url') ?? env.HOMESDEMO_UNYT_DOWNLOAD_URL;
   const softwareWebgl =
     argv.includes('--software-webgl') ||
-    env.HOLOHOMES_SOFTWARE_WEBGL === '1' ||
+    env.HOMESDEMO_SOFTWARE_WEBGL === '1' ||
     !argv.includes('--no-software-webgl');
 
-  const rawLabel = readFlag('--label') ?? env.HOLOHOMES_DESKTOP_LABEL;
+  const rawLabel = readFlag('--label') ?? env.HOMESDEMO_DESKTOP_LABEL;
   const windowLabel = rawLabel?.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) || undefined;
 
   return {
@@ -116,7 +116,7 @@ export function resolveDesktopPaths(options?: {
   const platform = options?.platform ?? process.platform;
   const env = options?.env ?? process.env;
   const home = options?.homeDir ? path.resolve(options.homeDir) : os.homedir();
-  const profile = sanitizeProfileName(options?.profile ?? env.HOLOHOMES_DESKTOP_PROFILE);
+  const profile = sanitizeProfileName(options?.profile ?? env.HOMESDEMO_DESKTOP_PROFILE);
 
   const profileSuffix = profile === DEFAULT_PROFILE_NAME ? '' : path.join('profiles', profile);
   const joinProfile = (base: string) => (profileSuffix ? path.join(base, profileSuffix) : base);
@@ -127,17 +127,17 @@ export function resolveDesktopPaths(options?: {
   let stateBase: string;
 
   if (platform === 'darwin') {
-    dataBase = path.join(home, 'Library', 'Application Support', 'HoloHomes');
-    configBase = path.join(home, 'Library', 'Application Support', 'HoloHomes', 'config');
-    cacheBase = path.join(home, 'Library', 'Caches', 'HoloHomes');
-    stateBase = path.join(home, 'Library', 'Logs', 'HoloHomes');
+    dataBase = path.join(home, 'Library', 'Application Support', 'HomesDemo');
+    configBase = path.join(home, 'Library', 'Application Support', 'HomesDemo', 'config');
+    cacheBase = path.join(home, 'Library', 'Caches', 'HomesDemo');
+    stateBase = path.join(home, 'Library', 'Logs', 'HomesDemo');
   } else if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
     const appData = env.APPDATA || path.join(home, 'AppData', 'Roaming');
-    dataBase = path.join(localAppData, 'HoloHomes', 'Data');
-    configBase = path.join(appData, 'HoloHomes', 'Config');
-    cacheBase = path.join(localAppData, 'HoloHomes', 'Cache');
-    stateBase = path.join(localAppData, 'HoloHomes', 'State');
+    dataBase = path.join(localAppData, 'HomesDemo', 'Data');
+    configBase = path.join(appData, 'HomesDemo', 'Config');
+    cacheBase = path.join(localAppData, 'HomesDemo', 'Cache');
+    stateBase = path.join(localAppData, 'HomesDemo', 'State');
   } else {
     // Linux XDG Base Directory Specification
     const xdgData = pickBaseDir(env.XDG_DATA_HOME, path.join(home, '.local', 'share'));
@@ -190,7 +190,7 @@ export function resolveDesktopPaths(options?: {
     logsDir,
     desktopLogFile: path.join(logsDir, 'desktop.log'),
     conductorLogFile: path.join(logsDir, 'conductor.log'),
-    lockFile: path.join(dataRoot, 'holohomes-desktop.lock'),
+    lockFile: path.join(dataRoot, 'homesdemo-desktop.lock'),
     settingsFile: path.join(configRoot, 'desktop-settings.json'),
   };
 }
@@ -251,7 +251,7 @@ export function inspectStorageUsage(paths: DesktopPaths): StorageCategoryUsage[]
       label: 'Local signing keystore',
       bytes: directorySizeBytes(paths.keystoreDir),
       clearable: false,
-      description: 'Encrypted cryptographic keys for your HoloHomes account. Never cleared automatically.',
+      description: 'Encrypted cryptographic keys for your HomesDemo account. Never cleared automatically.',
     },
     {
       id: 'bundles',

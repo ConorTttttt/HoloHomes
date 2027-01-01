@@ -1,6 +1,6 @@
-# HoloHomes Alpha 1
+# HomesDemo Alpha 1
 
-Alpha 1 is the first integrated build of HoloHomes: listings, map search, bookings, messaging and reviews on
+Alpha 1 is the first integrated build of HomesDemo: listings, map search, bookings, messaging and reviews on
 Holochain, with booking payments held in escrow by Unyt Smart Agreements on a **private test network**.
 
 > **Test credits only.** Payments use HHT-GBP, HHT-EUR and HHT-USD. These are **test credits with no monetary value**.
@@ -60,12 +60,12 @@ Without Nix, install a Holochain **0.7.1** conductor and set `HOLOCHAIN_BIN` to 
 Start the test network and the UI in two terminals:
 
 ```bash
-npm run devnet -w unyt       # HoloHomes + Unyt on one local conductor, with the escrow executor
+npm run devnet -w unyt       # HomesDemo + Unyt on one local conductor, with the escrow executor
 npm run dev -w ui
 ```
 
-The devnet creates a host, a guest and the executor (`holohomes-ops`), and seeds two Flexible listings:
-"Example HoloHomes Cottage" (£50/night, HHT-GBP) and "Example HoloHomes Apartment (EUR)" (€60/night, HHT-EUR). Every
+The devnet creates a host, a guest and the executor (`homesdemo-ops`), and seeds two Flexible listings:
+"Example HomesDemo Cottage" (£50/night, HHT-GBP) and "Example HomesDemo Apartment (EUR)" (€60/night, HHT-EUR). Every
 agent has a 1,000 credit limit in each HHT unit.
 
 Open three windows:
@@ -74,7 +74,7 @@ Open three windows:
 |---|---|
 | Host | `http://localhost:5173/?devnet=host` |
 | Guest | `http://localhost:5173/?devnet=guest` |
-| Executor | `http://localhost:5173/?devnet=holohomes-ops` |
+| Executor | `http://localhost:5173/?devnet=homesdemo-ops` |
 
 ### A successful stay
 
@@ -110,7 +110,7 @@ Open three windows:
 
 `npm start` launches the hApp in hc-spin with two agents (`AGENTS=3 npm start` for three). Listings, search, bookings,
 messaging and reviews work there. There is no escrow in this mode: accepted bookings show **Accepted (no escrow)** and
-payment is arranged outside HoloHomes.
+payment is arranged outside HomesDemo.
 
 ## The booking lifecycle
 
@@ -125,11 +125,11 @@ status (Unpaid, AuthorisationPending, FundsLocked, …) is reported separately. 
 1. The host's acceptance writes `PaymentTerms` (amounts, currency unit, executor, fee receiver, policy deadlines) in
    the same commit as the acceptance, with the itemised quote and the listing revision it was priced from. They are
    immutable: a later price change affects new requests only.
-2. The guest's client creates a Unyt agreement from the `holohomes_booking_escrow` template, checks that it matches
+2. The guest's client creates a Unyt agreement from the `homesdemo_booking_escrow` template, checks that it matches
    the terms, and parks the total.
 3. The executor runs the agreement. The Rhai script decides what is due and pays exactly that: it locks the payment,
    settles it, refunds it under the policy, returns late or duplicate payments, or holds it for a dispute.
-4. Every run is a RAVE on Unyt that anyone can verify against the terms. The executor records each one on HoloHomes.
+4. Every run is a RAVE on Unyt that anyone can verify against the terms. The executor records each one on HomesDemo.
    Receivers collect their own payouts.
 
 All amounts are exact decimal strings handled as integer micro-units. A shared fixture

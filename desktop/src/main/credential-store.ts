@@ -153,7 +153,7 @@ export class DesktopCredentialStore {
     if (!secure) {
       const reason =
         backendName === 'basic_text'
-          ? 'Your desktop environment returned an unencrypted credential backend ("basic_text"), which HoloHomes refuses to use for keystore secrets. Start GNOME Keyring or KWallet, or unlock this session with a manual passphrase.'
+          ? 'Your desktop environment returned an unencrypted credential backend ("basic_text"), which HomesDemo refuses to use for keystore secrets. Start GNOME Keyring or KWallet, or unlock this session with a manual passphrase.'
           : 'No unlocked OS credential store (Secret Service / KWallet) is currently available. Start or unlock your desktop keyring, or enter a session passphrase to continue.';
       return {
         state: 'unavailable',

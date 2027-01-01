@@ -80,7 +80,7 @@ export function DesktopSettingsSection({
     setRestarting(true);
     try {
       await desktopBridge.restartLocalService();
-      onNotify?.('Local HoloHomes service restarted.');
+      onNotify?.('Local HomesDemo service restarted.');
       await load();
     } catch (err) {
       onNotify?.(err instanceof Error ? err.message : 'Failed to restart local service.', true);
@@ -139,7 +139,7 @@ export function DesktopSettingsSection({
             className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
           >
             <Info className="h-3.5 w-3.5 text-[#6B625C]" aria-hidden="true" />
-            <span>About HoloHomes</span>
+            <span>About HomesDemo</span>
           </button>
           <button
             type="button"

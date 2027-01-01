@@ -1,12 +1,12 @@
 /**
- * HoloHomes ↔ Unyt booking escrow: the one place that turns HoloHomes payment terms into a
+ * HomesDemo ↔ Unyt booking escrow: the one place that turns HomesDemo payment terms into a
  * Unyt Smart Agreement, verifies agreements and RAVEs against those terms, and drives the guest,
  * host and executor steps. Browser- and Node-safe; used by the UI, the executor service and the
  * live tests alike.
  *
  * Trust model (see docs/UNYT_INTEGRATION.md): the Unyt DNA enforces the money (parked spends,
  * the lock, conservation, the executor rule); the agreement's Fixed `terms` bind who is paid how
- * much; HoloHomes validation binds who may write terms and events. Each participant re-checks
+ * much; HomesDemo validation binds who may write terms and events. Each participant re-checks
  * the agreement and every RAVE here before trusting a status.
  */
 import { encodeHashToBase64, type ActionHash, type AgentPubKey, type AppClient } from '@holochain/client';
@@ -30,17 +30,17 @@ import type { PriceBreakdown } from './pricing.ts';
 export type { PriceBreakdown } from './pricing.ts';
 import { classifyError, RetryTracker, type ErrorClass } from './retry.ts';
 import { PAYMENT_START_MARGIN_MICROS, payoutV2, toMicros as micros, type TermsAmountsV2 } from './agreementsV2.ts';
-import { HOLOHOMES_BACKGROUND_WRITES, HOLOHOMES_WRITES, laneCall, type WriteLanes } from './writeLane.ts';
+import { HOMESDEMO_BACKGROUND_WRITES, HOMESDEMO_WRITES, laneCall, type WriteLanes } from './writeLane.ts';
 
-export const ESCROW_TEMPLATE_TITLE = 'holohomes_booking_escrow';
+export const ESCROW_TEMPLATE_TITLE = 'homesdemo_booking_escrow';
 /** Booking agreements v2 (docs/BOOKING_AGREEMENTS_V2.md): the template for terms with `v2`. */
-export const ESCROW_TEMPLATE_V2_TITLE = 'holohomes_booking_escrow_v2';
+export const ESCROW_TEMPLATE_V2_TITLE = 'homesdemo_booking_escrow_v2';
 /** The template a service's `escrow_version` names (0 or 1: v1; 2: v2). */
 export const escrowTemplateTitle = (escrowVersion: number | undefined) => (escrowVersion === 2 ? ESCROW_TEMPLATE_V2_TITLE : ESCROW_TEMPLATE_TITLE);
 export const HH_ROLE = 'rentals';
 export const HH_ZOME = 'rentals';
 
-// ── HoloHomes zome types (mirrors dnas/rentals/.../payment.rs) ─────────────────────────────
+// ── HomesDemo zome types (mirrors dnas/rentals/.../payment.rs) ─────────────────────────────
 
 export interface EscrowService {
   name: string;
@@ -139,7 +139,7 @@ export type BookingEventKind =
   | { ExecutionFailed: { reason: string } };
 
 /**
- * The outcomes the escrow script (templates/holohomes_booking_escrow/execution_code.rhai) reports.
+ * The outcomes the escrow script (templates/homesdemo_booking_escrow/execution_code.rhai) reports.
  * A contract test checks this list against the script and the coordinator.
  */
 export const ESCROW_OUTCOMES = [
@@ -154,7 +154,7 @@ export const ESCROW_OUTCOMES = [
   'dispute_resolved',
   'held',
   'late_payment_returned',
-  // v2 template only (templates/holohomes_booking_escrow_v2):
+  // v2 template only (templates/homesdemo_booking_escrow_v2):
   'accommodation_settled',
   'deposit_released',
   'deposit_claimed',
@@ -276,18 +276,18 @@ export interface PaymentQuote {
   listing_revision: ActionHash;
 }
 
-/** Calls into the HoloHomes `rentals` zome. */
+/** Calls into the HomesDemo `rentals` zome. */
 /**
- * Runs a HoloHomes zome call in the write lane of the caller's HoloHomes chain (reads at once).
- * Shared by `HoloHomesClient` and the UI's own API wrapper so both use the same lane per agent.
+ * Runs a HomesDemo zome call in the write lane of the caller's HomesDemo chain (reads at once).
+ * Shared by `HomesDemoClient` and the UI's own API wrapper so both use the same lane per agent.
  */
-export function holoHomesLaneCall<T>(lanes: WriteLanes | null | undefined, agent: AgentPubKey, fn: string, payload: unknown, call: () => Promise<T>): Promise<T> {
+export function homesDemoLaneCall<T>(lanes: WriteLanes | null | undefined, agent: AgentPubKey, fn: string, payload: unknown, call: () => Promise<T>): Promise<T> {
   // A read marker is per conversation: coalesce only identical requests.
   const coalesce = fn === 'mark_conversation_read' ? `${fn}:${JSON.stringify(payload, (_k, v) => (v instanceof Uint8Array ? b64(v) : v))}` : fn;
-  return laneCall(lanes, `${HH_ROLE}:${b64(agent)}`, fn, { writes: HOLOHOMES_WRITES, background: HOLOHOMES_BACKGROUND_WRITES }, call, coalesce);
+  return laneCall(lanes, `${HH_ROLE}:${b64(agent)}`, fn, { writes: HOMESDEMO_WRITES, background: HOMESDEMO_BACKGROUND_WRITES }, call, coalesce);
 }
 
-export class HoloHomesClient {
+export class HomesDemoClient {
   readonly client: AppClient;
   /** When set (the UI sets it), this client's writes go through its chain's write lane (writeLane.ts). */
   writeLanes: WriteLanes | null = null;
@@ -296,14 +296,14 @@ export class HoloHomesClient {
   }
   /**
    * A zome call; one refused for a reason that wrote nothing and may pass shortly (a moved chain
-   * head, a dependency still propagating) is retried, see `holoHomesRetryPolicy`.
+   * head, a dependency still propagating) is retried, see `homesDemoRetryPolicy`.
    * With write lanes, a write waits for this client's other writes to the same chain first.
    */
   async call<T>(fn_name: string, payload: unknown = null): Promise<T> {
-    return holoHomesLaneCall(this.writeLanes, this.client.myPubKey, fn_name, payload, async () => {
+    return homesDemoLaneCall(this.writeLanes, this.client.myPubKey, fn_name, payload, async () => {
       const { value } = await retryTransientCommit(
         () => this.client.callZome({ role_name: HH_ROLE, zome_name: HH_ZOME, fn_name, payload }) as Promise<T>,
-        holoHomesRetryPolicy(fn_name),
+        homesDemoRetryPolicy(fn_name),
       );
       return value;
     });
@@ -318,7 +318,7 @@ export class HoloHomesClient {
   /**
    * A host who accepts as soon as a request arrives can be refused with `DepMissingFromDht`: the
    * request is readable but not yet validated on the host's conductor. Such a call wrote nothing,
-   * so `call` retries it for up to 30 s (`holoHomesRetryPolicy`).
+   * so `call` retries it for up to 30 s (`homesDemoRetryPolicy`).
    */
   acceptWithEscrow = (input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string; price?: PriceInput | null }) =>
     this.call<{ response_hash: ActionHash; terms_hash: ActionHash; terms: PaymentTerms }>('accept_booking_with_escrow', {
@@ -336,7 +336,7 @@ export class HoloHomesClient {
   /** One booking with its coordinator-derived lifecycle (see docs/BOOKING_LIFECYCLE.md). */
   getBooking = (request_hash: ActionHash) => this.call<BookingViewWithLifecycle | null>('get_booking', request_hash);
   /**
-   * Records on HoloHomes that a paid booking was cancelled through its escrow, so the booking
+   * Records on HomesDemo that a paid booking was cancelled through its escrow, so the booking
    * shows "cancellation pending" until the executor's outcome lands. Idempotent.
    */
   recordEscrowCancellation = (booking_request_hash: ActionHash, reason: string | null = null) =>
@@ -377,7 +377,7 @@ export interface BookingViewWithLifecycle {
  * The escrow service that settles a booking in its listing's currency, from `executor` (any
  * executor if null). Throws with a readable reason when there is none, e.g. a listing priced in HF.
  */
-export async function escrowServiceForBooking(hh: HoloHomesClient, request_hash: ActionHash, executor: AgentPubKey | B64 | null = null) {
+export async function escrowServiceForBooking(hh: HomesDemoClient, request_hash: ActionHash, executor: AgentPubKey | B64 | null = null) {
   const currency = await hh.getBookingCurrency(request_hash);
   const view = escrowServiceFor(await hh.getEscrowServices(), currency, executor);
   if (!view) {
@@ -396,7 +396,7 @@ export async function escrowServiceForBooking(hh: HoloHomesClient, request_hash:
  * Unyt connection or a price sheet, the terms simply carry no price reference.
  */
 export async function acceptWithEscrowPriced(
-  hh: HoloHomesClient,
+  hh: HomesDemoClient,
   unyt: UnytClient | null,
   input: { request_hash: ActionHash; escrow_service_hash: ActionHash; note?: string },
 ) {
@@ -562,7 +562,8 @@ export function escrowServiceFor(services: EscrowServiceView[], listingCurrency:
   return services.find(s => s.service.currency === currency && (!executor || b64(s.executor) === b64(executor))) ?? null;
 }
 
-export const escrowAgreementTitle = (view: BookingPaymentView) => `HoloHomes booking ${b64(view.request_hash)}`;
+// Payment recovery finds agreements by this exact title.
+export const escrowAgreementTitle = (view: BookingPaymentView) => `HomesDemo booking ${b64(view.request_hash)}`;
 
 /** The per-booking Smart Agreement, exactly as the guest creates it on Unyt. */
 export function buildEscrowAgreement(view: BookingPaymentView, codeTemplate: B64): SmartAgreementInput {
@@ -586,7 +587,7 @@ export function buildEscrowAgreement(view: BookingPaymentView, codeTemplate: B64
       { name: 'terms', instruction: { Fixed: escrowTerms(view) } },
       { name: 'resolution_host_amount', instruction: 'ExecutorProvided' },
     ],
-    tags: [{ Public: 'holohomes' }],
+    tags: [{ Public: 'homesdemo' }],
     permissions: { Default: null },
   };
 }
@@ -623,7 +624,7 @@ export function verifyEscrowAgreement(view: BookingPaymentView, sa: SmartAgreeme
     return [`cannot check the agreement: ${e instanceof Error ? e.message : String(e)}`];
   }
   const problems: string[] = [];
-  if (asB64(sa.code_template_id) !== codeTemplate) problems.push('agreement does not use the HoloHomes escrow template');
+  if (asB64(sa.code_template_id) !== codeTemplate) problems.push('agreement does not use the HomesDemo escrow template');
   const exec = sa.executor_rules as { AuthorizedExecutor?: unknown };
   if (asB64(exec?.AuthorizedExecutor) !== b64(view.terms.executor)) problems.push('agreement names another executor');
   for (const role of expected.roles) {
@@ -683,7 +684,7 @@ export function paidTo(output: RaveOutput, receiver: AgentPubKey | B64, unit: st
 }
 
 /** Checks that a RAVE's allocations agree with the outcome it reports and the booking terms. */
-/** The outcomes on which the escrow script pays the HoloHomes service fee (once). */
+/** The outcomes on which the escrow script pays the HomesDemo service fee (once). */
 export const FEE_OUTCOMES: ReadonlySet<EscrowOutcome> = new Set<EscrowOutcome>(['settled', 'guest_cancelled_late', 'dispute_resolved']);
 /**
  * v2: the outcomes that pay the fee receiver. The fee comes out of the host's earnings: the full
@@ -738,7 +739,7 @@ export function guestShareOfLock(
   }
 }
 
-/** `guestShareOfLock` for v2 terms (templates/holohomes_booking_escrow_v2). */
+/** `guestShareOfLock` for v2 terms (templates/homesdemo_booking_escrow_v2). */
 function guestShareOfLockV2(terms: PaymentTerms, outcome: EscrowOutcome, paidHost: string, paidFee?: string): string | null {
   const t = amountsV2(terms);
   const fmt = (x: bigint) => fromMicros(x);
@@ -910,7 +911,7 @@ export function verifyExecutionV2(view: BookingPaymentView, ex: EscrowExecution)
 // ── Participant flows ───────────────────────────────────────────────────────────────────────
 
 export interface EscrowContext {
-  hh: HoloHomesClient;
+  hh: HomesDemoClient;
   unyt: UnytClient;
 }
 
@@ -921,7 +922,7 @@ const errorText = (e: unknown) => String((e as { message?: string })?.message ??
 /** The caller's own escrow agreement for a booking, by its title (only the guest creates one). */
 export async function findOwnAgreement(ctx: Pick<EscrowContext, 'unyt'>, view: BookingPaymentView): Promise<B64 | null> {
   const mine = await ctx.unyt.call<{ id: B64; title: string }[][]>('get_all_my_smart_agreements', null);
-  const title = `HoloHomes booking ${b64(view.request_hash)}`;
+  const title = `HomesDemo booking ${b64(view.request_hash)}`;
   for (const versions of mine) {
     // The first version is the one payments are parked on; an update makes a new agreement hash.
     const first = versions[0];
@@ -950,7 +951,7 @@ export async function spendStanding(ctx: Pick<EscrowContext, 'unyt'>, spend: B64
 }
 
 /**
- * Guest: a payment parked on this booking's agreement that HoloHomes has no `PaymentAuthorised`
+ * Guest: a payment parked on this booking's agreement that HomesDemo has no `PaymentAuthorised`
  * event for, because the client stopped between parking and recording. Found on Unyt, so a
  * fresh device finds it too.
  */
@@ -994,22 +995,22 @@ export function isHeadMovedError(e: unknown): boolean {
 export const isRetryableUnytWrite = (e: unknown) => isTransientCommitError(e) || isHeadMovedError(e);
 
 /**
- * A HoloHomes zome call refused for the same reasons: nothing was committed. Since private
- * messaging, an agent's own conductor writes to its HoloHomes chain in the background (delivery
+ * A HomesDemo zome call refused for the same reasons: nothing was committed. Since private
+ * messaging, an agent's own conductor writes to its HomesDemo chain in the background (delivery
  * receipts and read markers while syncing conversations), so any write by the person can find
  * the head moved and is retried.
  */
-export const isRetryableHoloHomesWrite = isRetryableUnytWrite;
+export const isRetryableHomesDemoWrite = isRetryableUnytWrite;
 
 /**
- * True for a HoloHomes write the coordinator refused because a record it builds on has not
+ * True for a HomesDemo write the coordinator refused because a record it builds on has not
  * reached this conductor yet: the listing a guest just found ("Listing not found"), a booking
  * request or the host's acceptance still propagating. The coordinator returns these before it
  * writes anything, and a zome call that returns an error commits nothing, so repeating the call
  * cannot write twice. A transport timeout is never matched: its outcome is unknown.
  *
  * "Listing not found" is also what a listing that does not exist gives; the retry is bounded
- * (`holoHomesRetryPolicy`) and the original error is returned when it runs out.
+ * (`homesDemoRetryPolicy`) and the original error is returned when it runs out.
  */
 export function isMissingDependencyError(e: unknown): boolean {
   const m = e instanceof Error ? e.message : String(e);
@@ -1018,7 +1019,7 @@ export function isMissingDependencyError(e: unknown): boolean {
 }
 
 /**
- * How a HoloHomes zome call is retried (UI and Node clients alike). Every policy only repeats a
+ * How a HomesDemo zome call is retried (UI and Node clients alike). Every policy only repeats a
  * call that committed nothing:
  *   - a background write (syncing, scheduled deliveries): a moved chain head or a missing
  *     validation dependency, for 5 s; the next poll tries again anyway;
@@ -1027,10 +1028,10 @@ export function isMissingDependencyError(e: unknown): boolean {
  *   - a read: a moved head or missing validation dependency only, for 30 s, so that a page's
  *     poll never waits on a record that is simply not there.
  */
-export function holoHomesRetryPolicy(fn: string): { timeoutMs: number; isTransient: (e: unknown) => boolean } {
-  if (HOLOHOMES_BACKGROUND_WRITES.has(fn)) return { timeoutMs: 5_000, isTransient: isRetryableHoloHomesWrite };
-  if (HOLOHOMES_WRITES.has(fn)) return { timeoutMs: 30_000, isTransient: e => isRetryableHoloHomesWrite(e) || isMissingDependencyError(e) };
-  return { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite };
+export function homesDemoRetryPolicy(fn: string): { timeoutMs: number; isTransient: (e: unknown) => boolean } {
+  if (HOMESDEMO_BACKGROUND_WRITES.has(fn)) return { timeoutMs: 5_000, isTransient: isRetryableHomesDemoWrite };
+  if (HOMESDEMO_WRITES.has(fn)) return { timeoutMs: 30_000, isTransient: e => isRetryableHomesDemoWrite(e) || isMissingDependencyError(e) };
+  return { timeoutMs: 30_000, isTransient: isRetryableHomesDemoWrite };
 }
 
 /**
@@ -1055,7 +1056,7 @@ export async function retryTransientCommit<T>(
 }
 
 /**
- * The guest's payment is parked on Unyt, but HoloHomes could not record `PaymentAuthorised`. The
+ * The guest's payment is parked on Unyt, but HomesDemo could not record `PaymentAuthorised`. The
  * money is safe: the executor finds the parked payment by its agreement and locks it, and
  * `resumeAuthorisation` records it later. Never pay again in response to this error.
  */
@@ -1078,7 +1079,7 @@ export class PaymentNotRecordedError extends Error {
 
 /**
  * Guest: creates the booking's escrow agreement on Unyt (from the host-signed terms), parks the
- * total on it, and records `PaymentAuthorised` on HoloHomes. Safe to retry after an interruption
+ * total on it, and records `PaymentAuthorised` on HomesDemo. Safe to retry after an interruption
  * at any step: an existing agreement is reused, and a payment already parked on it is recorded
  * instead of being made a second time. (A deliberate top-up after `PaymentFailed` parks again.)
  */
@@ -1165,11 +1166,11 @@ export type DepositClaimCategory = (typeof DEPOSIT_CLAIM_CATEGORIES)[number];
 
 /**
  * Guest or host: parks a signed instruction on the escrow agreement for the executor to act on,
- * and records the matching HoloHomes event where there is one.
+ * and records the matching HomesDemo event where there is one.
  */
 /**
  * `reason` is free text for the other participant. It goes only into the booking's private
- * conversation (sealed by the HoloHomes coordinator); the executor and the Unyt network never
+ * conversation (sealed by the HomesDemo coordinator); the executor and the Unyt network never
  * see it. For a dispute, `category` (one of DISPUTE_CATEGORIES) is the only public part; without
  * one the public record says "other".
  */
@@ -1211,12 +1212,12 @@ export async function sendEscrowSignal(
         executor: view.terms.executor,
         // Unyt reads a ProvidedBy data input from the payload key named like the input. The free
         // text reason is never put here: parked data and the agreement's state are public on the
-        // Unyt network. HoloHomes seals it into the booking's private conversation below.
+        // Unyt network. HomesDemo seals it into the booking's private conversation below.
         data: { [`${role}_instruction`]: { kind, booking_ref: b64(view.request_hash), ...(claim ?? {}) } },
       }),
     { timeoutMs: 30_000, isTransient: isRetryableUnytWrite },
   );
-  // The parked signal is the instruction the escrow acts on. The HoloHomes record only mirrors it
+  // The parked signal is the instruction the escrow acts on. The HomesDemo record only mirrors it
   // for the booking timeline (a cancellation shows as pending until the executor's outcome), and
   // is refused while this agent's view still lags the escrow. A failed mirror can be re-sent:
   // record_escrow_cancellation is idempotent and stays open to the cancelling party.
@@ -1257,7 +1258,7 @@ const collecting = new WeakMap<object, Map<B64, Promise<'collected' | 'already'>
 
 /**
  * Collects (writes the receipt for) incoming escrow payouts addressed to this agent: every one,
- * or those `select` picks. The only code path that writes HoloHomes receipts. Idempotent: a RAVE
+ * or those `select` picks. The only code path that writes HomesDemo receipts. Idempotent: a RAVE
  * is offered for collection only while Unyt still lists it as incoming, and a failed receipt is
  * counted as already collected only if a fresh read shows it is no longer incoming; nothing is
  * inferred from error wording.
@@ -1271,7 +1272,7 @@ export async function collectIncoming(
     onProgress?: (done: number, total: number, id: B64) => void;
   } = {},
 ): Promise<CollectionResult> {
-  const note = opts.note ?? 'HoloHomes booking payout';
+  const note = opts.note ?? 'HomesDemo booking payout';
   const wanted = opts.ids ? new Set(opts.ids) : null;
   const incoming = await unyt.getIncomingRaves();
   const byId = new Map<B64, UnytTransaction>();
@@ -1428,18 +1429,18 @@ async function discoverOrphanAgreements(ctx: ExecutorContext, views: BookingPaym
   for (const g of grouped) {
     const agreement = b64(g.id);
     const sa = await ctx.unyt.getSmartAgreement(agreement).catch(() => null);
-    const ref = sa ? /^HoloHomes booking (\S+)$/.exec(sa.title)?.[1] : undefined;
+    const ref = sa ? /^HomesDemo booking (\S+)$/.exec(sa.title)?.[1] : undefined;
     if (ref && unknown.has(ref)) found.set(ref, agreement);
   }
   return found;
 }
 
 /**
- * One pass of the HoloHomes escrow executor over every booking that names it. Safe to run at any
+ * One pass of the HomesDemo escrow executor over every booking that names it. Safe to run at any
  * time, any number of times, and after any crash. For each booking with an escrow agreement:
  *
  *  1. re-read the agreement from Unyt and refuse a mismatched one;
- *  2. **reconcile first**: record every RAVE Unyt already holds that HoloHomes lacks, so work that
+ *  2. **reconcile first**: record every RAVE Unyt already holds that HomesDemo lacks, so work that
  *     already ran is never mistaken for work still to do;
  *  3. run the agreement unless it is closed with nothing parked — the script decides what is due,
  *     and Unyt refuses a run that reuses a consumed payment or signal;
@@ -1534,7 +1535,7 @@ export async function runExecutorPass(ctx: ExecutorContext, opts: ExecutorPassOp
 }
 
 /**
- * Records on HoloHomes every escrow RAVE that Unyt holds and HoloHomes does not. Idempotent: one
+ * Records on HomesDemo every escrow RAVE that Unyt holds and HomesDemo does not. Idempotent: one
  * event per RAVE (the coordinator also returns the existing event for a RAVE recorded before), and
  * a RAVE that does not match the terms is never recorded. Moves no money. Returns the verified
  * history it read.

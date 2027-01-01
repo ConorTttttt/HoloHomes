@@ -1,6 +1,6 @@
 # Communication privacy
 
-What every party can learn from HoloHomes communication on the experimental private-messaging DNA (branch
+What every party can learn from HomesDemo communication on the experimental private-messaging DNA (branch
 `feat/private-messaging`). The design is in [PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md); property and arrival data
 are in [PROPERTY_PRIVACY.md](PROPERTY_PRIVACY.md).
 
@@ -117,7 +117,7 @@ non-participant; they are not what keeps the content secret. Validation proves w
   - it checks the public booking records for the request note and the cancellation reason.
 - **Live test 16, MSG 8** (Alpha 1.1, integrated): five parties (host, guest, second guest, unrelated peer, executor)
   around a private listing, a paid booking with arrival information delivered, a hidden property and a dispute. The
-  executor, the second guest and the unrelated peer are refused `get_arrival_info`, and their full HoloHomes and
+  executor, the second guest and the unrelated peer are refused `get_arrival_info`, and their full HomesDemo and
   Unyt states contain no street address, arrival instructions, door code, coordinates (as text or as encoded
   floats), dispute detail or message text. The public dispute event names only the category. Positive controls: the
   host's own state holds its private data, and the scanned parties hold the sealed ciphertext.

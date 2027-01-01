@@ -29,7 +29,7 @@ function makeMockSession(overrides?: {
     devnet: {
       appPort: 47202,
       network: {
-        name: 'HoloHomes Test',
+        name: 'HomesDemo Test',
         currencies:
           overrides?.currencies ?? [
             { symbol: 'HHT-GBP', fiat: 'GBP', index: '0', name: 'GBP Test', testOnly: true },
@@ -293,7 +293,7 @@ test('a verified payout whose RAVE has not reached this conductor is shown as re
       deps: { getSession: async () => makeMockSession({ me, history: async () => history }), getEscrowHistory: async () => [settlement as never] },
     });
 
-  // Settled on HoloHomes, verified on Unyt, but not listed as incoming and no receipt yet.
+  // Settled on HomesDemo, verified on Unyt, but not listed as incoming and no receipt yet.
   const arriving = await load({ items: [], low_boundary: 0, end_of_chain: true });
   const eur = arriving.balancesByCurrency['HHT-EUR'];
   assert.equal(eur.releasedNotArrived, '60', 'the deposit is owed, not lost');

@@ -6,7 +6,7 @@
  * guest's own conductor must see that RAVE as incoming and write a receipt before the deposit is
  * in its ledger. These tests measure, per receiver, when each of these becomes true:
  *
- *   hh_settled   the HoloHomes record says Settled (what the UI lifecycle shows as Completed)
+ *   hh_settled   the HomesDemo record says Settled (what the UI lifecycle shows as Completed)
  *   rave_seen    the verified settlement RAVE is readable from the agreement
  *   incoming     the receiver's conductor lists the RAVE as incoming (collectable)
  *   collected    a Receipt for it is on the receiver's own chain
@@ -103,7 +103,7 @@ interface Track {
   booking: string;
   unit: string;
   first: Partial<Record<'hh_settled' | 'rave_seen' | PayoutState, number>>;
-  /** True if this receiver saw Settled on HoloHomes while its own payout was not yet collectable. */
+  /** True if this receiver saw Settled on HomesDemo while its own payout was not yet collectable. */
   settled_before_collectable: boolean;
   collected_by_this_client: number;
   claims: { outcome: string; amount: string; state: PayoutState }[];
@@ -187,20 +187,20 @@ async function assertReconciled(t: TestContext, bookings: BookingPaymentView[], 
   const byUnit = new Map<string, BookingPaymentView[]>();
   for (const b of bookings) byUnit.set(String(b.terms.unit_index), [...(byUnit.get(String(b.terms.unit_index)) ?? []), b]);
   for (const [unit, bs] of byUnit) {
-    const expected = { guest: '0', host: '0', 'holohomes-ops': '0' };
+    const expected = { guest: '0', host: '0', 'homesdemo-ops': '0' };
     for (const b of bs) {
       expected.guest = addAmounts(expected.guest, b.terms.deposit);
       expected.host = addAmounts(expected.host, b.terms.accommodation);
-      expected['holohomes-ops'] = addAmounts(expected['holohomes-ops'], b.terms.service_fee);
+      expected['homesdemo-ops'] = addAmounts(expected['homesdemo-ops'], b.terms.service_fee);
     }
     // The executor process collects the fee on its own; wait for that (an observed state, not a sleep).
     const { value: now } = await waitFor(t, net, `unit ${unit}: the fee receiver collects`, async () => {
       const cur = await balances(net, [], unit);
-      return toMicros(subAmounts(cur['holohomes-ops'], before[unit]['holohomes-ops'])) === toMicros(expected['holohomes-ops']) ? cur : null;
+      return toMicros(subAmounts(cur['homesdemo-ops'], before[unit]['homesdemo-ops'])) === toMicros(expected['homesdemo-ops']) ? cur : null;
     }, 180_000);
-    const actual = Object.fromEntries((['guest', 'host', 'holohomes-ops'] as const).map(k => [k, subAmounts(now[k], before[unit][k])]));
+    const actual = Object.fromEntries((['guest', 'host', 'homesdemo-ops'] as const).map(k => [k, subAmounts(now[k], before[unit][k])]));
     t.diagnostic(`reconcile unit ${unit}: expected ${JSON.stringify(expected)} actual ${JSON.stringify(actual)}`);
-    for (const k of ['guest', 'host', 'holohomes-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `unit ${unit} ${k}: ${actual[k]} vs ${expected[k]}`);
+    for (const k of ['guest', 'host', 'homesdemo-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `unit ${unit} ${k}: ${actual[k]} vs ${expected[k]}`);
   }
   for (const b of bookings) {
     const rave = await settlementRave(b.request_hash);
@@ -248,7 +248,7 @@ test('REC 2: delayed guest collection, concurrent private-message delivery recei
   await sendEscrowSignal(ctx(net.guest), b, 'checkout');
 
   // Background: the host writes private messages, the guest's conductor syncs them (writing
-  // delivery receipts on the guest's HoloHomes chain) while it collects on Unyt.
+  // delivery receipts on the guest's HomesDemo chain) while it collects on Unyt.
   let stop = false;
   let sent = 0;
   let syncs = 0;

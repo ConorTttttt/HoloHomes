@@ -1,4 +1,4 @@
-# HoloHomes — Property Photography, Media Privacy & Gallery Experience
+# HomesDemo — Property Photography, Media Privacy & Gallery Experience
 
 Branch: `feat/property-media` (based on `integration/alpha-1.1` at `5f6dab4`).
 
@@ -22,7 +22,7 @@ See companion documents:
   - [`ListingCard.tsx`](../../ui/src/components/ListingCard.tsx) & [`SavedView.tsx`](../../ui/src/components/SavedView.tsx): `variant="card"` / `"thumbnail"`, lazy loading, and accessible card position counter (`1/N`).
   - [`ListingDetail.tsx`](../../ui/src/components/ListingDetail.tsx): Hosts `PropertyGallery` cleanly while preserving guest preview and hidden-listing booking guards.
   - [`HostDashboard.tsx`](../../ui/src/components/HostDashboard.tsx): Hosts `HostPhotoManager`, inline unsaved-photo-changes confirmation banner (`discard-photo-changes-btn`, never `window.confirm()`), removes silent stock injection on 0-photo creation, promotes/cleans up temporary uploads, and preserves existing photos on metadata edits.
-  - Adapters ([`HoloHomesAdapter.ts`](../../ui/src/adapters/HoloHomesAdapter.ts), [`HolochainAdapter.ts`](../../ui/src/adapters/HolochainAdapter.ts), [`MockHolochainAdapter.ts`](../../ui/src/adapters/MockHolochainAdapter.ts), [`seedData.ts`](../../ui/src/adapters/seedData.ts)): Added optional `replaceListingPhotos`, `storeProcessedPhoto`, `markPhotosPublished`, `cleanupTemporaryPhotos`, and variant-aware `resolvePhotoUrl` while keeping `HolochainAdapter.addListingPhoto` strictly 6-field MessagePack-compatible.
+  - Adapters ([`HomesDemoAdapter.ts`](../../ui/src/adapters/HomesDemoAdapter.ts), [`HolochainAdapter.ts`](../../ui/src/adapters/HolochainAdapter.ts), [`MockHolochainAdapter.ts`](../../ui/src/adapters/MockHolochainAdapter.ts), [`seedData.ts`](../../ui/src/adapters/seedData.ts)): Added optional `replaceListingPhotos`, `storeProcessedPhoto`, `markPhotosPublished`, `cleanupTemporaryPhotos`, and variant-aware `resolvePhotoUrl` while keeping `HolochainAdapter.addListingPhoto` strictly 6-field MessagePack-compatible.
 
 ---
 

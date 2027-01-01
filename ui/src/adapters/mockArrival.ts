@@ -4,7 +4,7 @@
  * encryption or DHT (the mock is one process). Real privacy comes only from the zome.
  */
 import { haversineKm } from '../lib/geo';
-import type { ActionHash, AgentPubKey, BookingView, GeoPoint } from './HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, BookingView, GeoPoint } from './HomesDemoAdapter';
 import type { MockPrivateProperty } from './seedData';
 import type {
   EligibilityView,

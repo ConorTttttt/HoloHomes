@@ -1,5 +1,5 @@
 /**
- * Who may do what, enforced by Unyt and HoloHomes validation, plus concurrent booking requests
+ * Who may do what, enforced by Unyt and HomesDemo validation, plus concurrent booking requests
  * (scenarios: unauthorised settlement, unauthorised term changes, concurrent booking).
  */
 import assert from 'node:assert/strict';
@@ -42,7 +42,7 @@ test('unauthorised settlement: only the named executor can run the escrow or rep
   await assert.rejects(
     stack.host.unyt.createParkedData({ ea_id: agreement, ct_role_id: 'guest_signal', data: { guest_instruction: { kind: 'checkout', booking_ref: b64(request) } } }),
   );
-  // HoloHomes: only the executor can record an escrow outcome.
+  // HomesDemo: only the executor can record an escrow outcome.
   const fake = { EscrowExecuted: { unyt_rave: b64(agreement), outcome: 'settled', paid_host: '150', paid_guest: '50', paid_fee: '5', locked: '0' } };
   for (const who of [intruder, stack.host, stack.guest]) {
     await assert.rejects(who.hh.recordEvent(request, fake as never), /executor/i);
@@ -50,7 +50,7 @@ test('unauthorised settlement: only the named executor can run the escrow or rep
   const still = await paymentView(stack.guest, request);
   assert.equal(still.state.payment_status, 'FundsLocked');
   assert.equal((await escrowHistory(stack.guest.unyt, locked)).length, 1);
-  assert.deepEqual(await delta(stack, start, [intruder]), { host: 0, guest: -205, 'holohomes-ops': 0, intruder: 0 });
+  assert.deepEqual(await delta(stack, start, [intruder]), { host: 0, guest: -205, 'homesdemo-ops': 0, intruder: 0 });
 });
 
 test('unauthorised term changes: terms are host-only, immutable, and a tampered agreement is never executed', async () => {

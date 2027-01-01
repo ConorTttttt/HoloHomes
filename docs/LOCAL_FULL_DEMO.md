@@ -1,12 +1,12 @@
 # Local full demo (Alpha 1.4)
 
-One command starts a complete, isolated HoloHomes test community on this computer and opens two
+One command starts a complete, isolated HomesDemo test community on this computer and opens two
 copies of the production desktop app, one for a host and one for a guest, so one person can try
-HoloHomes from beginning to end.
+HomesDemo from beginning to end.
 
 **TEST NETWORK ONLY.** HHT test credits have no monetary value. The demo uses the experimental
-Alpha 1.4 v2 network identity (`uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`) and never
-connects to, reads or changes any Alpha 1.3 or other HoloHomes network, identity or keystore.
+Alpha 1.4 v2 network identity (`uhC0kTZP8-TK_nLPD3bLYB3sUlWHwXGnGS8-pDMOLGC5ig86AnjP4`) and never
+connects to, reads or changes any Alpha 1.3 or other HomesDemo network, identity or keystore.
 
 For a step-by-step walkthrough written for non-specialists, see
 [DESKTOP_USER_TESTING.md](DESKTOP_USER_TESTING.md).
@@ -28,14 +28,14 @@ Other options:
 
 - `--app <path>` chooses which packaged desktop executable to run. Without it the demo uses the
   first one it finds from:
-  1. `HOLOHOMES_DESKTOP_APP`
-  2. `desktop/dist-packages/*-linux-x64/holohomes-desktop`
-  3. `/opt/holohomes-desktop/holohomes-desktop` (the installed `.deb`)
+  1. `HOMESDEMO_DESKTOP_APP`
+  2. `desktop/dist-packages/*-linux-x64/homesdemo-desktop`
+  3. `/opt/homesdemo-desktop/homesdemo-desktop` (the installed `.deb`)
 - `--no-desktops` starts only the network services (operator, executor, photo provider), with no
   windows.
 
 The demo keeps its data in `.demo/alpha-1.4/` by default (leaving any existing Alpha 1.3
-`.demo/full/` directory untouched). Set `HOLOHOMES_DEMO_DIR=/some/dedicated/dir`
+`.demo/full/` directory untouched). Set `HOMESDEMO_DEMO_DIR=/some/dedicated/dir`
 to keep it elsewhere; directories that are too broad, such as `/` or your home folder, are refused.
 Every command acts only on the demo in that directory.
 
@@ -65,8 +65,8 @@ share only the community's bootstrap and relay server on `127.0.0.1`.
 | Operator | `hh-demo-<id>-operator` | 3 GiB | Bootstrap and relay server, Unyt progenitor, HHT test-credit currencies, and the escrow executor. The executor runs in the operator's conductor because a lock can name only one executor key. |
 | Photo provider | `hh-demo-<id>-media` | 2 GiB | An independent shared-photo provider. |
 | Sample host (optional) | `hh-demo-<id>-sample` | 2 GiB | A third participant with an example listing. |
-| Host window | `hh-demo-<id>-host` | 4 GiB | The packaged desktop app, labelled "HoloHomes — Demo host". |
-| Guest window | `hh-demo-<id>-guest` | 4 GiB | The packaged desktop app, labelled "HoloHomes — Demo guest". |
+| Host window | `hh-demo-<id>-host` | 4 GiB | The packaged desktop app, labelled "HomesDemo — Demo host". |
+| Guest window | `hh-demo-<id>-guest` | 4 GiB | The packaged desktop app, labelled "HomesDemo — Demo guest". |
 
 `<id>` is the first 8 hex digits of the SHA-256 of the demo directory's path, so two demo
 directories never share service names.
@@ -92,7 +92,7 @@ Everything is stored under the demo directory:
 
 ```text
 <demo>/
-  holohomes-demo.json      state: id, fixed operator port, network seed, options
+  homesdemo-demo.json      state: id, fixed operator port, network seed, options
   network.json             community invitation, with no secrets
   operator/  media/  sample/
   host-desktop/  guest-desktop/   each with data/ config/ cache/ state/ (desktop --data-dir layout)
@@ -150,11 +150,11 @@ npm run recovery:status -w unyt -- --devnet <demo>/operator/devnet.json     # re
 It writes screenshots to `docs/screenshots/desktop-demo/`. It needs a new, empty demo directory:
 
 ```bash
-HOLOHOMES_DEMO_DIR=/mnt/holochain/hh-tmp/demo-accept-1 \
-  node desktop/scripts/e2e-demo-acceptance.mjs --app <extracted>/opt/holohomes-desktop/holohomes-desktop
+HOMESDEMO_DEMO_DIR=/mnt/holochain/hh-tmp/demo-accept-1 \
+  node desktop/scripts/e2e-demo-acceptance.mjs --app <extracted>/opt/homesdemo-desktop/homesdemo-desktop
 ```
 
-Only for this test, it sets `HOLOHOMES_DEMO_DEBUG_PORTS` so that Playwright can attach to the two
+Only for this test, it sets `HOMESDEMO_DEMO_DEBUG_PORTS` so that Playwright can attach to the two
 windows over a loopback-only DevTools port. Normal demo runs never open such a port.
 
 ## Troubleshooting

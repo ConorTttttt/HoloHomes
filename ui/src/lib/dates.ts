@@ -1,4 +1,4 @@
-import type { BookingDecision, BusyRange } from '../adapters/HoloHomesAdapter';
+import type { BookingDecision, BusyRange } from '../adapters/HomesDemoAdapter';
 
 export const US_PER_MS = 1000;
 export const MS_PER_DAY = 86_400_000;

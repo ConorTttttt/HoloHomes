@@ -1,5 +1,5 @@
 /**
- * The HoloHomes Test pricing oracle (DEMO).
+ * The HomesDemo Test pricing oracle (DEMO).
  *
  * ┌─────────────────────────────────────────────────────────────────────────────────────────┐
  * │ DEMO PRICING. HoloFuel is not listed by any public price API, so this oracle prices the  │
@@ -22,7 +22,7 @@
 import type { UnytClient, B64 } from './transactor.ts';
 import { b64, raw, toMicros, fromMicros } from './transactor.ts';
 
-export const DEMO_PRICE_KIND = 'holohomes-demo-price/v1';
+export const DEMO_PRICE_KIND = 'homesdemo-demo-price/v1';
 export const DEMO_ASSET = 'HOT (stand-in for HoloFuel)';
 export const DEMO_SOURCE = 'coingecko:holotoken';
 export const DEMO_PRICING_NOTE =
@@ -72,7 +72,7 @@ export function decimalFromNumber(n: number): string {
   return trimmed ? `${whole.replace(/^0+(?=\d)/, '')}.${trimmed}` : whole.replace(/^0+(?=\d)/, '');
 }
 
-/** Decimal string → units of 10^-18 (matches `parse_price` in the HoloHomes integrity zome). */
+/** Decimal string → units of 10^-18 (matches `parse_price` in the HomesDemo integrity zome). */
 export function parsePrice(value: string): bigint {
   const m = /^(\d+)(?:\.(\d{1,18}))?$/.exec(value);
   if (!m) throw new Error(`not a decimal price: ${value}`);

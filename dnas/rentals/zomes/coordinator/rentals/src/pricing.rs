@@ -7,7 +7,7 @@
 //!
 //! Rules (docs/PRICING.md):
 //! - Nights are whole days from check-in, rounded down, at least one, at most [`MAX_STAY_NIGHTS`].
-//! - Night `i` is the calendar date `check_in + i days` as stored: HoloHomes dates are UTC
+//! - Night `i` is the calendar date `check_in + i days` as stored: HomesDemo dates are UTC
 //!   midnights that name the property's calendar date, so no time zone (or daylight-saving rule)
 //!   is applied to them.
 //! - A night's rate: the listing's custom price for that date if it has one; otherwise, on a
@@ -463,7 +463,10 @@ pub fn price_stay_v2(
 ) -> Result<(PriceBreakdown, QuoteV2Part), String> {
     let (mut b, a) = price_stay(rules, check_in, check_out, 0, "0", late_cancel_host_bps)?;
     let fee = parse_amount(service_fee)?;
-    let automatic = b.discount.as_ref().map_or(Ok(0), |d| parse_amount(&d.amount))?;
+    let automatic = b
+        .discount
+        .as_ref()
+        .map_or(Ok(0), |d| parse_amount(&d.amount))?;
     let applied = match offer {
         None => None,
         Some(o) => {
@@ -481,7 +484,7 @@ pub fn price_stay_v2(
     let discounted = a.discounted_accommodation - offer_amount;
     let accommodation = discounted + a.cleaning_fee;
     if accommodation <= fee {
-        return Err("This stay's accommodation does not cover the HoloHomes service fee".into());
+        return Err("This stay's accommodation does not cover the HomesDemo service fee".into());
     }
     let total = accommodation + deposit;
     let late = discounted * late_cancel_host_bps / 10_000;
@@ -567,14 +570,22 @@ pub fn agreed_quote_problems(
     let amt = |s: &str| parse_amount(s).unwrap_or(-1);
     let parts = amt(&b.standard_amount) + amt(&b.weekend_amount) + amt(&b.custom_amount);
     let discount = b.discount.as_ref().map_or(0, |d| amt(&d.amount))
-        + quote.v2.as_ref().and_then(|v| v.offer.as_ref()).map_or(0, |o| amt(&o.amount));
+        + quote
+            .v2
+            .as_ref()
+            .and_then(|v| v.offer.as_ref())
+            .map_or(0, |o| amt(&o.amount));
     match (&terms.v2, &quote.v2) {
         (Some(t2), Some(q2)) => {
             if t2.policy_revision != q2.policy_revision {
                 problems.push("the quote's policy revision differs from the terms'".into());
             }
-            if amt(&q2.guest_total) != amt(&terms.total) || amt(&q2.host_payout) != amt(&t2.host_payout) {
-                problems.push("the quote's guest total or host payout differs from the signed terms".into());
+            if amt(&q2.guest_total) != amt(&terms.total)
+                || amt(&q2.host_payout) != amt(&t2.host_payout)
+            {
+                problems.push(
+                    "the quote's guest total or host payout differs from the signed terms".into(),
+                );
             }
             if amt(&q2.guest_total) != amt(&b.host_accommodation) + amt(&b.deposit)
                 || amt(&q2.host_payout) != amt(&b.host_accommodation) - amt(&b.service_fee)

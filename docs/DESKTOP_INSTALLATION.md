@@ -1,4 +1,4 @@
-# HoloHomes Desktop Installation Guide (Alpha 1.3 Experimental)
+# HomesDemo Desktop Installation Guide (Alpha 1.3 Experimental)
 
 > **Experimental local test build.** This build runs the Alpha 1.2 experimental rentals DNA (`uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`) and optional shared-media DNA (`uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`). Test communities use **HHT test credits with no monetary value** and a trusted test escrow executor. No public release has been published.
 
@@ -31,7 +31,7 @@ The `.deb` declares these standard desktop libraries (present on standard Ubuntu
 - Linux x86_64 desktop session (Wayland or X11)
 - RAM: 4 GB free recommended (Electron UI shell + managed Holochain conductor)
 - Disk: ~1.5 GB for installed app + verified Unyt download + participant database & photo cache
-- Internet access once on first run to fetch the pinned `unyt.happ` (`v1.0.0-dev.1`, ~5.3 MB) from GitHub Releases and verify its SHA-256 digest (or a pre-configured `HOLOHOMES_UNYT_DOWNLOAD_URL` local mirror on airgapped test LANs)
+- Internet access once on first run to fetch the pinned `unyt.happ` (`v1.0.0-dev.1`, ~5.3 MB) from GitHub Releases and verify its SHA-256 digest (or a pre-configured `HOMESDEMO_UNYT_DOWNLOAD_URL` local mirror on airgapped test LANs)
 
 ---
 
@@ -39,30 +39,30 @@ The `.deb` declares these standard desktop libraries (present on standard Ubuntu
 
 ### Option A: Debian Package (`.deb`)
 ```bash
-sudo apt install ./holohomes-desktop_0.1.0~alpha.3+experimental_amd64.deb
+sudo apt install ./homesdemo-desktop_0.1.0~alpha.3+experimental_amd64.deb
 ```
-Launch **HoloHomes** from your desktop application menu, or run:
+Launch **HomesDemo** from your desktop application menu, or run:
 ```bash
-holohomes-desktop
+homesdemo-desktop
 ```
 The package installs:
-- `/opt/holohomes-desktop/` (application, Electron runtime, UI bundle, verified hApps, Holochain `0.7.1`, icons, licences)
-- `/usr/bin/holohomes-desktop` (launcher wrapper)
-- `/usr/share/applications/holohomes-desktop.desktop` (desktop menu entry)
-- `/usr/share/icons/hicolor/*/apps/holohomes-desktop.{png,svg}` (multi-resolution icons)
+- `/opt/homesdemo-desktop/` (application, Electron runtime, UI bundle, verified hApps, Holochain `0.7.1`, icons, licences)
+- `/usr/bin/homesdemo-desktop` (launcher wrapper)
+- `/usr/share/applications/homesdemo-desktop.desktop` (desktop menu entry)
+- `/usr/share/icons/hicolor/*/apps/homesdemo-desktop.{png,svg}` (multi-resolution icons)
 
 ### Option B: Portable Archive (`.tar.gz`)
 ```bash
-tar -xzf holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz
-./holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64/holohomes-desktop
+tar -xzf homesdemo-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz
+./homesdemo-desktop-0.1.0-alpha.3-experimental-linux-x64/homesdemo-desktop
 ```
 On Ubuntu 24.04/26.04 systems where extracted unprivileged `chrome-sandbox` is not root-owned SUID, the wrapper script detects this and automatically passes `--no-sandbox`.
 
 ### Isolated Test Profiles (Running Host & Guest Side by Side)
 Two windows cannot share the same participant data directory. To run deliberate isolated test profiles concurrently:
 ```bash
-holohomes-desktop --profile host-test
-holohomes-desktop --profile guest-test
+homesdemo-desktop --profile host-test
+homesdemo-desktop --profile guest-test
 ```
 Optional launch flags:
 - `--profile <name>`: isolates data, keystore, config, cache, logs, and single-instance lock under `profiles/<name>/`
@@ -79,13 +79,13 @@ For the default profile:
 
 | Category | Directory | Clearable? |
 | --- | --- | --- |
-| Participant data & conductor DB | `~/.local/share/holohomes/participant/` | No (identity, listings, bookings, messages) |
-| Local signing keystore | `~/.local/share/holohomes/keystore/` | No (keys) |
-| Verified bundles (Unyt) | `~/.local/share/holohomes/bundles/` | No (re-fetched if missing) |
-| Config & OS credential metadata | `~/.config/holohomes/` | No |
-| Cached property photos | `~/.cache/holohomes/media/` | **Yes** (via **Settings → Clear media cache**) |
-| Temporary downloads | `~/.cache/holohomes/downloads/` | Staging only |
-| Diagnostic logs | `~/.local/state/holohomes/logs/` | Local troubleshooting |
+| Participant data & conductor DB | `~/.local/share/homesdemo/participant/` | No (identity, listings, bookings, messages) |
+| Local signing keystore | `~/.local/share/homesdemo/keystore/` | No (keys) |
+| Verified bundles (Unyt) | `~/.local/share/homesdemo/bundles/` | No (re-fetched if missing) |
+| Config & OS credential metadata | `~/.config/homesdemo/` | No |
+| Cached property photos | `~/.cache/homesdemo/media/` | **Yes** (via **Settings → Clear media cache**) |
+| Temporary downloads | `~/.cache/homesdemo/downloads/` | Staging only |
+| Diagnostic logs | `~/.local/state/homesdemo/logs/` | Local troubleshooting |
 
 Clearing the media cache removes only temporary local photo copies. Participant identity, bookings, messages, and financial records are never deleted automatically.
 
@@ -93,12 +93,12 @@ Clearing the media cache removes only temporary local photo copies. Participant 
 
 ## 5. First-Run Setup Journey
 
-1. **Welcome** — Explains HoloHomes peer-to-peer stays and test-network scope.
+1. **Welcome** — Explains HomesDemo peer-to-peer stays and test-network scope.
 2. **Prepare application** — Verifies bundled Holochain `0.7.1`, downloads & SHA-256-verifies `unyt.happ` (`v1.0.0-dev.1`), and unlocks OS credential storage (`gnome_libsecret` / KWallet).
 3. **Identity** — Creates your local handle/display name (and explains optional Flowsta Vault verification and current device-loss limitations).
 4. **Join a community** — Use **Choose invitation file…** (native file picker), drag-and-drop `network.json`, paste JSON/QR code, or scan a QR image. Review community name, DNA verification status, currencies, and test-network warnings before joining.
-5. **Wallet** — Provisions paired HoloHomes + Unyt cells (with optional `media` role when advertised and matching) under one shared agent key, checks actual HHT credit limits and balances.
-6. **Ready** — Open Explore, Hosting, or Travel Wallet. Closing and reopening HoloHomes restores the exact same identity, community, balances, bookings, and messages.
+5. **Wallet** — Provisions paired HomesDemo + Unyt cells (with optional `media` role when advertised and matching) under one shared agent key, checks actual HHT credit limits and balances.
+6. **Ready** — Open Explore, Hosting, or Travel Wallet. Closing and reopening HomesDemo restores the exact same identity, community, balances, bookings, and messages.
 
 ---
 

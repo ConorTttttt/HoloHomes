@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { SCREENSHOTS_DIR, navigateView, dismissWelcomeGuide } from '../helpers/holohomes.ts';
+import { SCREENSHOTS_DIR, navigateView, dismissWelcomeGuide } from '../helpers/homesdemo.ts';
 
 const SHOT_DIR = path.join(SCREENSHOTS_DIR, 'host-property-management');
 mkdirSync(SHOT_DIR, { recursive: true });
@@ -14,8 +14,8 @@ const SELF_HOST_AGENT = 'uhCAk7mR9xQ2vP4nL8wT1cY6bK3fD5sJ0hN2gE4uZ8aV1xM';
 async function switchAgent(page: Page, agent: string): Promise<void> {
   await page.evaluate((target) => {
     const testApi = (window as unknown as {
-      __HOLOHOMES_MOCK_TEST__: { switchAgent: (a: string) => void };
-    }).__HOLOHOMES_MOCK_TEST__;
+      __HOMESDEMO_MOCK_TEST__: { switchAgent: (a: string) => void };
+    }).__HOMESDEMO_MOCK_TEST__;
     testApi.switchAgent(target);
   }, agent);
   await dismissWelcomeGuide(page, 5000);
@@ -101,12 +101,12 @@ test.describe('Host Dashboard & Property Management (mock)', () => {
 
       await page.screenshot({ path: path.join(SHOT_DIR, '01-host-dashboard-overview.png') });
 
-      // Live property card displays green ON toggle and "Live on HoloHomes"
+      // Live property card displays green ON toggle and "Live on HomesDemo"
       const alfamaCard = page.getByTestId(`host-property-card-${ALFAMA_HASH}`);
       await expect(alfamaCard).toHaveAttribute('data-listing-status', 'Active');
       const toggle = alfamaCard.getByTestId(`visibility-toggle-${ALFAMA_HASH}`);
       await expect(toggle).toHaveAttribute('aria-checked', 'true');
-      await expect(alfamaCard.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HoloHomes');
+      await expect(alfamaCard.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HomesDemo');
 
       await alfamaCard.screenshot({ path: path.join(SHOT_DIR, '02-live-property-card.png') });
 
@@ -175,7 +175,7 @@ test.describe('Host Dashboard & Property Management (mock)', () => {
         'data-listing-status',
         'Active',
       );
-      await expect(page.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HoloHomes');
+      await expect(page.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HomesDemo');
     } finally {
       await context.close();
     }
@@ -376,8 +376,8 @@ test.describe('Host Dashboard & Property Management (mock)', () => {
       // Test failed status update: error toast shown, status remains Live
       await page.evaluate(() => {
         const testApi = (window as unknown as {
-          __HOLOHOMES_MOCK_TEST__: { setNextUpdateListingError: (m: string | null) => void };
-        }).__HOLOHOMES_MOCK_TEST__;
+          __HOMESDEMO_MOCK_TEST__: { setNextUpdateListingError: (m: string | null) => void };
+        }).__HOMESDEMO_MOCK_TEST__;
         testApi.setNextUpdateListingError('Simulated conductor timeout during visibility update');
       });
       await page.getByTestId(`visibility-toggle-${ALFAMA_HASH}`).click();

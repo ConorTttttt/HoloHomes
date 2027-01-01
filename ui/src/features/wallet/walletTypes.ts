@@ -72,11 +72,11 @@ export type WalletTransactionSource =
   | 'unyt_rave'
   | 'unyt_history'
   | 'unyt_incoming'
-  | 'holohomes_escrow';
+  | 'homesdemo_escrow';
 
 export interface WalletTransaction {
   id: string;
-  /** Canonical deduplication key across Unyt RAVEs, ledger history, and HoloHomes events. */
+  /** Canonical deduplication key across Unyt RAVEs, ledger history, and HomesDemo events. */
   dedupKey: string;
   type: WalletTransactionType;
   category: WalletTransactionCategory;

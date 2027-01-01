@@ -84,7 +84,7 @@ test('escrow cancellation: pending until the executor refunds, then cancelled an
   await authorisePayment(ctx(stack.guest), await paymentView(stack.guest, request), stack.service);
   const locked = await executeUntil(stack, request, 'locked');
 
-  // The guest cancels through the escrow; the HoloHomes mirror makes it visible at once.
+  // The guest cancels through the escrow; the HomesDemo mirror makes it visible at once.
   const { mirrored } = await sendEscrowSignal(ctx(stack.guest), locked, 'cancel', 'plans changed');
   assert.equal(mirrored, true);
   for (const who of [stack.guest, stack.host]) {

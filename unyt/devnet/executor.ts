@@ -1,8 +1,8 @@
 /**
- * The HoloHomes test executor as its own process, attached to a running devnet as the
- * holohomes-ops agent, plus read-only recovery tooling for any devnet agent. Use it to show
+ * The HomesDemo test executor as its own process, attached to a running devnet as the
+ * homesdemo-ops agent, plus read-only recovery tooling for any devnet agent. Use it to show
  * executor outages and recovery: stop it, make payments, start it again — its first pass
- * re-derives every outstanding operation from Unyt and HoloHomes and carries on.
+ * re-derives every outstanding operation from Unyt and HomesDemo and carries on.
  *
  *   npm run devnet -w unyt -- --no-executor      # in one terminal
  *   npm run executor -w unyt                     # in another; Ctrl-C and re-run at will
@@ -13,14 +13,14 @@
  *   npm run executor -w unyt -- --devnet <file>         # another connection file (see below)
  *
  * Local test network only: it reads the devnet's test signing keys from .devnet/devnet.json, or
- * from `--devnet <file>` / HOLOHOMES_DEVNET_FILE (a connection file written by
+ * from `--devnet <file>` / HOMESDEMO_DEVNET_FILE (a connection file written by
  * `devnet/network-node.ts` or the multi-conductor test topology for one conductor). The pass
- * interval is HOLOHOMES_EXECUTOR_INTERVAL_MS (default 3000).
+ * interval is HOMESDEMO_EXECUTOR_INTERVAL_MS (default 3000).
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { connectAdmin, connectApp } from '../lib/conductor.ts';
-import { HoloHomesClient, runExecutorPass, type BookingViewWithLifecycle, type EscrowService, type ExecutorContext } from '../lib/escrow.ts';
+import { HomesDemoClient, runExecutorPass, type BookingViewWithLifecycle, type EscrowService, type ExecutorContext } from '../lib/escrow.ts';
 import { executorLoop, summarise } from '../lib/executor-loop.ts';
 import { UNYT_DIR } from '../lib/library.ts';
 import { recoveryReport } from '../lib/recovery.ts';
@@ -30,14 +30,14 @@ const arg = (name: string) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
-const devnetFile = arg('--devnet') ?? process.env.HOLOHOMES_DEVNET_FILE ?? path.join(process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet'), 'devnet.json');
+const devnetFile = arg('--devnet') ?? process.env.HOMESDEMO_DEVNET_FILE ?? path.join(process.env.HOMESDEMO_DEVNET_DIR ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet'), 'devnet.json');
 const devnet = JSON.parse(readFileSync(devnetFile, 'utf8'));
-const agent = arg('--agent') ?? 'holohomes-ops';
-const log = (m: string) => console.log(`[${agent === 'holohomes-ops' ? 'executor' : agent}] ${m}`);
+const agent = arg('--agent') ?? 'homesdemo-ops';
+const log = (m: string) => console.log(`[${agent === 'homesdemo-ops' ? 'executor' : agent}] ${m}`);
 
 async function connect(): Promise<ExecutorContext> {
   const admin = await connectAdmin(devnet.adminPort);
-  const hh = new HoloHomesClient(await connectApp(admin, devnet.appPort, `holohomes-${agent}`));
+  const hh = new HomesDemoClient(await connectApp(admin, devnet.appPort, `homesdemo-${agent}`));
   const unyt = new UnytClient(await connectApp(admin, devnet.appPort, `unyt-${agent}`));
   const services = await hh.getEscrowServices();
   const view = services.find(s => s.service.code_template === devnet.network.codeTemplate && b64(s.executor) === devnet.network.executor);
@@ -61,7 +61,7 @@ async function participantViews() {
 
 if (process.argv.includes('--status')) {
   // Read-only. The executor sees the bookings that name it; a participant sees their own trips.
-  const isExecutor = agent === 'holohomes-ops';
+  const isExecutor = agent === 'homesdemo-ops';
   const views = isExecutor
     ? (await ctx.hh.getEscrowWork()).map(view => ({ view, lifecycle: null }))
     : await participantViews();
@@ -72,7 +72,7 @@ if (process.argv.includes('--status')) {
       [
         `${r.booking.slice(0, 16)}…  ${r.booking_status}/${r.payment_status}  recovery=${a.status}`,
         `  outstanding: ${a.outstanding ?? 'none'}   verified outcome on Unyt: ${a.verified_outcome ?? 'none'} (${a.financial_outcome_verified ? 'verified' : 'unverified'})`,
-        a.unrecorded.length ? `  Unyt executions not yet on HoloHomes: ${a.unrecorded.map(u => u.outcome).join(', ')}` : null,
+        a.unrecorded.length ? `  Unyt executions not yet on HomesDemo: ${a.unrecorded.map(u => u.outcome).join(', ')}` : null,
         a.accounting
           ? `  accounting (${a.accounting.currency}): in ${a.accounting.paid_in} = host ${a.accounting.to_host} + guest ${a.accounting.to_guest} + fee ${a.accounting.to_fee} + locked ${a.accounting.still_locked}  ${a.accounting.balanced ? 'balanced' : `UNBALANCED by ${a.accounting.unaccounted}`}`
           : null,
@@ -87,7 +87,7 @@ if (process.argv.includes('--status')) {
   process.exit(0);
 }
 
-if (agent !== 'holohomes-ops') throw new Error('Only holohomes-ops runs the executor; use --status for a read-only view as another agent');
+if (agent !== 'homesdemo-ops') throw new Error('Only homesdemo-ops runs the executor; use --status for a read-only view as another agent');
 
 const resolve = process.argv.indexOf('--resolve');
 if (resolve > 0) {
@@ -116,5 +116,5 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 await executorLoop(ctx, {
   signal: abort.signal,
   reconnect: connect,
-  intervalMs: Number(process.env.HOLOHOMES_EXECUTOR_INTERVAL_MS ?? 3000),
+  intervalMs: Number(process.env.HOMESDEMO_EXECUTOR_INTERVAL_MS ?? 3000),
 });

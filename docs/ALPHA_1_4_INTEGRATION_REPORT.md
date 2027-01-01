@@ -1,4 +1,4 @@
-# HoloHomes Alpha 1.4 — Integration Report
+# HomesDemo Alpha 1.4 — Integration Report
 
 **Branch:** `integration/alpha-1.4`  
 **Base:** `integration/alpha-1.3` (`c2a49a8`)  
@@ -28,7 +28,7 @@
 - `0279b51` / `72b2499` — Live v2 Unyt escrow (`20-escrow-v2.test.ts`), 12-stage recovery (`21-recovery-v2.test.ts`), Scenarios A–E + promotions + auto-accept (`22-acceptance-scenarios-v2.test.ts`), independent network suite (`23-independent-v2-network.test.ts`), Sweettest versioning (`legacy-alpha-1-3-tests` + `agreements_v2_compat.rs`), `.demo/alpha-1.4` default demo dir, 7 v2 sample listings, desktop `0.1.0-alpha.4`.
 - `0a2488c` — UI polish discovered during live validation: `HostTerms.tsx` attaches `escrow_service` on manual escrow policies; `EscrowPanel.tsx` adds explicit headlines for `PaymentReconciling`, `InspectionPending`, `DepositClaimed`, `DepositDisputed` and net host payouts; `EscrowQuote.tsx` explicitly labels the host-paid service fee in v2 `Agreed price breakdown`.
 - `7020a34` — Verified 6-conductor independent v2 network suite (with `media-provider`, concurrent photo upload + offline-host retrieval, guest restart recovery & full refund), `agreements_v2_compat.rs`, `scripts/test-sweettests-v2.sh`, `unyt/devnet/devnet.ts` v2 booking policies, and CI workflow updates.
-- `257fb0d` — Added `e2e/tests/live-08-agreements-v2.spec.ts`, updated `e2e/helpers/holohomes.ts` and `e2e/tests/live-04-pending-refund.spec.ts` for v2, and updated `desktop/scripts/e2e-packaged-desktop.mjs` for v2 booking policies and production check-in date gating.
+- `257fb0d` — Added `e2e/tests/live-08-agreements-v2.spec.ts`, updated `e2e/helpers/homesdemo.ts` and `e2e/tests/live-04-pending-refund.spec.ts` for v2, and updated `desktop/scripts/e2e-packaged-desktop.mjs` for v2 booking policies and production check-in date gating.
 
 ---
 
@@ -38,15 +38,15 @@
 
 | Artefact | SHA-256 |
 |---|---|
-| `holo_airbnb.happ` | `5adfcd309f61fc439140a70a02bd258799e5132e66a6e7c1341eabef8d009920` |
+| `homesdemo.happ` | `5adfcd309f61fc439140a70a02bd258799e5132e66a6e7c1341eabef8d009920` |
 | `rentals.dna` | `c07c83a3fd781572c59560ebc8f72bd3a5c4b93f7e5dd21d58f07c1fbf3f0e52` |
-| `holohomes-manifest.json` | `6a59f5bfc731a59fece3c4a1cd0f8d2297a4f0fa7fe9b23859823e8d79b3e3c5` |
+| `homesdemo-manifest.json` | `6a59f5bfc731a59fece3c4a1cd0f8d2297a4f0fa7fe9b23859823e8d79b3e3c5` |
 | `wasm/rentals_integrity.wasm` | `ff7dbec8ae201305913084e24483e89a78c2e6a682771172822cc1df980e2973` |
 | `wasm/agent_linking_integrity.wasm` | `084e4508996e628af1b154ed5b6d1ff1e22589c91a54035f8cc539689d888bc1` |
 | `wasm/rentals.wasm` | `679b6cd5880248f9f443ef9204d0cb81249027c205c3325d1f88b651e52724f6` |
 | `wasm/agent_linking.wasm` | `e9d6905e81f610b222a460b649e23eb077d2a030ae2fa40771dda3efa1756c4a` |
-| `holo_airbnb_media.happ` | `6b53ef2d056f936c2eb7536b820660b6e7fc578bcf725857143a0c61514402b8` |
-| `holo_airbnb_media_provider.happ` | `c3c7019037d11d4d6d2b95f09a196f3ac6f62e84bf509a4edb110642a8471937` |
+| `homesdemo_media.happ` | `6b53ef2d056f936c2eb7536b820660b6e7fc578bcf725857143a0c61514402b8` |
+| `homesdemo_media_provider.happ` | `c3c7019037d11d4d6d2b95f09a196f3ac6f62e84bf509a4edb110642a8471937` |
 | `media.dna` | `b404bef2f985ae8913369a69f74b216c41546e21f7efe411a4f25798` |
 | `media-manifest.json` | `888fcd9b8ece0c508c7e1634fd9c6c9eb94d9bce8695b0d342e1bb1594851b60` |
 | `wasm/media_integrity.wasm` | `797dea6c8c9ba985bac5dae59723562aeebf10ce30e54ee766ef6ff3eeeac927` |

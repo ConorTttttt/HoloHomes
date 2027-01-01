@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Listing, ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { Listing, ListingPhoto } from '../../adapters/HomesDemoAdapter';
 import { evaluatePropertyCompleteness } from './propertyCompleteness';
 
 function makeBaseListing(overrides: Partial<Listing> = {}): Listing {

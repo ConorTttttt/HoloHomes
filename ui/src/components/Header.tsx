@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, Compass, Heart, Home, Luggage, MessageSquare, ShieldCheck, User, Wallet } from 'lucide-react';
 import { CURRENCY_OPTIONS, getCurrencyOption, type CurrencyCode } from '../lib/currency';
-import type { IdentityLink } from '../adapters/HoloHomesAdapter';
+import type { IdentityLink } from '../adapters/HomesDemoAdapter';
 
 export type AppView = 'explore' | 'saved' | 'trips' | 'host' | 'messages' | 'wallet' | 'account';
 
@@ -105,8 +105,8 @@ export function Header({
             )}
             {activeView === 'explore' ? (
               <span className="font-editorial text-[1.45rem] font-semibold tracking-tight">
-                <span className="text-[#2B2320]">Holo</span>
-                <span className="text-[#B86B21]">Homes</span>
+                <span className="text-[#2B2320]">Homes</span>
+                <span className="text-[#B86B21]">Demo</span>
               </span>
             ) : (
               <span aria-hidden="true" className="font-editorial truncate text-[1.5rem] font-semibold tracking-tight">
@@ -151,8 +151,8 @@ export function Header({
             onClick={() => onSelectView('explore')}
             className="font-editorial text-[1.3rem] sm:text-[1.45rem] font-semibold tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#B86B21]"
           >
-            <span className="text-[#2B2320]">Holo</span>
-            <span className="text-[#B86B21]">Homes</span>
+            <span className="text-[#2B2320]">Homes</span>
+            <span className="text-[#B86B21]">Demo</span>
           </button>
 
           {/* Zone 2: Clean single-line navigation links */}

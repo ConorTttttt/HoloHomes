@@ -21,6 +21,6 @@ test('resolveReviewerDisplayName maps seeded agent keys and current user to read
   );
   assert.equal(
     resolveReviewerDisplayName('uhCAkRandomUnmappedKey9999999999999999999'),
-    'HoloHomes Guest',
+    'HomesDemo Guest',
   );
 });

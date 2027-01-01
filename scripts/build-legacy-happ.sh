@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the HoloHomes hApp as it was at an earlier commit, for the live legacy-compatibility
+# Builds the HomesDemo hApp as it was at an earlier commit, for the live legacy-compatibility
 # tests (unyt/test/live/11-booking-sync.test.ts): an agent running that older coordinator joins
 # the same network as agents running this one.
 #
 #   scripts/build-legacy-happ.sh [rev]   (default: 55fc01b, the last commit before acceptance tags)
 #
-# Output: unyt/.devnet/legacy/<rev>/<DNA hash>/holo_airbnb.happ (git-ignored). Needs the commit in the
+# Output: unyt/.devnet/legacy/<rev>/<DNA hash>/homesdemo.happ (git-ignored). Needs the commit in the
 # local history (CI: checkout with fetch-depth 0), cargo with the wasm32 target, hc, and this
 # checkout's hApp already built (npm run build:happ).
 #
@@ -22,8 +22,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REV="${1:-55fc01b}"
 current="$(hc dna hash "$HERE/dnas/rentals/workdir/rentals.dna")"
 OUT="$HERE/unyt/.devnet/legacy/$REV/$current"
-if [ -f "$OUT/holo_airbnb.happ" ]; then
-  echo "$OUT/holo_airbnb.happ"
+if [ -f "$OUT/homesdemo.happ" ]; then
+  echo "$OUT/homesdemo.happ"
   exit 0
 fi
 
@@ -57,5 +57,5 @@ if [ "$current" != "$legacy" ]; then
 fi
 
 mkdir -p "$OUT"
-cp "$SRC/workdir/holo_airbnb.happ" "$OUT/holo_airbnb.happ"
-echo "$OUT/holo_airbnb.happ"
+cp "$SRC/workdir/holo_airbnb.happ" "$OUT/homesdemo.happ"
+echo "$OUT/homesdemo.happ"

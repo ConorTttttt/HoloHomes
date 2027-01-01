@@ -27,7 +27,7 @@ and the network can see, read [COMMUNICATION_PRIVACY.md](COMMUNICATION_PRIVACY.m
 
 | Context | Participants (from authoritative records) | `conversation_id` |
 |---|---|---|
-| `Enquiry { listing_hash, guest }` | host = the listing's author; guest = the agent named in the context, who must write first | `hash_entry(ConversationKey { "holohomes.private-conversation.v1", context })` |
+| `Enquiry { listing_hash, guest }` | host = the listing's author; guest = the agent named in the context, who must write first | `hash_entry(ConversationKey { "homesdemo.private-conversation.v1", context })` |
 | `Booking { request_hash }` | host = the author of the request's listing; guest = the request's author | same formula |
 
 - **Stable identifiers.** The id is computed in the same way by every conductor and by validation. It never changes,
@@ -146,7 +146,7 @@ get_conversation_messages: sees the receipt → "Delivered"
   button that reuses the id, so even an uncertain outcome cannot duplicate.
 - **Background writes.** Syncing writes receipts and read markers on the agent's own chain while the person may be
   booking or paying. A write that loses that race is refused with "source chain head has moved", meaning nothing was
-  written. Every HoloHomes call from the UI and from `HoloHomesClient` retries it (`isRetryableHoloHomesWrite`).
+  written. Every HomesDemo call from the UI and from `HomesDemoClient` retries it (`isRetryableHomesDemoWrite`).
 - **Deduplication and ordering.** Messages are keyed by action hash. They are ordered by the index link's timestamp,
   then by hash, which gives the same order on every conductor. Concurrent sends from both sides are both kept.
 - **States.** **Sending** (local), **Sent** (published, no evidence from the recipient), **Delivered** (the

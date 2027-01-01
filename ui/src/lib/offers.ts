@@ -11,7 +11,7 @@
  * paused offer is therefore removed from the published listing, so no guest is quoted it, and
  * kept on this device so the host can resume it. See docs/PROPERTY_LOCATION_AND_OFFERS.md.
  */
-import type { ListingExtras, SpecialOffer } from '../adapters/HoloHomesAdapter';
+import type { ListingExtras, SpecialOffer } from '../adapters/HomesDemoAdapter';
 import { priceStay, type PriceBreakdown } from '../../../unyt/lib/pricing.ts';
 import { checkPricingConfig, toCents, type PricingCheck } from './pricingValidation';
 import { addDaysIso, isoDateToUnixUs } from './dates';
@@ -179,7 +179,7 @@ export function previewStay(d: PricingDraft, checkInIso: string, nights: number,
   }
 }
 
-const STORAGE_KEY = 'holohomes.pausedOffers.v1';
+const STORAGE_KEY = 'homesdemo.pausedOffers.v1';
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 const browserStorage = (): StorageLike | null => (typeof window !== 'undefined' && window.localStorage ? window.localStorage : null);
 

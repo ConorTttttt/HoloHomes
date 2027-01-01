@@ -1,4 +1,4 @@
-# HoloHomes — Media Privacy & Local Metadata Protection
+# HomesDemo — Media Privacy & Local Metadata Protection
 
 Branch: `feat/property-media`
 
@@ -10,7 +10,7 @@ This milestone applies strictly to **public property photography** displayed on 
   - Private arrival information (`PropertyPrivateDetails`, `PropertyAccessDetails`, `ArrivalInfoDelivery`)
   - Host–guest private messages and encrypted arrival attachments
   - Guest identity documents and future dispute evidence
-- Never store door codes, key-safe photographs, street signs, house numbers, or booking/dispute artefacts in `ListingPhoto` records or the public media IndexedDB cache (`holohomes-photo-storage`).
+- Never store door codes, key-safe photographs, street signs, house numbers, or booking/dispute artefacts in `ListingPhoto` records or the public media IndexedDB cache (`homesdemo-photo-storage`).
 - All uploaded photos are processed **100% locally in the browser** (Web Worker + `OffscreenCanvas` with main-thread `<canvas>` fallback). No external compression, moderation, or AI tagging service is ever called.
 
 ---
@@ -89,4 +89,4 @@ Publishing to the `media` DNA makes the bytes readable by **every participant in
   before publishing (the publish control is an explicit action; the existing privacy notice remains).
 * Participants who browse cache third-party photographs locally (≤ 64 MiB, LRU); they are not obliged to retain
   or serve more than their conductor's normal DHT share.
-* Provider IP exposure: retrieval is peer-to-peer through Holochain's networking, as for all HoloHomes data.
+* Provider IP exposure: retrieval is peer-to-peer through Holochain's networking, as for all HomesDemo data.

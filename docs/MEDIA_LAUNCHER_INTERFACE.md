@@ -1,14 +1,14 @@
 # Media ↔ standalone launcher interface
 
-HoloHomes media is **optional**: the app must run, and photographs must degrade honestly to "this device
+HomesDemo media is **optional**: the app must run, and photographs must degrade honestly to "this device
 only", when the media cell is absent. **Implemented in Alpha 1.2** (`integration/alpha-1.2`): the standalone
 launcher (`standalone/lib/bridge-controller.ts`, `invite.ts`, `service-registry.ts`), the operator's
 `network.json` `media` block (`unyt/lib/media-network.ts`) and the always-on provider mode
 (docs/MEDIA_PROVIDER_GUIDE.md). Section 6 lists what was built.
 
 ## 1. Application and roles
-* hApp bundle: `workdir-media/holo_airbnb_media.happ` (built by `npm run build:happ`, which also still builds
-  the unchanged `workdir/holo_airbnb.happ`).
+* hApp bundle: `workdir-media/homesdemo_media.happ` (built by `npm run build:happ`, which also still builds
+  the unchanged `workdir/homesdemo.happ`).
 * Roles: `rentals` (unchanged DNA `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`) and `media`
   (DNA `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`, **experimental**,
   `release/experimental/shared-media-dna-identity.json`, `provisioning: create`,
@@ -19,7 +19,7 @@ launcher (`standalone/lib/bridge-controller.ts`, `invite.ts`, `service-registry.
   therefore keep installing the rentals-only hApp and everything still works (photos stay local).
 
 ## 2. Network membership
-* The media cell must use the **same network seed policy as rentals** (one seed per HoloHomes network, passed
+* The media cell must use the **same network seed policy as rentals** (one seed per HomesDemo network, passed
   for both roles; `installApp({networkSeed, seedRoles:['media','rentals']})` in `unyt/lib/conductor.ts`).
   A participant on a different media seed cannot see others' photographs (silently empty, never an error).
 * Same bootstrap/relay server as rentals. No extra ports.
@@ -41,7 +41,7 @@ Until `ready`, publishing is disabled with an honest message; reads fall back to
   the launcher may start; its interface would be `MediaTransport`, configured out of band.)
 * Participants who want to act as durable providers should run a conductor that stays online with the default
   full-arc setting (`targetArcFactor: 1`); a zero-arc node holds nothing.
-* Browser cache: IndexedDB database `holohomes-media-cache`, default cap 64 MiB, LRU. Origin/profile changes
+* Browser cache: IndexedDB database `homesdemo-media-cache`, default cap 64 MiB, LRU. Origin/profile changes
   start with an empty cache; content is refetched and re-verified.
 
 ## 5. Failure behaviour the launcher must preserve
@@ -57,7 +57,7 @@ Until `ready`, publishing is disabled with an honest message; reads fall back to
   `{schema:1, roleName:'media', required:false, experimental:true, dnaIdentity, dnaHash, happSha256, providerHappSha256}`
   where `dnaHash` is the **seeded** media DNA of this network. An existing different `media` block is refused.
 * **Install plan.** `planMediaInstall` (standalone/lib/invite.ts) decides per participant:
-  `combined` (install `holo_airbnb_media.happ`, seeding `rentals` and `media`) or `rentals_only` with a reason:
+  `combined` (install `homesdemo_media.happ`, seeding `rentals` and `media`) or `rentals_only` with a reason:
   `not_advertised`, `malformed`, `no_local_bundle`, `identity_mismatch`, `bundle_mismatch`. The rentals
   `HAPP_MISMATCH` check is unchanged, and a media problem never blocks joining.
 * **Existing installs are never replaced.** A participant already installed rentals-only keeps that app; the
@@ -73,5 +73,5 @@ Until `ready`, publishing is disabled with an honest message; reads fall back to
   | remote photo unavailable | no holder online | "Photo unavailable" + retry, never a substitute |
 * **Bounded retrieval retries** in `PhotoImg` for `hhmedia://` refs: 3, 6, 12, 24, 45, 60 s (7 attempts), then
   the unavailable state with a manual retry button.
-* **Launcher flags**: `--media-happ <file>` (else `HOLOHOMES_MEDIA_HAPP`, else beside the rentals hApp or in
+* **Launcher flags**: `--media-happ <file>` (else `HOMESDEMO_MEDIA_HAPP`, else beside the rentals hApp or in
   `dist/`), `--no-media`.

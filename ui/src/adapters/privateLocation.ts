@@ -13,7 +13,7 @@
  * Hiding a field in React is not privacy: the zome never publishes the exact location, and the
  * private calls refuse any caller who is not the host or the booking's guest.
  */
-import type { ActionHash, AgentPubKey, GeoPoint } from './HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, GeoPoint } from './HomesDemoAdapter';
 
 // ---------------------------------------------------------------------------------------------
 // Public
@@ -197,7 +197,7 @@ export type AskHostResult =
   | { result: 'HostUnreachable'; reason: string };
 
 /**
- * The private-location half of the adapter. Optional on `HoloHomesAdapter` so older adapters
+ * The private-location half of the adapter. Optional on `HomesDemoAdapter` so older adapters
  * still type-check; both shipped adapters implement it.
  */
 export interface PrivateLocationAdapter {

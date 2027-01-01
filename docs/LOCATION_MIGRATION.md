@@ -59,7 +59,7 @@ and the new link types are integrity definitions, and any change to them changes
 | `encode_location` input | a `GeoPoint` | `{ location, public_area_resolution }` | No: the UI is updated on this branch |
 | `ListingMatch` | — | adds `public_area_radius_km` | Additive |
 | Booking, payment, lifecycle, review and message entries | — | unchanged definitions | Same code, but records do not carry over between networks |
-| Unyt escrow, `EscrowService`, `PaymentTerms`, executor | — | unchanged: no change to the Unyt agreements, the code template or currencies | Unyt is a separate DNA. A new HoloHomes network is configured against the same Unyt deployment by a new `EscrowService` entry |
+| Unyt escrow, `EscrowService`, `PaymentTerms`, executor | — | unchanged: no change to the Unyt agreements, the code template or currencies | Unyt is a separate DNA. A new HomesDemo network is configured against the same Unyt deployment by a new `EscrowService` entry |
 | Link types | — | `BookingRequestToArrivalInfo` and `BookingRequestToArrivalAcks` appended at the end, so existing indices keep their numbers | n/a (new DNA) |
 | `release/dna-identity.json` | canonical | **untouched**. The experimental identity lives in its own file, selected by `release/experimental/ACTIVE` or `HH_DNA_IDENTITY_FILE`. `scripts/package-alpha.sh` refuses to package it | — |
 

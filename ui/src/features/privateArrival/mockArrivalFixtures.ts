@@ -2,7 +2,7 @@
  * Deterministic mock-only arrival fixtures for development previews and Playwright mock tests.
  * Never used in live Holochain sessions (`isHolochainLauncherEnv()`).
  */
-import type { ActionHash, AgentPubKey, BookingView, HcRecord } from '../../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, BookingView, HcRecord } from '../../adapters/HomesDemoAdapter';
 import type { MockHolochainAdapter } from '../../adapters/MockHolochainAdapter';
 import { EMPTY_PRIVATE_DETAILS } from '../../adapters/privateLocation';
 import { HOST_AGENTS, MY_AGENT_PUBKEY, type PersistedMockState } from '../../adapters/seedData';

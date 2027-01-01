@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packages local Linux x86_64 desktop artefacts for HoloHomes:
+# Packages local Linux x86_64 desktop artefacts for HomesDemo:
 #   1. Portable bundle directory + .tar.gz + .sha256
 #   2. Installable .deb package + .sha256 (via fakeroot dpkg-deb)
 #
@@ -73,10 +73,10 @@ else
 fi
 
 if [ "$IS_EXPERIMENTAL" -eq 1 ]; then
-  MENU_NAME="HoloHomes (Experimental)"
+  MENU_NAME="HomesDemo (Experimental)"
   MENU_COMMENT="Experimental local test build. Test network only: HHT test credits have no monetary value."
 else
-  MENU_NAME="HoloHomes"
+  MENU_NAME="HomesDemo"
   MENU_COMMENT="Peer-to-peer accommodation marketplace powered by Holochain and Unyt"
 fi
 
@@ -84,30 +84,30 @@ fi
 [ -f "$REPO_ROOT/ui/dist/index.html" ] || fail "ui/dist/index.html missing; run npm run build -w ui"
 [ -f "$DESKTOP_DIR/dist/main.cjs" ] || fail "desktop/dist/main.cjs missing; run npm run build:main"
 [ -f "$DESKTOP_DIR/dist/preload.cjs" ] || fail "desktop/dist/preload.cjs missing; run npm run build:main"
-[ -f "$HAPP_DIR/holo_airbnb.happ" ] || fail "holo_airbnb.happ missing in $HAPP_DIR"
-[ -f "$HAPP_DIR/holohomes-manifest.json" ] || fail "holohomes-manifest.json missing in $HAPP_DIR"
+[ -f "$HAPP_DIR/homesdemo.happ" ] || fail "homesdemo.happ missing in $HAPP_DIR"
+[ -f "$HAPP_DIR/homesdemo-manifest.json" ] || fail "homesdemo-manifest.json missing in $HAPP_DIR"
 
 # Verify rentals hApp SHA-256 against manifest & expected identity
-RENTALS_SHA="$(sha256sum < "$HAPP_DIR/holo_airbnb.happ" | cut -d' ' -f1)"
+RENTALS_SHA="$(sha256sum < "$HAPP_DIR/homesdemo.happ" | cut -d' ' -f1)"
 node -e '
   const fs = require("fs");
   const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const identity = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   const actualSha = process.argv[3];
-  if (manifest.happ?.sha256 !== actualSha) throw new Error(`holo_airbnb.happ sha256 mismatch: manifest ${manifest.happ?.sha256} vs actual ${actualSha}`);
-  if (manifest.dna?.hash !== identity.dnaHash) throw new Error(`holo_airbnb.happ DNA hash mismatch: manifest ${manifest.dna?.hash} vs identity ${identity.dnaHash}`);
+  if (manifest.happ?.sha256 !== actualSha) throw new Error(`homesdemo.happ sha256 mismatch: manifest ${manifest.happ?.sha256} vs actual ${actualSha}`);
+  if (manifest.dna?.hash !== identity.dnaHash) throw new Error(`homesdemo.happ DNA hash mismatch: manifest ${manifest.dna?.hash} vs identity ${identity.dnaHash}`);
   console.log("ok      verified rentals bundle", identity.dnaHash, actualSha.slice(0, 12) + "...");
-' "$HAPP_DIR/holohomes-manifest.json" "$DNA_IDENTITY_SRC" "$RENTALS_SHA"
+' "$HAPP_DIR/homesdemo-manifest.json" "$DNA_IDENTITY_SRC" "$RENTALS_SHA"
 
 HAS_MEDIA=0
-if [ -f "$HAPP_DIR/holo_airbnb_media.happ" ] && [ -f "$HAPP_DIR/media-manifest.json" ] && [ -f "$MEDIA_IDENTITY_SRC" ]; then
-  MEDIA_SHA="$(sha256sum < "$HAPP_DIR/holo_airbnb_media.happ" | cut -d' ' -f1)"
+if [ -f "$HAPP_DIR/homesdemo_media.happ" ] && [ -f "$HAPP_DIR/media-manifest.json" ] && [ -f "$MEDIA_IDENTITY_SRC" ]; then
+  MEDIA_SHA="$(sha256sum < "$HAPP_DIR/homesdemo_media.happ" | cut -d' ' -f1)"
   node -e '
     const fs = require("fs");
     const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     const identity = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
     const actualSha = process.argv[3];
-    if (manifest.combinedHapp?.sha256 !== actualSha) throw new Error(`holo_airbnb_media.happ sha256 mismatch`);
+    if (manifest.combinedHapp?.sha256 !== actualSha) throw new Error(`homesdemo_media.happ sha256 mismatch`);
     if (manifest.dna?.hash !== identity.dnaHash) throw new Error(`media DNA hash mismatch`);
     console.log("ok      verified combined media bundle", identity.dnaHash, actualSha.slice(0, 12) + "...");
   ' "$HAPP_DIR/media-manifest.json" "$MEDIA_IDENTITY_SRC" "$MEDIA_SHA"
@@ -151,8 +151,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
 fi
 
 # Ensure chrome-sandbox and electron binary are executable
-mv "$APP_DIR/electron" "$APP_DIR/holohomes-desktop-bin"
-chmod 0755 "$APP_DIR/holohomes-desktop-bin"
+mv "$APP_DIR/electron" "$APP_DIR/homesdemo-desktop-bin"
+chmod 0755 "$APP_DIR/homesdemo-desktop-bin"
 [ -f "$APP_DIR/chrome-sandbox" ] && chmod 0755 "$APP_DIR/chrome-sandbox"
 
 # Remove Electron default_app.asar if present
@@ -164,29 +164,29 @@ cp "$DESKTOP_DIR/dist/main.cjs" "$APP_DIR/resources/app/main.cjs"
 cp "$DESKTOP_DIR/dist/preload.cjs" "$APP_DIR/resources/app/preload.cjs"
 cat > "$APP_DIR/resources/app/package.json" <<EOF
 {
-  "name": "holohomes-desktop",
+  "name": "homesdemo-desktop",
   "version": "$PKG_VERSION",
-  "productName": "HoloHomes",
+  "productName": "HomesDemo",
   "main": "main.cjs",
   "private": true
 }
 EOF
 
-# Install HoloHomes resources (bundles, UI, Holochain runtime, icons, licences)
-RES="$APP_DIR/resources/holohomes"
+# Install HomesDemo resources (bundles, UI, Holochain runtime, icons, licences)
+RES="$APP_DIR/resources/homesdemo"
 mkdir -p "$RES/ui/dist" "$RES/bundles" "$RES/bin" "$RES/icons" "$RES/LICENSES"
 cp -a "$REPO_ROOT/ui/dist/." "$RES/ui/dist/"
-cp "$HAPP_DIR/holo_airbnb.happ" "$HAPP_DIR/holohomes-manifest.json" "$RES/bundles/"
+cp "$HAPP_DIR/homesdemo.happ" "$HAPP_DIR/homesdemo-manifest.json" "$RES/bundles/"
 cp "$DNA_IDENTITY_SRC" "$RES/bundles/rentals-dna-identity.json"
 if [ "$HAS_MEDIA" -eq 1 ]; then
-  cp "$HAPP_DIR/holo_airbnb_media.happ" "$HAPP_DIR/media-manifest.json" "$RES/bundles/"
+  cp "$HAPP_DIR/homesdemo_media.happ" "$HAPP_DIR/media-manifest.json" "$RES/bundles/"
   cp "$MEDIA_IDENTITY_SRC" "$RES/bundles/media-dna-identity.json"
 fi
 install -m 0755 "$HC_BIN" "$RES/bin/holochain"
 
 # Icons
 cp "$DESKTOP_DIR/assets/icon.svg" "$RES/icons/icon.svg"
-cp "$DESKTOP_DIR/assets/icons/"holohomes-*.png "$RES/icons/"
+cp "$DESKTOP_DIR/assets/icons/"homesdemo-*.png "$RES/icons/"
 
 # Licences & notices (explicitly document Unyt non-bundled retrieval)
 [ -f "$APP_DIR/LICENSE" ] && cp "$APP_DIR/LICENSE" "$RES/LICENSES/ELECTRON-LICENSE.txt"
@@ -200,7 +200,7 @@ EOF
 cat > "$RES/LICENSES/UNYT-FSL-NOTICE.txt" <<'EOF'
 Unyt (unyt.happ, v1.0.0-dev.1) is NOT bundled in this package.
 Unyt is licensed under FSL-1.1-ALv2 (https://github.com/unytco/unyt-app).
-HoloHomes downloads the pinned release asset on first run and verifies its SHA-256 digest
+HomesDemo downloads the pinned release asset on first run and verifies its SHA-256 digest
 (e8a283195718bbad94d746ab31cf9a67d452f593ebb67bd8697c36d9aaf72dcd) before allowing use.
 EOF
 
@@ -212,8 +212,8 @@ node -e '
   const fs = require("fs");
   const id = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const meta = {
-    schema: "holohomes-desktop-meta/1",
-    name: "HoloHomes",
+    schema: "homesdemo-desktop-meta/1",
+    name: "HomesDemo",
     version: process.argv[2],
     experimental: process.argv[3] === "1",
     commit: process.argv[4],
@@ -231,7 +231,7 @@ node -e '
 # Launcher wrapper: uses SUID chrome-sandbox when installed root-owned with +s;
 # otherwise falls back to --no-sandbox for unprivileged extracted portable folders
 # on Ubuntu AppArmor systems without unprivileged user namespaces.
-cat > "$APP_DIR/holohomes-desktop" <<'EOF'
+cat > "$APP_DIR/homesdemo-desktop" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 SOURCE="${BASH_SOURCE[0]}"
@@ -246,9 +246,9 @@ EXTRA_ARGS=()
 if [ -f "$SANDBOX" ] && [ "$(stat -c '%u:%a' "$SANDBOX" 2>/dev/null || echo '')" != "0:4755" ]; then
   EXTRA_ARGS+=("--no-sandbox")
 fi
-exec "$APP_DIR/holohomes-desktop-bin" "${EXTRA_ARGS[@]}" "$@"
+exec "$APP_DIR/homesdemo-desktop-bin" "${EXTRA_ARGS[@]}" "$@"
 EOF
-chmod 0755 "$APP_DIR/holohomes-desktop"
+chmod 0755 "$APP_DIR/homesdemo-desktop"
 
 # 6. Mandatory hygiene audit
 echo "audit   checking staged package contents..."
@@ -258,7 +258,7 @@ if find "$APP_DIR" \( -name 'unyt.happ' -o -name 'devnet.json' -o -name 'network
 fi
 # Personal or build-machine paths: any home directory, this builder's HOME and the checkout itself.
 PATH_PATTERN="/home/[A-Za-z0-9._-]+/|/Users/[A-Za-z]|$(printf '%s' "$HOME" | sed 's/[.[\*^$()+?{|]/\\&/g')|$(printf '%s' "$REPO_ROOT" | sed 's/[.[\*^$()+?{|]/\\&/g')"
-AUDIT_PATHS=("$APP_DIR/resources/app" "$APP_DIR/resources/holohomes/app-meta.json" "$APP_DIR/resources/holohomes/ui")
+AUDIT_PATHS=("$APP_DIR/resources/app" "$APP_DIR/resources/homesdemo/app-meta.json" "$APP_DIR/resources/homesdemo/ui")
 if grep -rIlE "$PATH_PATTERN" "${AUDIT_PATHS[@]}" 2>/dev/null | grep -q .; then
   grep -rIoE "$PATH_PATTERN" "${AUDIT_PATHS[@]}" | sort | uniq -c | head -20 >&2
   fail "hygiene audit failed: a personal or build-machine path was found in staged resources"
@@ -266,7 +266,7 @@ fi
 echo "ok      hygiene audit passed (no unyt.happ, no sourcemaps, no secrets, no home or checkout paths)"
 
 # 7. Output 1: Portable directory + .tar.gz + .sha256
-PORTABLE_NAME="holohomes-desktop-${PKG_VERSION}-linux-x64"
+PORTABLE_NAME="homesdemo-desktop-${PKG_VERSION}-linux-x64"
 PORTABLE_DIR="$OUT_DIR/$PORTABLE_NAME"
 rm -rf "$PORTABLE_DIR"
 cp -a "$APP_DIR" "$PORTABLE_DIR"
@@ -276,37 +276,37 @@ echo "ok      portable tarball: $OUT_DIR/${PORTABLE_NAME}.tar.gz"
 
 # 8. Output 2: Installable Debian package (.deb) + .sha256
 DEB_ROOT="$STAGE/deb"
-mkdir -p "$DEB_ROOT/opt/holohomes-desktop" \
+mkdir -p "$DEB_ROOT/opt/homesdemo-desktop" \
          "$DEB_ROOT/usr/bin" \
          "$DEB_ROOT/usr/share/applications" \
          "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps" \
          "$DEB_ROOT/DEBIAN"
-cp -a "$APP_DIR/." "$DEB_ROOT/opt/holohomes-desktop/"
-chmod 4755 "$DEB_ROOT/opt/holohomes-desktop/chrome-sandbox"
-ln -s /opt/holohomes-desktop/holohomes-desktop "$DEB_ROOT/usr/bin/holohomes-desktop"
+cp -a "$APP_DIR/." "$DEB_ROOT/opt/homesdemo-desktop/"
+chmod 4755 "$DEB_ROOT/opt/homesdemo-desktop/chrome-sandbox"
+ln -s /opt/homesdemo-desktop/homesdemo-desktop "$DEB_ROOT/usr/bin/homesdemo-desktop"
 
-cat > "$DEB_ROOT/usr/share/applications/holohomes-desktop.desktop" <<EOF
+cat > "$DEB_ROOT/usr/share/applications/homesdemo-desktop.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=$MENU_NAME
 GenericName=Decentralised Accommodation Marketplace
 Comment=$MENU_COMMENT
-Exec=/usr/bin/holohomes-desktop %U
-Icon=holohomes-desktop
+Exec=/usr/bin/homesdemo-desktop %U
+Icon=homesdemo-desktop
 Terminal=false
 Categories=Network;Utility;
-StartupWMClass=HoloHomes
+StartupWMClass=HomesDemo
 EOF
 
-cp "$DESKTOP_DIR/assets/icon.svg" "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/holohomes-desktop.svg"
+cp "$DESKTOP_DIR/assets/icon.svg" "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/homesdemo-desktop.svg"
 for s in 16 32 48 128 256 512; do
   mkdir -p "$DEB_ROOT/usr/share/icons/hicolor/${s}x${s}/apps"
-  cp "$DESKTOP_DIR/assets/icons/holohomes-${s}.png" "$DEB_ROOT/usr/share/icons/hicolor/${s}x${s}/apps/holohomes-desktop.png"
+  cp "$DESKTOP_DIR/assets/icons/homesdemo-${s}.png" "$DEB_ROOT/usr/share/icons/hicolor/${s}x${s}/apps/homesdemo-desktop.png"
 done
 
 INSTALLED_KB="$(find "$DEB_ROOT/opt" "$DEB_ROOT/usr" -type f -printf '%s\n' | awk '{s+=$1} END {print int((s+1023)/1024)}')"
 cat > "$DEB_ROOT/DEBIAN/control" <<EOF
-Package: holohomes-desktop
+Package: homesdemo-desktop
 Version: $DEB_VERSION
 Section: net
 Priority: optional
@@ -314,15 +314,15 @@ Architecture: amd64
 Installed-Size: $INSTALLED_KB
 Depends: libgtk-3-0t64 | libgtk-3-0, libnss3, libasound2t64 | libasound2, libsecret-1-0, libgbm1, libxss1
 Recommends: gnome-keyring | kwalletd5 | kwallet6
-Maintainer: HoloHomes Developers <dev@holohomes.local>
-Description: HoloHomes peer-to-peer accommodation marketplace (local alpha)
- Desktop application bundling the HoloHomes production interface, Electron
- shell, Holochain 0.7.1 runtime, and verified HoloHomes hApp bundles.
+Maintainer: HomesDemo Developers <dev@homesdemo.local>
+Description: HomesDemo peer-to-peer accommodation marketplace (local alpha)
+ Desktop application bundling the HomesDemo production interface, Electron
+ shell, Holochain 0.7.1 runtime, and verified HomesDemo hApp bundles.
  The Unyt wallet component (FSL-1.1-ALv2) is fetched and SHA-256 verified on
  first run. Test network only; HHT test credits have no monetary value.
 EOF
 
-DEB_FILE="$OUT_DIR/holohomes-desktop_${DEB_VERSION}_amd64.deb"
+DEB_FILE="$OUT_DIR/homesdemo-desktop_${DEB_VERSION}_amd64.deb"
 fakeroot dpkg-deb --root-owner-group -Zxz --build "$DEB_ROOT" "$DEB_FILE" >/dev/null
 (cd "$OUT_DIR" && sha256sum "$(basename "$DEB_FILE")" > "$(basename "$DEB_FILE").sha256")
 echo "ok      debian package:   $DEB_FILE"

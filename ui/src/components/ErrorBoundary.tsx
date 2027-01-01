@@ -29,7 +29,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, ErrorBoun
       error,
       componentStack: info.componentStack ?? null,
     });
-    console.error('[HoloHomes] Uncaught UI error:', error, info.componentStack);
+    console.error('[HomesDemo] Uncaught UI error:', error, info.componentStack);
   }
 
   render(): ReactNode {
@@ -47,7 +47,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, ErrorBoun
             </div>
             <div className="min-w-0 flex-1">
               <h1 className="font-editorial text-xl font-semibold text-[#231D1A]">
-                HoloHomes encountered a runtime error
+                HomesDemo encountered a runtime error
               </h1>
               <p className="mt-1 text-sm text-[#6B625C]">
                 {error.name}: {error.message || 'An unexpected error occurred while rendering the interface.'}
@@ -108,7 +108,7 @@ export class MapErrorBoundary extends Component<MapErrorBoundaryProps, ErrorBoun
       error,
       componentStack: info.componentStack ?? null,
     });
-    console.warn('[HoloHomes] ExploreMap error caught by MapErrorBoundary:', error);
+    console.warn('[HomesDemo] ExploreMap error caught by MapErrorBoundary:', error);
   }
 
   render(): ReactNode {

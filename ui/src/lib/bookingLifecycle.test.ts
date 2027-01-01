@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { BookingView } from '../adapters/HoloHomesAdapter';
+import type { BookingView } from '../adapters/HomesDemoAdapter';
 import { mockNonEscrowLifecycle } from '../adapters/mockLifecycle';
 import {
   LIFECYCLE_STATUSES,

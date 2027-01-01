@@ -241,21 +241,21 @@ export async function awaitOwnTransportUrl(
 /**
  * The longest interval between a conductor's polls of the bootstrap server: how long, at most,
  * before its peers learn a restarted conductor's new address (docs/MULTI_CONDUCTOR_TESTING.md,
- * "Restarts"). 30 s on HoloHomes test networks; `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=300000` restores
+ * "Restarts"). 30 s on HomesDemo test networks; `HOMESDEMO_BOOTSTRAP_POLL_MAX_MS=300000` restores
  * the Holochain 0.7.1 default.
  */
 /**
- * HoloHomes test-network defaults for Holochain network settings, chosen from the reconnection
- * measurements in docs/NETWORK_RELIABILITY.md. An unset variable takes the HoloHomes value;
+ * HomesDemo test-network defaults for Holochain network settings, chosen from the reconnection
+ * measurements in docs/NETWORK_RELIABILITY.md. An unset variable takes the HomesDemo value;
  * the value `default` takes Holochain's own default (the setting is left out of the config).
  */
 export const NETWORK_DEFAULTS = {
   // Measured: 15 s and 30 s cut restart catch-up to ~16 s and ~31 s, but turned 45 s outages
   // into unresponsive-peer quarantines (up to 89 s). Holochain's 60 s is kept.
-  HOLOHOMES_REQUEST_TIMEOUT_S: 'default',
-  HOLOHOMES_MIN_PUBLISH_INTERVAL_MS: '20000',
-  HOLOHOMES_AGENT_INFO_REFRESH_MS: '15000',
-  HOLOHOMES_BOOTSTRAP_POLL_MAX_MS: '10000',
+  HOMESDEMO_REQUEST_TIMEOUT_S: 'default',
+  HOMESDEMO_MIN_PUBLISH_INTERVAL_MS: '20000',
+  HOMESDEMO_AGENT_INFO_REFRESH_MS: '15000',
+  HOMESDEMO_BOOTSTRAP_POLL_MAX_MS: '10000',
 } as const;
 function networkSetting(name: keyof typeof NETWORK_DEFAULTS): string | null {
   const raw = process.env[name];
@@ -265,27 +265,27 @@ function networkSetting(name: keyof typeof NETWORK_DEFAULTS): string | null {
 
 export function bootstrapPollMaxMs(): number {
   // Holochain's own default backoff ceiling is 5 minutes.
-  const raw = networkSetting('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS') ?? '300000';
+  const raw = networkSetting('HOMESDEMO_BOOTSTRAP_POLL_MAX_MS') ?? '300000';
   const ms = Number(raw);
   // kitsune2's minimum backoff is 5 s; the maximum cannot be lower.
-  if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOLOHOMES_BOOTSTRAP_POLL_MAX_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
+  if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOMESDEMO_BOOTSTRAP_POLL_MAX_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
   return ms;
 }
 
 /**
- * kitsune2 gossip initiation on HoloHomes test networks (docs/NETWORK_RELIABILITY.md). Unset: the
+ * kitsune2 gossip initiation on HomesDemo test networks (docs/NETWORK_RELIABILITY.md). Unset: the
  * Holochain 0.7.1 defaults (a round every 120 s plus up to 10 s jitter). A node that missed
  * publishes while unreachable, and is itself an authority (full arc), sees them only through
  * gossip, so this interval bounds its catch-up. Every node of one network must use the same value:
  * the accept-side rate limit is derived from it.
  */
 export function gossipConfig(): { initiateIntervalMs: number; initiateJitterMs: number } | null {
-  const raw = process.env.HOLOHOMES_GOSSIP_INITIATE_MS;
+  const raw = process.env.HOMESDEMO_GOSSIP_INITIATE_MS;
   if (raw === undefined || raw === '') return null;
   const ms = Number(raw);
-  const jitter = Number(process.env.HOLOHOMES_GOSSIP_JITTER_MS ?? Math.round(ms / 10));
-  if (!Number.isInteger(ms) || ms < 1_000 || ms > 600_000) throw new Error(`HOLOHOMES_GOSSIP_INITIATE_MS must be a whole number of ms from 1000 to 600000 (got ${raw})`);
-  if (!Number.isInteger(jitter) || jitter < 0 || jitter > ms) throw new Error(`HOLOHOMES_GOSSIP_JITTER_MS must be from 0 to the initiate interval (got ${jitter})`);
+  const jitter = Number(process.env.HOMESDEMO_GOSSIP_JITTER_MS ?? Math.round(ms / 10));
+  if (!Number.isInteger(ms) || ms < 1_000 || ms > 600_000) throw new Error(`HOMESDEMO_GOSSIP_INITIATE_MS must be a whole number of ms from 1000 to 600000 (got ${raw})`);
+  if (!Number.isInteger(jitter) || jitter < 0 || jitter > ms) throw new Error(`HOMESDEMO_GOSSIP_JITTER_MS must be from 0 to the initiate interval (got ${jitter})`);
   return { initiateIntervalMs: ms, initiateJitterMs: jitter };
 }
 
@@ -302,12 +302,12 @@ export function gossipConfig(): { initiateIntervalMs: number; initiateJitterMs: 
  * bootstrap server per agent per R.
  */
 export function agentInfoRefresh(): { reSignFreqMs: number; reSignExpireTimeMs: number } | null {
-  const raw = networkSetting('HOLOHOMES_AGENT_INFO_REFRESH_MS');
+  const raw = networkSetting('HOMESDEMO_AGENT_INFO_REFRESH_MS');
   if (raw === null) return null;
   const ms = Number(raw);
   // Agent info lifetime in kitsune2 0.5.1 (core_space.rs): 20 minutes.
   const lifetime = 20 * 60_000;
-  if (!Number.isInteger(ms) || ms < 10_000 || ms > 15 * 60_000) throw new Error(`HOLOHOMES_AGENT_INFO_REFRESH_MS must be a whole number of ms from 10000 to 900000 (got ${raw})`);
+  if (!Number.isInteger(ms) || ms < 10_000 || ms > 15 * 60_000) throw new Error(`HOMESDEMO_AGENT_INFO_REFRESH_MS must be a whole number of ms from 10000 to 900000 (got ${raw})`);
   return { reSignFreqMs: Math.max(2_500, Math.round(ms / 4)), reSignExpireTimeMs: lifetime - ms };
 }
 
@@ -318,10 +318,10 @@ export function agentInfoRefresh(): { reSignFreqMs: number; reSignExpireTimeMs: 
  * (NETWORK_DEFAULTS).
  */
 export function minPublishIntervalMs(): number | null {
-  const raw = networkSetting('HOLOHOMES_MIN_PUBLISH_INTERVAL_MS');
+  const raw = networkSetting('HOMESDEMO_MIN_PUBLISH_INTERVAL_MS');
   if (raw === null) return null;
   const ms = Number(raw);
-  if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOLOHOMES_MIN_PUBLISH_INTERVAL_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
+  if (!Number.isInteger(ms) || ms < 5_000 || ms > 3_600_000) throw new Error(`HOMESDEMO_MIN_PUBLISH_INTERVAL_MS must be a whole number of ms from 5000 to 3600000 (got ${raw})`);
   return ms;
 }
 
@@ -332,10 +332,10 @@ export function minPublishIntervalMs(): number | null {
  * or the validation of incoming records for the full timeout. Default: Holochain's 60 s (NETWORK_DEFAULTS).
  */
 export function requestTimeoutS(): number | null {
-  const raw = networkSetting('HOLOHOMES_REQUEST_TIMEOUT_S');
+  const raw = networkSetting('HOMESDEMO_REQUEST_TIMEOUT_S');
   if (raw === null) return null;
   const s = Number(raw);
-  if (!Number.isInteger(s) || s < 5 || s > 600) throw new Error(`HOLOHOMES_REQUEST_TIMEOUT_S must be a whole number of seconds from 5 to 600 (got ${raw})`);
+  if (!Number.isInteger(s) || s < 5 || s > 600) throw new Error(`HOMESDEMO_REQUEST_TIMEOUT_S must be a whole number of seconds from 5 to 600 (got ${raw})`);
   return s;
 }
 
@@ -349,7 +349,7 @@ export interface BootstrapServer {
   resume(): void;
 }
 
-const ORIGIN = 'holohomes-unyt-devnet';
+const ORIGIN = 'homesdemo-unyt-devnet';
 
 export async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -487,13 +487,13 @@ function exited(child: ChildProcess, ms: number): Promise<boolean> {
  * stops, peers marked the dead addresses unresponsive (5 marks) and the restarted host's first
  * reads stalled 48-116 s in every trial; after SIGINT stops, no marks. A tombstone for the old
  * address was NOT observed at the peers within 2-3 s of either kind of stop, so the difference is
- * not a tombstone. `HOLOHOMES_CONDUCTOR_STOP_SIGNAL=SIGTERM` restores the old behaviour.
+ * not a tombstone. `HOMESDEMO_CONDUCTOR_STOP_SIGNAL=SIGTERM` restores the old behaviour.
  */
 export function conductorStopSignal(): NodeJS.Signals {
-  const raw = process.env.HOLOHOMES_CONDUCTOR_STOP_SIGNAL;
+  const raw = process.env.HOMESDEMO_CONDUCTOR_STOP_SIGNAL;
   if (raw === undefined || raw === '' || raw === 'SIGINT') return 'SIGINT';
   if (raw === 'SIGTERM') return 'SIGTERM';
-  throw new Error(`HOLOHOMES_CONDUCTOR_STOP_SIGNAL must be SIGINT or SIGTERM (got ${raw})`);
+  throw new Error(`HOMESDEMO_CONDUCTOR_STOP_SIGNAL must be SIGINT or SIGTERM (got ${raw})`);
 }
 
 /** Stops processes in reverse start order (SIGTERM, or the signal mapped for one), then SIGKILL, waiting for each to exit. */
@@ -652,9 +652,9 @@ export async function startLocalConductor(opts: StartOptions): Promise<LocalCond
     pid: conductor.pid,
     startup: { ready: readyMs, admin: adminMs, appInterface: appInterfaceMs },
     spawnedAt,
-    // HOLOHOMES_AWAIT_OWN_URL=0 skips the wait (to measure what it saves).
+    // HOMESDEMO_AWAIT_OWN_URL=0 skips the wait (to measure what it saves).
     awaitOwnTransportUrl: async opts =>
-      process.env.HOLOHOMES_AWAIT_OWN_URL === '0' ? { url: null, ms: 0 } : awaitOwnTransportUrl(admin, spawnedAt, opts),
+      process.env.HOMESDEMO_AWAIT_OWN_URL === '0' ? { url: null, ms: 0 } : awaitOwnTransportUrl(admin, spawnedAt, opts),
     awaitOwnFullArc: opts => awaitOwnFullArc(admin, spawnedAt, opts),
     // Wait for each process to really exit: a restart on the same data directory must not open
     // the databases while the old conductor still holds them ("database is locked").

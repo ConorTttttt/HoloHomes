@@ -1,6 +1,6 @@
 /**
- * Alpha 1 cross-system journeys on the real Unyt and HoloHomes hApps. Each test follows one
- * booking through HoloHomes (search, calendar, lifecycle), Unyt (agreement, lock, RAVEs, ledgers)
+ * Alpha 1 cross-system journeys on the real Unyt and HomesDemo hApps. Each test follows one
+ * booking through HomesDemo (search, calendar, lifecycle), Unyt (agreement, lock, RAVEs, ledgers)
  * and the client libraries (verification, accounting) together, where the other live files each
  * check one part:
  *
@@ -120,7 +120,7 @@ test('JOURNEY 1: publish, discover, quote, pay, lock, occupy, settle, collect an
   // total, and no one has been credited.
   const lockedEur = await balances(stack, [], '1');
   assert.equal(subAmounts(eurBefore.guest, lockedEur.guest), quote.total);
-  assert.ok(amountEq(lockedEur.host, eurBefore.host) && amountEq(lockedEur['holohomes-ops'], eurBefore['holohomes-ops']));
+  assert.ok(amountEq(lockedEur.host, eurBefore.host) && amountEq(lockedEur['homesdemo-ops'], eurBefore['homesdemo-ops']));
 
   // Checkout, settlement and collection.
   await sendEscrowSignal(ctx(stack.guest), await paymentView(stack.guest, req, v => !!v.state.unyt_agreement), 'checkout');
@@ -141,10 +141,10 @@ test('JOURNEY 1: publish, discover, quote, pay, lock, occupy, settle, collect an
   );
   const eurAfter = await balances(stack, [], '1');
   assert.equal(subAmounts(eurAfter.host, eurBefore.host), acc.to_host);
-  assert.equal(subAmounts(eurAfter['holohomes-ops'], eurBefore['holohomes-ops']), acc.to_fee, 'the service fee is credited once');
+  assert.equal(subAmounts(eurAfter['homesdemo-ops'], eurBefore['homesdemo-ops']), acc.to_fee, 'the service fee is credited once');
   assert.equal(subAmounts(eurAfter.guest, eurBefore.guest), subAmounts(acc.to_guest, acc.paid_in));
   // Conservation across the three wallets: nothing created or lost.
-  const net = ['host', 'guest', 'holohomes-ops'].reduce((s, k) => s + toMicros(subAmounts(eurAfter[k], eurBefore[k])), 0n);
+  const net = ['host', 'guest', 'homesdemo-ops'].reduce((s, k) => s + toMicros(subAmounts(eurAfter[k], eurBefore[k])), 0n);
   assert.equal(net, 0n);
   // Other currencies never move.
   const gbpAfter = await balances(stack, [], '0');

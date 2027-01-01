@@ -15,7 +15,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import type { HoloHomesAdapter, ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { HomesDemoAdapter, ListingPhoto } from '../../adapters/HomesDemoAdapter';
 import { PhotoImg } from '../../components/PhotoImg';
 import { FullscreenGalleryModal } from './FullscreenGalleryModal';
 import { AVAILABILITY_LABEL, type MediaAvailability } from './shared/mediaTransport';
@@ -50,7 +50,7 @@ type SamplePhoto = {
 };
 
 type HostPhotoManagerProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   photos: DraftListingPhoto[];
   onChange: (next: DraftListingPhoto[]) => void;
   onTempUploaded?: (contentHash: string) => void;
@@ -830,7 +830,7 @@ function PhotoNetworkControl({
   onPublished,
   onToast,
 }: {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   index: number;
   storageUrl: string;
   contentHash: string;

@@ -1,4 +1,4 @@
-# HoloHomes — Host Dashboard and Property Management
+# HomesDemo — Host Dashboard and Property Management
 
 Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-ui` at `7a48d6b`).
 
@@ -7,7 +7,7 @@ Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-u
 ### Isolated Feature Module (`ui/src/features/hostManagement/`)
 
 - **`PropertyVisibilityToggle.tsx`**: Accessible `role="switch"` visibility toggle on every hosted property card:
-  - **Visible (`Active`)**: green toggle in the ON position, green status dot, and label `"Live on HoloHomes"`.
+  - **Visible (`Active`)**: green toggle in the ON position, green status dot, and label `"Live on HomesDemo"`.
   - **Hidden (`Archived`)**: grey toggle in the OFF position, amber status dot, and label `"Hidden from guests"`.
   - Reuses the canonical `Active` / `Archived` listing states and `adapter.updateListing` — no separate local-only visibility state.
 - **`HidePropertyModal.tsx`**:
@@ -36,7 +36,7 @@ Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-u
   - Saved listings hidden by their host display a `"Hidden by host · Currently unavailable for new bookings"` notice and cannot be queued for comparison or booked.
 - **`ui/src/adapters/MockHolochainAdapter.ts`**:
   - Enforces `if (listingView.listing.status !== 'Active') throw new Error('This listing is not accepting bookings')` in `requestBooking`, matching `dnas/rentals/zomes/coordinator/rentals/src/booking.rs`.
-  - Added mock-only `setMockNextUpdateListingError` helper (exposed on `window.__HOLOHOMES_MOCK_TEST__` only in mock mode) for deterministic failed-update tests.
+  - Added mock-only `setMockNextUpdateListingError` helper (exposed on `window.__HOMESDEMO_MOCK_TEST__` only in mock mode) for deterministic failed-update tests.
 - **`ui/src/features/privateArrival/PrivatePropertyDetailsModal.tsx`**:
   - Fixed a background-poll stability bug uncovered during live conductor verification: changed the modal's initial-load `useEffect` dependency from the `listing.location` object reference (recreated on 5-second background polls and listing refreshes) to primitive `listing.location.lat` / `listing.location.lng`, preventing in-progress private address or access-code edits from being reset mid-session.
 
@@ -83,7 +83,7 @@ All screenshots below were captured in mock mode using fictional test data in `d
 
 ## 4. Live Conductor Verification
 
-Both live Playwright specifications passed sequentially on real Holochain `0.7.1` conductors + live Unyt escrow devnet using the experimental privacy hApp (`HH_HAPP=/mnt/holochain/hh-work/holohomes-private/dist/holo_airbnb.happ`) after system memory cleared and no concurrent messaging suites were running:
+Both live Playwright specifications passed sequentially on real Holochain `0.7.1` conductors + live Unyt escrow devnet using the experimental privacy hApp (`HH_HAPP=/mnt/holochain/hh-work/homesdemo-private/dist/homesdemo.happ`) after system memory cleared and no concurrent messaging suites were running:
 
 1. **`e2e/tests/live-06-private-arrival.spec.ts` — PASSED (`1 passed`, `1.1m`)**:
    - Host enters private property address, arrival instructions, parking notes, key collection, and access code (`LIVE-4711`) with the default `48` hours before check-in schedule.
@@ -92,16 +92,16 @@ Both live Playwright specifications passed sequentially on real Holochain `0.7.1
    - Guest checks the Arrival Guide before payment and sees `Waiting for payment` with private details and codes concealed.
    - Guest authorises payment and Unyt escrow locks (`FundsLocked`).
    - Guest opens the Arrival Guide and receives the decrypted exact address (`12 Fictional Example Lane`) while the access code remains `Scheduled` and concealed (`48h` rule honoured).
-   - Unrelated 3rd devnet participant (`holohomes-holohomes-ops`) is rejected on `get_my_private_property_details`, `get_my_access_details`, and `get_arrival_info`, and sees no private fields in the browser UI.
+   - Unrelated 3rd devnet participant (`homesdemo-homesdemo-ops`) is rejected on `get_my_private_property_details`, `get_my_access_details`, and `get_arrival_info`, and sees no private fields in the browser UI.
    - Host reopens `"Check-in and arrival"`, verifies saved access fields persisted across polls (`Key collection` = `'Brass key safe by gate'`), widens the release window to `720` hours before check-in, and saves; guest refreshes Arrival Guide, receives the access delivery (`concealed-access-code`), clicks reveal, and views `LIVE-4711`.
    - Host updates the street number (`14B`), and the guest sees the material correction banner and acknowledges the update.
 
 2. **`e2e/tests/live-07-host-visibility.spec.ts` — PASSED (`1 passed`, `12.0s`)**:
    - Separate guest and host browser sessions on independent Holochain agents.
-   - Guest initially discovers `Example HoloHomes Cottage` in Explore (`London` / regional search).
-   - Host opens `Hosting`, clicks the visibility switch on `Example HoloHomes Cottage`, reviews `"Hide your property?"`, and confirms `"Hide property"`; listing transitions from `Active` to `Archived`.
-   - Guest re-searches Explore and confirms `Example HoloHomes Cottage` disappears after DHT propagation.
-   - Host restores visibility in one click via `"Show property again"` (`Active`), and guest discovers `Example HoloHomes Cottage` again after DHT propagation.
+   - Guest initially discovers `Example HomesDemo Cottage` in Explore (`London` / regional search).
+   - Host opens `Hosting`, clicks the visibility switch on `Example HomesDemo Cottage`, reviews `"Hide your property?"`, and confirms `"Hide property"`; listing transitions from `Active` to `Archived`.
+   - Guest re-searches Explore and confirms `Example HomesDemo Cottage` disappears after DHT propagation.
+   - Host restores visibility in one click via `"Show property again"` (`Active`), and guest discovers `Example HomesDemo Cottage` again after DHT propagation.
 
 - **Remaining live edge-case note**: `live-07` verified hide/exclude/restore/rediscovery between independent conductors; existing reservation preservation during `Archived` status was additionally verified in `MockHolochainAdapter.test.ts` and `mock-host-property-management.spec.ts`.
 

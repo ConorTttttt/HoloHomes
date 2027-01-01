@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * HoloHomes local full demo (docs/LOCAL_FULL_DEMO.md): one isolated test community on this computer,
+ * HomesDemo local full demo (docs/LOCAL_FULL_DEMO.md): one isolated test community on this computer,
  * run by the production desktop application and the real network tools, so one person can try
- * HoloHomes end to end as a host and as a guest.
+ * HomesDemo end to end as a host and as a guest.
  *
  *   npm run demo:full     create the community (first time) or resume it, then open both windows
  *   npm run demo:status   what is running, the community, the participants and the test dates
@@ -18,7 +18,7 @@
  *                   conductor because a lock can name only the one executor key)
  *   media           independent shared-photo provider (network-node.ts media-provider)
  *   sample          optional sample host with an example listing (--sample-listings)
- *   host, guest     the packaged HoloHomes desktop app, each with its own --data-dir
+ *   host, guest     the packaged HomesDemo desktop app, each with its own --data-dir
  *
  * Every component runs as a named, memory-capped systemd user service (hh-demo-<id>-<component>),
  * so it survives the terminal closing and is stopped by name only. Nothing outside the demo
@@ -36,7 +36,7 @@ import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const STATE_FILE = 'holohomes-demo.json';
+const STATE_FILE = 'homesdemo-demo.json';
 const STATE_SCHEMA = 1;
 const UNYT_SHA256 = 'e8a283195718bbad94d746ab31cf9a67d452f593ebb67bd8697c36d9aaf72dcd';
 const GiB = 1024 ** 3;
@@ -61,12 +61,12 @@ const fail = m => {
 // ── Where this demo lives ──────────────────────────────────────────────────────────────────
 
 function resolveDemoDir() {
-  const raw = process.env.HOLOHOMES_DEMO_DIR || path.join(REPO, '.demo', 'alpha-1.4');
+  const raw = process.env.HOMESDEMO_DEMO_DIR || path.join(REPO, '.demo', 'alpha-1.4');
   const dir = path.resolve(raw);
   const home = os.homedir();
   const forbidden = new Set(['/', home, path.dirname(home), REPO, '/tmp', '/mnt', '/mnt/holochain']);
   if (forbidden.has(dir) || dir.split(path.sep).filter(Boolean).length < 2) {
-    fail(`HOLOHOMES_DEMO_DIR=${dir} is too broad. Choose a dedicated directory, e.g. ${path.join(REPO, '.demo', 'alpha-1.4')}.`);
+    fail(`HOMESDEMO_DEMO_DIR=${dir} is too broad. Choose a dedicated directory, e.g. ${path.join(REPO, '.demo', 'alpha-1.4')}.`);
   }
   return dir;
 }
@@ -155,13 +155,13 @@ function startUnit(c, execArgs, env = {}, cwd = REPO) {
     LANG: process.env.LANG ?? 'C.UTF-8',
     TMPDIR: P.tmp,
     HC_TMP: P.tmp,
-    HOLOHOMES_DEMO: '1',
+    HOMESDEMO_DEMO: '1',
     ...env,
   };
   const args = [
     '--user',
     `--unit=${unit}`,
-    `--description=HoloHomes demo ${DEMO_ID}: ${LABEL[c]}`,
+    `--description=HomesDemo demo ${DEMO_ID}: ${LABEL[c]}`,
     `--working-directory=${cwd}`,
     '-p', `MemoryMax=${MEMORY_MAX[c]}`,
     '-p', 'MemorySwapMax=0',
@@ -209,23 +209,23 @@ function freeDiskBytes(dir) {
   return s.bavail * s.bsize;
 }
 
-/** The packaged desktop app built from this source (portable folder), the installed .deb, or HOLOHOMES_DESKTOP_APP. */
+/** The packaged desktop app built from this source (portable folder), the installed .deb, or HOMESDEMO_DESKTOP_APP. */
 function findDesktopApp() {
   const candidates = [];
   if (opt('--app')) candidates.push(path.resolve(opt('--app')));
-  if (process.env.HOLOHOMES_DESKTOP_APP) candidates.push(path.resolve(process.env.HOLOHOMES_DESKTOP_APP));
+  if (process.env.HOMESDEMO_DESKTOP_APP) candidates.push(path.resolve(process.env.HOMESDEMO_DESKTOP_APP));
   const pk = path.join(REPO, 'desktop', 'dist-packages');
   if (existsSync(pk)) {
     for (const e of readdirSync(pk)) {
-      const w = path.join(pk, e, 'holohomes-desktop');
+      const w = path.join(pk, e, 'homesdemo-desktop');
       if (e.endsWith('-linux-x64') && existsSync(w)) candidates.push(w);
     }
   }
-  candidates.push('/opt/holohomes-desktop/holohomes-desktop');
+  candidates.push('/opt/homesdemo-desktop/homesdemo-desktop');
   for (const c of candidates) {
     if (!existsSync(c)) continue;
     const dir = path.dirname(realpathSync(c));
-    const res = path.join(dir, 'resources', 'holohomes');
+    const res = path.join(dir, 'resources', 'homesdemo');
     if (existsSync(path.join(res, 'app-meta.json'))) return { wrapper: c, dir, res };
   }
   return null;
@@ -249,11 +249,11 @@ function preflight({ resuming }) {
   say(`  ok memory available ${(avail / GiB).toFixed(1)} GiB, disk free ${(disk / GiB).toFixed(0)} GiB at the demo directory`);
 
   const dist = path.join(REPO, 'dist');
-  const need_ = ['holo_airbnb.happ', 'holohomes-manifest.json', 'holo_airbnb_media.happ', 'holo_airbnb_media_provider.happ', 'media-manifest.json'];
+  const need_ = ['homesdemo.happ', 'homesdemo-manifest.json', 'homesdemo_media.happ', 'homesdemo_media_provider.happ', 'media-manifest.json'];
   const missing = need_.filter(f => !existsSync(path.join(dist, f)));
   if (missing.length) fail(`Built hApps are missing in dist/ (${missing.join(', ')}). Run: npm run build:canonical`);
-  const rentalsSha = sha256File(path.join(dist, 'holo_airbnb.happ'));
-  const mediaSha = sha256File(path.join(dist, 'holo_airbnb_media.happ'));
+  const rentalsSha = sha256File(path.join(dist, 'homesdemo.happ'));
+  const mediaSha = sha256File(path.join(dist, 'homesdemo_media.happ'));
   const unyt = path.join(REPO, 'unyt', 'vendor', 'unyt.happ');
   if (!existsSync(unyt) || sha256File(unyt) !== UNYT_SHA256) fail('unyt/vendor/unyt.happ is missing or not the pinned v1.0.0-dev.1. Run: npm run fetch -w unyt');
   say(`  ok hApps rentals ${rentalsSha.slice(0, 12)}…, rentals+media ${mediaSha.slice(0, 12)}…; Unyt v1.0.0-dev.1 verified`);
@@ -261,9 +261,9 @@ function preflight({ resuming }) {
   let app = null;
   if (!flag('--no-desktops')) {
     app = findDesktopApp();
-    if (!app) fail('No packaged HoloHomes desktop app found. Build it with: npm run desktop:package   (or install the .deb).');
-    const bundled = path.join(app.res, 'bundles', 'holo_airbnb.happ');
-    const bundledMedia = path.join(app.res, 'bundles', 'holo_airbnb_media.happ');
+    if (!app) fail('No packaged HomesDemo desktop app found. Build it with: npm run desktop:package   (or install the .deb).');
+    const bundled = path.join(app.res, 'bundles', 'homesdemo.happ');
+    const bundledMedia = path.join(app.res, 'bundles', 'homesdemo_media.happ');
     if (!existsSync(bundled) || sha256File(bundled) !== rentalsSha || !existsSync(bundledMedia) || sha256File(bundledMedia) !== mediaSha) {
       fail(`The desktop app at ${app.dir} bundles different hApps than dist/ (it was built from another source). Rebuild it with: npm run desktop:package`);
     }
@@ -364,10 +364,10 @@ async function startAll({ resuming }) {
       demoDir: DEMO_DIR,
       createdAt: new Date().toISOString(),
       operatorPort: await freePort(),
-      networkSeed: `holohomes-demo-${DEMO_ID}-${Date.now().toString(36)}`,
+      networkSeed: `homesdemo-demo-${DEMO_ID}-${Date.now().toString(36)}`,
       sampleListings: flag('--sample-listings'),
       desktops: !flag('--no-desktops'),
-      warning: 'HoloHomes local demo. TEST NETWORK ONLY: HHT test credits have no monetary value.',
+      warning: 'HomesDemo local demo. TEST NETWORK ONLY: HHT test credits have no monetary value.',
     };
     writeState(state);
   } else {
@@ -400,8 +400,8 @@ async function startAll({ resuming }) {
         '--listen', `127.0.0.1:${state.operatorPort}`,
         '--seed', state.networkSeed,
         '--data', P.operator,
-        '--happ', path.join(REPO, 'dist', 'holo_airbnb.happ'),
-        '--manifest', path.join(REPO, 'dist', 'holohomes-manifest.json'),
+        '--happ', path.join(REPO, 'dist', 'homesdemo.happ'),
+        '--manifest', path.join(REPO, 'dist', 'homesdemo-manifest.json'),
         '--media-dist', path.join(REPO, 'dist'),
       ],
       holochainEnv,
@@ -433,7 +433,7 @@ async function startAll({ resuming }) {
           nodeBin, 'unyt/devnet/network-node.ts', 'join',
           '--network', P.network, '--name', 'sample-host', '--data', P.sample,
           '--connection-file', path.join(P.sample, 'connection.json'),
-          '--happ', path.join(REPO, 'dist', 'holo_airbnb.happ'), '--example-listing',
+          '--happ', path.join(REPO, 'dist', 'homesdemo.happ'), '--example-listing',
         ],
         holochainEnv,
       );
@@ -453,8 +453,8 @@ async function startAll({ resuming }) {
     const app = env.app;
     // Automated acceptance only (desktop/scripts/e2e-demo-acceptance.mjs): a loopback DevTools
     // port per window so a test can drive the real demo windows. Never set for normal use.
-    const debugPorts = (process.env.HOLOHOMES_DEMO_DEBUG_PORTS ?? '').split(',').map(Number).filter(n => n > 1024);
-    if (debugPorts.length) warn(`automated-test mode: DevTools on 127.0.0.1:${debugPorts.join(', ')} (HOLOHOMES_DEMO_DEBUG_PORTS)`);
+    const debugPorts = (process.env.HOMESDEMO_DEMO_DEBUG_PORTS ?? '').split(',').map(Number).filter(n => n > 1024);
+    if (debugPorts.length) warn(`automated-test mode: DevTools on 127.0.0.1:${debugPorts.join(', ')} (HOMESDEMO_DEMO_DEBUG_PORTS)`);
     for (const [idx, [c, label, dir]] of [['host', 'Demo host', P.host], ['guest', 'Demo guest', P.guest]].entries()) {
       if (isActive(c)) {
         say(`  = ${LABEL[c]} is already open.`);
@@ -467,7 +467,7 @@ async function startAll({ resuming }) {
           app.wrapper, '--data-dir', dir, '--invite', P.network, '--label', label,
           ...(debugPorts[idx] ? [`--remote-debugging-port=${debugPorts[idx]}`, '--remote-debugging-address=127.0.0.1'] : []),
         ],
-        { ...gui, HOLOHOMES_UNYT_HAPP: path.join(REPO, 'unyt', 'vendor', 'unyt.happ'), PATH: '/usr/local/bin:/usr/bin:/bin' },
+        { ...gui, HOMESDEMO_UNYT_HAPP: path.join(REPO, 'unyt', 'vendor', 'unyt.happ'), PATH: '/usr/local/bin:/usr/bin:/bin' },
         dir,
       );
     }
@@ -520,7 +520,7 @@ function duBytes(dir) {
 function printSummary(state, network) {
   const d = testDates();
   say(`
-HoloHomes local demo is running.  (demo ${DEMO_ID}, data in ${DEMO_DIR})
+HomesDemo local demo is running.  (demo ${DEMO_ID}, data in ${DEMO_DIR})
 
   TEST NETWORK ONLY: HHT test credits have no monetary value.
 
@@ -530,7 +530,7 @@ HoloHomes local demo is running.  (demo ${DEMO_ID}, data in ${DEMO_DIR})
   Test credit:  every participant who joins gets a ${network?.creditLimit ?? '5000'} HHT credit line per currency
                 (${(network?.currencies ?? []).map(c => c.symbol).join(', ') || 'HHT-GBP, HHT-EUR, HHT-USD'}): balances start at 0 and may go negative.
 
-  Windows:      "HoloHomes — Demo host" and "HoloHomes — Demo guest".
+  Windows:      "HomesDemo — Demo host" and "HomesDemo — Demo guest".
                 If a window was closed: npm run demo:resume
 
   Test dates for a full escrowed stay (UTC):
@@ -553,12 +553,12 @@ function status() {
     return;
   }
   const network = readJson(P.network);
-  say(`HoloHomes local demo ${DEMO_ID}   (TEST NETWORK ONLY: HHT test credits have no monetary value)`);
+  say(`HomesDemo local demo ${DEMO_ID}   (TEST NETWORK ONLY: HHT test credits have no monetary value)`);
   say(`  data:      ${DEMO_DIR}${(() => { const b = duBytes(DEMO_DIR); return b ? ` (${(b / GiB).toFixed(2)} GiB)` : ''; })()}`);
   say(`  created:   ${state.createdAt}; last started ${state.lastStartedAt ?? 'never'}`);
   say(`  community: ${network?.name ?? 'not created yet'} at http://127.0.0.1:${state.operatorPort}${network ? `, seed ${network.networkSeed}` : ''}`);
   if (network) {
-    say(`  DNA:       rentals ${network.holohomes?.dnaIdentity ?? '?'} (experimental)${network.media ? `, media ${network.media.dnaIdentity}` : ''}`);
+    say(`  DNA:       rentals ${network.homesdemo?.dnaIdentity ?? '?'} (experimental)${network.media ? `, media ${network.media.dnaIdentity}` : ''}`);
     say(`  executor:  ${String(network.executor).slice(0, 16)}…  credit line ${network.creditLimit} HHT per currency`);
   }
   say('\n  Components:');
@@ -590,7 +590,7 @@ function stopAll() {
     say(`No demo at ${DEMO_DIR}.`);
     return;
   }
-  say('Stopping the HoloHomes demo (data is kept)…');
+  say('Stopping the HomesDemo demo (data is kept)…');
   let any = false;
   for (const c of ['guest', 'host', 'sample', 'media', 'operator']) {
     const ms = stopUnit(c);
@@ -615,7 +615,7 @@ async function reset() {
   if (st.isSymbolicLink()) fail(`${DEMO_DIR} is a symbolic link; refusing to delete through it.`);
   say(`This permanently deletes this demo's identities, listings, bookings, photos, messages and test balances:`);
   say(`  ${DEMO_DIR}  (demo ${DEMO_ID}${(() => { const b = duBytes(DEMO_DIR); return b ? `, ${(b / GiB).toFixed(2)} GiB` : ''; })()})`);
-  say('Nothing else is touched: no other HoloHomes data, network, identity or keystore.');
+  say('Nothing else is touched: no other HomesDemo data, network, identity or keystore.');
   let answer = opt('--confirm');
   if (!answer) {
     if (!process.stdin.isTTY) fail(`Not confirmed. Re-run with --confirm ${DEMO_ID}, or run it in a terminal.`);
@@ -642,15 +642,15 @@ async function reset() {
 
 // ── Main ───────────────────────────────────────────────────────────────────────────────────
 
-const HELP = `HoloHomes local full demo   (TEST NETWORK ONLY: HHT test credits have no monetary value)
+const HELP = `HomesDemo local full demo   (TEST NETWORK ONLY: HHT test credits have no monetary value)
 
-  npm run demo:full     [-- --sample-listings] [-- --no-desktops] [-- --app <holohomes-desktop>]
+  npm run demo:full     [-- --sample-listings] [-- --no-desktops] [-- --app <homesdemo-desktop>]
   npm run demo:status
   npm run demo:stop
   npm run demo:resume
   npm run demo:reset    [-- --confirm <demo id>]
 
-Demo directory: ${DEMO_DIR} (set HOLOHOMES_DEMO_DIR to use another). Guide: docs/LOCAL_FULL_DEMO.md`;
+Demo directory: ${DEMO_DIR} (set HOMESDEMO_DEMO_DIR to use another). Guide: docs/LOCAL_FULL_DEMO.md`;
 
 try {
   switch (command) {
@@ -676,7 +676,7 @@ try {
   }
 } catch (err) {
   if (err instanceof DemoError) {
-    console.error(`\nHoloHomes demo: ${err.message}`);
+    console.error(`\nHomesDemo demo: ${err.message}`);
     process.exit(1);
   }
   throw err;

@@ -253,7 +253,7 @@ pub struct AcceptWithEscrowInput {
     pub price: Option<PriceInput>,
 }
 
-/// A price read from the HoloHomes Test pricing oracle's conversion sheet. The zome converts the
+/// A price read from the HomesDemo Test pricing oracle's conversion sheet. The zome converts the
 /// booking total with it and stores the result as the terms' `PriceReference`.
 /// DEMO: HOT stands in for HoloFuel. TODO(release): use actual HoloFuel pricing.
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -527,7 +527,9 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
             .iter()
             .find(|(_, e)| e.kind == BookingEventKind::CheckedIn)
             .map(|(r, _)| r.action_address().clone())
-            .ok_or_else(|| crate::policy::coded("CHECK_OUT_BEFORE_CHECK_IN", "Check in before checking out"))?;
+            .ok_or_else(|| {
+                crate::policy::coded("CHECK_OUT_BEFORE_CHECK_IN", "Check in before checking out")
+            })?;
         input.kind = BookingEventKind::CheckedOutV2 { checked_in };
     }
     for (record, existing) in &events {
@@ -559,7 +561,7 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
         }
     }
     // Best-effort ordering for the steps that need a confirmed booking. The escrow itself
-    // enforces the financial ordering; this keeps the HoloHomes record coherent.
+    // enforces the financial ordering; this keeps the HomesDemo record coherent.
     let state = derive_state(&terms, &host, &events, sys_time()?);
     match &input.kind {
         // A late PaymentAuthorised is accepted only to name the agreement of a payment the
@@ -593,9 +595,17 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
             return Err(guest_error("A dispute needs funds held in escrow"));
         }
         BookingEventKind::CheckedOutV2 { .. }
-            if !matches!(state.booking_status, BookingStatus::Confirmed | BookingStatus::CheckedIn | BookingStatus::SettlementPending) =>
+            if !matches!(
+                state.booking_status,
+                BookingStatus::Confirmed
+                    | BookingStatus::CheckedIn
+                    | BookingStatus::SettlementPending
+            ) =>
         {
-            return Err(crate::policy::coded("NOT_CONFIRMED", "Check-out needs a confirmed, checked-in booking"));
+            return Err(crate::policy::coded(
+                "NOT_CONFIRMED",
+                "Check-out needs a confirmed, checked-in booking",
+            ));
         }
         BookingEventKind::DepositReleased | BookingEventKind::DepositClaimed { .. }
             if state.booking_status != BookingStatus::Inspection =>
@@ -603,18 +613,32 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
             return Err(guest_error("The deposit is not under inspection"));
         }
         BookingEventKind::DepositClaimed { .. }
-            if terms.v2.as_ref().is_some_and(|v| sys_time().is_ok_and(|n| n > v.inspection_ends)) =>
+            if terms
+                .v2
+                .as_ref()
+                .is_some_and(|v| sys_time().is_ok_and(|n| n > v.inspection_ends)) =>
         {
-            return Err(crate::policy::coded("INSPECTION_OVER", "The inspection period has ended; the deposit is returned to the guest"));
+            return Err(crate::policy::coded(
+                "INSPECTION_OVER",
+                "The inspection period has ended; the deposit is returned to the guest",
+            ));
         }
-        BookingEventKind::DepositClaimAccepted if state.booking_status != BookingStatus::DepositClaimed => {
+        BookingEventKind::DepositClaimAccepted
+            if state.booking_status != BookingStatus::DepositClaimed =>
+        {
             return Err(guest_error("There is no deposit claim to accept"));
         }
-        BookingEventKind::CheckedIn if terms.v2.as_ref().is_some_and(|v| {
-            sys_time().is_ok_and(|n| n.as_micros() < v.check_in_at.as_micros() - EARLY_CHECK_IN_MICROS)
-        }) =>
+        BookingEventKind::CheckedIn
+            if terms.v2.as_ref().is_some_and(|v| {
+                sys_time().is_ok_and(|n| {
+                    n.as_micros() < v.check_in_at.as_micros() - EARLY_CHECK_IN_MICROS
+                })
+            }) =>
         {
-            return Err(crate::policy::coded("CHECK_IN_TOO_EARLY", "Check-in opens 12 hours before the arrival time"));
+            return Err(crate::policy::coded(
+                "CHECK_IN_TOO_EARLY",
+                "Check-in opens 12 hours before the arrival time",
+            ));
         }
         _ => {}
     }
@@ -894,7 +918,10 @@ pub fn derive_state_from<'a>(
     }
     // An unpaid reservation lapses at its payment deadline without anyone having to act. v2
     // terms wait for the lock deadline, so a payment still in flight is not shown as expired.
-    let lapses_at = terms.v2.as_ref().map_or(terms.payment_deadline, |v| v.lock_deadline);
+    let lapses_at = terms
+        .v2
+        .as_ref()
+        .map_or(terms.payment_deadline, |v| v.lock_deadline);
     if s.payment_status == PaymentStatus::Unpaid && now > lapses_at {
         s.booking_status = BookingStatus::Expired;
     }
@@ -1135,14 +1162,24 @@ pub fn verify_booking_quote(request_hash: ActionHash) -> ExternResult<QuoteVerif
         )?;
         match &q.agreed {
             Some(a) if a.breakdown == agreed.breakdown && a.v2 == agreed.v2 => {}
-            Some(_) => problems.push("the quote differs from what the signed listing and policy revisions price".into()),
+            Some(_) => problems.push(
+                "the quote differs from what the signed listing and policy revisions price".into(),
+            ),
             None => problems.push(format!(
                 "the signed listing and policy revisions cannot be priced: {}",
-                q.problems.iter().map(|p| p.message.clone()).collect::<Vec<_>>().join("; ")
+                q.problems
+                    .iter()
+                    .map(|p| p.message.clone())
+                    .collect::<Vec<_>>()
+                    .join("; ")
             )),
         }
         return Ok(QuoteVerification {
-            pricing: if problems.is_empty() { view.pricing } else { PricingTerms::Inconsistent },
+            pricing: if problems.is_empty() {
+                view.pricing
+            } else {
+                PricingTerms::Inconsistent
+            },
             problems,
             recomputed: q.agreed.map(|a| a.breakdown),
         });

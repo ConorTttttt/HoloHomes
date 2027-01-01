@@ -20,13 +20,13 @@ import {
   submitBookingRequest,
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 import { addAmounts, subAmounts } from '../../unyt/lib/amounts.ts';
 
 mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 test.describe('Live Unyt Booking Agreements v2 (host-paid fee, date gating, post-lock cancellation)', () => {
-  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
+  test.skip(process.env.HOMESDEMO_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
 
   test('executes v2 guest/host/executor flow with host-paid fee, production date gating, and full refund cancellation', async ({
     browser,
@@ -54,8 +54,8 @@ test.describe('Live Unyt Booking Agreements v2 (host-paid fee, date gating, post
       await navigateView(oPage, 'Account');
       await expect(oPage.getByText('Technical identifiers')).toBeVisible();
 
-      // 2. Guest discovers Example HoloHomes Cottage (v2 policy: £50/night, £50 deposit, host-paid £5 fee)
-      await discoverListing(gPage, 'Example HoloHomes Cottage', 'London');
+      // 2. Guest discovers Example HomesDemo Cottage (v2 policy: £50/night, £50 deposit, host-paid £5 fee)
+      await discoverListing(gPage, 'Example HomesDemo Cottage', 'London');
       await selectAvailableDatesAndRequestBooking(gPage, 3, 10, 'Live v2 E2E 3-night stay');
       await expect(gPage.getByText(/Escrow required · HHT-GBP/i).first()).toBeVisible({ timeout: 20_000 });
       await expect(gPage.getByText(/Service fee \(5 HHT-GBP\) paid by host/i).first()).toBeVisible({ timeout: 20_000 });
@@ -64,7 +64,7 @@ test.describe('Live Unyt Booking Agreements v2 (host-paid fee, date gating, post
       await submitBookingRequest(gPage);
 
       // 3. Host accepts agreed v2 terms
-      await acceptBookingWithEscrow(hPage, 'Example HoloHomes Cottage');
+      await acceptBookingWithEscrow(hPage, 'Example HomesDemo Cottage');
 
       // 4. Guest reviews 200 HHT-GBP breakdown, confirms once, waits for lock
       await navigateView(gPage, 'Trips');

@@ -1,5 +1,5 @@
 /**
- * The HoloHomes pricing contract, in exact integer micro-units (see amounts.ts). Shared by the UI
+ * The HomesDemo pricing contract, in exact integer micro-units (see amounts.ts). Shared by the UI
  * (listing estimates) and the tests that compare it with the coordinator's escrow quote.
  *
  * - A listing's prices are stored as f64 in the integrity schema. They are read once, with the

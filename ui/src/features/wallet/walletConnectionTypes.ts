@@ -86,8 +86,8 @@ export interface NetworkInvitation {
   warning: string;
   bootstrapUrl: string;
   networkSeed: string;
-  holohomesDnaHash: string;
-  holohomes?: {
+  homesdemoDnaHash: string;
+  homesdemo?: {
     happSha256: string;
     dnaIdentity: string | null;
     version: string | null;
@@ -148,7 +148,7 @@ export interface StandaloneRuntimeSession {
     /** The media cell DNA hash the community expects (absent: no shared photographs). */
     media?: { dnaHash: string; dnaIdentity: string } | null;
   };
-  holohomes: RuntimeAppPayload;
+  homesdemo: RuntimeAppPayload;
   unyt: RuntimeAppPayload;
   services?: ServiceConnectionDescriptor[];
 }
@@ -167,7 +167,7 @@ export interface LauncherStatusSnapshot {
     name: string;
     bootstrapUrl: string;
     networkSeed: string;
-    holohomesDnaHash: string;
+    homesdemoDnaHash: string;
     unytDnaHash: string;
     canonicalVerified: boolean;
     creditLimit: string;
@@ -211,7 +211,7 @@ export interface CreditCheckOutcome {
 }
 
 /**
- * Contract between the HoloHomes frontend and a privileged local Holochain launcher runtime
+ * Contract between the HomesDemo frontend and a privileged local Holochain launcher runtime
  * (either `standalone/server.ts` over loopback nonce-authenticated HTTP or a future
  * Holochain Launcher preload hook `window.__HH_LAUNCHER_BRIDGE__`).
  */
@@ -299,8 +299,8 @@ export interface WalletConnectionStatusSnapshot {
 
 export interface ConnectionDiagnosticsSnapshot {
   userStatusLabel: string;
-  holohomesStatus: 'connected' | 'connecting' | 'disconnected' | 'preview';
-  holohomesLabel: string;
+  homesdemoStatus: 'connected' | 'connecting' | 'disconnected' | 'preview';
+  homesdemoLabel: string;
   identityStatus: 'persisted' | 'pending' | 'preview' | 'unset';
   identityLabel: string;
   communityStatus: 'joined' | 'not_joined' | 'incompatible' | 'preview';

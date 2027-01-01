@@ -1,6 +1,6 @@
 import { Scale, X } from 'lucide-react';
 import { PhotoImg } from './PhotoImg';
-import type { ActionHash, ListingMatch, ListingPhoto } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, ListingMatch, ListingPhoto } from '../adapters/HomesDemoAdapter';
 
 type CompareBarProps = {
   items: ListingMatch[];

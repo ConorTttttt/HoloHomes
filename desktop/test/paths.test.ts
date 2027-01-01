@@ -31,10 +31,10 @@ test('resolveDesktopPaths respects XDG dirs, isolates profiles, and refuses /tmp
       XDG_STATE_HOME: '/custom/state',
     },
   });
-  assert.equal(defaultPaths.dataRoot, '/home/alice/.local/share/holohomes');
-  assert.equal(defaultPaths.configRoot, '/custom/config/holohomes');
-  assert.equal(defaultPaths.cacheRoot, '/custom/cache/holohomes');
-  assert.equal(defaultPaths.stateRoot, '/custom/state/holohomes');
+  assert.equal(defaultPaths.dataRoot, '/home/alice/.local/share/homesdemo');
+  assert.equal(defaultPaths.configRoot, '/custom/config/homesdemo');
+  assert.equal(defaultPaths.cacheRoot, '/custom/cache/homesdemo');
+  assert.equal(defaultPaths.stateRoot, '/custom/state/homesdemo');
   assert.notEqual(defaultPaths.participantDir, defaultPaths.keystoreDir);
   assert.notEqual(defaultPaths.mediaCacheDir, defaultPaths.participantDir);
 
@@ -44,7 +44,7 @@ test('resolveDesktopPaths respects XDG dirs, isolates profiles, and refuses /tmp
     homeDir: home,
     env: {},
   });
-  assert.ok(hostProfile.dataRoot.endsWith('holohomes/profiles/host-test'));
+  assert.ok(hostProfile.dataRoot.endsWith('homesdemo/profiles/host-test'));
   assert.notEqual(hostProfile.lockFile, defaultPaths.lockFile);
 });
 

@@ -125,11 +125,11 @@ export class WriteLanes {
 }
 
 /**
- * HoloHomes `rentals` externs that write to the caller's chain (checked against the coordinator:
+ * HomesDemo `rentals` externs that write to the caller's chain (checked against the coordinator:
  * every extern whose body, directly or through helpers, creates, updates or deletes an entry or
  * link). Everything else is a read and never waits for a lane.
  */
-export const HOLOHOMES_WRITES: ReadonlySet<string> = new Set([
+export const HOMESDEMO_WRITES: ReadonlySet<string> = new Set([
   'accept_booking_with_escrow',
   'acknowledge_arrival_info',
   'add_listing_photo',
@@ -156,10 +156,10 @@ export const HOLOHOMES_WRITES: ReadonlySet<string> = new Set([
   'withdraw_booking_request',
 ]);
 
-/** HoloHomes writes the UI makes on its own (polling, syncing), not because the person acted. */
-export const HOLOHOMES_BACKGROUND_WRITES: ReadonlySet<string> = new Set(['sync_private_messages', 'deliver_due_arrival_info', 'mark_conversation_read']);
+/** HomesDemo writes the UI makes on its own (polling, syncing), not because the person acted. */
+export const HOMESDEMO_BACKGROUND_WRITES: ReadonlySet<string> = new Set(['sync_private_messages', 'deliver_due_arrival_info', 'mark_conversation_read']);
 
-/** Unyt transactor externs that write to the caller's chain, as HoloHomes uses them. */
+/** Unyt transactor externs that write to the caller's chain, as HomesDemo uses them. */
 export const UNYT_WRITES: ReadonlySet<string> = new Set([
   'init',
   'create_receipt_from_rave',
@@ -193,5 +193,5 @@ export function laneCall<T>(
   return lanes.lane(cell).run(priority, call, { coalesce: priority === 'background' ? coalesce ?? fn : undefined });
 }
 
-/** The UI's lanes: every HoloHomes and Unyt client in this page shares them. */
+/** The UI's lanes: every HomesDemo and Unyt client in this page shares them. */
 export const sharedWriteLanes = new WriteLanes();

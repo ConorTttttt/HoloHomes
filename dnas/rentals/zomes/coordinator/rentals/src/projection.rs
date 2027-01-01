@@ -9,7 +9,8 @@ use crate::arrival::{eligibility_of, SharingEligibility};
 use crate::booking::{resolve_booking, BookingView, LifecycleCtx};
 use crate::bookings_v2::{money_v1, money_v2, MoneyBreakdownV2};
 use crate::lifecycle::{
-    BookingLifecycle, CancellationRoute, EscrowApplicability, LifecycleActions, LifecycleStatus, Party, ViewerRole,
+    BookingLifecycle, CancellationRoute, EscrowApplicability, LifecycleActions, LifecycleStatus,
+    Party, ViewerRole,
 };
 use crate::payment::{BookingPaymentView, PaymentStatus};
 use crate::policy::{get_booking_policy, policy_revision, stay_instants, BookingPolicyView};
@@ -107,18 +108,28 @@ pub struct BookingProjectionV2 {
     pub evaluated_at: Timestamp,
 }
 
-const DEPOSIT_OUTCOMES: [&str; 3] = ["deposit_released", "deposit_claim_settled", "deposit_dispute_resolved"];
+const DEPOSIT_OUTCOMES: [&str; 3] = [
+    "deposit_released",
+    "deposit_claim_settled",
+    "deposit_dispute_resolved",
+];
 
 fn amt(s: &str) -> i128 {
     parse_amount(s).unwrap_or(0)
 }
 
 /// The exact cancellation quote in the contract's shape, from the lifecycle's estimate.
-pub fn cancellation_quote(lc: &BookingLifecycle, payment: Option<&BookingPaymentView>) -> Option<CancellationQuoteV2> {
+pub fn cancellation_quote(
+    lc: &BookingLifecycle,
+    payment: Option<&BookingPaymentView>,
+) -> Option<CancellationQuoteV2> {
     let c = lc.cancellation.as_ref()?;
     let terms = payment.map(|p| &p.terms);
     let held = c.held.clone();
-    let guest_refund = c.guest_refund.clone().unwrap_or_else(|| held.clone().unwrap_or_else(|| "0".into()));
+    let guest_refund = c
+        .guest_refund
+        .clone()
+        .unwrap_or_else(|| held.clone().unwrap_or_else(|| "0".into()));
     let non_refundable = held.as_deref().map_or(0, amt) - amt(&guest_refund);
     let deposit = terms.map_or("0".to_string(), |t| t.deposit.clone());
     Some(CancellationQuoteV2 {
@@ -132,12 +143,17 @@ pub fn cancellation_quote(lc: &BookingLifecycle, payment: Option<&BookingPayment
         fee_amount: c.fee_amount.clone().unwrap_or_else(|| "0".into()),
         deposit_refund: if c.money_moves { deposit } else { "0".into() },
         late: c.late,
-        expected_outcome: c.expected_outcome.clone().unwrap_or_else(|| "cancelled".into()),
+        expected_outcome: c
+            .expected_outcome
+            .clone()
+            .unwrap_or_else(|| "cancelled".into()),
         policy: terms.map(|t| t.policy.clone()),
-        valid_until: terms.map(|t| if c.late || c.cancelled_by == Party::Host {
-            t.v2.as_ref().map_or(t.cancel_deadline, |v| v.check_in_at)
-        } else {
-            t.cancel_deadline
+        valid_until: terms.map(|t| {
+            if c.late || c.cancelled_by == Party::Host {
+                t.v2.as_ref().map_or(t.cancel_deadline, |v| v.check_in_at)
+            } else {
+                t.cancel_deadline
+            }
         }),
         requires_executor: c.requires_executor,
     })
@@ -148,20 +164,32 @@ fn inspection_view(lc: &BookingLifecycle, payment: &BookingPaymentView) -> Optio
     let s = &payment.state;
     let open = matches!(
         lc.status,
-        LifecycleStatus::InspectionPending | LifecycleStatus::DepositClaimed | LifecycleStatus::DepositDisputed
+        LifecycleStatus::InspectionPending
+            | LifecycleStatus::DepositClaimed
+            | LifecycleStatus::DepositDisputed
     );
-    let outcome = s.last_outcome.clone().filter(|o| DEPOSIT_OUTCOMES.contains(&o.as_str()));
+    let outcome = s
+        .last_outcome
+        .clone()
+        .filter(|o| DEPOSIT_OUTCOMES.contains(&o.as_str()));
     if !open && outcome.is_none() {
         return None;
     }
-    let claim = s.deposit_claim.as_ref().map(|(amount, category, at)| DepositClaimView {
-        amount: amount.clone(),
-        category: category.clone(),
-        claimed_at: *at,
-    });
+    let claim = s
+        .deposit_claim
+        .as_ref()
+        .map(|(amount, category, at)| DepositClaimView {
+            amount: amount.clone(),
+            category: category.clone(),
+            claimed_at: *at,
+        });
     Some(InspectionView {
         deposit: payment.terms.deposit.clone(),
-        held: if outcome.is_some() { "0".into() } else { payment.terms.deposit.clone() },
+        held: if outcome.is_some() {
+            "0".into()
+        } else {
+            payment.terms.deposit.clone()
+        },
         inspection_ends: v2.inspection_ends,
         claim_response_until: claim.as_ref().map(|_| v2.claim_response_until),
         claim,
@@ -172,11 +200,18 @@ fn inspection_view(lc: &BookingLifecycle, payment: &BookingPaymentView) -> Optio
 
 /// Everything a reader can see that contradicts the signed records.
 fn problems_of(view: &BookingView, policy: Option<&BookingPolicyView>) -> Vec<String> {
-    let mut problems: Vec<String> = view.payment.as_ref().map(|p| p.quote_problems.clone()).unwrap_or_default();
+    let mut problems: Vec<String> = view
+        .payment
+        .as_ref()
+        .map(|p| p.quote_problems.clone())
+        .unwrap_or_default();
     if let (Some(rv2), Some(pv)) = (&view.request.v2, policy) {
         match stay_instants(&pv.policy, view.request.check_in, view.request.check_out) {
             Ok((ci, co)) if ci == rv2.check_in_at && co == rv2.check_out_at => {}
-            Ok(_) => problems.push("the request's arrival or departure instant differs from its policy's local times".into()),
+            Ok(_) => problems.push(
+                "the request's arrival or departure instant differs from its policy's local times"
+                    .into(),
+            ),
             Err(e) => problems.push(format!("the policy's time zone cannot be read: {e}")),
         }
     }
@@ -184,8 +219,17 @@ fn problems_of(view: &BookingView, policy: Option<&BookingPolicyView>) -> Vec<St
 }
 
 /// Builds the projection; `release_hours` is the host's access release rule (host readers only).
-pub fn project(view: &BookingView, host: Option<AgentPubKey>, listing_currency: &str, release_hours: Option<u32>, now: Timestamp) -> ExternResult<BookingProjectionV2> {
-    let lc = view.lifecycle.clone().ok_or_else(|| wasm_error!(WasmErrorInner::Guest("no lifecycle".into())))?;
+pub fn project(
+    view: &BookingView,
+    host: Option<AgentPubKey>,
+    listing_currency: &str,
+    release_hours: Option<u32>,
+    now: Timestamp,
+) -> ExternResult<BookingProjectionV2> {
+    let lc = view
+        .lifecycle
+        .clone()
+        .ok_or_else(|| wasm_error!(WasmErrorInner::Guest("no lifecycle".into())))?;
     let payment = view.payment.as_ref();
     let policy = match &view.request.v2 {
         Some(rv2) => policy_revision(&rv2.policy_revision, &view.request.listing_hash).ok(),
@@ -202,11 +246,21 @@ pub fn project(view: &BookingView, host: Option<AgentPubKey>, listing_currency: 
     }
     let money = payment.and_then(|p| match &p.agreed_quote {
         Some(q) if q.v2.is_some() => money_v2(q, listing_currency, Some(&p.terms.currency)),
-        _ => Some(money_v1(&p.terms, listing_currency, ((view.request.check_out.as_micros() - view.request.check_in.as_micros()) / MICROS_PER_DAY) as u32)),
+        _ => Some(money_v1(
+            &p.terms,
+            listing_currency,
+            ((view.request.check_out.as_micros() - view.request.check_in.as_micros())
+                / MICROS_PER_DAY) as u32,
+        )),
     });
-    let arrival_base = view.request.v2.as_ref().map_or(view.request.check_in, |v| v.check_in_at);
+    let arrival_base = view
+        .request
+        .v2
+        .as_ref()
+        .map_or(view.request.check_in, |v| v.check_in_at);
     let elig = eligibility_of(&lc, view.request.check_out, now);
-    let release_at = release_hours.map(|h| Timestamp::from_micros(arrival_base.as_micros() - h as i64 * MICROS_PER_HOUR));
+    let release_at = release_hours
+        .map(|h| Timestamp::from_micros(arrival_base.as_micros() - h as i64 * MICROS_PER_HOUR));
     let d = &lc.deadlines;
     let mut p = BookingProjectionV2 {
         request_hash: view.request_hash.clone(),
@@ -246,7 +300,11 @@ pub fn project(view: &BookingView, host: Option<AgentPubKey>, listing_currency: 
         policy: policy.clone(),
         cancellation: cancellation_quote(&lc, payment),
         inspection: payment.and_then(|p| inspection_view(&lc, p)),
-        arrival: ArrivalView { eligibility: elig.eligibility, reason: elig.reason, release_at },
+        arrival: ArrivalView {
+            eligibility: elig.eligibility,
+            reason: elig.reason,
+            release_at,
+        },
         problems: problems_of(view, policy.as_ref()),
         digest: String::new(),
         evaluated_at: now,
@@ -262,10 +320,12 @@ pub fn project(view: &BookingView, host: Option<AgentPubKey>, listing_currency: 
 fn listing_context(listing_hash: &ActionHash) -> ExternResult<(AgentPubKey, String, Option<u32>)> {
     let record = must_get_record(listing_hash.clone(), false)?;
     let host = record.action().author().clone();
-    let latest = crate::listing::latest_listing_record(listing_hash.clone(), false)?.unwrap_or(record);
+    let latest =
+        crate::listing::latest_listing_record(listing_hash.clone(), false)?.unwrap_or(record);
     let currency = decode_entry::<Listing>(&latest)?.currency;
     let release = if host == agent_info()?.agent_initial_pubkey {
-        crate::arrival::get_my_access_details(listing_hash.clone())?.map(|d| d.release_hours_before_check_in)
+        crate::arrival::get_my_access_details(listing_hash.clone())?
+            .map(|d| d.release_hours_before_check_in)
     } else {
         None
     };
@@ -274,13 +334,23 @@ fn listing_context(listing_hash: &ActionHash) -> ExternResult<(AgentPubKey, Stri
 
 /// The projection of one booking for the calling agent.
 #[hdk_extern]
-pub fn get_booking_projection(request_hash: ActionHash) -> ExternResult<Option<BookingProjectionV2>> {
-    let Some(record) = get(request_hash, GetOptions::default())? else { return Ok(None) };
+pub fn get_booking_projection(
+    request_hash: ActionHash,
+) -> ExternResult<Option<BookingProjectionV2>> {
+    let Some(record) = get(request_hash, GetOptions::default())? else {
+        return Ok(None);
+    };
     let request: BookingRequest = decode_entry(&record)?;
     let (host, currency, release) = listing_context(&request.listing_hash)?;
     let ctx = LifecycleCtx::new(true)?;
     let view = ctx.view(resolve_booking(record)?, Some(host.clone()), false)?;
-    Ok(Some(project(&view, Some(host), &currency, release, ctx.now)?))
+    Ok(Some(project(
+        &view,
+        Some(host),
+        &currency,
+        release,
+        ctx.now,
+    )?))
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,20 +366,33 @@ pub struct ListProjectionsInput {
 
 /// Every booking of the caller as guest, or on the caller's listings as host.
 #[hdk_extern]
-pub fn list_booking_projections(input: ListProjectionsInput) -> ExternResult<Vec<BookingProjectionV2>> {
+pub fn list_booking_projections(
+    input: ListProjectionsInput,
+) -> ExternResult<Vec<BookingProjectionV2>> {
     let me = agent_info()?.agent_initial_pubkey;
     let ctx = LifecycleCtx::new(true)?;
     let mut out = Vec::new();
     let records = match input.role {
         ProjectionRole::Guest => {
-            let links = get_links(LinkQuery::try_new(me, LinkTypes::GuestToBookingRequests)?, GetStrategy::Local)?;
+            let links = get_links(
+                LinkQuery::try_new(me, LinkTypes::GuestToBookingRequests)?,
+                GetStrategy::Local,
+            )?;
             records_for_links(links, true)?
         }
         ProjectionRole::Host => {
             let mut all = Vec::new();
-            for l in get_links(LinkQuery::try_new(me, LinkTypes::HostToListings)?, GetStrategy::Local)? {
-                let Some(listing) = l.target.into_action_hash() else { continue };
-                let links = get_links(LinkQuery::try_new(listing, LinkTypes::ListingToBookingRequests)?, GetStrategy::Network)?;
+            for l in get_links(
+                LinkQuery::try_new(me, LinkTypes::HostToListings)?,
+                GetStrategy::Local,
+            )? {
+                let Some(listing) = l.target.into_action_hash() else {
+                    continue;
+                };
+                let links = get_links(
+                    LinkQuery::try_new(listing, LinkTypes::ListingToBookingRequests)?,
+                    GetStrategy::Network,
+                )?;
                 all.extend(records_for_links(links, false)?);
             }
             all

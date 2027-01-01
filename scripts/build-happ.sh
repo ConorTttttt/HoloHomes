@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the zomes to wasm and packs workdir/holo_airbnb.happ, with the canonical compiler flags and
+# Builds the zomes to wasm and packs workdir/homesdemo.happ, with the canonical compiler flags and
 # path remapping (scripts/canonical-env.sh, docs/REPRODUCIBLE_BUILDS.md). With the canonical toolchain
 # (`nix develop`, or rustup reading rust-toolchain.toml) the result is byte-identical to the canonical
 # build; with another compiler it warns, and the DNA hash will differ.

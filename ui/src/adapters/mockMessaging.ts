@@ -7,7 +7,7 @@
  * Messages are held in memory only, never in the mock's localStorage state: a reload starts again
  * from the seed conversations.
  */
-import type { ActionHash, AgentPubKey } from './HoloHomesAdapter';
+import type { ActionHash, AgentPubKey } from './HomesDemoAdapter';
 import type {
   ConversationContext,
   ConversationPage,

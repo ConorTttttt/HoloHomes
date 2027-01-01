@@ -55,7 +55,7 @@ const tracked: { label: string; req: ActionHash; listing: ActionHash; checkIn: n
  * conductor has a new network address; its peers learn it at their next bootstrap poll (at most
  * `bootstrapPollMaxMs()` apart), then publish and gossip deliver what it missed. The bound covers
  * Holochain's default 5-minute poll too, so the suite also passes with
- * HOLOHOMES_BOOTSTRAP_POLL_MAX_MS=300000; every wait still ends as soon as the state is observed.
+ * HOMESDEMO_BOOTSTRAP_POLL_MAX_MS=300000; every wait still ends as soon as the state is observed.
  */
 const RECOVERY_MS = bootstrapPollMaxMs() + 300_000;
 
@@ -127,7 +127,7 @@ async function payAndLock(t: TestContext, req: ActionHash, label: string) {
 
 /**
  * The verified escrow outcomes `who` reads on its own Unyt cell, once at least `n` have arrived.
- * HoloHomes and Unyt are separate DHTs: a lifecycle can read Confirmed before the RAVE behind it
+ * HomesDemo and Unyt are separate DHTs: a lifecycle can read Confirmed before the RAVE behind it
  * reaches this conductor's Unyt cell. Every RAVE must verify; a duplicate shows as an extra
  * outcome, and INT 10 checks every history again at the end.
  */
@@ -244,7 +244,7 @@ test('INT 3: with the executor (process and conductor) offline, an authorised pa
   assert.deepEqual(await outcomes(t, net.guest, r, 1), ['locked'], 'exactly one lock');
 });
 
-test('INT 4: the executor crashes during settlement (after Unyt ran it, before HoloHomes recorded it); on restart it records the settlement and never runs it again', async t => {
+test('INT 4: the executor crashes during settlement (after Unyt ran it, before HomesDemo recorded it); on restart it records the settlement and never runs it again', async t => {
   const r = int3;
   const locked = (await paymentSeen(t, net, net.guest, r, 'INT4 lock on the guest view', x => x.state.payment_status === 'FundsLocked' && !!x.state.unyt_agreement)).value;
   const agreement = locked.state.unyt_agreement!;
@@ -263,9 +263,9 @@ test('INT 4: the executor crashes during settlement (after Unyt ran it, before H
   );
   assert.ok(rave);
   await net.crashNode('executor'); // SIGKILL straight after the Unyt commit
-  // HoloHomes has not heard of the settlement; nobody has been paid.
+  // HomesDemo has not heard of the settlement; nobody has been paid.
   const lag = (await net.guest.hh.getBookingPayment(r))!;
-  assert.notEqual(lag.state.payment_status, 'Settled', 'not settled on HoloHomes before the executor recovers');
+  assert.notEqual(lag.state.payment_status, 'Settled', 'not settled on HomesDemo before the executor recovers');
   assert.ok(amountEq(await balance(net.host, '0'), start.host), 'the host is not paid before the executor recovers');
 
   const back = Date.now();
@@ -287,10 +287,10 @@ test('INT 4: the executor crashes during settlement (after Unyt ran it, before H
       return got >= 1 || null;
     });
   }
-  await waitFor(t, net, 'executor collects the INT 4 fee', async () => !amountEq((await balances(net, [], '0'))['holohomes-ops'], start['holohomes-ops']) || null);
+  await waitFor(t, net, 'executor collects the INT 4 fee', async () => !amountEq((await balances(net, [], '0'))['homesdemo-ops'], start['homesdemo-ops']) || null);
   const end = await balances(net, [], '0');
   assert.deepEqual(
-    ['host', 'guest', 'holohomes-ops'].map(k => subAmounts(end[k], start[k])),
+    ['host', 'guest', 'homesdemo-ops'].map(k => subAmounts(end[k], start[k])),
     ['100', '50', '5'],
     'one settlement: host 2 nights, deposit back, fee once',
   );
@@ -309,7 +309,7 @@ test('INT 5: the guest is offline while the executor refunds its cancellation; o
   // Hold the executor so the refund happens only once the guest is gone.
   await executor!.stop();
   await sendEscrowSignal(ctx(net.guest), locked, 'cancel', 'cannot travel');
-  // The instruction must have reached the executor (on Unyt and on HoloHomes) before the guest leaves.
+  // The instruction must have reached the executor (on Unyt and on HomesDemo) before the guest leaves.
   // What the executor reads before running (runExecutorPass): the items parked on the agreement.
   // The lock consumed the payment, so the only one now is the guest's cancel instruction.
   await waitFor(
@@ -319,7 +319,7 @@ test('INT 5: the guest is offline while the executor refunds its cancellation; o
     async () => (await net.ops.unyt.call<UnytTransaction[]>('get_parked_links_by_ea', raw(agreement))).length > 0 || null,
     RECOVERY_MS,
   );
-  await waitFor(t, net, 'cancellation record reaches the executor on HoloHomes', async () => ((await net.ops.hh.getBooking(r))?.lifecycle?.status === 'CancellationPending') || null, RECOVERY_MS);
+  await waitFor(t, net, 'cancellation record reaches the executor on HomesDemo', async () => ((await net.ops.hh.getBooking(r))?.lifecycle?.status === 'CancellationPending') || null, RECOVERY_MS);
   await net.stopNode('guest');
   try {
     await startExecutor();
@@ -343,7 +343,7 @@ test('INT 5: the guest is offline while the executor refunds its cancellation; o
   assert.deepEqual(await outcomes(t, net.guest, r, 2), ['locked', 'guest_cancelled_full_refund']);
   const end = await balances(net, [], '0');
   assert.equal(subAmounts(end.guest, start.guest), locked.terms.total, 'the whole payment comes back');
-  for (const k of ['host', 'holohomes-ops']) assert.ok(amountEq(end[k], start[k]), `${k} unchanged`);
+  for (const k of ['host', 'homesdemo-ops']) assert.ok(amountEq(end[k], start[k]), `${k} unchanged`);
   for (const p of [net.guest, net.host, net.ops]) await calendar(t, net, p, l, daysAhead(84), daysAhead(86), false, 'INT 5 refunded');
 });
 
@@ -510,7 +510,7 @@ test('INT 10: after every interruption the network converges: all conductors agr
     let v = await net.host.hh.getBookingPayment(b.req);
     const status = v?.state.payment_status ?? 'Unpaid';
     if (v && !v.state.unyt_agreement && status !== 'Unpaid' && b.guest === net.guest.name) {
-      // Money moved but the guest's authorisation never reached HoloHomes (an orphaned payment).
+      // Money moved but the guest's authorisation never reached HomesDemo (an orphaned payment).
       // The guest's client records it when it reconnects, as its booking screen offers to.
       const resumed = await resumeAuthorisation(ctx(net.guest), (await net.guest.hh.getBookingPayment(b.req))!);
       t.diagnostic(`net ${b.label}: orphaned payment (${status}) recorded by the returning guest: ${JSON.stringify(resumed)}`);

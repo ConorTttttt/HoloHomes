@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REAL_ELECTRON="${HOLOHOMES_REAL_ELECTRON:-}"
+REAL_ELECTRON="${HOMESDEMO_REAL_ELECTRON:-}"
 
 if [ -z "$REAL_ELECTRON" ]; then
   SEARCH_DIR="$SCRIPT_DIR"

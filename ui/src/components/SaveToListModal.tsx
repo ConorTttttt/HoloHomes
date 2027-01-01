@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, FolderHeart, Plus, X } from 'lucide-react';
 import { PhotoImg } from './PhotoImg';
-import type { ActionHash, ListingPhoto, SavedTripList } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, ListingPhoto, SavedTripList } from '../adapters/HomesDemoAdapter';
 
 type SaveToListModalProps = {
   open: boolean;

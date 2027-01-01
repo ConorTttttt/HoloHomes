@@ -10,12 +10,12 @@
  *   - each retrieval attempt: how long the zome call blocked, and what it returned;
  * so peer discovery, arc availability, request timeouts and retrieval can be told apart.
  *
- *   HOLOHOMES_MEDIA_LIVE_DIR=/mnt/holochain/hh-tmp/<new> HH_MEDIA_FIXTURES=<make-fixtures.py dir> \
- *   HH_MEDIA_HAPP=dist/holo_airbnb_media.happ HOLOCHAIN_BIN=... \
+ *   HOMESDEMO_MEDIA_LIVE_DIR=/mnt/holochain/hh-tmp/<new> HH_MEDIA_FIXTURES=<make-fixtures.py dir> \
+ *   HH_MEDIA_HAPP=dist/homesdemo_media.happ HOLOCHAIN_BIN=... \
  *   node --import tsx e2e/media-live/restart-probe.ts [label]
  *
- * Network settings come from the environment exactly as for every HoloHomes conductor (NETWORK_DEFAULTS
- * in unyt/lib/conductor.ts), so a variant is run by setting e.g. HOLOHOMES_GOSSIP_INITIATE_MS.
+ * Network settings come from the environment exactly as for every HomesDemo conductor (NETWORK_DEFAULTS
+ * in unyt/lib/conductor.ts), so a variant is run by setting e.g. HOMESDEMO_GOSSIP_INITIATE_MS.
  * Writes <dir>/restart-probe.json.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -44,11 +44,11 @@ import type { PhotoVariantName, ProcessedPhotoResult } from '../../ui/src/featur
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
-const RUN = process.env.HOLOHOMES_MEDIA_LIVE_DIR!;
-if (!RUN) throw new Error('set HOLOHOMES_MEDIA_LIVE_DIR to a NEW directory');
+const RUN = process.env.HOMESDEMO_MEDIA_LIVE_DIR!;
+if (!RUN) throw new Error('set HOMESDEMO_MEDIA_LIVE_DIR to a NEW directory');
 if (existsSync(path.join(RUN, 'restart-probe.json'))) throw new Error(`${RUN} was already used`);
 mkdirSync(RUN, { recursive: true });
-const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'dist/holo_airbnb_media.happ');
+const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'dist/homesdemo_media.happ');
 const FIXTURES = process.env.HH_MEDIA_FIXTURES!;
 const LABEL = process.argv[2] ?? 'defaults';
 const TRIALS = Number(process.env.HH_PROBE_TRIALS ?? 2);

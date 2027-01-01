@@ -1,4 +1,4 @@
-# HoloHomes Alpha 1.4 — Financial Validation & Reconciliation Report
+# HomesDemo Alpha 1.4 — Financial Validation & Reconciliation Report
 
 **Branch:** `integration/alpha-1.4`  
 **Verified Commit (code & canonical build):** `257fb0d909d7d6dc9921cfec36e60173584980eb`  
@@ -32,7 +32,7 @@ Source artifact: `/mnt/holochain/hh-tmp/alpha-1.4/escrow-v2-reconciliation.json`
 
 All amounts below are exact integer units (Unyt operates in integer micros, `1 = 1,000,000` micros).
 
-### 2.1 Track 1 — Full HoloHomes v2 + Real Unyt (Real Wall-Clock Timing)
+### 2.1 Track 1 — Full HomesDemo v2 + Real Unyt (Real Wall-Clock Timing)
 
 | Scenario | Currency | Auth | Outcomes (RAVEs) | Host Δ | Fee Δ | Guest Δ | Deposit Refund | Guest Total Refund | Receipts (G/H/O) | Conservation Sum (μ) |
 |---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|

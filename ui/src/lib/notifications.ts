@@ -1,4 +1,4 @@
-import type { ActionHash, AgentPubKey, BookingView } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, BookingView } from '../adapters/HomesDemoAdapter';
 import { LIFECYCLE_STATUSES, lifecycleOf, type LifecycleStatus } from '../lib/bookingLifecycle';
 
 /** The booking lifecycle status last seen for a booking (see lib/bookingLifecycle.ts). */
@@ -53,7 +53,7 @@ export type BookingTransitionResult = {
   withdrawnPendingHashes: ActionHash[];
 };
 
-const STORAGE_PREFIX = 'holohomes.notifications.v1.';
+const STORAGE_PREFIX = 'homesdemo.notifications.v1.';
 
 /** Formats the default booking request message with correct singular/plural grammar. */
 export function formatDefaultBookingMessage(nights: number, guests: number): string {

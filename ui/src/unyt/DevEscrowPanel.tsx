@@ -9,7 +9,7 @@ import { currentDevnet } from './session';
 
 /**
  * Development-only devnet panel: which test agent you are, your HHT balances (one per currency), links to switch
- * agent, and — as holohomes-ops — the executor controls. Mounted only in dev builds with
+ * agent, and — as homesdemo-ops — the executor controls. Mounted only in dev builds with
  * `?devnet=`; see main.tsx.
  */
 export function DevEscrowPanel() {
@@ -24,7 +24,7 @@ export function DevEscrowPanel() {
   const [log, setLog] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const dn = currentDevnet();
-  const isExecutor = session?.agentName === 'holohomes-ops';
+  const isExecutor = session?.agentName === 'homesdemo-ops';
 
   const refresh = useCallback(async () => {
     if (!session) return;
@@ -172,7 +172,7 @@ export function DevEscrowPanel() {
                     {r.assessment.outstanding && <> · outstanding {r.assessment.outstanding}</>}
                     <br />
                     Unyt: {r.assessment.verified_outcome ?? 'no execution'}
-                    {r.assessment.unrecorded.length > 0 && <> · {r.assessment.unrecorded.length} not on HoloHomes yet</>}
+                    {r.assessment.unrecorded.length > 0 && <> · {r.assessment.unrecorded.length} not on HomesDemo yet</>}
                     {r.assessment.accounting && (
                       <>
                         {' '}

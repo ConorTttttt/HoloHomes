@@ -28,12 +28,12 @@ const HAPP_SHA = '66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c1
 function makeValidDescriptor(overrides?: Partial<NetworkDescriptorV2>): NetworkDescriptorV2 {
   return {
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
-    networkSeed: 'holohomes-test-seed-1',
-    holohomesDnaHash: 'uhC0kSeededHoloHomesDna001',
-    holohomes: {
+    networkSeed: 'homesdemo-test-seed-1',
+    homesdemoDnaHash: 'uhC0kSeededHomesDemoDna001',
+    homesdemo: {
       happSha256: HAPP_SHA,
       dnaIdentity: EXPECTED_DNA,
       version: '0.1.0-alpha.1',
@@ -62,7 +62,7 @@ function makeValidDescriptor(overrides?: Partial<NetworkDescriptorV2>): NetworkD
   };
 }
 
-test('parses schema-2 network.json and holohomes-invite:v1 QR URI round-trip', () => {
+test('parses schema-2 network.json and homesdemo-invite:v1 QR URI round-trip', () => {
   const desc = makeValidDescriptor();
   const fromJson = parseInviteInput(JSON.stringify(desc));
   assert.equal(fromJson.ok, true);
@@ -72,7 +72,7 @@ test('parses schema-2 network.json and holohomes-invite:v1 QR URI round-trip', (
   }
 
   const uri = encodeInviteUri(desc);
-  assert.ok(uri.startsWith('holohomes-invite:v1:'));
+  assert.ok(uri.startsWith('homesdemo-invite:v1:'));
   const fromUri = parseInviteInput(uri);
   assert.equal(fromUri.ok, true);
   if (fromUri.ok) {
@@ -94,13 +94,13 @@ test('validateNetworkDescriptor accepts canonical schema-2 invite and rejects in
   assert.equal(valid.canonicalVerified, true);
   assert.equal(valid.happMatchesLocal, true);
 
-  const preCanonical = validateNetworkDescriptor(makeValidDescriptor({ schema: 1, holohomes: undefined }), opts);
+  const preCanonical = validateNetworkDescriptor(makeValidDescriptor({ schema: 1, homesdemo: undefined }), opts);
   assert.equal(preCanonical.valid, false);
   assert.equal(preCanonical.code, 'PRE_CANONICAL');
 
   const wrongDna = validateNetworkDescriptor(
     makeValidDescriptor({
-      holohomes: {
+      homesdemo: {
         happSha256: HAPP_SHA,
         dnaIdentity: 'uhC0kWrongDnaIdentity',
         version: '0.1.0',
@@ -115,7 +115,7 @@ test('validateNetworkDescriptor accepts canonical schema-2 invite and rejects in
 
   const wrongHapp = validateNetworkDescriptor(
     makeValidDescriptor({
-      holohomes: {
+      homesdemo: {
         happSha256: 'deadbeef',
         dnaIdentity: EXPECTED_DNA,
         version: '0.1.0',
@@ -132,7 +132,7 @@ test('validateNetworkDescriptor accepts canonical schema-2 invite and rejects in
 test('validateParticipantHandle enforces safe handles and blocks reserved network roles', () => {
   assert.deepEqual(validateParticipantHandle('Maya-Traveller'), { ok: true, handle: 'maya-traveller' });
   assert.equal(validateParticipantHandle('a').ok, false);
-  assert.equal(validateParticipantHandle('holohomes-ops').ok, false);
+  assert.equal(validateParticipantHandle('homesdemo-ops').ok, false);
   assert.equal(validateParticipantHandle('admin').ok, false);
   assert.equal(validateParticipantHandle('unyt-admin').ok, false);
   assert.equal(validateParticipantHandle('bad_handle!').ok, false);
@@ -151,7 +151,7 @@ test('participant-store binds data directory to network, stays compatible with n
       handle: 'maya',
       displayName: 'Maya',
       agentPubKey: 'uhCAkMayaAgentKey',
-      holohomesAppId: 'holohomes-maya',
+      homesdemoAppId: 'homesdemo-maya',
       unytAppId: 'unyt-maya',
       descriptor: desc,
     });
@@ -178,7 +178,7 @@ test('participant-store binds data directory to network, stays compatible with n
     // Different handle in same dir is refused
     assert.equal(checkDirectoryBinding(tmpDir, desc, 'alex').ok, false);
 
-    // Pre-canonical conductor dir (no holohomes-node.json) is refused
+    // Pre-canonical conductor dir (no homesdemo-node.json) is refused
     const legacyDir = mkdtempSync(path.join(os.tmpdir(), 'hh-legacy-dir-'));
     try {
       mkdirSync(path.join(legacyDir, 'conductor'), { recursive: true });

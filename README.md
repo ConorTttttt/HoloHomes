@@ -1,6 +1,6 @@
-# HoloHomes
+# HomesDemo
 
-HoloHomes is a peer-to-peer accommodation marketplace built on **Holochain**. Hosts publish places to stay, guests
+HomesDemo is a peer-to-peer accommodation marketplace built on **Holochain**. Hosts publish places to stay, guests
 find and book them, and the two talk directly, with no central server holding their data. Booking payments can be held
 in escrow by a **Unyt Smart Agreement** until the stay is complete, then paid out, refunded or held for a dispute.
 
@@ -77,7 +77,7 @@ Outside Nix, put a Holochain 0.7.1 conductor on `PATH` or set `HOLOCHAIN_BIN` to
 nix develop                      # holochain/hc/lair 0.7.1, rustc 1.99.0, node 24
 npm ci                           # exact dependencies from package-lock.json
 npm run fetch -w unyt            # pinned Unyt hApp + smart agreement library (sha256-checked)
-npm run build:happ               # zomes -> wasm -> workdir/holo_airbnb.happ (canonical flags)
+npm run build:happ               # zomes -> wasm -> workdir/homesdemo.happ (canonical flags)
 ```
 
 With the canonical toolchain, `npm run build:happ` reproduces the canonical DNA
@@ -101,7 +101,7 @@ memory, limit parallel jobs with `CARGO_BUILD_JOBS=2`.
 |---|---|---|
 | UI preview | `npm run dev -w ui` | Mock adapter with seeded listings, in the browser. No conductor. |
 | Two-agent hApp | `npm start` (`AGENTS=3 npm start` for more) | hc-spin launches the hApp with one window per agent. Listings, search, bookings, messages and reviews; **no escrow**. |
-| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HoloHomes + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops` in separate windows. |
+| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HomesDemo + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=homesdemo-ops` in separate windows. |
 | Test network across machines | `npm run net:operator -w unyt` on one machine, `npm run net:join -w unyt` on each participant's | The executor, host and guest each on their own conductor, on one machine or several ([NETWORK_TOPOLOGY.md](docs/NETWORK_TOPOLOGY.md)). |
 
 The devnet and the `?devnet=` sessions exist only in development builds. See [docs/ALPHA_1.md](docs/ALPHA_1.md) for
@@ -122,9 +122,9 @@ npm run test:live -w unyt        # live suites 01-12 on the real Unyt hApp, one 
 npm run test:recovery -w unyt    # executor outage and restart suite only (09)
 npm run test:network -w unyt     # live suites 13-14: guest, host and executor on independent conductors (~20 min)
 npm ci --prefix e2e              # browser suites (Playwright):
-HOLOHOMES_E2E_DIR=<new dir> bash scripts/e2e.sh mock          # no conductor
-HOLOHOMES_E2E_DIR=<new dir> bash scripts/e2e.sh live          # throwaway devnet with an executor
-HOLOHOMES_E2E_DIR=<new dir> bash scripts/e2e.sh live-manual   # the same, executor run by the tests
+HOMESDEMO_E2E_DIR=<new dir> bash scripts/e2e.sh mock          # no conductor
+HOMESDEMO_E2E_DIR=<new dir> bash scripts/e2e.sh live          # throwaway devnet with an executor
+HOMESDEMO_E2E_DIR=<new dir> bash scripts/e2e.sh live-manual   # the same, executor run by the tests
 ```
 
 CI runs the fast checks on every push ([ci.yml](.github/workflows/ci.yml)). [integration.yml](.github/workflows/integration.yml)
@@ -142,7 +142,7 @@ with `CARGO_BUILD_JOBS=2`, and stop them by that name only.
 crates/                   geo_utils (geohash, H3, distances), identity_attestation (Flowsta-compatible checks)
 dnas/rentals/             the DNA: integrity zomes (entries, links, validation) and coordinator zomes
                           (listings, search, bookings, lifecycle, payments, messages, reviews; Sweettests)
-workdir/happ.yaml         the hApp (its installed id keeps the historical name `holo_airbnb`)
+workdir/happ.yaml         the hApp (its installed id keeps the historical name `homesdemo`)
 ui/                       React + MapLibre client; adapters for Holochain, the devnet and a browser mock
 unyt/                     Unyt integration: escrow template (Rhai), client, executor, devnet, network tools
                           (net:operator, net:join, preflight, diagnose), unit, contract and live tests

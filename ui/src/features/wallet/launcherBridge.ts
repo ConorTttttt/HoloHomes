@@ -58,7 +58,7 @@ async function getBridge<T>(nonce: string, endpoint: string): Promise<T> {
 /**
  * Resolves the privileged local launcher bridge if running inside:
  * 1. A Holochain Launcher shell injecting `window.__HH_LAUNCHER_BRIDGE__`, or
- * 2. The HoloHomes Standalone Launcher (`standalone/server.ts`) injecting `<meta name="hh-launcher-nonce">`.
+ * 2. The HomesDemo Standalone Launcher (`standalone/server.ts`) injecting `<meta name="hh-launcher-nonce">`.
  *
  * Returns `null` in plain Vite dev, static browser previews, and `hc-spin` without Unyt bridge.
  */

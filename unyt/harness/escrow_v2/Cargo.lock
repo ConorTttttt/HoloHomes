@@ -718,7 +718,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "holohomes_escrow_harness"
+name = "homesdemo_escrow_harness"
 version = "0.1.0"
 dependencies = [
  "hdi",

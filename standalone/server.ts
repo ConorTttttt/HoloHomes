@@ -1,5 +1,5 @@
 /**
- * HoloHomes Standalone Participant Launcher
+ * HomesDemo Standalone Participant Launcher
  *
  * Serves the production React build (`ui/dist/`) on loopback `127.0.0.1` alongside a
  * nonce-authenticated local provisioning bridge (`/__hh_launcher/*`).
@@ -7,7 +7,7 @@
  * - Keeps Holochain `AdminWebsocket` strictly inside this Node process; never exposes admin ports
  *   or other participants' keys to the browser.
  * - Requires NO `?devnet=` URL parameters, NO Vite dev server, and NO predefined guest/host identities.
- * - Persists the participant's single Holochain agent identity and paired HoloHomes + Unyt cells
+ * - Persists the participant's single Holochain agent identity and paired HomesDemo + Unyt cells
  *   in `--data` across restarts.
  */
 import { randomBytes } from 'node:crypto';
@@ -86,16 +86,16 @@ function injectNonceMeta(html: string, nonce: string): string {
 
 async function main() {
   const dataDir = path.resolve(
-    arg('--data') ?? process.env.HOLOHOMES_STANDALONE_DATA ?? path.join(REPO_ROOT, 'standalone', '.participant'),
+    arg('--data') ?? process.env.HOMESDEMO_STANDALONE_DATA ?? path.join(REPO_ROOT, 'standalone', '.participant'),
   );
-  const port = Number(arg('--port') ?? process.env.HOLOHOMES_STANDALONE_PORT ?? 48700);
+  const port = Number(arg('--port') ?? process.env.HOMESDEMO_STANDALONE_PORT ?? 48700);
   const uiDistDir = path.resolve(arg('--ui-dist') ?? path.join(REPO_ROOT, 'ui', 'dist'));
   const happPath = arg('--happ') ? path.resolve(arg('--happ')!) : undefined;
   const manifestPath = arg('--manifest') ? path.resolve(arg('--manifest')!) : undefined;
   // Optional combined rentals+media hApp; --no-media installs the rentals-only hApp for new participants.
   const mediaHappPath = process.argv.includes('--no-media') ? null : arg('--media-happ') ? path.resolve(arg('--media-happ')!) : undefined;
   const invitePath = arg('--invite') ? path.resolve(arg('--invite')!) : undefined;
-  const servicesConfigRaw = arg('--services-config') ?? process.env.HOLOHOMES_SERVICES_CONFIG;
+  const servicesConfigRaw = arg('--services-config') ?? process.env.HOMESDEMO_SERVICES_CONFIG;
   const servicesConfigPath = servicesConfigRaw ? path.resolve(servicesConfigRaw) : undefined;
 
   if (!existsSync(path.join(uiDistDir, 'index.html'))) {
@@ -237,7 +237,7 @@ async function main() {
 
   const addr = server.address();
   const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-  console.log(`[standalone] HoloHomes Standalone ready at http://127.0.0.1:${actualPort}`);
+  console.log(`[standalone] HomesDemo Standalone ready at http://127.0.0.1:${actualPort}`);
   console.log(`[standalone] participant data directory: ${dataDir}`);
   console.log(
     `[standalone] expected DNA: ${controller.expectedDna.dnaHash} (${controller.expectedDna.dnaVersion}${controller.expectedDna.experimental ? ', EXPERIMENTAL' : ''})`,

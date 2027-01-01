@@ -103,16 +103,16 @@ export function PriceBreakdownLines({
   if (b.cleaning_fee !== '0') lines.push(row('Cleaning fee (once per stay)', amount(b.cleaning_fee), { testid: 'breakdown-cleaning' }));
   if (viewer === 'guest') {
     if (feePayer === 'Host') {
-      lines.push(row('HoloHomes service fee (paid by host)', amount(b.service_fee), { muted: true }));
+      lines.push(row('HomesDemo service fee (paid by host)', amount(b.service_fee), { muted: true }));
       lines.push(row('Refundable deposit (held for inspection)', amount(b.deposit)));
     } else {
-      lines.push(row('HoloHomes escrow fee (refunded if cancelled in time)', amount(b.service_fee)));
+      lines.push(row('HomesDemo escrow fee (refunded if cancelled in time)', amount(b.service_fee)));
       lines.push(row('Refundable deposit (returned after check-out)', amount(b.deposit)));
     }
     lines.push(row('Total payment', amount(b.total), { strong: true, testid: 'breakdown-total' }));
   } else {
     if (feePayer === 'Host') {
-      lines.push(row('HoloHomes service fee (deducted from host earnings)', `−${amount(b.service_fee)}`, { muted: true }));
+      lines.push(row('HomesDemo service fee (deducted from host earnings)', `−${amount(b.service_fee)}`, { muted: true }));
       lines.push(row('Net payout when the stay settles', amount(hostPayout ?? b.host_accommodation), { strong: true, testid: 'breakdown-host-payout' }));
       lines.push(
         row(

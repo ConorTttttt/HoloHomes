@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createHoloHomesAdapter,
+  createHomesDemoAdapter,
   getBookingStatus,
   registerHolochainAdapterConnector,
-  setActiveHoloHomesAdapter,
+  setActiveHomesDemoAdapter,
   type HolochainLauncherEnv,
-  type HoloHomesAdapter,
+  type HomesDemoAdapter,
 } from './index';
 import { MockHolochainAdapter } from './MockHolochainAdapter';
 
-test('createHoloHomesAdapter defaults to MockHolochainAdapter in standard browser mode', async () => {
-  setActiveHoloHomesAdapter(null);
+test('createHomesDemoAdapter defaults to MockHolochainAdapter in standard browser mode', async () => {
+  setActiveHomesDemoAdapter(null);
   registerHolochainAdapterConnector(null);
 
-  const adapter = await createHoloHomesAdapter({
+  const adapter = await createHomesDemoAdapter({
     launcherEnv: null,
     persistMockState: false,
   });
@@ -32,19 +32,19 @@ test('createHoloHomesAdapter defaults to MockHolochainAdapter in standard browse
   assert.deepEqual(savedAfterRemove, initialSaved);
 });
 
-test('createHoloHomesAdapter invokes HolochainAdapter connector when __HC_LAUNCHER_ENV__ is present', async () => {
+test('createHomesDemoAdapter invokes HolochainAdapter connector when __HC_LAUNCHER_ENV__ is present', async () => {
   const mockLauncherEnv: HolochainLauncherEnv = {
     APP_INTERFACE_PORT: 8888,
-    INSTALLED_APP_ID: 'holohomes',
+    INSTALLED_APP_ID: 'homesdemo',
     APP_INTERFACE_TOKEN: [1, 2, 3, 4],
   };
 
   let receivedPort = 0;
   const fakeConductorAdapter = new MockHolochainAdapter({ persist: false });
 
-  const adapter = await createHoloHomesAdapter({
+  const adapter = await createHomesDemoAdapter({
     launcherEnv: mockLauncherEnv,
-    holochainConnector: async (env): Promise<HoloHomesAdapter> => {
+    holochainConnector: async (env): Promise<HomesDemoAdapter> => {
       receivedPort = env.APP_INTERFACE_PORT;
       return fakeConductorAdapter;
     },
@@ -77,19 +77,19 @@ test('Holochain v1 domain types enforce microsecond timestamps, Active/Archived,
 });
 
 test('a Standalone Launcher page before its session gets an empty placeholder: no demo listings or stock photos', async () => {
-  setActiveHoloHomesAdapter(null);
+  setActiveHomesDemoAdapter(null);
   registerHolochainAdapterConnector(null);
   const g = globalThis as unknown as { document?: unknown };
   const previous = g.document;
   g.document = { querySelector: (s: string) => (s === 'meta[name="hh-launcher-nonce"]' ? { getAttribute: () => 'nonce-1' } : null) };
   try {
-    const adapter = await createHoloHomesAdapter({ launcherEnv: null });
+    const adapter = await createHomesDemoAdapter({ launcherEnv: null });
     assert.ok(adapter instanceof MockHolochainAdapter);
     const out = await adapter.searchListings({ center: { lat: 38.71, lng: -9.14 }, radius_km: 20000, method: 'Both' });
     assert.equal(out.matches.length, 0, 'no sample listings');
     assert.deepEqual(await adapter.getMyBookings(), []);
   } finally {
     g.document = previous;
-    setActiveHoloHomesAdapter(null);
+    setActiveHomesDemoAdapter(null);
   }
 });

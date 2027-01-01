@@ -1,5 +1,5 @@
 /**
- * HoloHomes on INDEPENDENT conductors (docs/MULTI_CONDUCTOR_TESTING.md).
+ * HomesDemo on INDEPENDENT conductors (docs/MULTI_CONDUCTOR_TESTING.md).
  *
  * The guest, the host and the escrow executor each run their own Holochain 0.7.1 conductor
  * process, with separate storage, lair keystores, agent keys and app installations, on a private
@@ -100,23 +100,23 @@ test('NET 1: three independent conductors (own process, storage, keystore, keys 
   const apps: Record<string, string[]> = {};
   for (const n of nodes) apps[n.name] = (await n.conductor.admin.listApps({})).map(a => a.installed_app_id).sort();
   assert.deepEqual(apps, {
-    executor: ['holohomes-holohomes-ops', 'unyt-admin', 'unyt-holohomes-ops'],
-    host: ['holohomes-host', 'unyt-host'],
-    guest: ['holohomes-guest', 'unyt-guest'],
+    executor: ['homesdemo-homesdemo-ops', 'unyt-admin', 'unyt-homesdemo-ops'],
+    host: ['homesdemo-host', 'unyt-host'],
+    guest: ['homesdemo-guest', 'unyt-guest'],
   });
   assert.equal(new Set([net.progenitor.key, net.ops.key, net.host.key, net.guest.key].map(b64)).size, 4, 'four distinct agent keys');
 
-  // One HoloHomes DNA on every conductor, under this network's seed.
+  // One HomesDemo DNA on every conductor, under this network's seed.
   const hhDna = new Set<string>();
   for (const n of nodes) {
-    const info = (await n.conductor.admin.listApps({})).find(a => a.installed_app_id.startsWith('holohomes-'))!;
+    const info = (await n.conductor.admin.listApps({})).find(a => a.installed_app_id.startsWith('homesdemo-'))!;
     hhDna.add(b64(cellIdForRole(info, 'rentals')[0]));
   }
-  assert.equal(hhDna.size, 1, 'the same HoloHomes DNA everywhere');
-  t.diagnostic(`net network seed ${net.networkSeed}; HoloHomes DNA on this network ${[...hhDna][0]}; Unyt DNA ${net.unytDnaHash}`);
+  assert.equal(hhDna.size, 1, 'the same HomesDemo DNA everywhere');
+  t.diagnostic(`net network seed ${net.networkSeed}; HomesDemo DNA on this network ${[...hhDna][0]}; Unyt DNA ${net.unytDnaHash}`);
 
   // Peer discovery: every conductor learns all 7 agent infos (Unyt: progenitor, executor, host,
-  // guest; HoloHomes: executor, host, guest) and the transport addresses of all three conductors.
+  // guest; HomesDemo: executor, host, guest) and the transport addresses of all three conductors.
   for (const n of nodes) {
     const { value } = await waitFor(t, net, `conductor ${n.name} knows every agent on the network`, async () => {
       const infos = await n.conductor.admin.agentInfo({ dna_hashes: null });
@@ -281,7 +281,7 @@ test('NET 3: escrow acceptance reaches the guest with the exact quoted terms, a 
   // Locked money belongs to the agreement: the guest's own ledger is down by the total, no one is credited.
   const locked = await balances(net, [], EUR);
   assert.equal(subAmounts(before.guest, locked.guest), accepted.terms.total);
-  assert.ok(amountEq(locked.host, before.host) && amountEq(locked['holohomes-ops'], before['holohomes-ops']));
+  assert.ok(amountEq(locked.host, before.host) && amountEq(locked['homesdemo-ops'], before['homesdemo-ops']));
 
   // Occupied nights are excluded from the guest's availability search.
   const available = await net.guest.hh.call<{ matches: { listing_hash: ActionHash }[] }>('search_listings', {
@@ -324,7 +324,7 @@ test('NET 4: checkout, settlement by the executor process, receipts collected on
   // The executor process collects the fee itself.
   await waitFor(t, net, 'the fee receiver (executor process) collects the fee', async () => {
     const now = await balances(net, [], EUR);
-    return !amountEq(now['holohomes-ops'], start['holohomes-ops']) || null;
+    return !amountEq(now['homesdemo-ops'], start['homesdemo-ops']) || null;
   });
 
   // Each side verifies the escrow history from its own conductor; both agree with the ledgers.
@@ -346,11 +346,11 @@ test('NET 4: checkout, settlement by the executor process, receipts collected on
   }
   const end = await balances(net, [], EUR);
   assert.equal(subAmounts(end.host, start.host), expect.to_host);
-  assert.equal(subAmounts(end['holohomes-ops'], start['holohomes-ops']), expect.to_fee, 'the service fee is credited once');
+  assert.equal(subAmounts(end['homesdemo-ops'], start['homesdemo-ops']), expect.to_fee, 'the service fee is credited once');
   assert.equal(subAmounts(end.guest, start.guest), expect.to_guest, 'the deposit comes back');
   // Settlement pays out exactly what was locked, and over the whole booking (from before the
   // guest paid) no value is created or lost across the three wallets.
-  const sum = (from: Record<string, string>) => ['host', 'guest', 'holohomes-ops'].reduce((s, k) => s + toMicros(subAmounts(end[k], from[k])), 0n);
+  const sum = (from: Record<string, string>) => ['host', 'guest', 'homesdemo-ops'].reduce((s, k) => s + toMicros(subAmounts(end[k], from[k])), 0n);
   assert.equal(sum(start), toMicros(paid.terms.total), 'payouts since the lock = the locked total');
   assert.equal(sum(beforePayment), 0n, 'conserved over the whole booking');
   for (const unit of ['0', '2']) {

@@ -63,8 +63,8 @@ test('a EUR listing is paid, locked and settled in HHT-EUR; GBP balances do not 
   for (const p of [stack.host, stack.guest, stack.ops]) {
     await until(`${p.name} collects`, async () => (await collectPayouts(p.unyt)).length > 0 || null);
   }
-  assert.deepEqual(await delta(stack, eurStart, [], '1'), { host: 180, guest: -185, 'holohomes-ops': 5 });
-  assert.deepEqual(await delta(stack, gbpStart, [], '0'), { host: 0, guest: 0, 'holohomes-ops': 0 }, 'GBP balances untouched');
+  assert.deepEqual(await delta(stack, eurStart, [], '1'), { host: 180, guest: -185, 'homesdemo-ops': 5 });
+  assert.deepEqual(await delta(stack, gbpStart, [], '0'), { host: 0, guest: 0, 'homesdemo-ops': 0 }, 'GBP balances untouched');
 });
 
 test('the escrow script refuses to run on a payment parked in another currency', async () => {

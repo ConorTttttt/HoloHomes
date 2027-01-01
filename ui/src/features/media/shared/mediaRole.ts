@@ -1,5 +1,5 @@
 /**
- * Whether this installation's HoloHomes app has a usable shared-media cell (docs/MEDIA_LAUNCHER_INTERFACE.md).
+ * Whether this installation's HomesDemo app has a usable shared-media cell (docs/MEDIA_LAUNCHER_INTERFACE.md).
  *
  * - `present`: the app has the `media` role, and its DNA is the one the joined community expects (or the
  *   launcher gave no expectation, e.g. hc-spin);

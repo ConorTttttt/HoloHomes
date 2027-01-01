@@ -18,7 +18,7 @@ function makeConnection(overrides: Partial<WalletConnectionStatusSnapshot> = {})
     participantHandle: 'maya',
     displayName: 'Maya',
     agentPubKey: 'uhCAkMayaAgentKey1234567890',
-    networkName: 'HoloHomes Test',
+    networkName: 'HomesDemo Test',
     canonicalVerified: true,
     expectedDna: {
       dnaHash: 'uhC0kTestExpectedDna',
@@ -135,7 +135,7 @@ test('deriveComponentDiagnosticsSnapshot separates all 7 responsibilities across
     isStale: false,
     onboardingInterrupted: false,
   });
-  assert.equal(preview.holohomesStatus, 'preview');
+  assert.equal(preview.homesdemoStatus, 'preview');
   assert.equal(preview.identityStatus, 'preview');
   assert.equal(preview.mediaServiceStatus, 'not_configured');
   assert.equal(preview.mediaServiceLabel, 'Not configured (optional)');

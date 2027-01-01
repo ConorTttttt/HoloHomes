@@ -1,5 +1,5 @@
 manifest_version: '0'
-name: holo_airbnb
+name: homesdemo
 description: Peer-to-peer rental bookings with geohash and H3 search, and Flowsta Vault sign-in
 roles:
 - name: rentals

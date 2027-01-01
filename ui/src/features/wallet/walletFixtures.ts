@@ -22,9 +22,9 @@ export const WALLET_FIXTURE_LIST: { id: WalletFixtureId; label: string; descript
 ];
 
 const FIXTURE_CURRENCIES: WalletCurrencyDefinition[] = [
-  { symbol: 'HHT-GBP', fiat: 'GBP', index: '0', name: 'HoloHomes Test Credits (GBP)', testOnly: true },
-  { symbol: 'HHT-EUR', fiat: 'EUR', index: '1', name: 'HoloHomes Test Credits (EUR)', testOnly: true },
-  { symbol: 'HHT-USD', fiat: 'USD', index: '2', name: 'HoloHomes Test Credits (USD)', testOnly: true },
+  { symbol: 'HHT-GBP', fiat: 'GBP', index: '0', name: 'HomesDemo Test Credits (GBP)', testOnly: true },
+  { symbol: 'HHT-EUR', fiat: 'EUR', index: '1', name: 'HomesDemo Test Credits (EUR)', testOnly: true },
+  { symbol: 'HHT-USD', fiat: 'USD', index: '2', name: 'HomesDemo Test Credits (USD)', testOnly: true },
 ];
 
 function makeLifecycle(
@@ -151,7 +151,7 @@ export function buildWalletFixture(
         type: 'credit_allocation',
         category: 'financial',
         title: 'Test credit allocation',
-        description: 'Initial HoloHomes Test network mutual-credit allocation.',
+        description: 'Initial HomesDemo Test network mutual-credit allocation.',
         amount: '450',
         currency: 'HHT-GBP',
         direction: 'in',
@@ -229,7 +229,7 @@ export function buildWalletFixture(
           listingHash: 'uhCkkMockListing01',
           listingTitle: 'Alfama Sunlit Terrace Loft',
           referenceId: 'uhCkkMockSpend01',
-          source: 'holohomes_escrow',
+          source: 'homesdemo_escrow',
         },
       );
       break;
@@ -570,7 +570,7 @@ export function buildWalletFixture(
           listingHash: 'uhCkkMockListing03',
           listingTitle: 'Lisbon Eco Studio & Workspace',
           referenceId: 'uhCkkMockDisputeEvt01',
-          source: 'holohomes_escrow',
+          source: 'homesdemo_escrow',
         },
         {
           id: 'rave:uhCkkMockDisputeRave01',
@@ -602,7 +602,7 @@ export function buildWalletFixture(
     status: 'connected',
     isMockPreview: true,
     mockScenarioId: scenarioId,
-    networkName: 'HoloHomes Test (Mock Preview)',
+    networkName: 'HomesDemo Test (Mock Preview)',
     isTestNetwork: true,
     currencies: FIXTURE_CURRENCIES,
     balancesByCurrency: balances,

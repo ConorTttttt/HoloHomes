@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CalendarDays, Loader2, Pause, Pencil, Play, Plus, Tag, Trash2, X } from 'lucide-react';
-import type { BookingView, HoloHomesAdapter, ListingView, SpecialOffer } from '../adapters/HoloHomesAdapter';
+import type { BookingView, HomesDemoAdapter, ListingView, SpecialOffer } from '../adapters/HomesDemoAdapter';
 import { escrowServiceFor } from '../../../unyt/lib/escrow.ts';
 import { useEscrowSession } from '../unyt/EscrowPanel';
 import { getCurrencyOption, type PriceCurrency } from '../lib/currency';
@@ -29,7 +29,7 @@ import { formatExactAmount } from '../features/payment/paymentMath';
 import { lifecycleOf } from '../lib/bookingLifecycle';
 
 type PricingOffersManagerProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   listing: ListingView;
   /** This listing's booking requests, to say which prices change and which are already signed. */
   requests: BookingView[];

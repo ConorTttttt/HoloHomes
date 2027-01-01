@@ -2,7 +2,7 @@
  * Separated launcher readiness and component diagnostics model.
  *
  * Explicitly separates:
- * 1. HoloHomes application connection
+ * 1. HomesDemo application connection
  * 2. Participant identity
  * 3. Unyt wallet connection
  * 4. Optional media service connection
@@ -11,14 +11,14 @@
  * 7. Component diagnostics
  *
  * Invariant: unconfigured or degraded optional services (`required: false`) never block core
- * HoloHomes readiness, standalone wallet provisioning, or verified Unyt settlement.
+ * HomesDemo readiness, standalone wallet provisioning, or verified Unyt settlement.
  */
 import type { BridgeConnectionState, CreditOnboardingStatus } from './bridge-controller.ts';
 import type { NetworkDescriptorV2 } from './invite.ts';
 import type { ParticipantProfile } from './participant-store.ts';
 import type { ServiceComponentState, ServiceStatusRecord } from './service-registry.ts';
 
-export interface HoloHomesAppConnectionStatus {
+export interface HomesDemoAppConnectionStatus {
   state: 'connected' | 'available' | 'starting' | 'disconnected' | 'unavailable';
   appId: string | null;
   dnaHash: string | null;
@@ -84,7 +84,7 @@ export interface ApplicationReadinessSummary {
 }
 
 export interface ComponentDiagnosticEntry {
-  component: 'holohomes' | 'identity' | 'wallet' | 'media' | 'network' | 'optional_service';
+  component: 'homesdemo' | 'identity' | 'wallet' | 'media' | 'network' | 'optional_service';
   id: string;
   label: string;
   status: string;
@@ -94,7 +94,7 @@ export interface ComponentDiagnosticEntry {
 }
 
 export interface LauncherArchitectureSnapshot {
-  holohomes: HoloHomesAppConnectionStatus;
+  homesdemo: HomesDemoAppConnectionStatus;
   identity: ParticipantIdentityStatus;
   wallet: UnytWalletConnectionStatus;
   media: OptionalMediaServiceStatus;
@@ -111,7 +111,7 @@ export function buildLauncherArchitectureSnapshot(params: {
   canonicalDnaHash: string;
   expectedDnaVersion?: string;
   expectedDnaExperimental?: boolean;
-  holohomesAppReady: boolean;
+  homesdemoAppReady: boolean;
   creditStatus: CreditOnboardingStatus;
   appliedCreditLimits: Record<string, string>;
   services: ServiceStatusRecord[];
@@ -127,7 +127,7 @@ export function buildLauncherArchitectureSnapshot(params: {
     canonicalDnaHash,
     expectedDnaVersion,
     expectedDnaExperimental,
-    holohomesAppReady,
+    homesdemoAppReady,
     creditStatus,
     appliedCreditLimits,
     services,
@@ -144,11 +144,11 @@ export function buildLauncherArchitectureSnapshot(params: {
         state === 'Disconnected'),
   );
 
-  // 1. HoloHomes application connection
-  const holohomesState: HoloHomesAppConnectionStatus['state'] =
-    state === 'Connected' && holohomesAppReady
+  // 1. HomesDemo application connection
+  const homesdemoState: HomesDemoAppConnectionStatus['state'] =
+    state === 'Connected' && homesdemoAppReady
       ? 'connected'
-      : holohomesAppReady && (state === 'WalletAvailable' || state === 'Synchronising')
+      : homesdemoAppReady && (state === 'WalletAvailable' || state === 'Synchronising')
         ? 'available'
         : state === 'Provisioning' || state === 'DetectingWallet' || state === 'Connecting'
           ? 'starting'
@@ -156,22 +156,22 @@ export function buildLauncherArchitectureSnapshot(params: {
             ? 'disconnected'
             : 'unavailable';
 
-  const holohomesLabel =
-    holohomesState === 'connected'
-      ? 'Connected to local HoloHomes cell'
-      : holohomesState === 'available'
-        ? 'Local HoloHomes cell ready'
-        : holohomesState === 'starting'
-          ? 'Starting HoloHomes cell…'
-          : holohomesState === 'disconnected'
-            ? 'Disconnected from local HoloHomes cell'
-            : 'HoloHomes cell not provisioned yet';
+  const homesdemoLabel =
+    homesdemoState === 'connected'
+      ? 'Connected to local HomesDemo cell'
+      : homesdemoState === 'available'
+        ? 'Local HomesDemo cell ready'
+        : homesdemoState === 'starting'
+          ? 'Starting HomesDemo cell…'
+          : homesdemoState === 'disconnected'
+            ? 'Disconnected from local HomesDemo cell'
+            : 'HomesDemo cell not provisioned yet';
 
-  const holohomes: HoloHomesAppConnectionStatus = {
-    state: holohomesState,
-    appId: profile?.holohomesAppId ?? null,
-    dnaHash: network?.holohomesDnaHash ?? null,
-    label: holohomesLabel,
+  const homesdemo: HomesDemoAppConnectionStatus = {
+    state: homesdemoState,
+    appId: profile?.homesdemoAppId ?? null,
+    dnaHash: network?.homesdemoDnaHash ?? null,
+    label: homesdemoLabel,
   };
 
   // 2. Participant identity
@@ -241,7 +241,7 @@ export function buildLauncherArchitectureSnapshot(params: {
   };
 
   // 5. Network membership
-  const canonicalVerified = Boolean(network?.holohomes?.dnaIdentity === canonicalDnaHash);
+  const canonicalVerified = Boolean(network?.homesdemo?.dnaIdentity === canonicalDnaHash);
   const networkStatus: NetworkMembershipStatus['status'] =
     state === 'IncompatibleNetwork'
       ? 'incompatible'
@@ -266,7 +266,7 @@ export function buildLauncherArchitectureSnapshot(params: {
   };
 
   // 6. Application readiness (optional services NEVER block core/wallet/settlement readiness)
-  const coreAppReady = holohomesState === 'connected' || holohomesState === 'available';
+  const coreAppReady = homesdemoState === 'connected' || homesdemoState === 'available';
   const identityReady = persistedInKeystore;
   const networkJoined = networkStatus === 'joined' && canonicalVerified;
   const walletReady =
@@ -292,17 +292,17 @@ export function buildLauncherArchitectureSnapshot(params: {
     overall = 'setup_required';
     summary =
       state === 'Provisioning'
-        ? 'Provisioning core HoloHomes and Unyt wallet services…'
+        ? 'Provisioning core HomesDemo and Unyt wallet services…'
         : 'Complete participant setup to join a community and activate your Travel Wallet.';
   } else if (state === 'Synchronising' || state === 'DetectingWallet' || state === 'Connecting') {
     overall = 'synchronising';
     summary = 'Core services are starting and synchronising with the community network.';
   } else if (!optionalServicesReady) {
     overall = 'ready_with_degraded_optional_services';
-    summary = `Core HoloHomes and Travel Wallet are ready. Optional service unavailable: ${degradedOptionalServices.join(', ')}.`;
+    summary = `Core HomesDemo and Travel Wallet are ready. Optional service unavailable: ${degradedOptionalServices.join(', ')}.`;
   } else {
     overall = 'ready';
-    summary = 'Core HoloHomes and Travel Wallet are ready.';
+    summary = 'Core HomesDemo and Travel Wallet are ready.';
   }
 
   const readiness: ApplicationReadinessSummary = {
@@ -320,20 +320,20 @@ export function buildLauncherArchitectureSnapshot(params: {
   // 7. Component diagnostics
   const diagnostics: ComponentDiagnosticEntry[] = [
     {
-      component: 'holohomes',
-      id: 'holohomes',
-      label: 'HoloHomes application',
-      status: holohomesState,
+      component: 'homesdemo',
+      id: 'homesdemo',
+      label: 'HomesDemo application',
+      status: homesdemoState,
       tone:
-        holohomesState === 'connected' || holohomesState === 'available'
+        homesdemoState === 'connected' || homesdemoState === 'available'
           ? 'ok'
-          : holohomesState === 'starting'
+          : homesdemoState === 'starting'
             ? 'warn'
-            : holohomesState === 'disconnected'
+            : homesdemoState === 'disconnected'
               ? 'error'
               : 'neutral',
       required: true,
-      message: holohomesLabel,
+      message: homesdemoLabel,
     },
     {
       component: 'identity',
@@ -404,7 +404,7 @@ export function buildLauncherArchitectureSnapshot(params: {
   }
 
   return {
-    holohomes,
+    homesdemo,
     identity,
     wallet,
     media,

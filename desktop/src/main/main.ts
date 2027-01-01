@@ -25,7 +25,7 @@ const MAX_INVITE_FILE_BYTES = 256 * 1024;
 
 function isPackagedResourcesLayout(): string | undefined {
   const candidates = [
-    process.resourcesPath ? path.join(process.resourcesPath, 'holohomes') : '',
+    process.resourcesPath ? path.join(process.resourcesPath, 'homesdemo') : '',
     path.resolve(__dirname, '..', 'resources'),
   ].filter(Boolean);
   return candidates.find(dir => existsSync(path.join(dir, 'app-meta.json')));
@@ -60,7 +60,7 @@ function createElectronCredentialBackend(): CredentialBackend {
 function resolveWindowIcon(packagedResourcesDir?: string): string | undefined {
   const candidates = packagedResourcesDir
     ? [
-        path.join(packagedResourcesDir, 'icons', 'holohomes-256.png'),
+        path.join(packagedResourcesDir, 'icons', 'homesdemo-256.png'),
         path.join(packagedResourcesDir, 'icons', 'icon.svg'),
       ]
     : [
@@ -82,8 +82,8 @@ const paths: DesktopPaths = resolveDesktopPaths({
 });
 ensureDesktopDirs(paths);
 
-// Scope Electron's own profile & single-instance lock per HoloHomes participant profile.
-app.setName('HoloHomes');
+// Scope Electron's own profile & single-instance lock per HomesDemo participant profile.
+app.setName('HomesDemo');
 app.setPath('userData', paths.electronUserDataDir);
 
 if (cliArgs.softwareWebgl) {
@@ -123,7 +123,7 @@ function buildDesktopInfo() {
   const dep = lifecycle?.lastDependencyStatus ?? null;
   const rt = lifecycle?.resolvedRuntime ?? null;
   return {
-    appName: 'HoloHomes',
+    appName: 'HomesDemo',
     appVersion: resolvedBundles?.appVersion ?? app.getVersion(),
     mode: resolvedBundles?.mode ?? 'development',
     profile: paths.profile,
@@ -146,8 +146,8 @@ function buildDesktopInfo() {
     },
     credentials: credStatus,
     storageSummary: {
-      dataRootRedacted: paths.profile === 'default' ? '~/.local/share/holohomes' : `~/.local/share/holohomes/profiles/${paths.profile}`,
-      cacheRootRedacted: paths.profile === 'default' ? '~/.cache/holohomes' : `~/.cache/holohomes/profiles/${paths.profile}`,
+      dataRootRedacted: paths.profile === 'default' ? '~/.local/share/homesdemo' : `~/.local/share/homesdemo/profiles/${paths.profile}`,
+      cacheRootRedacted: paths.profile === 'default' ? '~/.cache/homesdemo' : `~/.cache/homesdemo/profiles/${paths.profile}`,
     },
   };
 }
@@ -168,7 +168,7 @@ function buildApplicationMenu(): Menu {
           click: () => sendMenuAction('open-settings'),
         },
         { type: 'separator' },
-        { role: 'quit', label: 'Quit HoloHomes' },
+        { role: 'quit', label: 'Quit HomesDemo' },
       ],
     },
     {
@@ -210,7 +210,7 @@ function buildApplicationMenu(): Menu {
         },
         { type: 'separator' },
         {
-          label: 'About HoloHomes',
+          label: 'About HomesDemo',
           click: () => sendMenuAction('open-about'),
         },
       ],
@@ -253,7 +253,7 @@ async function exportDiagnosticsViaDialog(): Promise<{ saved: boolean; filePath?
   const stamp = new Date().toISOString().slice(0, 10);
   const dialogOptions: Electron.SaveDialogOptions = {
     title: 'Export Privacy-Redacted Diagnostic Report',
-    defaultPath: `holohomes-diagnostics-${stamp}.json`,
+    defaultPath: `homesdemo-diagnostics-${stamp}.json`,
     filters: [{ name: 'JSON report', extensions: ['json'] }],
   };
   const result = mainWindow
@@ -336,7 +336,7 @@ function registerIpcHandlers(): void {
   });
   ipcMain.handle('hh-desktop:pick-invite-file', async () => {
     const opts: Electron.OpenDialogOptions = {
-      title: 'Select HoloHomes Community Invitation',
+      title: 'Select HomesDemo Community Invitation',
       properties: ['openFile'],
       filters: [{ name: 'Community invitation (JSON)', extensions: ['json'] }],
     };
@@ -385,7 +385,7 @@ async function performShutdown(): Promise<void> {
   }
 }
 
-const windowTitle = cliArgs.windowLabel ? `HoloHomes — ${cliArgs.windowLabel}` : 'HoloHomes';
+const windowTitle = cliArgs.windowLabel ? `HomesDemo — ${cliArgs.windowLabel}` : 'HomesDemo';
 
 async function createMainWindow(origin: string, packagedResourcesDir?: string): Promise<BrowserWindow> {
   const preloadPath = path.join(__dirname, 'preload.cjs');
@@ -473,7 +473,7 @@ async function boot(): Promise<void> {
   try {
     instanceLock = acquireInstanceLock(paths.lockFile, paths.profile);
   } catch (err) {
-    dialog.showErrorBox('HoloHomes is already running', safeDisplayError(err));
+    dialog.showErrorBox('HomesDemo is already running', safeDisplayError(err));
     allowQuit = true;
     app.quit();
     return;
@@ -489,7 +489,7 @@ async function boot(): Promise<void> {
       noMedia: cliArgs.noMedia,
     });
   } catch (err) {
-    dialog.showErrorBox('HoloHomes could not start', safeDisplayError(err));
+    dialog.showErrorBox('HomesDemo could not start', safeDisplayError(err));
     await performShutdown();
     app.exit(1);
     return;
@@ -505,7 +505,7 @@ async function boot(): Promise<void> {
     bundlesDir: paths.bundlesDir,
     downloadsDir: paths.downloadsDir,
     downloadUrl: cliArgs.unytDownloadUrl,
-    explicitLocalPath: process.env.HOLOHOMES_UNYT_HAPP,
+    explicitLocalPath: process.env.HOMESDEMO_UNYT_HAPP,
   });
 
   lifecycle = new DesktopLifecycleManager({
@@ -537,7 +537,7 @@ async function boot(): Promise<void> {
 }
 
 boot().catch(async err => {
-  dialog.showErrorBox('HoloHomes startup failed', safeDisplayError(err));
+  dialog.showErrorBox('HomesDemo startup failed', safeDisplayError(err));
   await performShutdown();
   app.exit(1);
 });

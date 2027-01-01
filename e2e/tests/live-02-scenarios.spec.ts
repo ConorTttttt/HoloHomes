@@ -22,10 +22,10 @@ import {
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
   waitForSettlementReconciled,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancellations, Disputes, Insufficient Capacity, Identity Switch', () => {
-  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
+  test.skip(process.env.HOMESDEMO_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
 
   test('Scenario J & K: Simultaneous GBP + EUR active escrows stay isolated per currency and settle cleanly', async ({
     browser,
@@ -51,12 +51,12 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
       await waitForEscrowPanelText(gPage, 'guest', /Confirmed: your payment is locked/i, 45_000, gbpReqHash);
 
       // Now discover EUR listing, request, accept, pay & lock EUR concurrently
-      await discoverListing(gPage, 'Example HoloHomes Apartment (EUR)', 'London');
+      await discoverListing(gPage, 'Example HomesDemo Apartment (EUR)', 'London');
       await selectAvailableDatesAndRequestBooking(gPage, 2, 10, 'EUR simultaneous booking');
       await expect(gPage.getByTestId('listing-escrow-quote')).toContainText('185 HHT-EUR');
       await submitBookingRequest(gPage);
 
-      await acceptBookingWithEscrow(hPage, 'Example HoloHomes Apartment (EUR)');
+      await acceptBookingWithEscrow(hPage, 'Example HomesDemo Apartment (EUR)');
       await navigateView(gPage, 'Trips');
       await selectTripsTab(gPage, 'Upcoming');
       const eurPanel = gPage

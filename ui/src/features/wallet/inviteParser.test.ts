@@ -21,12 +21,12 @@ const EXPECTED_DNA = {
 function sampleInvite(overrides?: Partial<NetworkInvitation>): NetworkInvitation {
   return {
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
-    networkSeed: 'holohomes-test-1',
-    holohomesDnaHash: 'uhC0kSeededHH',
-    holohomes: {
+    networkSeed: 'homesdemo-test-1',
+    homesdemoDnaHash: 'uhC0kSeededHH',
+    homesdemo: {
       happSha256: '66ca3d8c',
       dnaIdentity: EXPECTED_DNA.dnaHash,
       version: '0.1.0-alpha.1.1',
@@ -54,7 +54,7 @@ function sampleInvite(overrides?: Partial<NetworkInvitation>): NetworkInvitation
 test('parseInvitationText and encodeInvitationUri handle JSON and QR URI round-trip', () => {
   const invite = sampleInvite();
   const uri = encodeInvitationUri(invite);
-  assert.ok(uri.startsWith('holohomes-invite:v1:'));
+  assert.ok(uri.startsWith('homesdemo-invite:v1:'));
 
   const parsedUri = parseInvitationText(uri);
   assert.equal(parsedUri.ok, true);
@@ -67,7 +67,7 @@ test('parseInvitationText and encodeInvitationUri handle JSON and QR URI round-t
   assert.equal(parsedJson.ok, true);
   if (parsedJson.ok) {
     assert.equal(parsedJson.source, 'json');
-    assert.equal(parsedJson.descriptor.name, 'HoloHomes Test');
+    assert.equal(parsedJson.descriptor.name, 'HomesDemo Test');
   }
 });
 
@@ -77,7 +77,7 @@ test('validateInvitationClient accepts matching v2 invite and rejects pre-canoni
   assert.equal(valid.canonicalVerified, true);
 
   const preCanonical = validateInvitationClient(
-    sampleInvite({ schema: 1, holohomes: undefined }),
+    sampleInvite({ schema: 1, homesdemo: undefined }),
     EXPECTED_DNA,
   );
   assert.equal(preCanonical.valid, false);
@@ -85,7 +85,7 @@ test('validateInvitationClient accepts matching v2 invite and rejects pre-canoni
 
   const wrongDna = validateInvitationClient(
     sampleInvite({
-      holohomes: {
+      homesdemo: {
         happSha256: '66ca3d8c',
         dnaIdentity: 'uhC0kWrongDna',
         version: '0.1.0',
@@ -106,7 +106,7 @@ test('validateInvitationClient accepts matching v2 invite and rejects pre-canoni
 
 test('validateParticipantHandleClient rejects reserved roles and invalid syntax', () => {
   assert.deepEqual(validateParticipantHandleClient('Alex-Host'), { ok: true, handle: 'alex-host' });
-  assert.equal(validateParticipantHandleClient('holohomes-ops').ok, false);
+  assert.equal(validateParticipantHandleClient('homesdemo-ops').ok, false);
   assert.equal(validateParticipantHandleClient('admin').ok, false);
   assert.equal(validateParticipantHandleClient('-bad').ok, false);
 });

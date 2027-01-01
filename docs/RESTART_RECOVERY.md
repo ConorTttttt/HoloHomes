@@ -80,12 +80,12 @@ Lowering the request timeout would shorten it, but it broke 45 s interruptions i
 (docs/NETWORK_RELIABILITY.md), so 60 s is kept.
 
 The launcher does this before it reports a returning participant's wallet as available; the test
-topology does the same in its readiness check (`HOLOHOMES_WARMUP=0` turns it off for comparisons).
+topology does the same in its readiness check (`HOMESDEMO_WARMUP=0` turns it off for comparisons).
 
 ### 3.3 Stop signal
 
 The holochain 0.7.1 binary shuts down gracefully only on **SIGINT** (`tokio::signal::ctrl_c`, bin
-main.rs:144); SIGTERM ends it at once. Every HoloHomes stop path sent SIGTERM, including the e2e
+main.rs:144); SIGTERM ends it at once. Every HomesDemo stop path sent SIGTERM, including the e2e
 helper, which signalled the launcher's whole process group and so the conductor directly.
 
 | 5 restarts each | SIGTERM stop (old) | SIGINT stop (new) |
@@ -98,7 +98,7 @@ stop (probe check `old_url_retired_at_executor`, MRE `a_view_of_old_b_after_stop
 improvement is not a tombstone; it is consistent with connections being closed cleanly instead of
 timing out.
 
-**Fix:** `conductorStopSignal()` defaults to SIGINT (`HOLOHOMES_CONDUCTOR_STOP_SIGNAL=SIGTERM`
+**Fix:** `conductorStopSignal()` defaults to SIGINT (`HOMESDEMO_CONDUCTOR_STOP_SIGNAL=SIGTERM`
 restores the old behaviour for comparisons); stops wait up to 15 s before SIGKILL. The e2e helper
 now signals only the launcher, which stops its conductor cleanly. A systemd unit must not send
 SIGTERM to the conductor directly (docs/MEDIA_PROVIDER_GUIDE.md, "Stopping").
@@ -114,7 +114,7 @@ other holder is reachable (media providers, docs/MULTI_PROVIDER_AVAILABILITY.md)
 ### 3.5 Other pinned behaviour (upstream, not changed)
 
 * **New address on every start.** `IrohTransportConfig` has no secret-key option, so a restarted
-  node always has a new URL. Peers learn it from the bootstrap server; the HoloHomes poll ceiling is
+  node always has a new URL. Peers learn it from the bootstrap server; the HomesDemo poll ceiling is
   10 s. Rediscovery measured 3–17 s.
 * **Connect timeout is 3/8 of the request timeout** (22 s of 60 s;
   holochain_conductor_api `to_k2_config`). It cannot be set on its own.
@@ -168,7 +168,7 @@ diagnostics panel shows it as "Distributed network":
 
 | Phase | Label shown | Facts |
 |---|---|---|
-| `offline` | Offline: the local HoloHomes node is not running | no conductor process |
+| `offline` | Offline: the local HomesDemo node is not running | no conductor process |
 | `process_running` | Starting: the local node is running, its cells are not ready yet | process running, cells not ready |
 | `cell_ready` | Local node ready; connecting this page | cells answer; page websocket not connected |
 | `joining` | Joining the network (registering with the relay) | no transport address signed since this start |
@@ -186,7 +186,7 @@ is online again or the network interface changes, the page reconciles at once (s
 A write refused because the record it builds on has not reached this conductor yet (a listing just
 found, a request or acceptance still propagating) is refused by the coordinator before anything is
 written; a zome call that returns an error commits nothing. Such writes are now retried for up to
-30 s by both clients (UI `Api.call`, Node `HoloHomesClient.call`; `holoHomesRetryPolicy`), and
+30 s by both clients (UI `Api.call`, Node `HomesDemoClient.call`; `homesDemoRetryPolicy`), and
 `DepMissingFromDht` likewise. Reads are not retried for missing records (a poll must not wait on a
 record that is simply not there). Transport timeouts are never retried: their outcome is unknown.
 After the bound the original, specific error is shown. This addresses NET 6 (`create_review`

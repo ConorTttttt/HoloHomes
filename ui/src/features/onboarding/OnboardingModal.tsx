@@ -19,7 +19,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import type { IdentityLink } from '../../adapters/HoloHomesAdapter';
+import type { IdentityLink } from '../../adapters/HomesDemoAdapter';
 import { vaultStatusText } from '../../identity';
 import { TestCreditOnboardingCard } from '../wallet/TestCreditOnboardingCard';
 import { formatUserConnectionState } from '../runtime/readinessAndDiagnostics';
@@ -375,8 +375,8 @@ export function OnboardingModal({
         <div className="flex items-center justify-between border-b border-[#E8E2D9] px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-editorial text-lg font-semibold">
-              <span className="text-[#2B2320]">Holo</span>
-              <span className="text-[#B86B21]">Homes</span>
+              <span className="text-[#2B2320]">Homes</span>
+              <span className="text-[#B86B21]">Demo</span>
             </span>
             <span
               data-testid="onboarding-step-badge"
@@ -455,10 +455,10 @@ export function OnboardingModal({
           {step === 2 && (
             <div className="space-y-4">
               <h2 id="onboarding-title" className="font-editorial text-2xl font-semibold text-[#231D1A]">
-                Your HoloHomes &amp; verification identity
+                Your HomesDemo &amp; verification identity
               </h2>
               <p className="text-sm leading-relaxed text-[#6B625C]">
-                HoloHomes pairs your accommodation account and Travel Wallet under one cryptographic
+                HomesDemo pairs your accommodation account and Travel Wallet under one cryptographic
                 participant key stored locally on your device.
               </p>
 
@@ -484,7 +484,7 @@ export function OnboardingModal({
                     <p>
                       Signed in as{' '}
                       <strong className="text-[#231D1A]">
-                        {connection.displayName || connection.participantHandle || 'HoloHomes Member'}
+                        {connection.displayName || connection.participantHandle || 'HomesDemo Member'}
                       </strong>
                     </p>
                     <p className="font-mono text-[11px] text-[#231D1A]">
@@ -529,7 +529,7 @@ export function OnboardingModal({
                   </div>
                 ) : (
                   <p className="text-xs leading-relaxed text-[#6B625C]">
-                    In browser preview, a temporary sample profile is used. Run HoloHomes through the
+                    In browser preview, a temporary sample profile is used. Run HomesDemo through the
                     Standalone Launcher to create a persistent Holochain key in your local keystore.
                   </p>
                 )}
@@ -572,7 +572,7 @@ export function OnboardingModal({
                     </div>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-[#6B625C]">
                       Flowsta verification attaches cryptographic continuity to your reviews across
-                      devices. It is separate from your HoloHomes wallet identity and is not
+                      devices. It is separate from your HomesDemo wallet identity and is not
                       required to join a community or pay for stays.
                     </p>
                     <p className="mt-1 text-[11px] font-medium text-[#231D1A]">{vaultStatus}</p>
@@ -613,7 +613,7 @@ export function OnboardingModal({
                 Join an authorised test community
               </h2>
               <p className="text-sm leading-relaxed text-[#6B625C]">
-                Each HoloHomes Test community shares a verified application build and mutual-credit
+                Each HomesDemo Test community shares a verified application build and mutual-credit
                 ledger. Review the network trust details below before joining.
               </p>
 
@@ -691,7 +691,7 @@ export function OnboardingModal({
                       rows={3}
                       value={rawInvite}
                       onChange={e => setRawInvite(e.target.value)}
-                      placeholder="Paste network.json contents or holohomes-invite:v1:... code here"
+                      placeholder="Paste network.json contents or homesdemo-invite:v1:... code here"
                       data-testid="invite-text-input"
                       className="w-full rounded-xl border border-[#E8E2D9] bg-white p-2.5 font-mono text-[11px] text-[#231D1A]"
                     />
@@ -817,7 +817,7 @@ export function OnboardingModal({
                 Set up your Travel Wallet
               </h2>
               <p className="text-sm leading-relaxed text-[#6B625C]">
-                HoloHomes pairs a Unyt Smart Agreement wallet cell with your HoloHomes identity so
+                HomesDemo pairs a Unyt Smart Agreement wallet cell with your HomesDemo identity so
                 stay payments and refundable security deposits lock safely in escrow.
               </p>
 
@@ -831,7 +831,7 @@ export function OnboardingModal({
                     <span>Compatible Unyt wallet detected</span>
                   </div>
                   <p className="text-[#231D1A]">
-                    Connected to <strong>{connection.networkName ?? walletSnapshot?.networkName ?? 'HoloHomes Test'}</strong>.
+                    Connected to <strong>{connection.networkName ?? walletSnapshot?.networkName ?? 'HomesDemo Test'}</strong>.
                     Your existing wallet installation is ready—no duplicate cell will be created.
                   </p>
                 </div>
@@ -854,7 +854,7 @@ export function OnboardingModal({
                       <p className="text-[#6B625C]">
                         Ready to join <strong>{inviteReport.descriptor?.name}</strong> as{' '}
                         <strong>{handleInput || connection.participantHandle}</strong>. This installs
-                        HoloHomes and Unyt under your single persistent agent key and runs the
+                        HomesDemo and Unyt under your single persistent agent key and runs the
                         community credit check.
                       </p>
 
@@ -867,7 +867,7 @@ export function OnboardingModal({
                           <Loader2 className="h-4 w-4 animate-spin text-[#B86B21]" aria-hidden="true" />
                           <span>
                             {connection.provisioningProgress?.message ||
-                              'Provisioning your HoloHomes and Unyt cells (this takes ~15–30 seconds)…'}
+                              'Provisioning your HomesDemo and Unyt cells (this takes ~15–30 seconds)…'}
                           </span>
                         </div>
                       )}
@@ -920,7 +920,7 @@ export function OnboardingModal({
                   </div>
                   <p className="leading-relaxed text-[#6B625C]">
                     An ordinary browser tab cannot install Holochain cells directly. Launch
-                    HoloHomes through the Standalone Launcher (or a Unyt-enabled Holochain
+                    HomesDemo through the Standalone Launcher (or a Unyt-enabled Holochain
                     Launcher) to provision your own test wallet, or continue now to browse listings.
                   </p>
                 </div>
@@ -929,7 +929,7 @@ export function OnboardingModal({
               <p className="flex items-start gap-2 text-[11px] leading-relaxed text-[#6B625C]">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B86B21]" aria-hidden="true" />
                 <span>
-                  HHT-GBP, HHT-EUR, and HHT-USD are test credits used solely for HoloHomes Alpha
+                  HHT-GBP, HHT-EUR, and HHT-USD are test credits used solely for HomesDemo Alpha
                   testing and have zero real monetary value.
                 </span>
               </p>
@@ -984,14 +984,14 @@ export function OnboardingModal({
                 <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <h2 id="onboarding-title" className="font-editorial text-2xl font-semibold text-[#231D1A]">
-                You’re ready to explore HoloHomes
+                You’re ready to explore HomesDemo
               </h2>
               <p className="text-sm leading-relaxed text-[#6B625C]">
                 Choose where to start. Your identity and preferences stay saved on this device
                 across restarts.
               </p>
 
-              <div className="space-y-2" role="radiogroup" aria-label="Preferred HoloHomes experience">
+              <div className="space-y-2" role="radiogroup" aria-label="Preferred HomesDemo experience">
                 {EXPERIENCE_OPTIONS.map(opt => {
                   const Icon = opt.icon;
                   const active = experience === opt.id;
@@ -1028,7 +1028,7 @@ export function OnboardingModal({
 
               <div className="rounded-2xl border border-[#E8E2D9] bg-[#FAF9F6] p-4 text-xs space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6B625C]">HoloHomes identity</span>
+                  <span className="text-[#6B625C]">HomesDemo identity</span>
                   <span className="font-semibold text-[#231D1A]">
                     {connection.participantHandle
                       ? connection.displayName && connection.displayName !== connection.participantHandle

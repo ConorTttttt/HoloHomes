@@ -1,6 +1,6 @@
 /**
- * Starts a private local "HoloHomes Test" network: one conductor running the released Unyt hApp
- * and the HoloHomes hApp for four test agents (unyt-admin, holohomes-ops, host, guest), with
+ * Starts a private local "HomesDemo Test" network: one conductor running the released Unyt hApp
+ * and the HomesDemo hApp for four test agents (unyt-admin, homesdemo-ops, host, guest), with
  * HHT test credits (one unit per currency: HHT-GBP, HHT-EUR, HHT-USD), the escrow template, one
  * EscrowService per currency, example listings in GBP and EUR, the test
  * executor loop (unless --no-executor) and the DEMO price oracle (unless --no-oracle; it prices
@@ -22,13 +22,13 @@ import { HHT_UNITS } from '../lib/network.ts';
 import { startStack, type Participant } from '../lib/stack.ts';
 import { b64, raw } from '../lib/transactor.ts';
 
-// HOLOHOMES_DEVNET_DIR moves the whole devnet (conductor data and devnet.json) elsewhere, e.g. so a
+// HOMESDEMO_DEVNET_DIR moves the whole devnet (conductor data and devnet.json) elsewhere, e.g. so a
 // test run never touches a developer's own devnet. Whatever directory it is, its conductor/ is
 // replaced: a fresh network every time.
-const DEVNET_DIR = process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet');
+const DEVNET_DIR = process.env.HOMESDEMO_DEVNET_DIR ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet');
 const DATA_DIR = path.join(DEVNET_DIR, 'conductor');
-const adminPort = Number(process.env.HOLOHOMES_DEVNET_ADMIN_PORT ?? 47201);
-const appPort = Number(process.env.HOLOHOMES_DEVNET_APP_PORT ?? 47202);
+const adminPort = Number(process.env.HOMESDEMO_DEVNET_ADMIN_PORT ?? 47201);
+const appPort = Number(process.env.HOMESDEMO_DEVNET_APP_PORT ?? 47202);
 const runExecutor = !process.argv.includes('--no-executor');
 const runOracle = !process.argv.includes('--no-oracle');
 
@@ -61,7 +61,7 @@ async function exportAgent(p: Omit<Participant, 'hh'> & { hh?: Participant['hh']
         });
       }
     }
-    out[appId.startsWith('unyt-') ? 'unyt' : 'holohomes'] = { appId, token, cells };
+    out[appId.startsWith('unyt-') ? 'unyt' : 'homesdemo'] = { appId, token, cells };
   }
   return out;
 }
@@ -70,8 +70,8 @@ async function exportAgent(p: Omit<Participant, 'hh'> & { hh?: Participant['hh']
 // HHT-GBP) and one in EUR (paid in HHT-EUR).
 const listingHash = (record: unknown) => b64((record as { signed_action: { hashed: { hash: Uint8Array } } }).signed_action.hashed.hash);
 const eurListing = await stack.host.hh.call('create_listing', {
-  title: 'Example HoloHomes Apartment (EUR)',
-  description: 'A test listing on the HoloHomes Test network. €60 per night; paid in HHT-EUR test credits through a Unyt Smart Agreement.',
+  title: 'Example HomesDemo Apartment (EUR)',
+  description: 'A test listing on the HomesDemo Test network. €60 per night; paid in HHT-EUR test credits through a Unyt Smart Agreement.',
   location: { lat: 48.8566, lng: 2.3522 },
   max_guests: 2,
   nightly_price: 60,
@@ -85,8 +85,8 @@ const eurListing = await stack.host.hh.call('create_listing', {
   host_name: 'Test host',
 });
 const listing = await stack.host.hh.call('create_listing', {
-  title: 'Example HoloHomes Cottage',
-  description: 'A test listing on the HoloHomes Test network. £50 per night; paid in HHT-GBP test credits through a Unyt Smart Agreement.',
+  title: 'Example HomesDemo Cottage',
+  description: 'A test listing on the HomesDemo Test network. £50 per night; paid in HHT-GBP test credits through a Unyt Smart Agreement.',
   location: { lat: 51.7520, lng: -1.2577 },
   max_guests: 4,
   nightly_price: 50,
@@ -133,14 +133,14 @@ const agents: Record<string, unknown> = {
   'unyt-admin': await exportAgent(stack.progenitor, ['unyt-admin']),
 };
 for (const p of [stack.ops, stack.host, stack.guest]) {
-  agents[p.name] = await exportAgent(p, [`holohomes-${p.name}`, `unyt-${p.name}`]);
+  agents[p.name] = await exportAgent(p, [`homesdemo-${p.name}`, `unyt-${p.name}`]);
 }
 const devnet = {
   warning: 'Local test network only. HHT has no monetary value. Contains test signing keys: never commit or share.',
   adminPort: stack.conductor.adminPort,
   appPort: stack.conductor.appPort,
   network: {
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     currencies: HHT_UNITS.map(u => ({ symbol: u.currency, fiat: u.fiat, index: u.index, name: u.definition.unit_name, testOnly: true })),
     unytDnaHash: stack.unytDnaHash,
     globalDefinition: stack.network.globalDefinition,
@@ -158,7 +158,7 @@ writeFileSync(path.join(DEVNET_DIR, 'devnet.json'), JSON.stringify(devnet, null,
 
 log(`ready. admin ws :${devnet.adminPort}, app ws :${devnet.appPort}`);
 log(`agents: ${Object.entries(agents).map(([k, v]) => `${k} ${(v as { pubKey: string }).pubKey}`).join(', ')}`);
-log('UI: npm run dev -w ui, then open http://localhost:5173/?devnet=guest (or ?devnet=host, ?devnet=holohomes-ops)');
+log('UI: npm run dev -w ui, then open http://localhost:5173/?devnet=guest (or ?devnet=host, ?devnet=homesdemo-ops)');
 
 const abort = new AbortController();
 const shutdown = async () => {
@@ -174,7 +174,7 @@ if (runOracle) {
   log(`price oracle running: ${DEMO_PRICING_NOTE}`);
   void runPriceOracle(stack.oracle.unyt, stack.network.globalDefinition, {
     signal: abort.signal,
-    intervalMs: Number(process.env.HOLOHOMES_ORACLE_INTERVAL_MS ?? 5 * 60_000),
+    intervalMs: Number(process.env.HOMESDEMO_ORACLE_INTERVAL_MS ?? 5 * 60_000),
     apiKey: process.env.COINGECKO_API_KEY,
     log,
   });
@@ -183,7 +183,7 @@ if (runOracle) {
 }
 
 if (runExecutor) {
-  log('test executor running (holohomes-ops). Start with --no-executor to run it separately: npm run executor -w unyt');
+  log('test executor running (homesdemo-ops). Start with --no-executor to run it separately: npm run executor -w unyt');
   await executorLoop({ hh: stack.ops.hh, unyt: stack.ops.unyt, service: stack.service, log }, { signal: abort.signal });
 } else {
   log('no executor running: payments will wait in AuthorisationPending until `npm run executor -w unyt` starts one');

@@ -5,9 +5,9 @@
  * conductors and Unyt) through the personal testing workflow of docs/DESKTOP_USER_TESTING.md,
  * stops and resumes the demo, checks everything persisted, and finally resets the demo.
  *
- *   HOLOHOMES_DEMO_DIR=<new dir> node desktop/scripts/e2e-demo-acceptance.mjs [--app <holohomes-desktop>] [--keep]
+ *   HOMESDEMO_DEMO_DIR=<new dir> node desktop/scripts/e2e-demo-acceptance.mjs [--app <homesdemo-desktop>] [--keep]
  *
- * The windows are driven through loopback DevTools ports (HOLOHOMES_DEMO_DEBUG_PORTS), the only
+ * The windows are driven through loopback DevTools ports (HOMESDEMO_DEMO_DEBUG_PORTS), the only
  * difference from a person's run. Results: <demo dir>/../<name>-results.json; screenshots go to
  * HH_DEMO_SCREENSHOTS (default docs/screenshots/desktop-demo). Photographs: HH_MEDIA_PHOTOS_DIR
  * (real camera JPEGs with EXIF) or the UI's sample photographs.
@@ -36,8 +36,8 @@ import {
   waitForLifecycle,
 } from './lib/desktop-ui-steps.mjs';
 
-const DEMO_DIR = process.env.HOLOHOMES_DEMO_DIR ? path.resolve(process.env.HOLOHOMES_DEMO_DIR) : null;
-if (!DEMO_DIR) throw new Error('Set HOLOHOMES_DEMO_DIR to a NEW directory for this run.');
+const DEMO_DIR = process.env.HOMESDEMO_DEMO_DIR ? path.resolve(process.env.HOMESDEMO_DEMO_DIR) : null;
+if (!DEMO_DIR) throw new Error('Set HOMESDEMO_DEMO_DIR to a NEW directory for this run.');
 if (existsSync(DEMO_DIR)) throw new Error(`${DEMO_DIR} already exists; use a new directory for each run.`);
 const argv = process.argv.slice(2);
 const appArg = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] : null;
@@ -79,7 +79,7 @@ async function freePort() {
 }
 
 const ports = [await freePort(), await freePort()];
-const demoEnv = { ...process.env, HOLOHOMES_DEMO_DIR: DEMO_DIR, HOLOHOMES_DEMO_DEBUG_PORTS: ports.join(',') };
+const demoEnv = { ...process.env, HOMESDEMO_DEMO_DIR: DEMO_DIR, HOMESDEMO_DEMO_DEBUG_PORTS: ports.join(',') };
 
 function demo(cmd, ...extra) {
   const t0 = Date.now();
@@ -108,7 +108,7 @@ async function attach(port, label) {
     page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith('http://127.0.0.1')) ?? null;
     if (!page) await new Promise(r => setTimeout(r, 500));
   }
-  if (!page) throw new Error(`no HoloHomes page in the ${label} window`);
+  if (!page) throw new Error(`no HomesDemo page in the ${label} window`);
   await stubPhotonForLondon(page);
   return { browser, page };
 }
@@ -183,7 +183,7 @@ try {
   await pricing.getByLabel(/Cleaning fee/i).fill('0');
   await pricing.getByLabel('Weekend surcharge (%)').fill('0');
   await wizard.getByPlaceholder('e.g. Sunlit Santos Loft with River Terrace').fill(title);
-  await wizard.locator('#wizard-desc').fill('A quiet studio by the canal, published from the HoloHomes desktop demo.');
+  await wizard.locator('#wizard-desc').fill('A quiet studio by the canal, published from the HomesDemo desktop demo.');
   await shot(host.page, '08-host-pricing');
   await wizard.getByTestId('wizard-continue-btn').click();
   await wizard.getByTestId('location-confirmation').getByTestId('location-ack').check();
@@ -452,11 +452,11 @@ try {
   host = guest = null;
   demo('stop');
   if (!KEEP) {
-    demo('reset', '--confirm', JSON.parse(readFileSync(path.join(DEMO_DIR, 'holohomes-demo.json'), 'utf8')).id);
+    demo('reset', '--confirm', JSON.parse(readFileSync(path.join(DEMO_DIR, 'homesdemo-demo.json'), 'utf8')).id);
     if (existsSync(DEMO_DIR)) throw new Error('demo:reset left the demo directory in place');
     step('npm run demo:reset --confirm <id>: removed only this demo');
   }
-  results.network = { name: network.name, seed: network.networkSeed, rentalsDna: network.holohomes?.dnaIdentity, mediaDna: network.media?.dnaIdentity };
+  results.network = { name: network.name, seed: network.networkSeed, rentalsDna: network.homesdemo?.dnaIdentity, mediaDna: network.media?.dnaIdentity };
   results.finishedAt = new Date().toISOString();
   results.passed = true;
   writeFileSync(RESULTS, JSON.stringify(results, null, 2));
@@ -468,7 +468,7 @@ try {
   console.error('[demo-e2e] FAILED:', err);
   process.exitCode = 1;
 } finally {
-  if (existsSync(path.join(DEMO_DIR, 'holohomes-demo.json'))) {
+  if (existsSync(path.join(DEMO_DIR, 'homesdemo-demo.json'))) {
     try {
       demo('stop');
     } catch (e) {

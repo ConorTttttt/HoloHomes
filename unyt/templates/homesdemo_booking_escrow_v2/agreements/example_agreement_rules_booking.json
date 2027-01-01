@@ -1,5 +1,5 @@
 {
-  "title": "HoloHomes booking HH-0001 escrow v2 (example; HoloHomes creates one per booking)",
+  "title": "HomesDemo booking HH-0001 escrow v2 (example; HomesDemo creates one per booking)",
   "input_rules": [
     {
       "name": "guest_spender_allocations",
@@ -34,7 +34,7 @@
           "terms_version": "2",
           "host": "uhCAk_HOST_AGENT_KEY",
           "guest": "uhCAk_GUEST_AGENT_KEY",
-          "fee_receiver": "uhCAk_HOLOHOMES_FEE_ACCOUNT",
+          "fee_receiver": "uhCAk_HOMESDEMO_FEE_ACCOUNT",
           "accommodation": "150",
           "deposit": "50",
           "service_fee": "5",
@@ -62,7 +62,7 @@
     }
   ],
   "executor_rules": {
-    "AuthorizedExecutor": "uhCAk_HOLOHOMES_TEST_EXECUTOR"
+    "AuthorizedExecutor": "uhCAk_HOMESDEMO_TEST_EXECUTOR"
   },
   "roles": [
     {
@@ -98,7 +98,7 @@
   ],
   "tags": [
     {
-      "Public": "holohomes"
+      "Public": "homesdemo"
     }
   ],
   "permissions": {

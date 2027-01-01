@@ -69,7 +69,7 @@ export function WalletOverview({
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#B86B21]" aria-hidden="true" />
         <p className="leading-relaxed">
           <strong className="font-semibold text-[#231D1A]">Test credits notice:</strong> HHT-GBP,
-          HHT-EUR, and HHT-USD are separate HoloHomes Test network units with no real monetary
+          HHT-EUR, and HHT-USD are separate HomesDemo Test network units with no real monetary
           value. Ledger balances, funds held in escrow, and uncollected settlements are shown
           separately and are never converted into a single combined total.
         </p>

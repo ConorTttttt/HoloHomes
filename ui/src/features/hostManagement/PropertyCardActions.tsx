@@ -10,7 +10,7 @@ import {
   Pencil,
   Tag,
 } from 'lucide-react';
-import type { ActionHash } from '../../adapters/HoloHomesAdapter';
+import type { ActionHash } from '../../adapters/HomesDemoAdapter';
 
 type PropertyCardActionsProps = {
   listingHash: ActionHash;

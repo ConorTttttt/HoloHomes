@@ -67,7 +67,7 @@ test('onboarding preferences persist per agent without sensitive credentials', (
   assert.equal(shouldShowOnboarding(loadedB), true);
 
   // Ensure only whitelisted keys are persisted
-  const rawSaved = storage.getItem(`holohomes:onboarding:v1:${agentA}`)!;
+  const rawSaved = storage.getItem(`homesdemo:onboarding:v1:${agentA}`)!;
   const parsedKeys = Object.keys(JSON.parse(rawSaved)).sort();
   assert.deepEqual(parsedKeys, ['completed', 'completedAt', 'experience', 'skipped', 'version']);
 
@@ -79,7 +79,7 @@ test('onboarding preferences persist per agent without sensitive credentials', (
 
 test('loadOnboardingPreferences recovers cleanly from corrupted storage', () => {
   const storage = createMemoryStorage();
-  storage.setItem('holohomes:onboarding:v1:uhCAkCorrupt', '{not-valid-json');
+  storage.setItem('homesdemo:onboarding:v1:uhCAkCorrupt', '{not-valid-json');
   const prefs = loadOnboardingPreferences('uhCAkCorrupt', storage);
   assert.deepEqual(prefs, defaultOnboardingPreferences());
 });
@@ -102,7 +102,7 @@ test('onboarding progress persists current step per agent for interrupted setup 
   assert.equal(loaded.interrupted, true);
   assert.equal(loadOnboardingProgress(agentB, storage).currentStep, 1);
 
-  const rawSaved = storage.getItem(`holohomes:onboarding-progress:v1:${agentA}`)!;
+  const rawSaved = storage.getItem(`homesdemo:onboarding-progress:v1:${agentA}`)!;
   assert.deepEqual(Object.keys(JSON.parse(rawSaved)).sort(), [
     'currentStep',
     'interrupted',

@@ -1,5 +1,5 @@
 /**
- * Escrow recovery for HoloHomes bookings: what the pinned Unyt runtime lets anyone recover, how
+ * Escrow recovery for HomesDemo bookings: what the pinned Unyt runtime lets anyone recover, how
  * the executor resumes interrupted work, and what each participant can verify on their own.
  *
  * Browser- and Node-safe. Pure functions here are shared by the executor service, the UI and the
@@ -7,7 +7,7 @@
  *
  * Ground rules (docs/ESCROW_RECOVERY.md):
  * - Money is evidenced only by Unyt RAVEs, re-read from Unyt and checked against the terms.
- *   A HoloHomes event, a local log or UI state is never proof that money moved.
+ *   A HomesDemo event, a local log or UI state is never proof that money moved.
  * - Before retrying a financial operation, look for its RAVE first.
  * - Nothing here moves money except by running the agreement as its one authorised executor,
  *   where the Rhai script decides what (if anything) is due.
@@ -61,7 +61,7 @@ export interface RecoveryProfile {
 }
 
 export const LEGACY_ESCROW_PROFILE: RecoveryProfile = {
-  template: 'holohomes_booking_escrow',
+  template: 'homesdemo_booking_escrow',
   template_version: 'v1',
   method: 'original_executor_only',
   participant_recovery: false,
@@ -80,9 +80,9 @@ export const LEGACY_ESCROW_PROFILE: RecoveryProfile = {
   ],
 };
 
-/** Recovery profile for booking agreements v2 (`holohomes_booking_escrow_v2`). */
+/** Recovery profile for booking agreements v2 (`homesdemo_booking_escrow_v2`). */
 export const V2_ESCROW_PROFILE: RecoveryProfile = {
-  template: 'holohomes_booking_escrow_v2',
+  template: 'homesdemo_booking_escrow_v2',
   template_version: 'v2',
   method: 'original_executor_only',
   participant_recovery: false,
@@ -262,7 +262,7 @@ export async function pendingReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreemen
  * the receiver's own client can do this on Unyt. Idempotent: a RAVE already collected is skipped,
  * so nothing is credited twice.
  */
-export async function completeReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreement: B64, note = 'HoloHomes booking payout'): Promise<B64[]> {
+export async function completeReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreement: B64, note = 'HomesDemo booking payout'): Promise<B64[]> {
   const r = await collectIncoming(ctx.unyt, { select: tx => raveAgreement(tx) === agreement, note });
   if (r.failed.length) throw new Error(r.failed[0].error);
   return r.collected.map(tx => b64(tx.id));
@@ -393,7 +393,7 @@ export type RecoveryStatus =
   | 'Healthy'
   /** A signed instruction is waiting for the executor, within the normal delay. */
   | 'AwaitingExecution'
-  /** Unyt shows an execution HoloHomes has not recorded yet. The money outcome is already verified. */
+  /** Unyt shows an execution HomesDemo has not recorded yet. The money outcome is already verified. */
   | 'Synchronising'
   /** A payout to this agent exists on Unyt and only this agent's client can collect it. */
   | 'ReceiptPending'
@@ -424,13 +424,13 @@ export type OutstandingOperation =
   | null;
 
 export type ParticipantAction =
-  /** Re-read Unyt and HoloHomes now. Always safe. */
+  /** Re-read Unyt and HomesDemo now. Always safe. */
   | 'check_status'
   /** Write the receipt for a payout addressed to you. */
   | 'complete_receipt'
   /** Record the PaymentAuthorised event for a payment already parked (no second payment). */
   | 'resume_authorisation'
-  /** Re-send a cancellation mirror that did not reach HoloHomes. */
+  /** Re-send a cancellation mirror that did not reach HomesDemo. */
   | 'resend_cancellation'
   /** Show the per-RAVE record and the accounting. */
   | 'view_payment_history'
@@ -441,11 +441,11 @@ export interface RecoveryAssessment {
   outstanding: OutstandingOperation;
   /** The newest verified RAVE, if any. */
   last_verified_execution: { rave: B64; outcome: string; at: number } | null;
-  /** Unyt RAVEs that HoloHomes has no `EscrowExecuted` event for. */
+  /** Unyt RAVEs that HomesDemo has no `EscrowExecuted` event for. */
   unrecorded: VerifiedExecution[];
-  /** The money outcome is proven by RAVEs that match the terms (not by HoloHomes events alone). */
+  /** The money outcome is proven by RAVEs that match the terms (not by HomesDemo events alone). */
   financial_outcome_verified: boolean;
-  /** The outcome Unyt shows, which may be ahead of the HoloHomes record. */
+  /** The outcome Unyt shows, which may be ahead of the HomesDemo record. */
   verified_outcome: string | null;
   accounting: EscrowAccounting | null;
   /** Payouts to this viewer not yet collected, in the booking's unit. */
@@ -683,7 +683,7 @@ export interface BookingRecoveryReport {
 }
 
 /**
- * Assesses each booking from Unyt and HoloHomes without changing anything: no execution, no
+ * Assesses each booking from Unyt and HomesDemo without changing anything: no execution, no
  * events, no receipts. Any participant can run it for the bookings it can see.
  */
 export async function recoveryReport(

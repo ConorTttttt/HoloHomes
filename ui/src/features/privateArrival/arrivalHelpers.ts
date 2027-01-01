@@ -5,7 +5,7 @@
  * Eligibility is NEVER computed here: all status helpers only format the authoritative
  * `EligibilityView`, `HostItemStatus`, and `GuestItemState` returned by the adapter.
  */
-import type { GeoPoint } from '../../adapters/HoloHomesAdapter';
+import type { GeoPoint } from '../../adapters/HomesDemoAdapter';
 import type {
   AccessDetailsInput,
   ArrivalInfoKind,
@@ -301,7 +301,7 @@ export function describeHostItemStatus(
     return {
       label: 'Scheduled for delivery',
       tone: 'info',
-      detail: `Scheduled for ${formatMicrosDateTime(item.release_at)} (while your HoloHomes conductor is running).`,
+      detail: `Scheduled for ${formatMicrosDateTime(item.release_at)} (while your HomesDemo conductor is running).`,
       releaseAtMs,
       showReadDisclaimer: false,
       showIrrevocabilityNote: false,

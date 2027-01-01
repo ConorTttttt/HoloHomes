@@ -1,8 +1,8 @@
 import { MockHolochainAdapter } from './MockHolochainAdapter';
 import { buildEmptyMockState } from './seedData';
-import type { HoloHomesAdapter } from './HoloHomesAdapter';
+import type { HomesDemoAdapter } from './HomesDemoAdapter';
 
-export * from './HoloHomesAdapter';
+export * from './HomesDemoAdapter';
 export * from './privateLocation';
 export { MockHolochainAdapter } from './MockHolochainAdapter';
 
@@ -24,7 +24,7 @@ declare global {
 
 export type HolochainAdapterConnector = (
   launcherEnv: HolochainLauncherEnv,
-) => Promise<HoloHomesAdapter>;
+) => Promise<HomesDemoAdapter>;
 
 export type CreateAdapterOptions = {
   /** Override launcher environment detection (useful in tests). */
@@ -41,7 +41,7 @@ const defaultHolochainConnector: HolochainAdapterConnector = async () => {
 };
 
 let registeredHolochainConnector: HolochainAdapterConnector | null = defaultHolochainConnector;
-let activeAdapter: HoloHomesAdapter | null = null;
+let activeAdapter: HomesDemoAdapter | null = null;
 
 export function registerHolochainAdapterConnector(
   connector: HolochainAdapterConnector | null,
@@ -56,7 +56,7 @@ export function isHolochainLauncherEnv(): boolean {
 async function connectHolochainAdapter(
   launcherEnv: HolochainLauncherEnv,
   connectorOverride?: HolochainAdapterConnector | null,
-): Promise<HoloHomesAdapter | null> {
+): Promise<HomesDemoAdapter | null> {
   const connector = connectorOverride !== undefined ? connectorOverride : registeredHolochainConnector;
   if (!connector) {
     return null;
@@ -71,9 +71,9 @@ async function connectHolochainAdapter(
  *    (or an explicitly overridden connector in tests).
  * 3. Otherwise defaults cleanly to `MockHolochainAdapter` during standard `npm run dev` browser previews.
  */
-export async function createHoloHomesAdapter(
+export async function createHomesDemoAdapter(
   options?: CreateAdapterOptions,
-): Promise<HoloHomesAdapter> {
+): Promise<HomesDemoAdapter> {
   const env =
     options && 'launcherEnv' in options
       ? options.launcherEnv
@@ -102,7 +102,7 @@ export async function createHoloHomesAdapter(
   return mockAdapter;
 }
 
-/** True on a page served by the HoloHomes Standalone Launcher or Desktop Shell (`__HH_LAUNCHER_BRIDGE__`). */
+/** True on a page served by the HomesDemo Standalone Launcher or Desktop Shell (`__HH_LAUNCHER_BRIDGE__`). */
 function standaloneLauncherPage(): boolean {
   if (typeof window !== 'undefined' && (window as unknown as { __HH_LAUNCHER_BRIDGE__?: unknown }).__HH_LAUNCHER_BRIDGE__) {
     return true;
@@ -114,7 +114,7 @@ function standaloneLauncherPage(): boolean {
  * Returns the active adapter instance for React components, lazily instantiating
  * `MockHolochainAdapter` in standard browser mode if called before async initialization.
  */
-export function getHoloHomesAdapter(): HoloHomesAdapter {
+export function getHomesDemoAdapter(): HomesDemoAdapter {
   if (!activeAdapter) {
     activeAdapter = standaloneLauncherPage()
       ? new MockHolochainAdapter({ persist: false, initialState: buildEmptyMockState() })
@@ -123,6 +123,6 @@ export function getHoloHomesAdapter(): HoloHomesAdapter {
   return activeAdapter;
 }
 
-export function setActiveHoloHomesAdapter(adapter: HoloHomesAdapter | null): void {
+export function setActiveHomesDemoAdapter(adapter: HomesDemoAdapter | null): void {
   activeAdapter = adapter;
 }

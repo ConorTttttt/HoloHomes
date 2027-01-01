@@ -1,6 +1,6 @@
 {
-  "name": "HoloHomes",
-  "short_name": "HoloHomes",
+  "name": "HomesDemo",
+  "short_name": "HomesDemo",
   "description": "Book and host stays directly, person to person.",
   "id": "./",
   "start_url": "./",

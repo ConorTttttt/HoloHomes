@@ -161,7 +161,7 @@ restart. The browser test reloads the page and checks.
   paying; live-03 covers this path.
 
 **Pausing** has no field in the `Listing` entry. A paused offer is removed from the published listing, so guests stop
-getting it immediately. Its settings are kept **on this device** (localStorage `holohomes.pausedOffers.v1`) so that
+getting it immediately. Its settings are kept **on this device** (localStorage `homesdemo.pausedOffers.v1`) so that
 "Resume" can restore it. Another device of the same host does not see the paused settings. Making pauses network-wide
 needs backend requirement 3.
 

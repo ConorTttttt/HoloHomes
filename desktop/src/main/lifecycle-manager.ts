@@ -28,7 +28,7 @@ export type DesktopLifecyclePhase =
  * actually started, finished or failed (no timers, no estimated percentages).
  */
 export const STARTUP_STAGES = [
-  { id: 'app', label: 'Starting HoloHomes' },
+  { id: 'app', label: 'Starting HomesDemo' },
   { id: 'identity', label: 'Opening your identity' },
   { id: 'node', label: 'Starting your local node' },
   { id: 'community', label: 'Connecting to your community' },
@@ -95,7 +95,7 @@ export class DesktopLifecycleManager {
   private dependencyStatus: DependencyStatus | null = null;
   private dependencyProgress: DependencyProgress | null = null;
   private phase: DesktopLifecyclePhase = 'starting_app';
-  private message = 'Starting HoloHomes…';
+  private message = 'Starting HomesDemo…';
   private error: string | null = null;
   private startupPromise: Promise<DesktopLifecycleSnapshot> | null = null;
   private shutdownPromise: Promise<void> | null = null;
@@ -187,7 +187,7 @@ export class DesktopLifecycleManager {
     if (!this.deps.bundles.mediaHappPath) {
       return 'Not bundled (optional — photos stay local)';
     }
-    const mediaSvc = this.lastLauncherStatus?.services?.find(s => s.serviceId === 'holohomes-media-role');
+    const mediaSvc = this.lastLauncherStatus?.services?.find(s => s.serviceId === 'homesdemo-media-role');
     if (!mediaSvc) {
       return 'Ready for community setup (optional)';
     }
@@ -221,7 +221,7 @@ export class DesktopLifecycleManager {
   }
 
   private async runStartup(): Promise<DesktopLifecycleSnapshot> {
-    this.log('Starting HoloHomes desktop lifecycle');
+    this.log('Starting HomesDemo desktop lifecycle');
     this.resetStages();
     this.setStage('app', 'active', 'Checking the bundled Holochain runtime…');
     this.emit('checking_dependencies', 'Checking local Holochain runtime and wallet components…');
@@ -268,7 +268,7 @@ export class DesktopLifecycleManager {
     }
     this.setStage('identity', 'active', `Keystore unlocked (${this.deps.credentialStore.inspect().backendLabel}). Reading your saved data…`);
 
-    this.emit('starting_runtime', 'Initialising your local HoloHomes account services…');
+    this.emit('starting_runtime', 'Initialising your local HomesDemo account services…');
     try {
       if (this.controller) {
         await this.controller.stop().catch(() => {});
@@ -314,13 +314,13 @@ export class DesktopLifecycleManager {
         for (const id of ['node', 'community', 'sync', 'wallet'] as const) this.setStage(id, 'skipped', later);
         if (this.stageState.get('identity')?.status !== 'done') this.setStage('identity', 'done');
         this.setStage('ready', 'done', 'Ready to set up your account.');
-        return this.emit('ready', 'Welcome to HoloHomes. Ready to set up your account.');
+        return this.emit('ready', 'Welcome to HomesDemo. Ready to set up your account.');
       }
       if (status.state === 'Disconnected' || status.state === 'SetupFailed') {
         this.failActiveStage(status.errorMessage, 'node');
         return this.emit(
           'degraded',
-          'HoloHomes opened in degraded mode. Retry connection or inspect diagnostics.',
+          'HomesDemo opened in degraded mode. Retry connection or inspect diagnostics.',
           status.errorMessage,
         );
       }
@@ -341,13 +341,13 @@ export class DesktopLifecycleManager {
       if (ctrl !== this.controller || this.isShuttingDown) return this.getSnapshot();
       this.lastLauncherStatus = ctrl.getStatus?.() ?? status;
       this.setStage('wallet', WALLET_DETAIL[credit].status, WALLET_DETAIL[credit].detail);
-      this.setStage('ready', 'done', 'Your local HoloHomes account is ready.');
-      return this.emit('ready', 'Your local HoloHomes account is ready.');
+      this.setStage('ready', 'done', 'Your local HomesDemo account is ready.');
+      return this.emit('ready', 'Your local HomesDemo account is ready.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.log(`Bridge initialization failed: ${msg}`);
       this.failActiveStage(msg, 'node');
-      return this.emit('error', 'Failed to start local HoloHomes services.', msg);
+      return this.emit('error', 'Failed to start local HomesDemo services.', msg);
     }
   }
 
@@ -367,7 +367,7 @@ export class DesktopLifecycleManager {
 
   requireController(): StandaloneBridgeController {
     if (!this.controller) {
-      throw new Error('HoloHomes local service is not ready yet.');
+      throw new Error('HomesDemo local service is not ready yet.');
     }
     return this.controller;
   }
@@ -382,7 +382,7 @@ export class DesktopLifecycleManager {
       return this.shutdownPromise;
     }
     this.isShuttingDown = true;
-    this.emit('shutting_down', 'Shutting down HoloHomes and local services…');
+    this.emit('shutting_down', 'Shutting down HomesDemo and local services…');
     this.shutdownPromise = (async () => {
       this.log('Graceful shutdown initiated');
       if (this.controller) {

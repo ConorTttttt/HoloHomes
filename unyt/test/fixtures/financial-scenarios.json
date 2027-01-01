@@ -3,7 +3,7 @@
     "Representative escrow bookings and the exact amounts each outcome must move. Read by:",
     "  - the rentals coordinator's Rust unit tests (quote, policy derivation, cancellation estimate);",
     "  - unyt/test/unit/financial-conservation.test.ts (RAVE verification, accounting, conservation).",
-    "The outcomes follow unyt/templates/holohomes_booking_escrow/execution_code.rhai.",
+    "The outcomes follow unyt/templates/homesdemo_booking_escrow/execution_code.rhai.",
     "Amounts are exact decimal strings with at most 6 decimals (HHT precision); micros are strings to stay exact in JSON.",
     "Each scenario is priced in its listing currency and settles in that currency's HHT unit (GBP 0, EUR 1, USD 2)."
   ],

@@ -1,4 +1,4 @@
-# HoloHomes Alpha 1.4: booking agreements v2, implementation report
+# HomesDemo Alpha 1.4: booking agreements v2, implementation report
 
 Branch `feat/booking-agreements-v2`, based on `integration/alpha-1.3` at `c2a49a8` (still its
 head when this work started). Not merged, tagged or released. The design, with the audit findings

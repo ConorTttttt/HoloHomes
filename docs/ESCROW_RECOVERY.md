@@ -1,6 +1,6 @@
 # Escrow recovery, executor resilience and fund safety
 
-This document covers what happens to a HoloHomes booking's money when the escrow executor crashes, stalls, loses its
+This document covers what happens to a HomesDemo booking's money when the escrow executor crashes, stalls, loses its
 connection or disappears, and what each party can do about it.
 
 > **Test network only.** HHT has no monetary value. The escrow is run by a **trusted test executor**. This document
@@ -29,8 +29,8 @@ would look like recovery without being enforced by anything, and some would brea
 | A payment or signal is consumed at most once; a lock is spent only by the next run | **Unyt DNA** (consumed-input, spend-link and lock-source rules) |
 | Who is paid, how much, in which unit; the cancellation policy; dispute bounds | **Agreement logic** (the Rhai script and its `Fixed` terms) |
 | The terms equal the host-signed `PaymentTerms` | **Clients and the executor**, which verify before paying or running |
-| Who may record which booking event; terms and events are immutable | **HoloHomes integrity** |
-| HoloHomes events ≡ Unyt RAVEs, after any crash | **Trusted executor**, through reconciliation (Layer A) |
+| Who may record which booking event; terms and events are immutable | **HomesDemo integrity** |
+| HomesDemo events ≡ Unyt RAVEs, after any crash | **Trusted executor**, through reconciliation (Layer A) |
 | *When* anything runs; the dispute award | **Trusted executor** |
 | Locked funds are released if the executor never returns | **Nothing. Technically unavailable today.** |
 
@@ -44,8 +44,8 @@ The executor stores no state of its own. Every pass, including the first one aft
 all outstanding work from authoritative records. For each booking that names it:
 
 1. **Discover.**
-   - It reads the booking from HoloHomes (`get_escrow_work`).
-   - If the booking has no `PaymentAuthorised` event, it looks on Unyt for an agreement titled `HoloHomes booking <ref>`
+   - It reads the booking from HomesDemo (`get_escrow_work`).
+   - If the booking has no `PaymentAuthorised` event, it looks on Unyt for an agreement titled `HomesDemo booking <ref>`
      with a payment parked to this executor (`get_requests_to_execute_agreements`). This finds a guest whose client
      stopped between paying and recording.
 2. **Verify the agreement** against the host-signed terms: template, executor, roles and every input rule. If it does
@@ -56,7 +56,7 @@ all outstanding work from authoritative records. For each booking that names it:
    - its author against the terms' executor;
    - its unit.
 
-   It then records an `EscrowExecuted` event for each verified RAVE that HoloHomes lacks. Work that already ran is
+   It then records an `EscrowExecuted` event for each verified RAVE that HomesDemo lacks. Work that already ran is
    seen *before* anything is retried.
 4. **Run only if something can be due.** It skips the run if the escrow is closed and no input is parked to it
    (`get_parked_links_by_ea`). Otherwise it runs the agreement, and the script decides what, if anything, is due.
@@ -90,7 +90,7 @@ Reconciliation records outcomes and nothing else. It never moves money, so balan
 - **Unyt.** A parked payment or signal is consumed by at most one RAVE. A lock is spent only by the RAVE that
   immediately follows it. Concurrent runs by one key serialise on its source chain, and the losers fail with "head
   moved" (matrix 9; TESTs 7 and 8).
-- **HoloHomes.**
+- **HomesDemo.**
   - `record_booking_event` returns the existing event for an `EscrowExecuted` with the same RAVE, or a
     `PaymentAuthorised` with the same agreement.
   - `record_escrow_cancellation` is idempotent.
@@ -122,12 +122,12 @@ Errors fall into four classes:
   conductor cannot fetch as validated yet fails with `DepMissingFromDht` ("may be retried"). This happens, for
   example, when the guest pays seconds after the host's conductor comes back online (multi-conductor suite `14`,
   INT 2). `retryTransientCommit` (`unyt/lib/escrow.ts`) retries exactly that error for up to 60 s. It wraps
-  `PaymentAuthorised` in `authorisePayment` and `resumeAuthorisation`, and the HoloHomes mirrors of checkout, cancel
+  `PaymentAuthorised` in `authorisePayment` and `resumeAuthorisation`, and the HomesDemo mirrors of checkout, cancel
   and dispute signals. If the payment record still fails, the spend is already parked: `authorisePayment` throws
   `PaymentNotRecordedError`, which tells the guest that the money is in escrow, not to pay again, and that "Resume
   payment" records it. The executor locks the parked payment in any case.
-  The same error can meet any HoloHomes write that refers to another participant's record, such as a host accepting
-  a request seconds after it arrived. The UI's HoloHomes calls (`ui/src/api.ts`) and `acceptWithEscrow` retry it
+  The same error can meet any HomesDemo write that refers to another participant's record, such as a host accepting
+  a request seconds after it arrived. The UI's HomesDemo calls (`ui/src/api.ts`) and `acceptWithEscrow` retry it
   for up to 30 s. Such a call wrote nothing, and neither coordinator acts before its commit (signals come from
   `post_commit`), so a retry cannot duplicate anything.
 
@@ -147,7 +147,7 @@ machine.
 |---|---|
 | `Healthy` | Nothing in flight, or money locked during an ongoing stay |
 | `AwaitingExecution` | A signed instruction is waiting for the executor, within the normal 2-minute delay |
-| `Synchronising` | Unyt shows a verified execution that HoloHomes has not recorded yet. The money outcome is already known. |
+| `Synchronising` | Unyt shows a verified execution that HomesDemo has not recorded yet. The money outcome is already known. |
 | `ReceiptPending` | A payout to this viewer exists on Unyt; only their own client can collect it |
 | `ExecutorUnavailable` | The executor step has been awaited longer than the delay. **An observation, not proof of permanent failure.** |
 | `ManualInterventionRequired` | The records do not match the terms, or the escrow does not balance. The status is not trusted. |
@@ -164,7 +164,7 @@ Each assessment carries:
 - `outstanding`;
 - `last_verified_execution`;
 - `financial_outcome_verified`;
-- `verified_outcome`, which may be ahead of HoloHomes;
+- `verified_outcome`, which may be ahead of HomesDemo;
 - `accounting`, explained below;
 - `receipt_pending`;
 - `actions`;
@@ -202,7 +202,7 @@ sequenceDiagram
     participant G as Guest client
     participant U as Unyt (agreement)
     participant E as Executor
-    participant H as HoloHomes
+    participant H as HomesDemo
     Note over E: offline
     G->>U: park 205 (signed)
     G->>H: PaymentAuthorised
@@ -220,7 +220,7 @@ sequenceDiagram
 sequenceDiagram
     participant E as Executor
     participant U as Unyt
-    participant H as HoloHomes
+    participant H as HomesDemo
     participant R as Receiver client
     E->>U: execute_rave → RAVE(settled)
     Note over E: crashes before recording
@@ -235,12 +235,12 @@ sequenceDiagram
     participant G as Guest client
     participant U as Unyt
     participant E as Executor
-    participant H as HoloHomes
+    participant H as HomesDemo
     G->>U: create agreement, park 205
     Note over G: client stops before PaymentAuthorised
-    E->>U: get_requests_to_execute_agreements → agreement "HoloHomes booking <ref>"
+    E->>U: get_requests_to_execute_agreements → agreement "HomesDemo booking <ref>"
     E->>U: verify, execute → locked
-    E->>H: EscrowExecuted(locked)  (state FundsLocked, agreement unknown to HoloHomes)
+    E->>H: EscrowExecuted(locked)  (state FundsLocked, agreement unknown to HomesDemo)
     G->>U: (fresh client) findOrphanPayment → own agreement + spend
     G->>H: PaymentAuthorised (backfill: names the agreement only)
 ```
@@ -254,7 +254,7 @@ sequenceDiagram
 
 ## Versioning and compatibility
 
-- **No new template version.** No verified capability needs one (matrix 1–8). `holohomes_booking_escrow` is profile
+- **No new template version.** No verified capability needs one (matrix 1–8). `homesdemo_booking_escrow` is profile
   `v1`, `original_executor_only`, and every agreement, old and new, keeps its exact meaning. The profile can be found
   through `recoveryProfileFor`. TEST 12 checks that a new agreement has exactly the original executor rule and inputs.
 - **The DNA hash is unchanged.** Only the rentals **coordinator** changed. Integrity zomes, entry types and

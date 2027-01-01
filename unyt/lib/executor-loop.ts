@@ -1,6 +1,6 @@
 /**
- * The HoloHomes test executor's run loop. It holds no state that matters: the first pass after a
- * start or restart re-derives all outstanding work from Unyt and HoloHomes (see `runExecutorPass`),
+ * The HomesDemo test executor's run loop. It holds no state that matters: the first pass after a
+ * start or restart re-derives all outstanding work from Unyt and HomesDemo (see `runExecutorPass`),
  * and the only thing kept between passes is a retry schedule.
  *
  * - Per booking: bounded retries with exponential backoff and jitter (`RetryTracker`).

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ImageOff, Images, Sparkles } from 'lucide-react';
-import type { HoloHomesAdapter, ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { HomesDemoAdapter, ListingPhoto } from '../../adapters/HomesDemoAdapter';
 import { PhotoImg } from '../../components/PhotoImg';
 import { FullscreenGalleryModal } from './FullscreenGalleryModal';
 import { isSampleDemoListing } from './sampleDetection';
@@ -9,7 +9,7 @@ import type { PhotoCategory } from './types';
 type PropertyGalleryProps = {
   photos: readonly ListingPhoto[];
   listingTitle: string;
-  adapter?: HoloHomesAdapter;
+  adapter?: HomesDemoAdapter;
 };
 
 export function PropertyGallery({ photos, listingTitle, adapter }: PropertyGalleryProps) {

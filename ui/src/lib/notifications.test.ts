@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { BookingView } from '../adapters/HoloHomesAdapter';
+import type { BookingView } from '../adapters/HomesDemoAdapter';
 import {
   detectBookingStatusTransitions,
   emptyNotificationState,

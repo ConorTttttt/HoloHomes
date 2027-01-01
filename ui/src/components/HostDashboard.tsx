@@ -93,12 +93,12 @@ import type {
   BookingView,
   BusyRange,
   CancellationPolicy,
-  HoloHomesAdapter,
+  HomesDemoAdapter,
   ListingCategory,
   ListingDiscounts,
   ListingPhoto,
   ListingView,
-} from '../adapters/HoloHomesAdapter';
+} from '../adapters/HomesDemoAdapter';
 import { MockHolochainAdapter } from '../adapters/MockHolochainAdapter';
 import { HostPhotoManager, type DraftListingPhoto } from '../features/media/HostPhotoManager';
 import type { PhotoCategory } from '../features/media/types';
@@ -110,7 +110,7 @@ import { CancelBookingDialog } from './CancelBookingDialog';
 type HostTab = 'listings' | 'requests' | 'calendar';
 
 type HostDashboardProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   myListings: ListingView[];
   attention: BookingView[];
   incomingRequests: BookingView[];
@@ -598,7 +598,7 @@ export function HostDashboard({
       onToast(
         nextStatus === 'Archived'
           ? `"${item.listing.title}" is now hidden from guests.`
-          : `"${item.listing.title}" is now live on HoloHomes.`,
+          : `"${item.listing.title}" is now live on HomesDemo.`,
       );
     } catch (err) {
       setHideTarget(null);
@@ -1271,7 +1271,7 @@ export function HostDashboard({
                 {propertySearch.trim()
                   ? 'Try another title or public neighbourhood, or reset your filter.'
                   : propertyFilter === 'hidden'
-                    ? 'All of your properties are currently visible to guests on HoloHomes.'
+                    ? 'All of your properties are currently visible to guests on HomesDemo.'
                     : 'Turn a property toggle ON to make it discoverable to guests.'}
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -2134,7 +2134,7 @@ export function HostDashboard({
             <div className="mt-5 space-y-4">
               <div>
                 <span className="block text-xs font-semibold text-[#231D1A]">
-                  Export HoloHomes calendar link
+                  Export HomesDemo calendar link
                 </span>
                 <div className="mt-1.5 flex items-center gap-2">
                   <input

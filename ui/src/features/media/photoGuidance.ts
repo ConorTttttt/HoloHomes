@@ -1,4 +1,4 @@
-import type { ListingPhoto } from '../../adapters/HoloHomesAdapter';
+import type { ListingPhoto } from '../../adapters/HomesDemoAdapter';
 import { LOW_RES_WARNING_DIMENSION, type PhotoCategory } from './types';
 
 export type PhotoGuidanceItem = {
