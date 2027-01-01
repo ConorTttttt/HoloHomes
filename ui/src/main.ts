@@ -69,7 +69,7 @@ async function busy(button: HTMLButtonElement | null, action: () => Promise<void
 
 $('#app').innerHTML = `
   <header>
-    <h1>HoloHomes</h1>
+    <h1>HomesDemo</h1>
     <span id="me" class="chip">Connecting…</span>
     <div id="identity"></div>
   </header>

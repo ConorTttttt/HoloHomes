@@ -1,4 +1,4 @@
-//! Geospatial helpers for HoloAirBNB: geohash and H3 encoding, search-cell planning,
+//! Geospatial helpers for HomesDemo: geohash and H3 encoding, search-cell planning,
 //! and Haversine / Euclidean distances.
 //!
 //! The `rentals` integrity zome calls these from `validate()`, so everything here must stay

@@ -1,4 +1,4 @@
-const DB_NAME = 'holohomes-photo-storage';
+const DB_NAME = 'homesdemo-photo-storage';
 const DB_VERSION = 1;
 const STORE_NAME = 'photos';
 
