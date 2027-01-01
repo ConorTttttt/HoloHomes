@@ -400,7 +400,7 @@ HOLOCHAIN_BIN=/path/to/holochain-0.7.1 npm run test:live -w unyt
 For a manual check on the local devnet:
 1. Run `npm run devnet -w unyt`.
 2. Run `npm run dev -w ui`.
-3. Open three tabs: `?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops`.
+3. Open three tabs: `?devnet=host`, `?devnet=guest` and `?devnet=homesdemo-ops`.
 
 ## Known limitations
 

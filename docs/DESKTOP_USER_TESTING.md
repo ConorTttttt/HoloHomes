@@ -26,8 +26,8 @@ session, 16 GB of memory or more, and 10 GB of free disk space.
 1. **Install the HomesDemo desktop app.** From the folder containing the installer:
 
    ```bash
-   sha256sum -c holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb.sha256
-   sudo apt install ./holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb
+   sha256sum -c homesdemo-desktop_0.1.0~alpha.4+experimental_amd64.deb.sha256
+   sudo apt install ./homesdemo-desktop_0.1.0~alpha.4+experimental_amd64.deb
    ```
 
    The first command must print `OK`. The app is installed as **HomesDemo (Experimental)**. It brings
@@ -36,17 +36,17 @@ session, 16 GB of memory or more, and 10 GB of free disk space.
    If you can't use `apt`, unpack the portable archive instead:
 
    ```bash
-   tar xzf holohomes-desktop-0.1.0-alpha.4-experimental-linux-x64.tar.gz
+   tar xzf homesdemo-desktop-0.1.0-alpha.4-experimental-linux-x64.tar.gz
    ```
 
-   Then pass the unpacked `holohomes-desktop` launcher with `--app` in step 3.
+   Then pass the unpacked `homesdemo-desktop` launcher with `--app` in step 3.
 
 2. **Get the test community tools.** These are the network tools for the operator, escrow and photo
    provider. They need Node.js 24 or later and the Rust toolchain described in the repository
    README.
 
    ```bash
-   git clone <repository> holohomes && cd holohomes
+   git clone <repository> homesdemo && cd homesdemo
    git checkout integration/alpha-1.4
    npm ci
    npm run fetch -w unyt          # the pinned Unyt bundle, checked against its SHA-256
@@ -65,7 +65,7 @@ session, 16 GB of memory or more, and 10 GB of free disk space.
 
 ## Part B: start the demo
 
-From the `holohomes` folder:
+From the `homesdemo` folder:
 
 ```bash
 npm run demo:full -- --sample-listings

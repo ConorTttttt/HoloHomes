@@ -34,8 +34,10 @@ pub(crate) fn coded(code: &str, message: impl Into<String>) -> WasmError {
 pub fn local_instant(date: Timestamp, minutes: u16, tz: &str) -> Result<Timestamp, String> {
     let zone: Tz = tz.parse().map_err(|_| format!("Unknown time zone {tz}"))?;
     let days = date.as_micros().div_euclid(MICROS_PER_DAY);
-    let naive_date = NaiveDate::from_num_days_from_ce_opt((days + 719_163) as i32).ok_or("Date out of range")?;
-    let time = NaiveTime::from_hms_opt(minutes as u32 / 60, minutes as u32 % 60, 0).ok_or("Time out of range")?;
+    let naive_date =
+        NaiveDate::from_num_days_from_ce_opt((days + 719_163) as i32).ok_or("Date out of range")?;
+    let time = NaiveTime::from_hms_opt(minutes as u32 / 60, minutes as u32 % 60, 0)
+        .ok_or("Time out of range")?;
     let local = naive_date.and_time(time);
     let instant = match zone.from_local_datetime(&local) {
         LocalResult::Single(t) => t,
@@ -46,7 +48,9 @@ pub fn local_instant(date: Timestamp, minutes: u16, tz: &str) -> Result<Timestam
             let mut found = None;
             for _ in 0..(3 * 60) {
                 probe += chrono::Duration::minutes(1);
-                if let LocalResult::Single(t) | LocalResult::Ambiguous(t, _) = zone.from_local_datetime(&probe) {
+                if let LocalResult::Single(t) | LocalResult::Ambiguous(t, _) =
+                    zone.from_local_datetime(&probe)
+                {
                     found = Some(t);
                     break;
                 }
@@ -58,7 +62,11 @@ pub fn local_instant(date: Timestamp, minutes: u16, tz: &str) -> Result<Timestam
 }
 
 /// The arrival and departure instants of a stay under `policy`.
-pub fn stay_instants(policy: &BookingPolicy, check_in: Timestamp, check_out: Timestamp) -> Result<(Timestamp, Timestamp), String> {
+pub fn stay_instants(
+    policy: &BookingPolicy,
+    check_in: Timestamp,
+    check_out: Timestamp,
+) -> Result<(Timestamp, Timestamp), String> {
     Ok((
         local_instant(check_in, policy.check_in_minutes, &policy.time_zone)?,
         local_instant(check_out, policy.check_out_minutes, &policy.time_zone)?,
@@ -66,21 +74,32 @@ pub fn stay_instants(policy: &BookingPolicy, check_in: Timestamp, check_out: Tim
 }
 
 /// Every revision of a listing's policy written by the listing's host, newest last.
-fn policy_revisions(listing_hash: &ActionHash, host: &AgentPubKey) -> ExternResult<Vec<BookingPolicyView>> {
+fn policy_revisions(
+    listing_hash: &ActionHash,
+    host: &AgentPubKey,
+) -> ExternResult<Vec<BookingPolicyView>> {
     let links = get_links(
         LinkQuery::try_new(listing_hash.clone(), LinkTypes::ListingToBookingPolicy)?,
         GetStrategy::Network,
     )?;
     let mut views = Vec::new();
     for link in links.into_iter().filter(|l| &l.author == host) {
-        let Some(hash) = link.target.into_action_hash() else { continue };
-        let Some(record) = get(hash.clone(), GetOptions::default())? else { continue };
+        let Some(hash) = link.target.into_action_hash() else {
+            continue;
+        };
+        let Some(record) = get(hash.clone(), GetOptions::default())? else {
+            continue;
+        };
         if record.action().author() != host {
             continue;
         }
         if let Ok(policy) = decode_entry::<BookingPolicy>(&record) {
             if &policy.listing_hash == listing_hash {
-                views.push(BookingPolicyView { policy, revision: hash, updated_at: record.action().timestamp() });
+                views.push(BookingPolicyView {
+                    policy,
+                    revision: hash,
+                    updated_at: record.action().timestamp(),
+                });
             }
         }
     }
@@ -89,7 +108,10 @@ fn policy_revisions(listing_hash: &ActionHash, host: &AgentPubKey) -> ExternResu
 }
 
 pub(crate) fn listing_host(listing_hash: &ActionHash) -> ExternResult<AgentPubKey> {
-    Ok(must_get_record(listing_hash.clone(), false)?.action().author().clone())
+    Ok(must_get_record(listing_hash.clone(), false)?
+        .action()
+        .author()
+        .clone())
 }
 
 /// The listing's current booking policy, if its host published one.
@@ -100,13 +122,25 @@ pub fn get_booking_policy(listing_hash: ActionHash) -> ExternResult<Option<Booki
 }
 
 /// One revision, checked to belong to the listing and its host.
-pub(crate) fn policy_revision(revision: &ActionHash, listing_hash: &ActionHash) -> ExternResult<BookingPolicyView> {
+pub(crate) fn policy_revision(
+    revision: &ActionHash,
+    listing_hash: &ActionHash,
+) -> ExternResult<BookingPolicyView> {
     let record = must_get_record(revision.clone(), false)?;
     let policy: BookingPolicy = decode_entry(&record)?;
-    if &policy.listing_hash != listing_hash || record.action().author() != &listing_host(listing_hash)? {
-        return Err(coded("POLICY_CHANGED", "This booking policy does not belong to this listing"));
+    if &policy.listing_hash != listing_hash
+        || record.action().author() != &listing_host(listing_hash)?
+    {
+        return Err(coded(
+            "POLICY_CHANGED",
+            "This booking policy does not belong to this listing",
+        ));
     }
-    Ok(BookingPolicyView { policy, revision: revision.clone(), updated_at: record.action().timestamp() })
+    Ok(BookingPolicyView {
+        policy,
+        revision: revision.clone(),
+        updated_at: record.action().timestamp(),
+    })
 }
 
 /// Host: publishes the listing's booking policy, or a new revision of it. Requests already made
@@ -115,9 +149,14 @@ pub(crate) fn policy_revision(revision: &ActionHash, listing_hash: &ActionHash) 
 pub fn set_booking_policy(policy: BookingPolicy) -> ExternResult<BookingPolicyView> {
     let me = agent_info()?.agent_initial_pubkey;
     if listing_host(&policy.listing_hash)? != me {
-        return Err(guest_error("Only the listing's host can set its booking policy"));
+        return Err(guest_error(
+            "Only the listing's host can set its booking policy",
+        ));
     }
-    policy.time_zone.parse::<Tz>().map_err(|_| guest_error(format!("Unknown time zone {}", policy.time_zone)))?;
+    policy
+        .time_zone
+        .parse::<Tz>()
+        .map_err(|_| guest_error(format!("Unknown time zone {}", policy.time_zone)))?;
     if let Some(service) = &policy.escrow_service {
         let listing: Listing = decode_entry(&must_get_record(policy.listing_hash.clone(), false)?)?;
         let service: EscrowService = decode_entry(&must_get_record(service.clone(), false)?)?;
@@ -137,11 +176,23 @@ pub fn set_booking_policy(policy: BookingPolicy) -> ExternResult<BookingPolicyVi
     }
     let hash = match &previous {
         None => create_entry(&EntryTypes::BookingPolicy(policy.clone()))?,
-        Some(p) => update_entry(original_policy_action(&p.revision)?, &EntryTypes::BookingPolicy(policy.clone()))?,
+        Some(p) => update_entry(
+            original_policy_action(&p.revision)?,
+            &EntryTypes::BookingPolicy(policy.clone()),
+        )?,
     };
-    create_link(policy.listing_hash.clone(), hash.clone(), LinkTypes::ListingToBookingPolicy, ())?;
+    create_link(
+        policy.listing_hash.clone(),
+        hash.clone(),
+        LinkTypes::ListingToBookingPolicy,
+        (),
+    )?;
     let record = must_get_record(hash.clone(), true)?;
-    Ok(BookingPolicyView { policy, revision: hash, updated_at: record.action().timestamp() })
+    Ok(BookingPolicyView {
+        policy,
+        revision: hash,
+        updated_at: record.action().timestamp(),
+    })
 }
 
 /// The create action of a policy revision chain (updates name it as their original).
@@ -165,13 +216,23 @@ mod tests {
 
     #[test]
     fn london_arrival_in_winter_is_utc() {
-        let at = local_instant(Timestamp::from_micros(DEC_22_2026), 15 * 60, "Europe/London").unwrap();
+        let at = local_instant(
+            Timestamp::from_micros(DEC_22_2026),
+            15 * 60,
+            "Europe/London",
+        )
+        .unwrap();
         assert_eq!(at.as_micros(), DEC_22_2026 + 15 * H);
     }
 
     #[test]
     fn far_zones_stay_in_the_validation_band() {
-        for (tz, minutes) in [("Pacific/Kiritimati", 0u16), ("Etc/GMT+12", 1439), ("Asia/Kolkata", 30), ("America/St_Johns", 600)] {
+        for (tz, minutes) in [
+            ("Pacific/Kiritimati", 0u16),
+            ("Etc/GMT+12", 1439),
+            ("Asia/Kolkata", 30),
+            ("America/St_Johns", 600),
+        ] {
             let date = Timestamp::from_micros(DEC_22_2026);
             let at = local_instant(date, minutes, tz).unwrap();
             assert!(arrival_band_problem(date, at).is_none(), "{tz} {minutes}");
@@ -182,8 +243,17 @@ mod tests {
     fn spring_forward_gap_moves_forward() {
         // 01:30 does not exist in London on 29 Mar 2026: clocks go 01:00 → 02:00 (BST).
         let at = local_instant(Timestamp::from_micros(MAR_29_2026), 90, "Europe/London").unwrap();
-        assert_eq!(at.as_micros(), MAR_29_2026 + H, "the first valid local time, 02:00 BST = 01:00 UTC");
-        let after = local_instant(Timestamp::from_micros(MAR_29_2026), 15 * 60, "Europe/London").unwrap();
+        assert_eq!(
+            at.as_micros(),
+            MAR_29_2026 + H,
+            "the first valid local time, 02:00 BST = 01:00 UTC"
+        );
+        let after = local_instant(
+            Timestamp::from_micros(MAR_29_2026),
+            15 * 60,
+            "Europe/London",
+        )
+        .unwrap();
         assert_eq!(after.as_micros(), MAR_29_2026 + 14 * H, "15:00 BST");
     }
 
@@ -205,11 +275,21 @@ mod tests {
             security_deposit: "100".into(),
             cancellation_policy: CancellationPolicy::Flexible,
             acceptance: AcceptanceMode::Manual,
-            conditions: AutoAcceptConditions { min_notice_minutes: 0, min_nights: 1, max_nights: 30, max_guests: 4 },
+            conditions: AutoAcceptConditions {
+                min_notice_minutes: 0,
+                min_nights: 1,
+                max_nights: 30,
+                max_guests: 4,
+            },
             escrow_service: None,
             inspection_hours: 24,
         };
-        let (a, b) = stay_instants(&p, Timestamp::from_micros(OCT_25_2026 - 86_400_000_000), Timestamp::from_micros(OCT_25_2026 + 86_400_000_000)).unwrap();
+        let (a, b) = stay_instants(
+            &p,
+            Timestamp::from_micros(OCT_25_2026 - 86_400_000_000),
+            Timestamp::from_micros(OCT_25_2026 + 86_400_000_000),
+        )
+        .unwrap();
         // Arrive 24 Oct 15:00 BST (14:00 UTC), leave 26 Oct 11:00 GMT (11:00 UTC): 45 h, not 44.
         assert_eq!(b.as_micros() - a.as_micros(), 45 * H);
     }

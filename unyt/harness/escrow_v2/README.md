@@ -1,6 +1,6 @@
 # Escrow template harness
 
-Runs `unyt/templates/holohomes_booking_escrow_v2/execution_code.rhai` (and, as a regression check,
+Runs `unyt/templates/homesdemo_booking_escrow_v2/execution_code.rhai` (and, as a regression check,
 the unchanged v1 template) through Unyt's own Rhai engine, the published `rave_engine` crate,
 natively. No conductor and no network are involved. It is one execution at a time, with
 `previous_execution` carried the way the Unyt DNA carries it and the executed time injected.
@@ -16,7 +16,7 @@ the UI fixtures show.
 ```sh
 cd unyt/harness/escrow_v2
 systemd-run --user --scope --unit=hh-escrow-harness -p MemoryMax=2500M -p MemorySwapMax=0 \
-  env CARGO_TARGET_DIR=/mnt/holochain/cargo-target/holohomes-escrow-harness CARGO_BUILD_JOBS=2 cargo test
+  env CARGO_TARGET_DIR=/mnt/holochain/cargo-target/homesdemo-escrow-harness CARGO_BUILD_JOBS=2 cargo test
 ```
 
 The crate is its own workspace, so it never joins the DNA build. `Cargo.toml` pins

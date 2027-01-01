@@ -21,7 +21,7 @@ Test credits only (HHT, no monetary value). The executor is trusted and run by t
 ```
    A: guest                         C: operator + executor                  B: host
    holochain (guest)  ──TCP 47300──▶  kitsune2-bootstrap-srv (bootstrap + relay)  ◀──TCP 47300──  holochain (host)
-   browser :5173                      holochain (unyt-admin, holohomes-ops)                       browser :5173
+   browser :5173                      holochain (unyt-admin, homesdemo-ops)                       browser :5173
                                       executor process
    (A and B also connect to each other directly when the network allows it, otherwise through C's relay)
 ```

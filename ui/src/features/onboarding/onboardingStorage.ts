@@ -5,8 +5,8 @@ import type {
   OnboardingStepNumber,
 } from './onboardingTypes';
 
-const STORAGE_PREFIX = 'holohomes:onboarding:v1:';
-const PROGRESS_PREFIX = 'holohomes:onboarding-progress:v1:';
+const STORAGE_PREFIX = 'homesdemo:onboarding:v1:';
+const PROGRESS_PREFIX = 'homesdemo:onboarding-progress:v1:';
 
 export function defaultOnboardingPreferences(): OnboardingPreferences {
   return {

@@ -53,7 +53,7 @@ before(async () => {
     });
     const arts = readMediaArtefacts(mediaDist);
     await installMediaProvider(mediaNode.admin, {
-      appId: 'holohomes-media-provider',
+      appId: 'homesdemo-media-provider',
       providerHapp: arts.providerHapp,
       networkSeed: net.networkSeed,
     });
@@ -241,7 +241,7 @@ test('independent conductors: v2 discovery, media offline retrieval + concurrenc
   // Verify media chunk reached the independent media-provider conductor, then stop host and
   // verify guest retrieves the chunk while host is completely offline!
   if (hasMediaRole && chunkSha && mediaNode) {
-    const providerWs = await connectApp(mediaNode.admin, mediaNode.appPort, 'holohomes-media-provider');
+    const providerWs = await connectApp(mediaNode.admin, mediaNode.appPort, 'homesdemo-media-provider');
     await waitFor(
       t,
       net,

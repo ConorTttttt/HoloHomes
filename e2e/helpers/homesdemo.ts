@@ -66,7 +66,7 @@ async function dismissOnboardingIfOpen(page: Page): Promise<void> {
 
 export async function openDevnetSession(
   browser: Browser,
-  agentName: 'guest' | 'host' | 'holohomes-ops',
+  agentName: 'guest' | 'host' | 'homesdemo-ops',
   opts: {
     /** Context options, e.g. a phone viewport. */
     context?: Parameters<Browser['newContext']>[0];
@@ -85,7 +85,7 @@ export async function openDevnetSession(
 
 export const openGuestSession = (browser: Browser) => openDevnetSession(browser, 'guest');
 export const openHostSession = (browser: Browser) => openDevnetSession(browser, 'host');
-export const openExecutorSession = (browser: Browser) => openDevnetSession(browser, 'holohomes-ops');
+export const openExecutorSession = (browser: Browser) => openDevnetSession(browser, 'homesdemo-ops');
 
 export async function openMockSession(
   browser: Browser,
@@ -366,8 +366,8 @@ export async function queryConductorBalances(unitIndex = '0'): Promise<{
   try {
     const gApp = await connectApp(admin, dn.appPort, 'unyt-guest');
     const hApp = await connectApp(admin, dn.appPort, 'unyt-host');
-    const oApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
-    const opsHhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
+    const oApp = await connectApp(admin, dn.appPort, 'unyt-homesdemo-ops');
+    const opsHhApp = await connectApp(admin, dn.appPort, 'homesdemo-homesdemo-ops');
     clients.push(gApp as never, hApp as never, oApp as never, opsHhApp as never);
 
     const guestUnyt = new UnytClient(gApp);
@@ -438,8 +438,8 @@ export async function readSettlementReconciliation(requestHashes: string[]): Pro
   try {
     const gApp = await connectApp(admin, dn.appPort, 'unyt-guest');
     const hApp = await connectApp(admin, dn.appPort, 'unyt-host');
-    const oApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
-    const opsHhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
+    const oApp = await connectApp(admin, dn.appPort, 'unyt-homesdemo-ops');
+    const opsHhApp = await connectApp(admin, dn.appPort, 'homesdemo-homesdemo-ops');
     clients.push(gApp as never, hApp as never, oApp as never, opsHhApp as never);
     const unyt = { guest: new UnytClient(gApp), host: new UnytClient(hApp), fee: new UnytClient(oApp) };
     const opsHH = new HomesDemoClient(opsHhApp);
@@ -500,8 +500,8 @@ export async function runSingleExecutorPass(): Promise<void> {
   const admin = await connectAdmin(dn.adminPort);
   const clients: Array<{ client: { close: () => Promise<void> } }> = [];
   try {
-    const hhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
-    const unytApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
+    const hhApp = await connectApp(admin, dn.appPort, 'homesdemo-homesdemo-ops');
+    const unytApp = await connectApp(admin, dn.appPort, 'unyt-homesdemo-ops');
     clients.push(hhApp as never, unytApp as never);
     const opsHH = new HomesDemoClient(hhApp);
     const opsUnyt = new UnytClient(unytApp);
@@ -532,7 +532,7 @@ export async function createLiveListingDirect(opts: {
   const admin = await connectAdmin(dn.adminPort);
   const clients: Array<{ client: { close: () => Promise<void> } }> = [];
   try {
-    const hostApp = await connectApp(admin, dn.appPort, 'holohomes-host');
+    const hostApp = await connectApp(admin, dn.appPort, 'homesdemo-host');
     clients.push(hostApp as never);
     const hostHH = new HomesDemoClient(hostApp);
     const rec = (await hostHH.call('create_listing', {
@@ -587,8 +587,8 @@ export async function triggerTestEscrowSetup(opts: {
   const admin = await connectAdmin(dn.adminPort);
   const clients: Array<{ client: { close: () => Promise<void> } }> = [];
   try {
-    const gApp = await connectApp(admin, dn.appPort, 'holohomes-guest');
-    const hApp = await connectApp(admin, dn.appPort, 'holohomes-host');
+    const gApp = await connectApp(admin, dn.appPort, 'homesdemo-guest');
+    const hApp = await connectApp(admin, dn.appPort, 'homesdemo-host');
     clients.push(gApp as never, hApp as never);
     const guestHH = new HomesDemoClient(gApp);
     const hostHH = new HomesDemoClient(hApp);
@@ -652,7 +652,7 @@ export async function updateListingPricingDirect(
   const admin = await connectAdmin(dn.adminPort);
   const clients: Array<{ client: { close: () => Promise<void> } }> = [];
   try {
-    const hostApp = await connectApp(admin, dn.appPort, 'holohomes-host');
+    const hostApp = await connectApp(admin, dn.appPort, 'homesdemo-host');
     clients.push(hostApp as never);
     const hostHH = new HomesDemoClient(hostApp);
     const latest = (await hostHH.call('get_listing', raw(listingHash))) as { signed_action: { hashed: { hash: Uint8Array } } };
@@ -677,7 +677,7 @@ export async function escrowServiceParams(currency = 'HHT-GBP'): Promise<{ depos
   const admin = await connectAdmin(dn.adminPort);
   const clients: Array<{ client: { close: () => Promise<void> } }> = [];
   try {
-    const app = await connectApp(admin, dn.appPort, 'holohomes-guest');
+    const app = await connectApp(admin, dn.appPort, 'homesdemo-guest');
     clients.push(app as never);
     const services = await new HomesDemoClient(app).getEscrowServices();
     const svc = services.find(s => s.service.currency === currency && s.service.code_template === dn.network.codeTemplate);

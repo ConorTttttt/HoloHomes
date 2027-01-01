@@ -1,6 +1,6 @@
 /**
  * Starts a private local "HomesDemo Test" network: one conductor running the released Unyt hApp
- * and the HomesDemo hApp for four test agents (unyt-admin, holohomes-ops, host, guest), with
+ * and the HomesDemo hApp for four test agents (unyt-admin, homesdemo-ops, host, guest), with
  * HHT test credits (one unit per currency: HHT-GBP, HHT-EUR, HHT-USD), the escrow template, one
  * EscrowService per currency, example listings in GBP and EUR, the test
  * executor loop (unless --no-executor) and the DEMO price oracle (unless --no-oracle; it prices
@@ -61,7 +61,7 @@ async function exportAgent(p: Omit<Participant, 'hh'> & { hh?: Participant['hh']
         });
       }
     }
-    out[appId.startsWith('unyt-') ? 'unyt' : 'holohomes'] = { appId, token, cells };
+    out[appId.startsWith('unyt-') ? 'unyt' : 'homesdemo'] = { appId, token, cells };
   }
   return out;
 }
@@ -133,7 +133,7 @@ const agents: Record<string, unknown> = {
   'unyt-admin': await exportAgent(stack.progenitor, ['unyt-admin']),
 };
 for (const p of [stack.ops, stack.host, stack.guest]) {
-  agents[p.name] = await exportAgent(p, [`holohomes-${p.name}`, `unyt-${p.name}`]);
+  agents[p.name] = await exportAgent(p, [`homesdemo-${p.name}`, `unyt-${p.name}`]);
 }
 const devnet = {
   warning: 'Local test network only. HHT has no monetary value. Contains test signing keys: never commit or share.',
@@ -158,7 +158,7 @@ writeFileSync(path.join(DEVNET_DIR, 'devnet.json'), JSON.stringify(devnet, null,
 
 log(`ready. admin ws :${devnet.adminPort}, app ws :${devnet.appPort}`);
 log(`agents: ${Object.entries(agents).map(([k, v]) => `${k} ${(v as { pubKey: string }).pubKey}`).join(', ')}`);
-log('UI: npm run dev -w ui, then open http://localhost:5173/?devnet=guest (or ?devnet=host, ?devnet=holohomes-ops)');
+log('UI: npm run dev -w ui, then open http://localhost:5173/?devnet=guest (or ?devnet=host, ?devnet=homesdemo-ops)');
 
 const abort = new AbortController();
 const shutdown = async () => {
@@ -183,7 +183,7 @@ if (runOracle) {
 }
 
 if (runExecutor) {
-  log('test executor running (holohomes-ops). Start with --no-executor to run it separately: npm run executor -w unyt');
+  log('test executor running (homesdemo-ops). Start with --no-executor to run it separately: npm run executor -w unyt');
   await executorLoop({ hh: stack.ops.hh, unyt: stack.ops.unyt, service: stack.service, log }, { signal: abort.signal });
 } else {
   log('no executor running: payments will wait in AuthorisationPending until `npm run executor -w unyt` starts one');

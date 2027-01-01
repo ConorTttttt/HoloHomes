@@ -23,7 +23,7 @@ oracle agent. It is shown for information only and fixed into the terms when the
 
 ### The executor is trusted
 
-Every escrow agreement names **one** authorised executor key (the devnet's `holohomes-ops`). Unyt enforces that only
+Every escrow agreement names **one** authorised executor key (the devnet's `homesdemo-ops`). Unyt enforces that only
 this key can lock, settle, refund or return money, and the agreement's Rhai script fixes *who* is paid *how much*. The
 executor still decides:
 
@@ -221,7 +221,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
 
   For the same reason, `rustfmt` must not be run on the integrity zomes, `geo_utils` or `identity_attestation`:
   moving source lines moves panic locations in the wasm (CI checks formatting on the coordinator crates only).
-- Installed identifiers keep their historical names for compatibility: the hApp is `holo_airbnb`
+- Installed identifiers keep their historical names for compatibility: the hApp is `homesdemo`
   (`workdir/homesdemo.happ`), the DNA role is `rentals`, and the Rust crates are `rentals` and `rentals_integrity`.
   User-facing text says HomesDemo.
 - The Unyt hApp is pinned to the dev release `unyt-sandbox v1.0.0-dev.1` (sha256-verified by `npm run fetch -w unyt`).

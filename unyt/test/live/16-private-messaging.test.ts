@@ -396,7 +396,7 @@ test('MSG 7: no message text in any signal; the unrelated peer holds the ciphert
   const cells = (await node.conductor.admin.listApps({})).flatMap(a =>
     Object.values(a.cell_info).flat().flatMap(c => ('value' in c && 'cell_id' in (c.value as object) ? [(c.value as { cell_id: [Uint8Array, Uint8Array] }).cell_id] : [])),
   );
-  const hhCell = cells.find(c => b64(c[0]) === net.holohomesDnaHash)!;
+  const hhCell = cells.find(c => b64(c[0]) === net.homesdemoDnaHash)!;
   assert.ok(hhCell, "the stranger's HomesDemo cell");
   const { value: held } = await waitFor(t, net, "the stranger's stored DHT data includes the sealed message", async () => {
     const dump = Buffer.from(encode(await node.conductor.admin.dumpFullState({ cell_id: hhCell }), { ignoreUndefined: true }));
@@ -535,7 +535,7 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   const coordinateBytes = [ARRIVAL.lat, ARRIVAL.lng].map(x => Buffer.from(encode(x)));
   for (const who of [net.ops, guest2, stranger]) {
     const { value: held } = await waitFor(t, net, `${who.name}'s stored data holds this booking's records`, async () => {
-      const h = await heldState(who, net.holohomesDnaHash);
+      const h = await heldState(who, net.homesdemoDnaHash);
       return h.includes(Buffer.from(b64(r))) || h.includes(Buffer.from(r)) ? h : null;
     }, 240_000);
     for (const m of markers) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HomesDemo data does not contain "${m}"`);
@@ -550,8 +550,8 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   }
   // The guest's own conductor holds the plaintext only because it opened its deliveries: the scan
   // detects plaintext when it is there (positive control for the scanner itself).
-  const guestHeld = await heldState(net.guest, net.holohomesDnaHash);
+  const guestHeld = await heldState(net.guest, net.homesdemoDnaHash);
   t.diagnostic(`net privacy scan guest (control): ${guestHeld.length} bytes; plaintext street present in guest's own state: ${guestHeld.includes(Buffer.from(ARRIVAL.street))}`);
-  const hostHeld = await heldState(net.host, net.holohomesDnaHash);
+  const hostHeld = await heldState(net.host, net.homesdemoDnaHash);
   assert.ok(hostHeld.includes(Buffer.from(ARRIVAL.street)) || hostHeld.includes(Buffer.from(ARRIVAL.code)), "control: the host's own private entries contain the plaintext, so the scanner would find it");
 });

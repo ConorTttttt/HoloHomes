@@ -101,7 +101,7 @@ test('saved notes, comparison galleries and review controls', async ({ page }) =
 
 test('unseen cancellation counts once, above requests, and dismisses persistently', async ({ page }) => {
   await page.addInitScript(() => {
-    const key = 'holohomes.notifications.v1.uhCAk7mR9xQ2vP4nL8wT1cY6bK3fD5sJ0hN2gE4uZ8aV1xM';
+    const key = 'homesdemo.notifications.v1.uhCAk7mR9xQ2vP4nL8wT1cY6bK3fD5sJ0hN2gE4uZ8aV1xM';
     if (!localStorage.getItem(key))
       localStorage.setItem(
         key,
@@ -153,7 +153,7 @@ test('a different identity cannot see saved notes or open drafts', async ({ page
   await expect(page.getByLabel('Private note')).toHaveCount(0);
   await open();
   await expect(page.getByText('Only agent A')).toHaveCount(0);
-  const publicState = await page.evaluate(() => localStorage.getItem('holohomes:dht-mock:v3'));
+  const publicState = await page.evaluate(() => localStorage.getItem('homesdemo:dht-mock:v3'));
   expect(publicState).not.toContain('Only agent A');
 });
 

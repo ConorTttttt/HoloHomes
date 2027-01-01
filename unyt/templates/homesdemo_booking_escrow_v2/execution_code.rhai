@@ -1,7 +1,7 @@
-/// Subject: holohomes_booking_escrow_v2 — one stateful escrow per HoloHomes booking (booking
-/// agreements v2, docs/BOOKING_AGREEMENTS_V2.md). Differences from v1 (holohomes_booking_escrow,
+/// Subject: homesdemo_booking_escrow_v2 — one stateful escrow per HomesDemo booking (booking
+/// agreements v2, docs/BOOKING_AGREEMENTS_V2.md). Differences from v1 (homesdemo_booking_escrow,
 /// unchanged, still used by every v1 agreement):
-///   - the guest pays accommodation + deposit; the HoloHomes fee comes out of what the host earns;
+///   - the guest pays accommodation + deposit; the HomesDemo fee comes out of what the host earns;
 ///   - payment is locked until `lock_deadline` (payment_deadline + grace), so a payment in flight
 ///     at the deadline is not refunded as expired;
 ///   - checkout settles the accommodation only; the deposit stays locked for inspection;

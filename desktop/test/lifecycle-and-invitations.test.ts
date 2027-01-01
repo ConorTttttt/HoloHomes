@@ -163,8 +163,8 @@ test('Invitation validation and optional media planning reject incompatible desc
       warning: 'Test only',
       bootstrapUrl: 'http://127.0.0.1:47300',
       networkSeed: 'seed-1',
-      holohomesDnaHash: 'uhC0k-seeded',
-      holohomes: {
+      homesdemoDnaHash: 'uhC0k-seeded',
+      homesdemo: {
         happSha256: 'a'.repeat(64),
         dnaIdentity: 'uhC0k-rentals-expected',
         version: '0.1.0',
@@ -187,7 +187,7 @@ test('Invitation validation and optional media planning reject incompatible desc
   assert.equal(valid.valid, true);
 
   const wrongDna = validateNetworkDescriptor(
-    { ...valid.descriptor!, holohomes: { ...valid.descriptor!.holohomes!, dnaIdentity: 'uhC0k-WRONG' } },
+    { ...valid.descriptor!, homesdemo: { ...valid.descriptor!.homesdemo!, dnaIdentity: 'uhC0k-WRONG' } },
     { expectedCanonicalDna: 'uhC0k-rentals-expected', localHappSha256: 'a'.repeat(64) },
   );
   assert.equal(wrongDna.valid, false);

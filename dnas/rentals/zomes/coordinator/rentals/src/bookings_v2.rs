@@ -8,8 +8,12 @@ use rentals_integrity::*;
 use crate::booking::{booking_response_record, respond, RespondToBookingInput};
 use crate::listing::latest_listing_record;
 use crate::offers::{offer_id, offer_input, redemptions_on_my_chain, resolve_offer};
-use crate::policy::{coded, get_booking_policy, listing_host, policy_revision, stay_instants, BookingPolicyView};
-use crate::pricing::{encode_quote_tag, price_stay_v2, AgreedQuote, AppliedOffer, PriceRules, QuoteV2Part};
+use crate::policy::{
+    coded, get_booking_policy, listing_host, policy_revision, stay_instants, BookingPolicyView,
+};
+use crate::pricing::{
+    encode_quote_tag, price_stay_v2, AgreedQuote, AppliedOffer, PriceRules, QuoteV2Part,
+};
 use crate::{decode_entry, guest_error, must_get_record};
 
 /// The guest's client does not start a payment with less than this left.
@@ -49,7 +53,11 @@ pub struct MoneyBreakdownV2 {
     pub network_fee: String,
 }
 
-pub(crate) fn money_v2(q: &AgreedQuote, listing_currency: &str, escrow_currency: Option<&str>) -> Option<MoneyBreakdownV2> {
+pub(crate) fn money_v2(
+    q: &AgreedQuote,
+    listing_currency: &str,
+    escrow_currency: Option<&str>,
+) -> Option<MoneyBreakdownV2> {
     let v2 = q.v2.as_ref()?;
     let b = &q.breakdown;
     Some(MoneyBreakdownV2 {
@@ -72,7 +80,11 @@ pub(crate) fn money_v2(q: &AgreedQuote, listing_currency: &str, escrow_currency:
 }
 
 /// Legacy v1 terms in the same shape (the guest paid the fee).
-pub(crate) fn money_v1(terms: &PaymentTerms, listing_currency: &str, nights: u32) -> MoneyBreakdownV2 {
+pub(crate) fn money_v1(
+    terms: &PaymentTerms,
+    listing_currency: &str,
+    nights: u32,
+) -> MoneyBreakdownV2 {
     MoneyBreakdownV2 {
         terms_version: 1,
         currency: Some(terms.currency.clone()),
@@ -153,17 +165,30 @@ pub fn payment_window_rules() -> Vec<PaymentWindowRule> {
     let mut rules = Vec::new();
     for (i, (_, window)) in PAYMENT_WINDOW_TIERS.iter().enumerate() {
         rules.push(PaymentWindowRule {
-            up_to_micros: if i == 0 { None } else { Some(PAYMENT_WINDOW_TIERS[i - 1].0) },
+            up_to_micros: if i == 0 {
+                None
+            } else {
+                Some(PAYMENT_WINDOW_TIERS[i - 1].0)
+            },
             window_micros: *window,
         });
     }
-    rules.push(PaymentWindowRule { up_to_micros: Some(MICROS_PER_HOUR), window_micros: IMMEDIATE_WINDOW_MICROS });
-    rules.push(PaymentWindowRule { up_to_micros: Some(MIN_ACCEPT_LEAD_MICROS), window_micros: 0 });
+    rules.push(PaymentWindowRule {
+        up_to_micros: Some(MICROS_PER_HOUR),
+        window_micros: IMMEDIATE_WINDOW_MICROS,
+    });
+    rules.push(PaymentWindowRule {
+        up_to_micros: Some(MIN_ACCEPT_LEAD_MICROS),
+        window_micros: 0,
+    });
     rules
 }
 
 fn problem(code: &str, message: &str) -> QuoteProblem {
-    QuoteProblem { code: code.into(), message: message.into() }
+    QuoteProblem {
+        code: code.into(),
+        message: message.into(),
+    }
 }
 
 /// Whether the policy would accept this stay by itself, and if not, why.
@@ -179,11 +204,29 @@ pub fn auto_accept_forecast(
         AcceptanceMode::Conditional => {
             let c = policy.conditions;
             if lead_micros < c.min_notice_minutes as i64 * MICROS_PER_MINUTE {
-                (AutoAcceptForecast::HostReview, Some(format!("Instant booking needs {} minutes' notice", c.min_notice_minutes)))
+                (
+                    AutoAcceptForecast::HostReview,
+                    Some(format!(
+                        "Instant booking needs {} minutes' notice",
+                        c.min_notice_minutes
+                    )),
+                )
             } else if nights < c.min_nights || nights > c.max_nights {
-                (AutoAcceptForecast::HostReview, Some(format!("Instant booking is for stays of {}–{} nights", c.min_nights, c.max_nights)))
+                (
+                    AutoAcceptForecast::HostReview,
+                    Some(format!(
+                        "Instant booking is for stays of {}–{} nights",
+                        c.min_nights, c.max_nights
+                    )),
+                )
             } else if guests > c.max_guests {
-                (AutoAcceptForecast::HostReview, Some(format!("Instant booking is for up to {} guests", c.max_guests)))
+                (
+                    AutoAcceptForecast::HostReview,
+                    Some(format!(
+                        "Instant booking is for up to {} guests",
+                        c.max_guests
+                    )),
+                )
             } else {
                 (AutoAcceptForecast::Instant, None)
             }
@@ -229,7 +272,10 @@ pub(crate) fn quote_v2_with(
         agreed: None,
     };
     let Some(pv) = policy else {
-        q.problems.push(problem("POLICY_REQUIRED", "This listing has no booking policy; it can be requested without escrow only"));
+        q.problems.push(problem(
+            "POLICY_REQUIRED",
+            "This listing has no booking policy; it can be requested without escrow only",
+        ));
         return Ok(q);
     };
     let p = &pv.policy;
@@ -238,11 +284,17 @@ pub(crate) fn quote_v2_with(
     q.check_out_at = Some(co);
     let lead = ci.as_micros() - accept_at.as_micros();
     if ci <= accept_at {
-        q.problems.push(problem("ARRIVAL_PASSED", "The check-in time has already passed."));
+        q.problems.push(problem(
+            "ARRIVAL_PASSED",
+            "The check-in time has already passed.",
+        ));
     }
     let nights = nights_of(check_in, check_out);
     if guests > listing.max_guests {
-        q.problems.push(problem("OFFER_INVALID", &format!("This listing hosts at most {} guests", listing.max_guests)));
+        q.problems.push(problem(
+            "OFFER_INVALID",
+            &format!("This listing hosts at most {} guests", listing.max_guests),
+        ));
     }
     let (auto, reason) = auto_accept_forecast(p, lead, nights, guests);
     q.auto_accept = auto;
@@ -257,16 +309,22 @@ pub(crate) fn quote_v2_with(
         }
         None => {}
     }
-    let free_until = Timestamp::from_micros(ci.as_micros() - ep.cancel_days_before_check_in * MICROS_PER_DAY);
+    let free_until =
+        Timestamp::from_micros(ci.as_micros() - ep.cancel_days_before_check_in * MICROS_PER_DAY);
     q.free_cancellation_until = Some(free_until);
     q.free_cancellation_available = accept_at < free_until;
 
-    let (service_fee, escrow_currency) = match (p.payment, escrow_service.or(p.escrow_service.as_ref())) {
+    let (service_fee, escrow_currency) = match (
+        p.payment,
+        escrow_service.or(p.escrow_service.as_ref()),
+    ) {
         (PaymentRequirement::NoEscrow, _) => ("0".to_string(), None),
         (PaymentRequirement::Escrow, Some(hash)) => {
             let service: EscrowService = decode_entry(&must_get_record(hash.clone(), false)?)?;
             if escrow_currency_for(&listing.currency) != Some(service.currency.as_str()) {
-                return Err(guest_error("The escrow service settles in another currency than this listing"));
+                return Err(guest_error(
+                    "The escrow service settles in another currency than this listing",
+                ));
             }
             if service.escrow_version != 2 {
                 q.problems.push(problem("ESCROW_TEMPLATE", "This escrow service runs the v1 escrow; booking agreements v2 need a version-2 service"));
@@ -275,7 +333,10 @@ pub(crate) fn quote_v2_with(
             (service.service_fee, Some(service.currency))
         }
         (PaymentRequirement::Escrow, None) => {
-            q.problems.push(problem("POLICY_REQUIRED", "This listing has not chosen an escrow service yet"));
+            q.problems.push(problem(
+                "POLICY_REQUIRED",
+                "This listing has not chosen an escrow service yet",
+            ));
             return Ok(q);
         }
     };
@@ -294,7 +355,12 @@ pub(crate) fn quote_v2_with(
             };
             if let Some(g) = guest {
                 if let Some(why) = offer_applicability_problem(&terms, g, &dummy, accept_at) {
-                    let code = why.trim_start_matches('[').split(']').next().unwrap_or("OFFER_INVALID").to_string();
+                    let code = why
+                        .trim_start_matches('[')
+                        .split(']')
+                        .next()
+                        .unwrap_or("OFFER_INVALID")
+                        .to_string();
                     q.problems.push(QuoteProblem { code, message: why });
                 }
             }
@@ -309,7 +375,9 @@ pub(crate) fn quote_v2_with(
         ep.late_cancel_host_bps,
         deposit,
         &pv.revision,
-        resolved.as_ref().map(|(t, k, id)| offer_input(t, *k, id.clone())),
+        resolved
+            .as_ref()
+            .map(|(t, k, id)| offer_input(t, *k, id.clone())),
     )
     .map_err(guest_error)?;
     let agreed = AgreedQuote {
@@ -388,15 +456,26 @@ pub fn request_booking_v2(input: RequestBookingV2Input) -> ExternResult<RequestB
     let current = get_booking_policy(input.listing_hash.clone())?;
     let v2 = match (&input.policy_revision, &current) {
         (None, None) => None,
-        (None, Some(_)) => return Err(coded("POLICY_CHANGED", "This listing has a booking policy: quote it and name its revision")),
+        (None, Some(_)) => {
+            return Err(coded(
+                "POLICY_CHANGED",
+                "This listing has a booking policy: quote it and name its revision",
+            ))
+        }
         (Some(rev), Some(cur)) if rev != &cur.revision => {
-            return Err(coded("POLICY_CHANGED", "The listing's booking policy changed since the quote; review the new terms."))
+            return Err(coded(
+                "POLICY_CHANGED",
+                "The listing's booking policy changed since the quote; review the new terms.",
+            ))
         }
         (Some(rev), _) => {
             let pv = policy_revision(rev, &input.listing_hash)?;
-            let (ci, co) = stay_instants(&pv.policy, input.check_in, input.check_out).map_err(guest_error)?;
+            let (ci, co) =
+                stay_instants(&pv.policy, input.check_in, input.check_out).map_err(guest_error)?;
             if pv.policy.payment == PaymentRequirement::Escrow && input.max_guest_total.is_none() {
-                return Err(guest_error("State the most you agree to pay (the quote's guest total)"));
+                return Err(guest_error(
+                    "State the most you agree to pay (the quote's guest total)",
+                ));
             }
             Some(RequestV2 {
                 policy_revision: rev.clone(),
@@ -423,11 +502,18 @@ pub fn request_booking_v2(input: RequestBookingV2Input) -> ExternResult<RequestB
         None | Some(AcceptanceMode::Manual) => (AutoAcceptOutcome::NotOffered, None),
         Some(_) => ask_host_to_auto_accept(&input.listing_hash, &request_hash)?,
     };
-    Ok(RequestBookingV2Output { request_hash, auto_accept, auto_accept_reason })
+    Ok(RequestBookingV2Output {
+        request_hash,
+        auto_accept,
+        auto_accept_reason,
+    })
 }
 
 /// The guest's conductor asks the host's conductor to run automatic acceptance now.
-fn ask_host_to_auto_accept(listing_hash: &ActionHash, request_hash: &ActionHash) -> ExternResult<(AutoAcceptOutcome, Option<String>)> {
+fn ask_host_to_auto_accept(
+    listing_hash: &ActionHash,
+    request_hash: &ActionHash,
+) -> ExternResult<(AutoAcceptOutcome, Option<String>)> {
     let host = listing_host(listing_hash)?;
     Ok(match call_remote(host, zome_info()?.name, AUTO_ACCEPT_FN.into(), None, request_hash.clone())? {
         ZomeCallResponse::Ok(io) => {
@@ -450,7 +536,9 @@ pub fn retry_auto_accept(request_hash: ActionHash) -> ExternResult<RequestBookin
     let me = agent_info()?.agent_initial_pubkey;
     let record = must_get_record(request_hash.clone(), false)?;
     if record.action().author() != &me {
-        return Err(guest_error("Only the guest who made the request can ask for automatic acceptance"));
+        return Err(guest_error(
+            "Only the guest who made the request can ask for automatic acceptance",
+        ));
     }
     let request: BookingRequest = decode_entry(&record)?;
     let mode = get_booking_policy(request.listing_hash.clone())?.map(|p| p.policy.acceptance);
@@ -458,7 +546,11 @@ pub fn retry_auto_accept(request_hash: ActionHash) -> ExternResult<RequestBookin
         None | Some(AcceptanceMode::Manual) => (AutoAcceptOutcome::NotOffered, None),
         Some(_) => ask_host_to_auto_accept(&request.listing_hash, &request_hash)?,
     };
-    Ok(RequestBookingV2Output { request_hash, auto_accept, auto_accept_reason })
+    Ok(RequestBookingV2Output {
+        request_hash,
+        auto_accept,
+        auto_accept_reason,
+    })
 }
 
 // ── Accept (host) ───────────────────────────────────────────────────────────────────────────
@@ -481,15 +573,23 @@ pub struct AcceptV2Output {
 }
 
 /// The guest's latest reconfirmation of this request, if any.
-fn latest_reconfirmation(request_hash: &ActionHash, guest: &AgentPubKey) -> ExternResult<Option<(ActionHash, TermsReconfirmation)>> {
+fn latest_reconfirmation(
+    request_hash: &ActionHash,
+    guest: &AgentPubKey,
+) -> ExternResult<Option<(ActionHash, TermsReconfirmation)>> {
     let mut links = get_links(
-        LinkQuery::try_new(request_hash.clone(), LinkTypes::BookingRequestToReconfirmations)?,
+        LinkQuery::try_new(
+            request_hash.clone(),
+            LinkTypes::BookingRequestToReconfirmations,
+        )?,
         GetStrategy::Network,
     )?;
     links.retain(|l| &l.author == guest);
     links.sort_by_key(|l| l.timestamp);
     for link in links.into_iter().rev() {
-        let Some(hash) = link.target.into_action_hash() else { continue };
+        let Some(hash) = link.target.into_action_hash() else {
+            continue;
+        };
         if let Ok(r) = decode_entry::<TermsReconfirmation>(&must_get_record(hash.clone(), false)?) {
             return Ok(Some((hash, r)));
         }
@@ -508,10 +608,18 @@ pub fn accept_booking_v2(input: AcceptV2Input) -> ExternResult<AcceptV2Output> {
     let Some(rv2) = request.v2.clone() else {
         // A request made without a policy: the guest never saw escrow terms.
         let r = respond(
-            RespondToBookingInput { request_hash: input.request_hash, decision: BookingDecision::Accepted, note: input.note },
+            RespondToBookingInput {
+                request_hash: input.request_hash,
+                decision: BookingDecision::Accepted,
+                note: input.note,
+            },
             false,
         )?;
-        return Ok(AcceptV2Output { response_hash: r.action_address().clone(), terms_hash: None, terms: None });
+        return Ok(AcceptV2Output {
+            response_hash: r.action_address().clone(),
+            terms_hash: None,
+            terms: None,
+        });
     };
     let reconfirmation = latest_reconfirmation(&input.request_hash, &guest)?;
     let (revision, max_total) = match &reconfirmation {
@@ -521,19 +629,33 @@ pub fn accept_booking_v2(input: AcceptV2Input) -> ExternResult<AcceptV2Output> {
     let pv = policy_revision(&revision, &request.listing_hash)?;
     let now = sys_time()?;
     if rv2.check_in_at <= now {
-        return Err(coded("ARRIVAL_PASSED", "The check-in time has already passed."));
+        return Err(coded(
+            "ARRIVAL_PASSED",
+            "The check-in time has already passed.",
+        ));
     }
     if pv.policy.payment == PaymentRequirement::NoEscrow {
         let r = respond(
-            RespondToBookingInput { request_hash: input.request_hash, decision: BookingDecision::Accepted, note: input.note },
+            RespondToBookingInput {
+                request_hash: input.request_hash,
+                decision: BookingDecision::Accepted,
+                note: input.note,
+            },
             false,
         )?;
-        return Ok(AcceptV2Output { response_hash: r.action_address().clone(), terms_hash: None, terms: None });
+        return Ok(AcceptV2Output {
+            response_hash: r.action_address().clone(),
+            terms_hash: None,
+            terms: None,
+        });
     }
     // Everything is checked before anything is written.
     let lead = rv2.check_in_at.as_micros() - now.as_micros() - ACCEPT_SAFETY_MICROS;
     if payment_window(lead).is_none() {
-        return Err(coded("TOO_CLOSE_TO_ARRIVAL", "Too close to arrival: there is not enough time for the guest to pay before check-in."));
+        return Err(coded(
+            "TOO_CLOSE_TO_ARRIVAL",
+            "Too close to arrival: there is not enough time for the guest to pay before check-in.",
+        ));
     }
     let listing_record = latest_listing_record(request.listing_hash.clone(), false)?
         .ok_or_else(|| guest_error("Listing not found"))?;
@@ -542,7 +664,12 @@ pub fn accept_booking_v2(input: AcceptV2Input) -> ExternResult<AcceptV2Output> {
         .escrow_service_hash
         .clone()
         .or(pv.policy.escrow_service.clone())
-        .ok_or_else(|| coded("POLICY_REQUIRED", "Choose an escrow service for this listing"))?;
+        .ok_or_else(|| {
+            coded(
+                "POLICY_REQUIRED",
+                "Choose an escrow service for this listing",
+            )
+        })?;
     let q = quote_v2_with(
         &listing_record,
         &listing,
@@ -556,10 +683,18 @@ pub fn accept_booking_v2(input: AcceptV2Input) -> ExternResult<AcceptV2Output> {
         None,
         now,
     )?;
-    let agreed = q.agreed.clone().ok_or_else(|| guest_error("This stay cannot be priced"))?;
+    let agreed = q
+        .agreed
+        .clone()
+        .ok_or_else(|| guest_error("This stay cannot be priced"))?;
     let v2q = agreed.v2.clone().expect("v2 quotes carry their v2 part");
     let total = parse_amount(&v2q.guest_total).map_err(guest_error)?;
-    let max = max_total.as_deref().map(parse_amount).transpose().map_err(guest_error)?.unwrap_or(-1);
+    let max = max_total
+        .as_deref()
+        .map(parse_amount)
+        .transpose()
+        .map_err(guest_error)?
+        .unwrap_or(-1);
     if total > max {
         return Err(coded(
             "PRICE_ABOVE_AGREED",
@@ -569,11 +704,18 @@ pub fn accept_booking_v2(input: AcceptV2Input) -> ExternResult<AcceptV2Output> {
     if let (Some(o), Some(applied)) = (&rv2.offer, &v2q.offer) {
         let (terms, _) = resolve_offer(o, listing_record.action().author())?;
         if redemptions_on_my_chain(&applied.offer_id)? >= terms.max_redemptions {
-            return Err(coded("OFFER_EXHAUSTED", "This offer has already been redeemed the maximum number of times."));
+            return Err(coded(
+                "OFFER_EXHAUSTED",
+                "This offer has already been redeemed the maximum number of times.",
+            ));
         }
     }
     let response_record = respond(
-        RespondToBookingInput { request_hash: input.request_hash.clone(), decision: BookingDecision::Accepted, note: input.note },
+        RespondToBookingInput {
+            request_hash: input.request_hash.clone(),
+            decision: BookingDecision::Accepted,
+            note: input.note,
+        },
         true,
     )?;
     let accepted_at = response_record.action().timestamp();
@@ -588,7 +730,11 @@ pub fn accept_booking_v2(input: AcceptV2Input) -> ExternResult<AcceptV2Output> {
         &v2q,
         accepted_at,
     )?;
-    Ok(AcceptV2Output { response_hash: response_record.action_address().clone(), terms_hash: Some(terms_hash), terms: Some(terms) })
+    Ok(AcceptV2Output {
+        response_hash: response_record.action_address().clone(),
+        terms_hash: Some(terms_hash),
+        terms: Some(terms),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -628,7 +774,10 @@ fn create_terms_v2(
         late_cancel_host_amount: {
             let late = parse_amount(&b.late_cancel_host_payout).map_err(guest_error)?;
             if late > late_cancel_host_amount(ep, accommodation) {
-                return Err(coded("QUOTE_INCONSISTENT", "The quote's late-cancellation share exceeds the policy's share"));
+                return Err(coded(
+                    "QUOTE_INCONSISTENT",
+                    "The quote's late-cancellation share exceeds the policy's share",
+                ));
             }
             format_amount(late)
         },
@@ -648,8 +797,18 @@ fn create_terms_v2(
         }),
     };
     let terms_hash = create_entry(&EntryTypes::PaymentTerms(terms.clone()))?;
-    create_link(request_hash.clone(), terms_hash.clone(), LinkTypes::BookingRequestToPaymentTerms, encode_quote_tag(agreed)?)?;
-    create_link(terms.executor.clone(), terms_hash.clone(), LinkTypes::ExecutorToPaymentTerms, ())?;
+    create_link(
+        request_hash.clone(),
+        terms_hash.clone(),
+        LinkTypes::BookingRequestToPaymentTerms,
+        encode_quote_tag(agreed)?,
+    )?;
+    create_link(
+        terms.executor.clone(),
+        terms_hash.clone(),
+        LinkTypes::ExecutorToPaymentTerms,
+        (),
+    )?;
     Ok((terms_hash, terms))
 }
 
@@ -671,14 +830,22 @@ pub fn reconfirm_terms(input: ReconfirmInput) -> ExternResult<ActionHash> {
         return Err(guest_error("Only the guest can reconfirm their request"));
     }
     if booking_response_record(&input.request_hash)?.is_some() {
-        return Err(coded("ALREADY_DONE", "The host has already answered this request"));
+        return Err(coded(
+            "ALREADY_DONE",
+            "The host has already answered this request",
+        ));
     }
     let hash = create_entry(&EntryTypes::TermsReconfirmation(TermsReconfirmation {
         request_hash: input.request_hash.clone(),
         policy_revision: input.policy_revision,
         accepted_total: input.accepted_total,
     }))?;
-    create_link(input.request_hash, hash.clone(), LinkTypes::BookingRequestToReconfirmations, ())?;
+    create_link(
+        input.request_hash,
+        hash.clone(),
+        LinkTypes::BookingRequestToReconfirmations,
+        (),
+    )?;
     Ok(hash)
 }
 
@@ -692,15 +859,24 @@ pub struct AutoAcceptResult {
 
 /// Whether this host's current policy accepts `request` by itself now, and why not.
 fn auto_acceptable(request: &BookingRequest, now: Timestamp) -> ExternResult<Result<(), String>> {
-    let Some(rv2) = &request.v2 else { return Ok(Err("Requested without a booking policy".into())) };
+    let Some(rv2) = &request.v2 else {
+        return Ok(Err("Requested without a booking policy".into()));
+    };
     let Some(current) = get_booking_policy(request.listing_hash.clone())? else {
         return Ok(Err("No booking policy".into()));
     };
     let lead = rv2.check_in_at.as_micros() - now.as_micros();
-    let (forecast, reason) = auto_accept_forecast(&current.policy, lead, nights_of(request.check_in, request.check_out), request.guests);
+    let (forecast, reason) = auto_accept_forecast(
+        &current.policy,
+        lead,
+        nights_of(request.check_in, request.check_out),
+        request.guests,
+    );
     Ok(match forecast {
         AutoAcceptForecast::Instant => Ok(()),
-        AutoAcceptForecast::HostReview => Err(reason.unwrap_or_else(|| "Needs the host's review".into())),
+        AutoAcceptForecast::HostReview => {
+            Err(reason.unwrap_or_else(|| "Needs the host's review".into()))
+        }
         AutoAcceptForecast::NotOffered => Err("Manual acceptance".into()),
     })
 }
@@ -718,19 +894,38 @@ fn try_auto_accept(request_hash: &ActionHash) -> ExternResult<AutoAcceptResult> 
     };
     let request: BookingRequest = decode_entry(&record)?;
     if listing_host(&request.listing_hash)? != me {
-        return Ok(AutoAcceptResult { outcome: AutoAcceptOutcome::Refused, reason: Some("Not this host's listing".into()) });
+        return Ok(AutoAcceptResult {
+            outcome: AutoAcceptOutcome::Refused,
+            reason: Some("Not this host's listing".into()),
+        });
     }
     if booking_response_record(request_hash)?.is_some() {
-        return Ok(AutoAcceptResult { outcome: AutoAcceptOutcome::NotOffered, reason: Some("Already answered".into()) });
+        return Ok(AutoAcceptResult {
+            outcome: AutoAcceptOutcome::NotOffered,
+            reason: Some("Already answered".into()),
+        });
     }
     if let Err(reason) = auto_acceptable(&request, sys_time()?)? {
-        return Ok(AutoAcceptResult { outcome: AutoAcceptOutcome::PendingHost, reason: Some(reason) });
+        return Ok(AutoAcceptResult {
+            outcome: AutoAcceptOutcome::PendingHost,
+            reason: Some(reason),
+        });
     }
-    match accept_booking_v2(AcceptV2Input { request_hash: request_hash.clone(), escrow_service_hash: None, note: String::new() }) {
-        Ok(_) => Ok(AutoAcceptResult { outcome: AutoAcceptOutcome::Accepted, reason: None }),
+    match accept_booking_v2(AcceptV2Input {
+        request_hash: request_hash.clone(),
+        escrow_service_hash: None,
+        note: String::new(),
+    }) {
+        Ok(_) => Ok(AutoAcceptResult {
+            outcome: AutoAcceptOutcome::Accepted,
+            reason: None,
+        }),
         // Dates taken, too close to pay, price above the guest's maximum, offer exhausted: left
         // for the host to decide, never accepted on worse terms.
-        Err(e) => Ok(AutoAcceptResult { outcome: AutoAcceptOutcome::PendingHost, reason: Some(format!("{e:?}")) }),
+        Err(e) => Ok(AutoAcceptResult {
+            outcome: AutoAcceptOutcome::PendingHost,
+            reason: Some(format!("{e:?}")),
+        }),
     }
 }
 
@@ -754,21 +949,34 @@ pub struct HostDutiesReport {
 pub fn process_host_duties(_: ()) -> ExternResult<HostDutiesReport> {
     let me = agent_info()?.agent_initial_pubkey;
     let mut report = HostDutiesReport::default();
-    let listings = get_links(LinkQuery::try_new(me, LinkTypes::HostToListings)?, GetStrategy::Network)?;
+    let listings = get_links(
+        LinkQuery::try_new(me, LinkTypes::HostToListings)?,
+        GetStrategy::Network,
+    )?;
     for listing in listings {
-        let Some(listing_hash) = listing.target.into_action_hash() else { continue };
-        let auto = get_booking_policy(listing_hash.clone())?.is_some_and(|p| p.policy.acceptance != AcceptanceMode::Manual);
+        let Some(listing_hash) = listing.target.into_action_hash() else {
+            continue;
+        };
+        let auto = get_booking_policy(listing_hash.clone())?
+            .is_some_and(|p| p.policy.acceptance != AcceptanceMode::Manual);
         if !auto {
             continue;
         }
-        let requests = get_links(LinkQuery::try_new(listing_hash, LinkTypes::ListingToBookingRequests)?, GetStrategy::Network)?;
+        let requests = get_links(
+            LinkQuery::try_new(listing_hash, LinkTypes::ListingToBookingRequests)?,
+            GetStrategy::Network,
+        )?;
         for link in requests {
-            let Some(request_hash) = link.target.into_action_hash() else { continue };
+            let Some(request_hash) = link.target.into_action_hash() else {
+                continue;
+            };
             if booking_response_record(&request_hash)?.is_some() {
                 continue;
             }
             match try_auto_accept(&request_hash) {
-                Ok(r) if r.outcome == AutoAcceptOutcome::Accepted => report.accepted.push(request_hash),
+                Ok(r) if r.outcome == AutoAcceptOutcome::Accepted => {
+                    report.accepted.push(request_hash)
+                }
                 _ => report.left_for_host.push(request_hash),
             }
         }
@@ -818,7 +1026,12 @@ mod tests {
             security_deposit: "150".into(),
             cancellation_policy: CancellationPolicy::Flexible,
             acceptance: mode,
-            conditions: AutoAcceptConditions { min_notice_minutes: 120, min_nights: 2, max_nights: 14, max_guests: 4 },
+            conditions: AutoAcceptConditions {
+                min_notice_minutes: 120,
+                min_nights: 2,
+                max_nights: 14,
+                max_guests: 4,
+            },
             escrow_service: None,
             inspection_hours: 24,
         }
@@ -828,21 +1041,58 @@ mod tests {
     fn conditional_acceptance_checks_every_condition() {
         let p = policy(AcceptanceMode::Conditional);
         let h = MICROS_PER_HOUR;
-        assert_eq!(auto_accept_forecast(&p, 3 * h, 3, 2).0, AutoAcceptForecast::Instant);
-        assert_eq!(auto_accept_forecast(&p, h, 3, 2).0, AutoAcceptForecast::HostReview, "notice");
-        assert_eq!(auto_accept_forecast(&p, 3 * h, 1, 2).0, AutoAcceptForecast::HostReview, "too short");
-        assert_eq!(auto_accept_forecast(&p, 3 * h, 15, 2).0, AutoAcceptForecast::HostReview, "too long");
-        assert_eq!(auto_accept_forecast(&p, 3 * h, 3, 5).0, AutoAcceptForecast::HostReview, "guests");
-        assert_eq!(auto_accept_forecast(&policy(AcceptanceMode::Automatic), 0, 30, 9).0, AutoAcceptForecast::Instant);
-        assert_eq!(auto_accept_forecast(&policy(AcceptanceMode::Manual), 9 * h, 3, 1).0, AutoAcceptForecast::NotOffered);
+        assert_eq!(
+            auto_accept_forecast(&p, 3 * h, 3, 2).0,
+            AutoAcceptForecast::Instant
+        );
+        assert_eq!(
+            auto_accept_forecast(&p, h, 3, 2).0,
+            AutoAcceptForecast::HostReview,
+            "notice"
+        );
+        assert_eq!(
+            auto_accept_forecast(&p, 3 * h, 1, 2).0,
+            AutoAcceptForecast::HostReview,
+            "too short"
+        );
+        assert_eq!(
+            auto_accept_forecast(&p, 3 * h, 15, 2).0,
+            AutoAcceptForecast::HostReview,
+            "too long"
+        );
+        assert_eq!(
+            auto_accept_forecast(&p, 3 * h, 3, 5).0,
+            AutoAcceptForecast::HostReview,
+            "guests"
+        );
+        assert_eq!(
+            auto_accept_forecast(&policy(AcceptanceMode::Automatic), 0, 30, 9).0,
+            AutoAcceptForecast::Instant
+        );
+        assert_eq!(
+            auto_accept_forecast(&policy(AcceptanceMode::Manual), 9 * h, 3, 1).0,
+            AutoAcceptForecast::NotOffered
+        );
     }
 
     #[test]
     fn window_rules_match_the_integrity_tiers() {
         let rules = payment_window_rules();
         assert_eq!(rules.len(), 7);
-        assert_eq!(rules[0], PaymentWindowRule { up_to_micros: None, window_micros: 24 * MICROS_PER_HOUR });
+        assert_eq!(
+            rules[0],
+            PaymentWindowRule {
+                up_to_micros: None,
+                window_micros: 24 * MICROS_PER_HOUR
+            }
+        );
         assert_eq!(rules[5].window_micros, IMMEDIATE_WINDOW_MICROS);
-        assert_eq!(rules[6], PaymentWindowRule { up_to_micros: Some(MIN_ACCEPT_LEAD_MICROS), window_micros: 0 });
+        assert_eq!(
+            rules[6],
+            PaymentWindowRule {
+                up_to_micros: Some(MIN_ACCEPT_LEAD_MICROS),
+                window_micros: 0
+            }
+        );
     }
 }

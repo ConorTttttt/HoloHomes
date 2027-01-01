@@ -3,13 +3,13 @@
 This runbook explains how to run, stop, restart and check the HomesDemo escrow executor, and how to reproduce failures
 locally.
 
-> **Local test network only.** The executor is the trusted test service `holohomes-ops`. These commands read
+> **Local test network only.** The executor is the trusted test service `homesdemo-ops`. These commands read
 > `unyt/.devnet/devnet.json`, which holds the local agents' **test signing keys**. That file is gitignored: never
 > commit it or share it.
 
 ## What the executor is
 
-- It is an ordinary agent, `holohomes-ops`, named in every escrow agreement as its one `AuthorizedExecutor`.
+- It is an ordinary agent, `homesdemo-ops`, named in every escrow agreement as its one `AuthorizedExecutor`.
 - It holds no database and no state that matters. Its first pass after any start re-derives all work from Unyt and
   HomesDemo ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md#recovery-after-an-interruption)).
 - **Its key cannot be replaced or shared.** Only this key can release the money in its locks
@@ -61,7 +61,7 @@ uhCkkX…  SettlementPending/SettlementPending  recovery=Healthy
 ## Demonstrations
 
 All of these run on the local devnet. Open the UI with `npm run dev -w ui` and use three tabs: `?devnet=guest`,
-`?devnet=host` and `?devnet=holohomes-ops`.
+`?devnet=host` and `?devnet=homesdemo-ops`.
 
 **Executor outage before payment lock**
 1. Start the network with `npm run devnet -w unyt -- --no-executor`.

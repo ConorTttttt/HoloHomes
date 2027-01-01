@@ -1,6 +1,6 @@
 manifest_version: '0'
-name: holo_airbnb_media_provider
-description: HoloHomes media availability provider - the public-media DNA only. No rentals cell, so no listings, bookings, private messages or arrival information (docs/MEDIA_PROVIDER_GUIDE.md).
+name: homesdemo_media_provider
+description: HomesDemo media availability provider - the public-media DNA only. No rentals cell, so no listings, bookings, private messages or arrival information (docs/MEDIA_PROVIDER_GUIDE.md).
 roles:
 - name: media
   provisioning:

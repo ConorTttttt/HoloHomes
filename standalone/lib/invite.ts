@@ -1,13 +1,13 @@
 /**
  * Standalone invitation parsing and canonical network validation for HomesDemo participants.
- * Supports schema-2 `network.json` descriptors and `holohomes-invite:v1:<base64url>` QR URIs.
+ * Supports schema-2 `network.json` descriptors and `homesdemo-invite:v1:<base64url>` QR URIs.
  */
 
 export const CANONICAL_DESCRIPTOR_SCHEMA = 2;
-export const INVITE_URI_PREFIX = 'holohomes-invite:v1:';
+export const INVITE_URI_PREFIX = 'homesdemo-invite:v1:';
 
 export const RESERVED_HANDLES = new Set([
-  'holohomes-ops',
+  'homesdemo-ops',
   'admin',
   'unyt-admin',
   'operator',
@@ -79,8 +79,8 @@ export interface NetworkDescriptorV2 {
   warning: string;
   bootstrapUrl: string;
   networkSeed: string;
-  holohomesDnaHash: string;
-  holohomes?: {
+  homesdemoDnaHash: string;
+  homesdemo?: {
     happSha256: string;
     dnaIdentity: string | null;
     version: string | null;
@@ -268,7 +268,7 @@ export function validateNetworkDescriptor(
     expectedExperimental?: boolean;
   },
 ): InviteValidationResult {
-  if (!descriptor.holohomes || (descriptor.schema ?? 1) < CANONICAL_DESCRIPTOR_SCHEMA) {
+  if (!descriptor.homesdemo || (descriptor.schema ?? 1) < CANONICAL_DESCRIPTOR_SCHEMA) {
     return {
       valid: false,
       code: 'PRE_CANONICAL',
@@ -293,7 +293,7 @@ export function validateNetworkDescriptor(
   if (
     !descriptor.name?.trim() ||
     !descriptor.networkSeed?.trim() ||
-    !descriptor.holohomesDnaHash?.trim() ||
+    !descriptor.homesdemoDnaHash?.trim() ||
     !descriptor.executor?.trim() ||
     !descriptor.unyt?.dnaHash?.trim() ||
     !descriptor.unyt?.progenitor?.trim() ||
@@ -335,7 +335,7 @@ export function validateNetworkDescriptor(
     };
   }
 
-  const canonicalMatch = descriptor.holohomes.dnaIdentity === opts.expectedCanonicalDna;
+  const canonicalMatch = descriptor.homesdemo.dnaIdentity === opts.expectedCanonicalDna;
   if (!canonicalMatch) {
     const kindLabel = opts.expectedExperimental
       ? `experimental DNA${opts.expectedDnaVersion ? ` (${opts.expectedDnaVersion})` : ''}`
@@ -343,19 +343,19 @@ export function validateNetworkDescriptor(
     return {
       valid: false,
       code: 'DNA_MISMATCH',
-      message: `This community uses a different HomesDemo application version (${descriptor.holohomes.version ?? 'unknown'}, DNA ${descriptor.holohomes.dnaIdentity ?? 'none'}). This installation expects ${kindLabel} (${opts.expectedCanonicalDna}). Your existing identity and data were left untouched—use a matching build or a separate data directory.`,
+      message: `This community uses a different HomesDemo application version (${descriptor.homesdemo.version ?? 'unknown'}, DNA ${descriptor.homesdemo.dnaIdentity ?? 'none'}). This installation expects ${kindLabel} (${opts.expectedCanonicalDna}). Your existing identity and data were left untouched—use a matching build or a separate data directory.`,
       descriptor,
       canonicalVerified: false,
-      happMatchesLocal: descriptor.holohomes.happSha256 === opts.localHappSha256,
+      happMatchesLocal: descriptor.homesdemo.happSha256 === opts.localHappSha256,
     };
   }
 
-  const happMatchesLocal = descriptor.holohomes.happSha256 === opts.localHappSha256;
+  const happMatchesLocal = descriptor.homesdemo.happSha256 === opts.localHappSha256;
   if (!happMatchesLocal) {
     return {
       valid: false,
       code: 'HAPP_MISMATCH',
-      message: `Incompatible HomesDemo application build: network expects sha256 ${descriptor.holohomes.happSha256.slice(0, 12)}…, this installation runs ${opts.localHappSha256.slice(0, 12)}…. Your existing identity and data were left untouched.`,
+      message: `Incompatible HomesDemo application build: network expects sha256 ${descriptor.homesdemo.happSha256.slice(0, 12)}…, this installation runs ${opts.localHappSha256.slice(0, 12)}…. Your existing identity and data were left untouched.`,
       descriptor,
       canonicalVerified: canonicalMatch,
       happMatchesLocal: false,

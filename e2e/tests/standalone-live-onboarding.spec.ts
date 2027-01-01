@@ -148,15 +148,15 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
 
       // Step 3: Community invite — reject pre-canonical AND wrong-DNA (Alpha 1) invite first, then upload real network.json
       await expect(page1.getByTestId('onboarding-step-badge')).toContainText('Step 3 of 6');
-      const preCanonical = JSON.stringify({ ...realNetwork, schema: 1, holohomes: undefined });
+      const preCanonical = JSON.stringify({ ...realNetwork, schema: 1, homesdemo: undefined });
       await page1.getByTestId('invite-text-input').fill(preCanonical);
       await page1.getByTestId('verify-invite-btn').click();
       await expect(page1.getByTestId('invite-incompatible-alert')).toBeVisible();
 
       const alpha1Invite = JSON.stringify({
         ...realNetwork,
-        holohomes: {
-          ...(realNetwork.holohomes as Record<string, unknown>),
+        homesdemo: {
+          ...(realNetwork.homesdemo as Record<string, unknown>),
           dnaIdentity: 'uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4',
           version: '0.1.0-alpha.1',
         },

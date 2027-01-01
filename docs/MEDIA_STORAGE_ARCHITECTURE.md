@@ -9,7 +9,7 @@ Branch: `feat/property-media`
 An end-to-end audit of `dnas/rentals/zomes/integrity/rentals/src/photo.rs`, `dnas/rentals/zomes/coordinator/rentals/src/photo.rs`, `ui/src/lib/photo-storage.ts`, `ui/src/components/PhotoImg.tsx`, `ui/src/adapters/HolochainAdapter.ts`, and `ui/src/adapters/MockHolochainAdapter.ts` established the following facts:
 
 1. **Where image bytes are stored**:
-   - In the real `HolochainAdapter` (`ui/src/adapters/HolochainAdapter.ts`), image bytes are stored **exclusively inside the uploader's local browser IndexedDB** (`holohomes-photo-storage`, object store `photos`, keyed by SHA-256 hex digest).
+   - In the real `HolochainAdapter` (`ui/src/adapters/HolochainAdapter.ts`), image bytes are stored **exclusively inside the uploader's local browser IndexedDB** (`homesdemo-photo-storage`, object store `photos`, keyed by SHA-256 hex digest).
    - Seeded mock listings (`ui/src/adapters/seedData.ts`) reference Vite static asset URLs (`/src/assets/images/*.jpg`) bundled inside the UI build.
 2. **Can another browser profile on the same machine retrieve uploaded bytes?**
    - **No.** IndexedDB is partitioned per browser profile / origin container. Another browser profile receives the `ListingPhoto` entry from Holochain with `storage_url: "local://<sha256>"`, finds nothing in its own IndexedDB, and receives `null` from `resolvePhotoUrl`.

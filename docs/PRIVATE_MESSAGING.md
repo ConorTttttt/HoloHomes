@@ -27,7 +27,7 @@ and the network can see, read [COMMUNICATION_PRIVACY.md](COMMUNICATION_PRIVACY.m
 
 | Context | Participants (from authoritative records) | `conversation_id` |
 |---|---|---|
-| `Enquiry { listing_hash, guest }` | host = the listing's author; guest = the agent named in the context, who must write first | `hash_entry(ConversationKey { "holohomes.private-conversation.v1", context })` |
+| `Enquiry { listing_hash, guest }` | host = the listing's author; guest = the agent named in the context, who must write first | `hash_entry(ConversationKey { "homesdemo.private-conversation.v1", context })` |
 | `Booking { request_hash }` | host = the author of the request's listing; guest = the request's author | same formula |
 
 - **Stable identifiers.** The id is computed in the same way by every conductor and by validation. It never changes,

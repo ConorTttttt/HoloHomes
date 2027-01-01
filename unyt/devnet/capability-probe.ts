@@ -34,7 +34,7 @@ const attempt = async (probe: string, fn: () => Promise<unknown>) => {
 const hashOf = (r: unknown) => (r as { signed_action: { hashed: { hash: Uint8Array } } }).signed_action.hashed.hash;
 
 try {
-  const recovery = await stack.addParticipant('holohomes-recovery');
+  const recovery = await stack.addParticipant('homesdemo-recovery');
   const listing = hashOf(
     await stack.host.hh.call('create_listing', {
       title: 'Probe cottage',
@@ -80,7 +80,7 @@ try {
   );
 
   // Q2/Q6/Q8: nobody but the authorised executor can produce a RAVE.
-  for (const [who, p] of [['guest', stack.guest], ['host', stack.host], ['secondary holohomes-recovery agent', recovery]] as const) {
+  for (const [who, p] of [['guest', stack.guest], ['host', stack.host], ['secondary homesdemo-recovery agent', recovery]] as const) {
     await attempt(`Q2/Q6 ${who} executes the escrow agreement`, () =>
       p.unyt.executeRave({ ea_id: agreement, global_definition: stack.network.globalDefinition, executor_inputs: {} }),
     );

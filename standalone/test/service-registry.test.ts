@@ -28,9 +28,9 @@ function makeDescriptor(overrides?: Partial<NetworkDescriptorV2>): NetworkDescri
     name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
-    networkSeed: 'holohomes-test-seed-1',
-    holohomesDnaHash: 'uhC0kSeededHomesDemoDna001',
-    holohomes: {
+    networkSeed: 'homesdemo-test-seed-1',
+    homesdemoDnaHash: 'uhC0kSeededHomesDemoDna001',
+    homesdemo: {
       happSha256: HAPP_SHA,
       dnaIdentity: EXPECTED_DNA,
       version: '0.1.0-alpha.1.1',
@@ -288,7 +288,7 @@ test('buildLauncherArchitectureSnapshot separates 7 responsibilities and keeps w
       handle: 'maya',
       displayName: 'Maya',
       agentPubKey: 'uhCAkMayaAgentKey123456',
-      holohomesAppId: 'holohomes-maya',
+      homesdemoAppId: 'homesdemo-maya',
       unytAppId: 'unyt-maya',
       networkName: 'HomesDemo Test',
       networkSeed: 'seed-1',
@@ -362,8 +362,8 @@ test('buildLauncherArchitectureSnapshot separates 7 responsibilities and keeps w
   assert.equal(withDownMedia.media.ready, false);
 });
 
-test('ConductorOptionalCellAdapter auto-discovers optional provisioned media role on holohomes-* app (MEDIA_LAUNCHER_INTERFACE.md)', async () => {
-  const hhWithMedia = makeFakeApp('holohomes-maya', 'media');
+test('ConductorOptionalCellAdapter auto-discovers optional provisioned media role on homesdemo-* app (MEDIA_LAUNCHER_INTERFACE.md)', async () => {
+  const hhWithMedia = makeFakeApp('homesdemo-maya', 'media');
   const adapter = new ConductorOptionalCellAdapter();
   const found = await adapter.discover({
     dataDir: os.tmpdir(),
@@ -372,12 +372,12 @@ test('ConductorOptionalCellAdapter auto-discovers optional provisioned media rol
     installedApps: [hhWithMedia],
   });
   assert.equal(found.length, 1);
-  assert.equal(found[0].serviceId, 'holohomes-media-role');
+  assert.equal(found[0].serviceId, 'homesdemo-media-role');
   assert.equal(found[0].capability, 'media');
   assert.equal(found[0].required, false);
   assert.deepEqual(found[0].transport, {
     kind: 'holochain_cell',
-    appId: 'holohomes-maya',
+    appId: 'homesdemo-maya',
     roleName: 'media',
     sameAgentKey: true,
   });

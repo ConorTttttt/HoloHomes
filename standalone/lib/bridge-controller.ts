@@ -135,7 +135,7 @@ export interface StandaloneRuntimeSession {
     /** The media cell DNA hash this community expects, when it offers shared photographs. */
     media?: { dnaHash: string; dnaIdentity: string } | null;
   };
-  holohomes: RuntimeAppPayload;
+  homesdemo: RuntimeAppPayload;
   unyt: RuntimeAppPayload;
   services?: ServiceConnectionDescriptor[];
 }
@@ -168,7 +168,7 @@ export interface BridgeStatusResponse {
     name: string;
     bootstrapUrl: string;
     networkSeed: string;
-    holohomesDnaHash: string;
+    homesdemoDnaHash: string;
     unytDnaHash: string;
     canonicalVerified: boolean;
     creditLimit: string;
@@ -475,7 +475,7 @@ export class StandaloneBridgeController {
       network: this.network,
       agentPubKey: this.profile?.agentPubKey ?? null,
       installedApps: this.installedAppsCache,
-      participantAppId: this.profile?.holohomesAppId ?? null,
+      participantAppId: this.profile?.homesdemoAppId ?? null,
       expectedMediaDnaHash: this.network?.media?.dnaHash ?? null,
     };
   }
@@ -497,7 +497,7 @@ export class StandaloneBridgeController {
    * reinstalls anything: an app installed without media, or with another media DNA, is left as it is.
    */
   private async annotateMediaStatus(): Promise<void> {
-    const rec = this.serviceRegistry.listServices().find(s => s.serviceId === 'holohomes-media-role');
+    const rec = this.serviceRegistry.listServices().find(s => s.serviceId === 'homesdemo-media-role');
     if (!rec) return;
     if (rec.metadata?.mediaCondition === 'role_absent') {
       this.serviceRegistry.annotate(rec.serviceId, {
@@ -617,7 +617,7 @@ export class StandaloneBridgeController {
     if (!inspection.marker && inspection.hasConductor) {
       this.state = 'IncompatibleNetwork';
       this.incompatibilityReason =
-        'This data directory holds a conductor created before canonical builds (no holohomes-node.json). Use a fresh data directory.';
+        'This data directory holds a conductor created before canonical builds (no homesdemo-node.json). Use a fresh data directory.';
       return;
     }
 
@@ -667,7 +667,7 @@ export class StandaloneBridgeController {
       status: 'done',
       detail: `Returning participant @${handle} on ${inspection.network.name}.`,
     });
-    const hhAppId = `holohomes-${handle}`;
+    const hhAppId = `homesdemo-${handle}`;
     const unytAppId = `unyt-${handle}`;
 
     try {
@@ -704,7 +704,7 @@ export class StandaloneBridgeController {
 
       const hhDna = b64(cellIdForRole(hhApp, HH_ROLE)[0]);
       const unytDna = b64(cellIdForRole(unytApp, UNYT_ROLE)[0]);
-      if (hhDna !== inspection.network.holohomesDnaHash || unytDna !== inspection.network.unyt.dnaHash) {
+      if (hhDna !== inspection.network.homesdemoDnaHash || unytDna !== inspection.network.unyt.dnaHash) {
         this.state = 'IncompatibleNetwork';
         this.incompatibilityReason = 'Installed cell DNA hashes do not match the joined community descriptor.';
         return;
@@ -723,7 +723,7 @@ export class StandaloneBridgeController {
         handle,
         displayName,
         agentPubKey: hhKey,
-        holohomesAppId: hhAppId,
+        homesdemoAppId: hhAppId,
         unytAppId,
         descriptor: inspection.network,
         services: this.summarizePersistedServices(services),
@@ -792,13 +792,13 @@ export class StandaloneBridgeController {
     const foreign: string[] = [];
     for (const app of apps) {
       if (app.installed_app_id === hhAppId || app.installed_app_id === unytAppId) continue;
-      const role = app.installed_app_id.startsWith('holohomes-')
+      const role = app.installed_app_id.startsWith('homesdemo-')
         ? HH_ROLE
         : app.installed_app_id.startsWith('unyt-')
           ? UNYT_ROLE
           : null;
       if (!role || !app.cell_info[role]) continue;
-      const expected = role === HH_ROLE ? network.holohomesDnaHash : network.unyt.dnaHash;
+      const expected = role === HH_ROLE ? network.homesdemoDnaHash : network.unyt.dnaHash;
       try {
         if (b64(cellIdForRole(app, role)[0]) !== expected) {
           foreign.push(app.installed_app_id);
@@ -966,9 +966,9 @@ export class StandaloneBridgeController {
             name: net.name,
             bootstrapUrl: net.bootstrapUrl,
             networkSeed: net.networkSeed,
-            holohomesDnaHash: net.holohomesDnaHash,
+            homesdemoDnaHash: net.homesdemoDnaHash,
             unytDnaHash: net.unyt.dnaHash,
-            canonicalVerified: net.holohomes?.dnaIdentity === this.canonicalDnaHash,
+            canonicalVerified: net.homesdemo?.dnaIdentity === this.canonicalDnaHash,
             creditLimit: net.creditLimit,
             warning: net.warning,
             currencies: net.currencies.map(c => ({
@@ -1073,7 +1073,7 @@ export class StandaloneBridgeController {
             handle: this.profile.handle,
             displayName,
             agentPubKey: this.profile.agentPubKey,
-            holohomesAppId: this.profile.holohomesAppId,
+            homesdemoAppId: this.profile.homesdemoAppId,
             unytAppId: this.profile.unytAppId,
             descriptor: this.network,
           });
@@ -1215,7 +1215,7 @@ export class StandaloneBridgeController {
         const conductor = await this.ensureConductorRunning(descriptor.bootstrapUrl);
         const admin = conductor.admin;
 
-        const hhAppId = `holohomes-${handle}`;
+        const hhAppId = `homesdemo-${handle}`;
         const unytAppId = `unyt-${handle}`;
 
         this.setProgress('checking_existing_cells', 3, totalSteps, 'Checking for existing compatible cells…');
@@ -1287,7 +1287,7 @@ export class StandaloneBridgeController {
         this.setProgress('verifying_dna', 5, totalSteps, 'Verifying HomesDemo and Unyt DNA hashes…');
         const unytDna = b64(cellIdForRole(unytInfo, UNYT_ROLE)[0]);
         const hhDna = b64(cellIdForRole(hhInfo, HH_ROLE)[0]);
-        if (unytDna !== descriptor.unyt.dnaHash || hhDna !== descriptor.holohomesDnaHash) {
+        if (unytDna !== descriptor.unyt.dnaHash || hhDna !== descriptor.homesdemoDnaHash) {
           this.state = 'IncompatibleNetwork';
           this.incompatibilityReason = `Installed cell DNA hashes do not match ${descriptor.name} (HomesDemo ${hhDna}, Unyt ${unytDna}).`;
           this.errorMessage = this.incompatibilityReason;
@@ -1309,7 +1309,7 @@ export class StandaloneBridgeController {
           handle,
           displayName,
           agentPubKey: agentB64,
-          holohomesAppId: hhAppId,
+          homesdemoAppId: hhAppId,
           unytAppId,
           descriptor,
         });
@@ -1444,7 +1444,7 @@ export class StandaloneBridgeController {
       const admin = conductor.admin;
       const apps = await admin.listApps({});
       this.installedAppsCache = apps;
-      const hhInfo = apps.find(a => a.installed_app_id === this.profile!.holohomesAppId);
+      const hhInfo = apps.find(a => a.installed_app_id === this.profile!.homesdemoAppId);
       const unytInfo = apps.find(a => a.installed_app_id === this.profile!.unytAppId);
       if (!hhInfo || !unytInfo) {
         this.homesdemoAppReady = Boolean(hhInfo);
@@ -1453,7 +1453,7 @@ export class StandaloneBridgeController {
       }
       this.homesdemoAppReady = true;
 
-      const [holohomes, unyt] = await Promise.all([
+      const [homesdemo, unyt] = await Promise.all([
         this.buildAppCredentialPayload(admin, hhInfo),
         this.buildAppCredentialPayload(admin, unytInfo),
       ]);
@@ -1502,7 +1502,7 @@ export class StandaloneBridgeController {
           executor: this.network.executor,
           media: this.network.media ? { dnaHash: this.network.media.dnaHash, dnaIdentity: this.network.media.dnaIdentity } : null,
         },
-        holohomes,
+        homesdemo,
         unyt,
         services,
       };

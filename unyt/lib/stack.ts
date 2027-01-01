@@ -2,7 +2,7 @@
  * A complete local HomesDemo + Unyt test network on one conductor (Node only):
  *
  *   unyt-admin     progenitor of the "HomesDemo Test" Unyt network (HHT, credit, fees)
- *   holohomes-ops  the escrow executor and fee receiver; authors the escrow code template
+ *   homesdemo-ops  the escrow executor and fee receiver; authors the escrow code template
  *                  and publishes the EscrowService on HomesDemo
  *   host, guest    ordinary participants (more can be added)
  *
@@ -145,15 +145,15 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
     const addParticipant = async (name: string, opts: { homesdemoHapp?: string } = {}): Promise<Participant> => {
       const key = await live.admin.generateAgentPubKey();
       const unyt = await joinUnyt(name, key);
-      await installApp(live.admin, { appId: `holohomes-${name}`, happPath: opts.homesdemoHapp ?? HOMESDEMO_HAPP, agentKey: key });
-      const hh = new HomesDemoClient(await connectApp(live.admin, live.appPort, `holohomes-${name}`));
+      await installApp(live.admin, { appId: `homesdemo-${name}`, happPath: opts.homesdemoHapp ?? HOMESDEMO_HAPP, agentKey: key });
+      const hh = new HomesDemoClient(await connectApp(live.admin, live.appPort, `homesdemo-${name}`));
       const p = { name, key, unyt, hh };
       participants.push(p);
       return p;
     };
 
     const oracle = { name: 'price-oracle', key: oracleKey, unyt: await joinUnyt('price-oracle', oracleKey) };
-    const ops = await addParticipant('holohomes-ops');
+    const ops = await addParticipant('homesdemo-ops');
     const host = await addParticipant('host');
     const guest = await addParticipant('guest');
 
@@ -201,7 +201,7 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
         const i = participants.indexOf(p);
         if (i < 0 || p === stack.ops || p === stack.host || p === stack.guest) return;
         participants.splice(i, 1);
-        for (const app of [`unyt-${p.name}`, `holohomes-${p.name}`]) {
+        for (const app of [`unyt-${p.name}`, `homesdemo-${p.name}`]) {
           await live.admin.disableApp({ installed_app_id: app });
         }
       },
@@ -221,7 +221,7 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
         stack.oracle.unyt = new UnytClient(await connectApp(a, appPort, `unyt-${stack.oracle.name}`));
         for (const p of participants) {
           p.unyt = new UnytClient(await connectApp(a, appPort, `unyt-${p.name}`));
-          p.hh = new HomesDemoClient(await connectApp(a, appPort, `holohomes-${p.name}`));
+          p.hh = new HomesDemoClient(await connectApp(a, appPort, `homesdemo-${p.name}`));
         }
         // The conductor accepts connections before every cell has started ("CellNotRunning",
         // transient "database is locked"): wait until each participant's cells answer.

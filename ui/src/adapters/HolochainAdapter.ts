@@ -114,7 +114,7 @@ import type {
   StoredPhotoResult,
 } from './HomesDemoAdapter';
 
-const LOCAL_META_STORAGE_KEY = 'holohomes.hc.local-prefs.v1';
+const LOCAL_META_STORAGE_KEY = 'homesdemo.hc.local-prefs.v1';
 
 const VALID_CATEGORIES: readonly ListingCategory[] = [
   'City Loft',

@@ -22,7 +22,7 @@
 import type { UnytClient, B64 } from './transactor.ts';
 import { b64, raw, toMicros, fromMicros } from './transactor.ts';
 
-export const DEMO_PRICE_KIND = 'holohomes-demo-price/v1';
+export const DEMO_PRICE_KIND = 'homesdemo-demo-price/v1';
 export const DEMO_ASSET = 'HOT (stand-in for HoloFuel)';
 export const DEMO_SOURCE = 'coingecko:holotoken';
 export const DEMO_PRICING_NOTE =

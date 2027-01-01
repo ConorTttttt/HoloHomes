@@ -11,9 +11,9 @@ multi-conductor tests, see [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.
 | Role | Runs | Holds | Notes |
 |---|---|---|---|
 | Bootstrap and relay | `kitsune2-bootstrap-srv` | No application data. Peers' signed contact records, in memory. | Peer discovery and the iroh relay. Peers that already know each other keep working while it is down (measured in suite 14). |
-| Operator | One conductor: `unyt-admin` (the Unyt network's progenitor) and `holohomes-ops` (escrow executor and fee receiver), plus the executor loop | Its own source chains, its share of both DHTs, its keystore | Creates the Unyt network and its three HHT units, authors the escrow template and the three EscrowServices. The executor key is the only key that can lock, settle or refund. |
-| Host | One conductor: `unyt-<name>`, `holohomes-<name>` | Its own chains, its DHT share, its keystore | Publishes listings, accepts and signs payment terms, collects payouts. |
-| Guest | One conductor: `unyt-<name>`, `holohomes-<name>` | Its own chains, its DHT share, its keystore | Requests, pays into escrow, checks out, cancels, collects refunds and deposits, reviews. |
+| Operator | One conductor: `unyt-admin` (the Unyt network's progenitor) and `homesdemo-ops` (escrow executor and fee receiver), plus the executor loop | Its own source chains, its share of both DHTs, its keystore | Creates the Unyt network and its three HHT units, authors the escrow template and the three EscrowServices. The executor key is the only key that can lock, settle or refund. |
+| Host | One conductor: `unyt-<name>`, `homesdemo-<name>` | Its own chains, its DHT share, its keystore | Publishes listings, accepts and signs payment terms, collects payouts. |
+| Guest | One conductor: `unyt-<name>`, `homesdemo-<name>` | Its own chains, its DHT share, its keystore | Requests, pays into escrow, checks out, cancels, collects refunds and deposits, reviews. |
 
 A participant's HomesDemo identity and its Unyt account are the **same agent key**, installed on that
 participant's own conductor. No conductor holds another participant's keys or reads another's storage.
@@ -31,7 +31,7 @@ Two things keep a test network separate from every other one, including a develo
 The seed does not change the hApp. The hApp's own DNA hash, its **DNA identity**
 (`uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4` since Alpha 1.1, `release/dna-identity.json`),
 is the same on every network. Each network's cells run under that identity combined with the seed
-(`network.json` → `holohomesDnaHash`).
+(`network.json` → `homesdemoDnaHash`).
 
 Every participant runs the same canonical `homesdemo.happ` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)),
 and the tools enforce it:
@@ -44,7 +44,7 @@ and the tools enforce it:
   refused again if a cell DNA hash, HomesDemo or Unyt, differs from the network's, or if its
   conductor holds apps of another network.
 - **Data directories are bound to their network.** The operator's `network.json` and each participant's
-  `holohomes-node.json` name the network's seed and hApp. A directory of another network, another build,
+  `homesdemo-node.json` name the network's seed and hApp. A directory of another network, another build,
   or from before canonical builds is refused **before its conductor starts**, and left untouched. A
   restart with another `--seed` is refused too. A new network always gets a new `--data` directory
   ([DNA_VERSIONING.md](DNA_VERSIONING.md)).
@@ -60,8 +60,8 @@ its own data directory, lair keystore, agent keys and app installations:
    holochain (executor)        holochain (host)        holochain (guest)       [holochain (guest-b)]
    data: <root>/executor       data: <root>/host       data: <root>/guest
    unyt-admin                  unyt-host               unyt-guest
-   unyt-holohomes-ops          holohomes-host          holohomes-guest
-   holohomes-holohomes-ops
+   unyt-homesdemo-ops          homesdemo-host          homesdemo-guest
+   homesdemo-homesdemo-ops
         |
    node devnet/executor.ts --devnet <root>/executor/devnet.json   (the executor loop, its own process)
 ```
@@ -217,7 +217,7 @@ Two earlier runs of this rehearsal on the same day each found a problem, both no
    socket, and the SQLite `-shm` index. The key store and the databases were not changed. The script now points the copy
    at itself.
 2. `join` with a different `--name` installed a new app into a directory that held another network's apps. Directories
-   are now bound to their network by `holohomes-node.json` and checked before the conductor starts.
+   are now bound to their network by `homesdemo-node.json` and checked before the conductor starts.
 
 No run on separate machines has been made yet. The supervised test for three physical machines, with preflight and
 diagnostics, is in [PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md).

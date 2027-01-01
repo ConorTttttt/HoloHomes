@@ -161,13 +161,13 @@ test('SYNC 4: a guest who was offline during the acceptance reads it correctly o
   const listing = await createCottage(stack.host, { title: 'Sync cottage (reconnect)' });
   const { req } = await request(stack.guest, listing, 50);
   const { admin, appPort } = stack.conductor;
-  await admin.disableApp({ installed_app_id: 'holohomes-guest' });
+  await admin.disableApp({ installed_app_id: 'homesdemo-guest' });
   try {
     await acceptPlain(stack.host, req);
   } finally {
-    await admin.enableApp({ installed_app_id: 'holohomes-guest' });
+    await admin.enableApp({ installed_app_id: 'homesdemo-guest' });
   }
-  stack.guest.hh = new HomesDemoClient(await connectApp(admin, appPort, 'holohomes-guest'));
+  stack.guest.hh = new HomesDemoClient(await connectApp(admin, appPort, 'homesdemo-guest'));
   const t0 = Date.now();
   const { seen, ms, lc } = await watch(stack.guest, req, t0, l => l.status === 'AcceptedNoEscrow', 30_000);
   report(t, 'no-escrow acceptance after the guest reconnects', ms);
@@ -182,7 +182,7 @@ test('SYNC 5: with the host offline, the guest still reads both kinds of accepta
   await acceptPlain(stack.host, a.req);
   await retry('host accepts with escrow', () => stack.host.hh.acceptWithEscrow({ request_hash: b.req, escrow_service_hash: raw(stack.serviceHash) }));
   const { admin, appPort } = stack.conductor;
-  await admin.disableApp({ installed_app_id: 'holohomes-host' });
+  await admin.disableApp({ installed_app_id: 'homesdemo-host' });
   try {
     const t0 = Date.now();
     const plainSeen = await watch(stack.guest, a.req, t0, l => l.status === 'AcceptedNoEscrow', 30_000);
@@ -192,8 +192,8 @@ test('SYNC 5: with the host offline, the guest still reads both kinds of accepta
     report(t, 'escrow acceptance with the host offline', escrowSeen.ms);
     for (const s of escrowSeen.seen) assert.ok(s.status !== 'AcceptedNoEscrow' && s.escrow !== 'NotApplicable', JSON.stringify(escrowSeen.seen));
   } finally {
-    await admin.enableApp({ installed_app_id: 'holohomes-host' });
-    stack.host.hh = new HomesDemoClient(await connectApp(admin, appPort, 'holohomes-host'));
+    await admin.enableApp({ installed_app_id: 'homesdemo-host' });
+    stack.host.hh = new HomesDemoClient(await connectApp(admin, appPort, 'homesdemo-host'));
     await retry('host cell answers again', () => stack.host.hh.getEscrowServices(), 40, 500);
   }
 });

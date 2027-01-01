@@ -101,7 +101,7 @@ memory, limit parallel jobs with `CARGO_BUILD_JOBS=2`.
 |---|---|---|
 | UI preview | `npm run dev -w ui` | Mock adapter with seeded listings, in the browser. No conductor. |
 | Two-agent hApp | `npm start` (`AGENTS=3 npm start` for more) | hc-spin launches the hApp with one window per agent. Listings, search, bookings, messages and reviews; **no escrow**. |
-| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HomesDemo + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops` in separate windows. |
+| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HomesDemo + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=homesdemo-ops` in separate windows. |
 | Test network across machines | `npm run net:operator -w unyt` on one machine, `npm run net:join -w unyt` on each participant's | The executor, host and guest each on their own conductor, on one machine or several ([NETWORK_TOPOLOGY.md](docs/NETWORK_TOPOLOGY.md)). |
 
 The devnet and the `?devnet=` sessions exist only in development builds. See [docs/ALPHA_1.md](docs/ALPHA_1.md) for
@@ -142,7 +142,7 @@ with `CARGO_BUILD_JOBS=2`, and stop them by that name only.
 crates/                   geo_utils (geohash, H3, distances), identity_attestation (Flowsta-compatible checks)
 dnas/rentals/             the DNA: integrity zomes (entries, links, validation) and coordinator zomes
                           (listings, search, bookings, lifecycle, payments, messages, reviews; Sweettests)
-workdir/happ.yaml         the hApp (its installed id keeps the historical name `holo_airbnb`)
+workdir/happ.yaml         the hApp (its installed id keeps the historical name `homesdemo`)
 ui/                       React + MapLibre client; adapters for Holochain, the devnet and a browser mock
 unyt/                     Unyt integration: escrow template (Rhai), client, executor, devnet, network tools
                           (net:operator, net:join, preflight, diagnose), unit, contract and live tests

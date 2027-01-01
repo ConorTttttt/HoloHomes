@@ -214,11 +214,11 @@ try {
   console.log('         Open Guest, Host, and Executor in separate browser profiles/contexts:\n');
   console.log(`  Guest   : ${baseUrl}/?devnet=guest`);
   console.log(`  Host    : ${baseUrl}/?devnet=host`);
-  console.log(`  Executor: ${baseUrl}/?devnet=holohomes-ops\n`);
+  console.log(`  Executor: ${baseUrl}/?devnet=homesdemo-ops\n`);
   console.log('Test identities (1,000 credit limit in HHT-GBP, HHT-EUR, HHT-USD):');
   console.log(`  guest         : ${devnet.agents.guest.pubKey}`);
   console.log(`  host          : ${devnet.agents.host.pubKey}`);
-  console.log(`  holohomes-ops : ${devnet.agents['holohomes-ops'].pubKey}`);
+  console.log(`  homesdemo-ops : ${devnet.agents['homesdemo-ops'].pubKey}`);
   console.log('\nSeeded listings (search "London" + expand to 500 km):');
   console.log('  - Example HomesDemo Cottage (£50/night, HHT-GBP)');
   console.log('  - Example HomesDemo Apartment (EUR) (€60/night, HHT-EUR)');

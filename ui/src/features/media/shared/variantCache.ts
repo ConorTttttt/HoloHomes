@@ -59,7 +59,7 @@ export class MemoryVariantCache implements VariantCache {
   }
 }
 
-const DB = 'holohomes-media-cache';
+const DB = 'homesdemo-media-cache';
 const STORE = 'variants';
 
 type Row = { key: string; blob: Blob; mimeType: string; sha256: string; lastAccess: number; size: number };

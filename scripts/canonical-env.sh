@@ -16,7 +16,7 @@ HH_RUSTC_RELEASE="1.99.0"
 HH_RUSTC_COMMIT="b940084d7eb6a299eb4bfeb8e34901bc051e7ac4"
 HH_WASM_TARGET="wasm32-unknown-unknown"
 # Bump when the flags or remapping scheme below change: it is part of the build configuration id.
-HH_BUILD_SCHEME="hh-canonical-1"
+HH_BUILD_SCHEME="hh-canonical-2"
 # Compiler flags other than path remapping (these were the flags before canonical builds too).
 HH_BASE_RUSTFLAGS=('--cfg' 'getrandom_backend="custom"' '-C' 'link-arg=--allow-undefined')
 
@@ -79,19 +79,19 @@ hh_canonical_flags() {
   cargo_home="$(realpath -m "${CARGO_HOME:-$HOME/.cargo}")"
   sysroot="$(realpath -m "$(rustc --print sysroot)")"
   flags+=("${HH_BASE_RUSTFLAGS[@]}")
-  flags+=("--remap-path-prefix=$(realpath -m "$ROOT")=/holohomes")
+  flags+=("--remap-path-prefix=$(realpath -m "$ROOT")=/homesdemo")
   flags+=("--remap-path-prefix=$cargo_home=/cargo")
   # rust-src (when installed) is where rustc finds std sources; official std is built with this mapping.
   flags+=("--remap-path-prefix=$sysroot=/rust-sysroot")
   flags+=("--remap-path-prefix=$sysroot/lib/rustlib/src/rust=/rustc/$HH_RUSTC_COMMIT")
-  flags+=("--remap-path-prefix=$(realpath -m "$target_dir")=/holohomes-target")
+  flags+=("--remap-path-prefix=$(realpath -m "$target_dir")=/homesdemo-target")
   local IFS=$'\x1f'
   printf '%s' "${flags[*]}"
 }
 
 # The non-path parts of the configuration, for the build configuration id (no machine paths).
 hh_config_description() {
-  printf 'scheme=%s\nrustc=%s\ntarget=%s\nflags=%s\nremap=/holohomes,/cargo,/rust-sysroot,/rustc/%s,/holohomes-target\n' \
+  printf 'scheme=%s\nrustc=%s\ntarget=%s\nflags=%s\nremap=/homesdemo,/cargo,/rust-sysroot,/rustc/%s,/homesdemo-target\n' \
     "$HH_BUILD_SCHEME" "$HH_RUSTC_RELEASE+$HH_RUSTC_COMMIT" "$HH_WASM_TARGET" "${HH_BASE_RUSTFLAGS[*]}" "$HH_RUSTC_COMMIT"
   # The release profile from Cargo.toml.
   awk '/^\[profile\.release\]/{p=1;print;next} /^\[/{p=0} p&&NF' "$ROOT/Cargo.toml"

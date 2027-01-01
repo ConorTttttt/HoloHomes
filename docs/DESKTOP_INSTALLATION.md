@@ -39,30 +39,30 @@ The `.deb` declares these standard desktop libraries (present on standard Ubuntu
 
 ### Option A: Debian Package (`.deb`)
 ```bash
-sudo apt install ./holohomes-desktop_0.1.0~alpha.3+experimental_amd64.deb
+sudo apt install ./homesdemo-desktop_0.1.0~alpha.3+experimental_amd64.deb
 ```
 Launch **HomesDemo** from your desktop application menu, or run:
 ```bash
-holohomes-desktop
+homesdemo-desktop
 ```
 The package installs:
-- `/opt/holohomes-desktop/` (application, Electron runtime, UI bundle, verified hApps, Holochain `0.7.1`, icons, licences)
-- `/usr/bin/holohomes-desktop` (launcher wrapper)
-- `/usr/share/applications/holohomes-desktop.desktop` (desktop menu entry)
-- `/usr/share/icons/hicolor/*/apps/holohomes-desktop.{png,svg}` (multi-resolution icons)
+- `/opt/homesdemo-desktop/` (application, Electron runtime, UI bundle, verified hApps, Holochain `0.7.1`, icons, licences)
+- `/usr/bin/homesdemo-desktop` (launcher wrapper)
+- `/usr/share/applications/homesdemo-desktop.desktop` (desktop menu entry)
+- `/usr/share/icons/hicolor/*/apps/homesdemo-desktop.{png,svg}` (multi-resolution icons)
 
 ### Option B: Portable Archive (`.tar.gz`)
 ```bash
-tar -xzf holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz
-./holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64/holohomes-desktop
+tar -xzf homesdemo-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz
+./homesdemo-desktop-0.1.0-alpha.3-experimental-linux-x64/homesdemo-desktop
 ```
 On Ubuntu 24.04/26.04 systems where extracted unprivileged `chrome-sandbox` is not root-owned SUID, the wrapper script detects this and automatically passes `--no-sandbox`.
 
 ### Isolated Test Profiles (Running Host & Guest Side by Side)
 Two windows cannot share the same participant data directory. To run deliberate isolated test profiles concurrently:
 ```bash
-holohomes-desktop --profile host-test
-holohomes-desktop --profile guest-test
+homesdemo-desktop --profile host-test
+homesdemo-desktop --profile guest-test
 ```
 Optional launch flags:
 - `--profile <name>`: isolates data, keystore, config, cache, logs, and single-instance lock under `profiles/<name>/`
@@ -79,13 +79,13 @@ For the default profile:
 
 | Category | Directory | Clearable? |
 | --- | --- | --- |
-| Participant data & conductor DB | `~/.local/share/holohomes/participant/` | No (identity, listings, bookings, messages) |
-| Local signing keystore | `~/.local/share/holohomes/keystore/` | No (keys) |
-| Verified bundles (Unyt) | `~/.local/share/holohomes/bundles/` | No (re-fetched if missing) |
-| Config & OS credential metadata | `~/.config/holohomes/` | No |
-| Cached property photos | `~/.cache/holohomes/media/` | **Yes** (via **Settings → Clear media cache**) |
-| Temporary downloads | `~/.cache/holohomes/downloads/` | Staging only |
-| Diagnostic logs | `~/.local/state/holohomes/logs/` | Local troubleshooting |
+| Participant data & conductor DB | `~/.local/share/homesdemo/participant/` | No (identity, listings, bookings, messages) |
+| Local signing keystore | `~/.local/share/homesdemo/keystore/` | No (keys) |
+| Verified bundles (Unyt) | `~/.local/share/homesdemo/bundles/` | No (re-fetched if missing) |
+| Config & OS credential metadata | `~/.config/homesdemo/` | No |
+| Cached property photos | `~/.cache/homesdemo/media/` | **Yes** (via **Settings → Clear media cache**) |
+| Temporary downloads | `~/.cache/homesdemo/downloads/` | Staging only |
+| Diagnostic logs | `~/.local/state/homesdemo/logs/` | Local troubleshooting |
 
 Clearing the media cache removes only temporary local photo copies. Participant identity, bookings, messages, and financial records are never deleted automatically.
 

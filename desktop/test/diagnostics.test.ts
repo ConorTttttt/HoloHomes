@@ -30,7 +30,7 @@ test('buildPrivacyDiagnosticReport strips sensitive keys, message bodies, door c
   try {
     const paths = resolveDesktopPaths({ explicitDataDir: tmp });
     mkdirSync(paths.logsDir, { recursive: true });
-    writeFileSync(paths.desktopLogFile, '2026-12-20 starting /home/alice/holohomes passphrase=hunter2\n');
+    writeFileSync(paths.desktopLogFile, '2026-12-20 starting /home/alice/homesdemo passphrase=hunter2\n');
 
     const report = buildPrivacyDiagnosticReport({
       appVersion: '0.1.0-alpha.3',
@@ -50,7 +50,7 @@ test('buildPrivacyDiagnosticReport strips sensitive keys, message bodies, door c
         backupSupported: false,
         recoveryNotice: 'notice',
       },
-      runtime: { path: '/opt/holohomes-desktop/resources/holohomes/bin/holochain', version: 'holochain 0.7.1', source: 'bundled' },
+      runtime: { path: '/opt/homesdemo-desktop/resources/homesdemo/bin/holochain', version: 'holochain 0.7.1', source: 'bundled' },
       bundles: null,
       unytDependency: null,
       launcherStatus: {
@@ -65,7 +65,7 @@ test('buildPrivacyDiagnosticReport strips sensitive keys, message bodies, door c
         network: { name: 'Test', canonicalVerified: true, currencies: [] },
       },
       lifecyclePhase: 'ready',
-      lifecycleMessage: 'Running from /home/alice/.local/share/holohomes',
+      lifecycleMessage: 'Running from /home/alice/.local/share/homesdemo',
       homeDir: '/home/alice',
     });
 

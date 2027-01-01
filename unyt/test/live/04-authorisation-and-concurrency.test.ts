@@ -50,7 +50,7 @@ test('unauthorised settlement: only the named executor can run the escrow or rep
   const still = await paymentView(stack.guest, request);
   assert.equal(still.state.payment_status, 'FundsLocked');
   assert.equal((await escrowHistory(stack.guest.unyt, locked)).length, 1);
-  assert.deepEqual(await delta(stack, start, [intruder]), { host: 0, guest: -205, 'holohomes-ops': 0, intruder: 0 });
+  assert.deepEqual(await delta(stack, start, [intruder]), { host: 0, guest: -205, 'homesdemo-ops': 0, intruder: 0 });
 });
 
 test('unauthorised term changes: terms are host-only, immutable, and a tampered agreement is never executed', async () => {

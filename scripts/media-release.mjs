@@ -83,7 +83,7 @@ const commands = {
     const { roles, dnaFiles } = happRoles(COMBINED_HAPP);
     const provider = happRoles(PROVIDER_HAPP);
     const manifest = {
-      schema: 'holohomes-media-manifest/1',
+      schema: 'homesdemo-media-manifest/1',
       experimental: true,
       dna: { name: 'media', hash: dnaHash(MEDIA_DNA), file: 'media.dna', ...fileInfo(MEDIA_DNA) },
       zomes: {

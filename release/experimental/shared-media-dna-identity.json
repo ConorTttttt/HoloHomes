@@ -1,9 +1,9 @@
 {
-  "schema": "holohomes-experimental-dna-identity/1",
+  "schema": "homesdemo-experimental-dna-identity/1",
   "dna": "media",
   "dnaHash": "uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm",
   "branch": "feat/shared-media-distribution",
-  "role": "media (optional second role of workdir-media/holo_airbnb_media.happ)",
+  "role": "media (optional second role of workdir-media/homesdemo_media.happ)",
   "rentalsDnaHash": "uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy",
   "rentalsIntegritySha256": "bd6032fd5777ac2592425afcff52654c6a422a0cd3cf330805a26d77591403f4",
   "experimental": true,

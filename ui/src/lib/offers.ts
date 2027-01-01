@@ -179,7 +179,7 @@ export function previewStay(d: PricingDraft, checkInIso: string, nights: number,
   }
 }
 
-const STORAGE_KEY = 'holohomes.pausedOffers.v1';
+const STORAGE_KEY = 'homesdemo.pausedOffers.v1';
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 const browserStorage = (): StorageLike | null => (typeof window !== 'undefined' && window.localStorage ? window.localStorage : null);
 

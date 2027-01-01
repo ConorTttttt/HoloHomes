@@ -89,7 +89,7 @@ Legend:
 **Unsupported.**
 
 - **Evidence:** see 1 and 2. Probe Q2 and TEST 8: a separate agent's `execute_rave` is refused, and racing the primary produces exactly one RAVE, by the primary.
-- **Consequence:** no failover. The devnet has no `holohomes-recovery` executor, and none is simulated with shared keys.
+- **Consequence:** no failover. The devnet has no `homesdemo-recovery` executor, and none is simulated with shared keys.
 - **Assumptions:** none.
 
 ### 7. Can execution authority be transferred?

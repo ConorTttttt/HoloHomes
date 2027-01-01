@@ -83,7 +83,7 @@ All screenshots below were captured in mock mode using fictional test data in `d
 
 ## 4. Live Conductor Verification
 
-Both live Playwright specifications passed sequentially on real Holochain `0.7.1` conductors + live Unyt escrow devnet using the experimental privacy hApp (`HH_HAPP=/mnt/holochain/hh-work/holohomes-private/dist/holo_airbnb.happ`) after system memory cleared and no concurrent messaging suites were running:
+Both live Playwright specifications passed sequentially on real Holochain `0.7.1` conductors + live Unyt escrow devnet using the experimental privacy hApp (`HH_HAPP=/mnt/holochain/hh-work/homesdemo-private/dist/homesdemo.happ`) after system memory cleared and no concurrent messaging suites were running:
 
 1. **`e2e/tests/live-06-private-arrival.spec.ts` — PASSED (`1 passed`, `1.1m`)**:
    - Host enters private property address, arrival instructions, parking notes, key collection, and access code (`LIVE-4711`) with the default `48` hours before check-in schedule.
@@ -92,7 +92,7 @@ Both live Playwright specifications passed sequentially on real Holochain `0.7.1
    - Guest checks the Arrival Guide before payment and sees `Waiting for payment` with private details and codes concealed.
    - Guest authorises payment and Unyt escrow locks (`FundsLocked`).
    - Guest opens the Arrival Guide and receives the decrypted exact address (`12 Fictional Example Lane`) while the access code remains `Scheduled` and concealed (`48h` rule honoured).
-   - Unrelated 3rd devnet participant (`holohomes-holohomes-ops`) is rejected on `get_my_private_property_details`, `get_my_access_details`, and `get_arrival_info`, and sees no private fields in the browser UI.
+   - Unrelated 3rd devnet participant (`homesdemo-homesdemo-ops`) is rejected on `get_my_private_property_details`, `get_my_access_details`, and `get_arrival_info`, and sees no private fields in the browser UI.
    - Host reopens `"Check-in and arrival"`, verifies saved access fields persisted across polls (`Key collection` = `'Brass key safe by gate'`), widens the release window to `720` hours before check-in, and saves; guest refreshes Arrival Guide, receives the access delivery (`concealed-access-code`), clicks reveal, and views `LIVE-4711`.
    - Host updates the street number (`14B`), and the guest sees the material correction banner and acknowledges the update.
 

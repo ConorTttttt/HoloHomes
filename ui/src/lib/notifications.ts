@@ -53,7 +53,7 @@ export type BookingTransitionResult = {
   withdrawnPendingHashes: ActionHash[];
 };
 
-const STORAGE_PREFIX = 'holohomes.notifications.v1.';
+const STORAGE_PREFIX = 'homesdemo.notifications.v1.';
 
 /** Formats the default booking request message with correct singular/plural grammar. */
 export function formatDefaultBookingMessage(nights: number, guests: number): string {

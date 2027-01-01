@@ -13,9 +13,9 @@ function makeSampleNetworkJson(overrides: Record<string, unknown> = {}): string 
     name: 'HomesDemo Community Preview',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
-    networkSeed: 'holohomes-preview-seed',
-    holohomesDnaHash: 'uhC0kSeededHH01',
-    holohomes: {
+    networkSeed: 'homesdemo-preview-seed',
+    homesdemoDnaHash: 'uhC0kSeededHH01',
+    homesdemo: {
       happSha256: '66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184',
       dnaIdentity: EXPECTED_DNA,
       version: '0.1.0-alpha.1',
@@ -42,7 +42,7 @@ function makeSampleNetworkJson(overrides: Record<string, unknown> = {}): string 
 
 function toInviteUri(json: string): string {
   const b64url = Buffer.from(json, 'utf8').toString('base64url');
-  return `holohomes-invite:v1:${b64url}`;
+  return `homesdemo-invite:v1:${b64url}`;
 }
 
 test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnostics (Mocked / Browser Preview)', () => {
@@ -65,7 +65,7 @@ test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnost
       // Step 3: Community invite validation (reject incompatible first, then accept valid QR URI & JSON)
       await expect(page.getByTestId('onboarding-step-badge')).toContainText('Step 3 of 6');
 
-      const preCanonical = makeSampleNetworkJson({ schema: 1, holohomes: undefined });
+      const preCanonical = makeSampleNetworkJson({ schema: 1, homesdemo: undefined });
       await page.getByTestId('invite-text-input').fill(preCanonical);
       await page.getByTestId('verify-invite-btn').click();
       await expect(page.getByTestId('invite-incompatible-alert')).toContainText(
@@ -73,7 +73,7 @@ test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnost
       );
 
       const wrongDna = makeSampleNetworkJson({
-        holohomes: {
+        homesdemo: {
           happSha256: 'abc',
           dnaIdentity: 'uhC0kWrongDna000',
           version: '0.1.0',

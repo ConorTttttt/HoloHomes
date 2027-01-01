@@ -40,7 +40,7 @@ If Electron reports `basic_text` (plaintext fallback) or no keyring daemon is re
 1. **First run (secure OS keyring available, empty `keystore/`):**
    - Generates a 32-byte cryptographically secure random passphrase (`crypto.randomBytes(32).toString('base64url')`).
    - Encrypts it via `safeStorage.encryptString(...)`.
-   - Writes ciphertext to `<XDG_CONFIG_HOME>/holohomes/credentials/keystore-passphrase.enc` (`chmod 0600`) and non-secret metadata to `keystore-credential-meta.json` (`{ schema: 1, backend, createdAt, updatedAt }`).
+   - Writes ciphertext to `<XDG_CONFIG_HOME>/homesdemo/credentials/keystore-passphrase.enc` (`chmod 0600`) and non-secret metadata to `keystore-credential-meta.json` (`{ schema: 1, backend, createdAt, updatedAt }`).
    - Holds the plaintext passphrase in main-process memory only and pipes it to `holochain --piped`.
 2. **Returning run (secure OS keyring available, `keystore-passphrase.enc` exists):**
    - Reads ciphertext and decrypts via `safeStorage.decryptString(...)`.
@@ -57,6 +57,6 @@ If Electron reports `basic_text` (plaintext fallback) or no keyring daemon is re
 
 > **Important limitation (Alpha 1.3):** Operating-system credential storage only protects the passphrase **on this device**. It does **not** provide identity backup, mnemonic seed export, Shamir recovery, or cross-device migration.
 
-- Losing this device, deleting `<XDG_DATA_HOME>/holohomes/keystore`, or losing the OS keyring encryption key can permanently prevent unlocking this Holochain `AgentPubKey` and any associated Unyt wallet state.
+- Losing this device, deleting `<XDG_DATA_HOME>/homesdemo/keystore`, or losing the OS keyring encryption key can permanently prevent unlocking this Holochain `AgentPubKey` and any associated Unyt wallet state.
 - Both the onboarding Identity step and the Desktop Settings panel explicitly display this limitation (`backupSupported: false`).
 - Future milestones should design a separate, explicit user-controlled backup/recovery flow before supporting real monetary value.

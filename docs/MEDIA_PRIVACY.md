@@ -10,7 +10,7 @@ This milestone applies strictly to **public property photography** displayed on 
   - Private arrival information (`PropertyPrivateDetails`, `PropertyAccessDetails`, `ArrivalInfoDelivery`)
   - Host–guest private messages and encrypted arrival attachments
   - Guest identity documents and future dispute evidence
-- Never store door codes, key-safe photographs, street signs, house numbers, or booking/dispute artefacts in `ListingPhoto` records or the public media IndexedDB cache (`holohomes-photo-storage`).
+- Never store door codes, key-safe photographs, street signs, house numbers, or booking/dispute artefacts in `ListingPhoto` records or the public media IndexedDB cache (`homesdemo-photo-storage`).
 - All uploaded photos are processed **100% locally in the browser** (Web Worker + `OffscreenCanvas` with main-thread `<canvas>` fallback). No external compression, moderation, or AI tagging service is ever called.
 
 ---

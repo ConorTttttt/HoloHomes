@@ -32,10 +32,10 @@ export function getExpectedDnaIdentity(): ExpectedDnaIdentityMeta {
 /** Convenience accessor kept for backward compatibility; returns empty string if unset. */
 export const CANONICAL_HOMESDEMO_DNA_HASH = getExpectedDnaIdentity().dnaHash;
 
-export const INVITE_URI_PREFIX = 'holohomes-invite:v1:';
+export const INVITE_URI_PREFIX = 'homesdemo-invite:v1:';
 
 const RESERVED_HANDLES = new Set([
-  'holohomes-ops',
+  'homesdemo-ops',
   'admin',
   'unyt-admin',
   'operator',
@@ -160,7 +160,7 @@ export function validateInvitationClient(
         }
       : expectedDna ?? getExpectedDnaIdentity();
   const expectedHash = expectedMeta.dnaHash;
-  if (!descriptor.holohomes || (descriptor.schema ?? 1) < 2) {
+  if (!descriptor.homesdemo || (descriptor.schema ?? 1) < 2) {
     return {
       valid: false,
       code: 'PRE_CANONICAL',
@@ -184,7 +184,7 @@ export function validateInvitationClient(
   if (
     !descriptor.name?.trim() ||
     !descriptor.networkSeed?.trim() ||
-    !descriptor.holohomesDnaHash?.trim() ||
+    !descriptor.homesdemoDnaHash?.trim() ||
     !descriptor.executor?.trim() ||
     !descriptor.unyt?.dnaHash?.trim() ||
     !descriptor.unyt?.progenitor?.trim() ||
@@ -221,14 +221,14 @@ export function validateInvitationClient(
     };
   }
 
-  if (descriptor.holohomes.dnaIdentity !== expectedHash) {
+  if (descriptor.homesdemo.dnaIdentity !== expectedHash) {
     const kindLabel = expectedMeta.experimental
       ? `experimental DNA (${expectedMeta.dnaVersion})`
       : `canonical DNA (${expectedMeta.dnaVersion})`;
     return {
       valid: false,
       code: 'DNA_MISMATCH',
-      message: `This community uses a different HomesDemo application version (${descriptor.holohomes.version ?? 'unknown'}). This installation expects ${kindLabel}. Your existing identity and data were left untouched.`,
+      message: `This community uses a different HomesDemo application version (${descriptor.homesdemo.version ?? 'unknown'}). This installation expects ${kindLabel}. Your existing identity and data were left untouched.`,
       descriptor,
       canonicalVerified: false,
     };

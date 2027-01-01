@@ -35,7 +35,7 @@ test('createHomesDemoAdapter defaults to MockHolochainAdapter in standard browse
 test('createHomesDemoAdapter invokes HolochainAdapter connector when __HC_LAUNCHER_ENV__ is present', async () => {
   const mockLauncherEnv: HolochainLauncherEnv = {
     APP_INTERFACE_PORT: 8888,
-    INSTALLED_APP_ID: 'holohomes',
+    INSTALLED_APP_ID: 'homesdemo',
     APP_INTERFACE_TOKEN: [1, 2, 3, 4],
   };
 

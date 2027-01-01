@@ -1,5 +1,5 @@
 {
-  "title": "HoloHomes booking HH-0001 escrow v2 (example; HoloHomes creates one per booking)",
+  "title": "HomesDemo booking HH-0001 escrow v2 (example; HomesDemo creates one per booking)",
   "input_rules": [
     {
       "name": "guest_spender_allocations",
@@ -98,7 +98,7 @@
   ],
   "tags": [
     {
-      "Public": "holohomes"
+      "Public": "homesdemo"
     }
   ],
   "permissions": {

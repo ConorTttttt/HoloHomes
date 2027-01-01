@@ -24,8 +24,8 @@ function descriptor(m?: NetworkMediaDescriptorV2): NetworkDescriptorV2 {
     warning: 'test',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'seed',
-    holohomesDnaHash: 'uhC0kRentals',
-    holohomes: { happSha256: 'rentals-sha', dnaIdentity: 'uhC0kc', version: null, buildConfig: null, verified: true },
+    homesdemoDnaHash: 'uhC0kRentals',
+    homesdemo: { happSha256: 'rentals-sha', dnaIdentity: 'uhC0kc', version: null, buildConfig: null, verified: true },
     unyt: { dnaHash: 'uhC0kUnyt', progenitor: 'p', globalDefinition: 'g', codeTemplate: 'c' },
     escrowServices: {},
     executor: 'e',
@@ -67,24 +67,24 @@ const ctx = (installedApps: AppInfo[], expectedMediaDnaHash: string | null) => (
   network: null,
   agentPubKey: encodeHashToBase64(AGENT),
   installedApps,
-  participantAppId: 'holohomes-maya',
+  participantAppId: 'homesdemo-maya',
   expectedMediaDnaHash,
 });
 
 test('media role on the community seed is available; another media DNA is incompatible and never ready', async () => {
   const registry = new OptionalServiceRegistry([new ConductorOptionalCellAdapter()]);
-  const ok = (await registry.discoverAll(ctx([app('holohomes-maya', ['rentals', 'media'])], SEEDED_MEDIA))).find(s => s.capability === 'media')!;
+  const ok = (await registry.discoverAll(ctx([app('homesdemo-maya', ['rentals', 'media'])], SEEDED_MEDIA))).find(s => s.capability === 'media')!;
   assert.equal(ok.state, 'available');
   assert.equal(ok.transport.kind === 'holochain_cell' && ok.transport.dnaHash, SEEDED_MEDIA);
 
-  const other = (await registry.discoverAll(ctx([app('holohomes-maya', ['rentals', 'media'], new Uint8Array([6, 6, 6]))], SEEDED_MEDIA))).find(s => s.capability === 'media')!;
+  const other = (await registry.discoverAll(ctx([app('homesdemo-maya', ['rentals', 'media'], new Uint8Array([6, 6, 6]))], SEEDED_MEDIA))).find(s => s.capability === 'media')!;
   assert.equal(other.state, 'incompatible');
   assert.equal(other.healthy, false);
 });
 
 test('a returning participant installed without media reports role absent (not installed) and keeps settlement ready', async () => {
   const registry = new OptionalServiceRegistry([new ConductorOptionalCellAdapter()]);
-  const statuses = await registry.discoverAll(ctx([app('holohomes-maya', ['rentals'])], SEEDED_MEDIA));
+  const statuses = await registry.discoverAll(ctx([app('homesdemo-maya', ['rentals'])], SEEDED_MEDIA));
   const rec = statuses.find(s => s.capability === 'media')!;
   assert.equal(rec.metadata?.mediaCondition, 'role_absent');
   assert.equal(rec.state, 'unavailable');
@@ -95,7 +95,7 @@ test('a returning participant installed without media reports role absent (not i
       handle: 'maya',
       displayName: 'Maya',
       agentPubKey: encodeHashToBase64(AGENT),
-      holohomesAppId: 'holohomes-maya',
+      homesdemoAppId: 'homesdemo-maya',
       unytAppId: 'unyt-maya',
       networkName: 'HomesDemo Test',
       networkSeed: 'seed',
@@ -123,15 +123,15 @@ test('a returning participant installed without media reports role absent (not i
 
 test('no media offer and no media role: media is simply not configured', async () => {
   const registry = new OptionalServiceRegistry([new ConductorOptionalCellAdapter()]);
-  const statuses = await registry.discoverAll(ctx([app('holohomes-maya', ['rentals'])], null));
+  const statuses = await registry.discoverAll(ctx([app('homesdemo-maya', ['rentals'])], null));
   assert.equal(statuses.filter(s => s.capability === 'media').length, 0);
   assert.equal(registry.getMediaStatus().state, 'not_configured');
 });
 
 test('annotate refines a status (synchronising) without dropping metadata', async () => {
   const registry = new OptionalServiceRegistry([new ConductorOptionalCellAdapter()]);
-  await registry.discoverAll(ctx([app('holohomes-maya', ['rentals', 'media'])], SEEDED_MEDIA));
-  registry.annotate('holohomes-media-role', { state: 'connecting', metadata: { mediaCondition: 'synchronising' } });
+  await registry.discoverAll(ctx([app('homesdemo-maya', ['rentals', 'media'])], SEEDED_MEDIA));
+  registry.annotate('homesdemo-media-role', { state: 'connecting', metadata: { mediaCondition: 'synchronising' } });
   const rec = registry.getMediaStatus();
   assert.equal(rec.state, 'connecting');
   assert.equal(rec.metadata?.mediaCondition, 'synchronising');

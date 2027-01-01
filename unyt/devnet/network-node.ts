@@ -88,9 +88,9 @@ export interface NetworkDescriptor {
   bootstrapUrl: string;
   networkSeed: string;
   /** The HomesDemo cell DNA hash on this network: the DNA identity modified by the network seed. */
-  holohomesDnaHash: B64;
+  homesdemoDnaHash: B64;
   /** The hApp every peer installs: checksum, the DNA identity (no seed), version and build configuration. */
-  holohomes?: { happSha256: string; dnaIdentity: B64 | null; version: string | null; buildConfig: string | null; verified: boolean };
+  homesdemo?: { happSha256: string; dnaIdentity: B64 | null; version: string | null; buildConfig: string | null; verified: boolean };
   unyt: { dnaHash: B64; progenitor: B64; globalDefinition: B64; codeTemplate: B64 };
   escrowServices: Record<string, B64>;
   executor: B64;
@@ -126,7 +126,7 @@ async function connectionFile(conductor: LocalConductor, network: NetworkDescrip
           });
         }
       }
-      entry[appId.startsWith('unyt-') ? 'unyt' : 'holohomes'] = { appId, token, cells };
+      entry[appId.startsWith('unyt-') ? 'unyt' : 'homesdemo'] = { appId, token, cells };
     }
     out[a.name] = entry;
   }
@@ -229,15 +229,15 @@ async function operator() {
   // Refuse a data directory of another network before starting anything in it.
   if (existsSync(descriptorFile)) {
     const persisted: NetworkDescriptor = JSON.parse(readFileSync(descriptorFile, 'utf8'));
-    if (!persisted.holohomes || (persisted.schema ?? 1) < DESCRIPTOR_SCHEMA) {
+    if (!persisted.homesdemo || (persisted.schema ?? 1) < DESCRIPTOR_SCHEMA) {
       throw new Error(
-        `${dataDir} holds a network created before canonical builds (HomesDemo DNA ${persisted.holohomesDnaHash}, no hApp checksum). ` +
+        `${dataDir} holds a network created before canonical builds (HomesDemo DNA ${persisted.homesdemoDnaHash}, no hApp checksum). ` +
           'It is left untouched. Start the network for this build with a new --data directory (docs/DNA_VERSIONING.md).',
       );
     }
-    if (persisted.holohomes.happSha256 !== release.sha256) {
+    if (persisted.homesdemo.happSha256 !== release.sha256) {
       throw new Error(
-        `${dataDir} holds a network of another HomesDemo hApp (sha256 ${persisted.holohomes.happSha256}, DNA ${persisted.holohomes.dnaIdentity}); ` +
+        `${dataDir} holds a network of another HomesDemo hApp (sha256 ${persisted.homesdemo.happSha256}, DNA ${persisted.homesdemo.dnaIdentity}); ` +
           `this hApp is ${release.sha256}${release.manifest ? ` (DNA ${release.manifest.dna.hash})` : ''}. The data is left untouched. ` +
           'Use the hApp that network was created with, or a new --data directory for a new network (docs/DNA_VERSIONING.md).',
       );
@@ -261,21 +261,21 @@ async function operator() {
     if (network.bootstrapUrl !== publicUrl) throw new Error(`this operator's network uses ${network.bootstrapUrl}; restart with that --public-url`);
     log('restarting an existing network from its persisted data');
   } else {
-    const networkSeed = arg('--seed') ?? `holohomes-test-${Date.now().toString(36)}`;
+    const networkSeed = arg('--seed') ?? `homesdemo-test-${Date.now().toString(36)}`;
     const unytProps = { [UNYT_ROLE]: { progenitor_pubkey: b64(prog.key) } };
     const unytInfo = await installApp(admin, { appId: 'unyt-admin', happPath: UNYT_HAPP, agentKey: prog.key, roleProperties: unytProps, networkSeed });
     const progenitor = new UnytClient(await connectApp(admin, conductor.appPort, 'unyt-admin'));
     await progenitor.init();
     const creditLimit = arg('--credit-limit') ?? DEFAULT_NETWORK_CREDIT_LIMIT;
     const setup = await setupTestNetwork(progenitor, { creditLimit, pricingOracle: null });
-    const ops = await agentFor(conductor, 'holohomes-holohomes-ops');
-    await installApp(admin, { appId: 'unyt-holohomes-ops', happPath: UNYT_HAPP, agentKey: ops.key, roleProperties: unytProps, networkSeed });
-    const opsUnyt = new UnytClient(await connectApp(admin, conductor.appPort, 'unyt-holohomes-ops'));
+    const ops = await agentFor(conductor, 'homesdemo-homesdemo-ops');
+    await installApp(admin, { appId: 'unyt-homesdemo-ops', happPath: UNYT_HAPP, agentKey: ops.key, roleProperties: unytProps, networkSeed });
+    const opsUnyt = new UnytClient(await connectApp(admin, conductor.appPort, 'unyt-homesdemo-ops'));
     await retry('executor joins Unyt', () => opsUnyt.init(), 120, 500);
     await retry('executor sees the global definition', () => opsUnyt.getCurrentGlobalDefinition(), 120, 500);
     await retry('executor credit check', () => opsUnyt.initiateCreditCheck(), 120, 500);
-    const hhInfo = await installApp(admin, { appId: 'holohomes-holohomes-ops', happPath: release.happ, agentKey: ops.key, networkSeed, seedRoles: [HH_ROLE] });
-    const opsHh = new HomesDemoClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
+    const hhInfo = await installApp(admin, { appId: 'homesdemo-homesdemo-ops', happPath: release.happ, agentKey: ops.key, networkSeed, seedRoles: [HH_ROLE] });
+    const opsHh = new HomesDemoClient(await connectApp(admin, conductor.appPort, 'homesdemo-homesdemo-ops'));
     const codeTemplate = b64(await retry('publish escrow template', () => opsUnyt.createCodeTemplate(homesdemoTemplate(ESCROW_TEMPLATE_V2_TITLE).codeTemplate), 60, 1000));
     const unytDnaHash = b64(cellIdForRole(unytInfo, UNYT_ROLE)[0]);
     const escrowServices: Record<string, B64> = {};
@@ -303,8 +303,8 @@ async function operator() {
       warning: 'Test network. HHT credits have no monetary value. The executor is a trusted test service.',
       bootstrapUrl: publicUrl,
       networkSeed,
-      holohomesDnaHash: b64(cellIdForRole(hhInfo, HH_ROLE)[0]),
-      holohomes: {
+      homesdemoDnaHash: b64(cellIdForRole(hhInfo, HH_ROLE)[0]),
+      homesdemo: {
         happSha256: release.sha256,
         dnaIdentity: release.manifest?.dna.hash ?? null,
         version: release.manifest?.application.version ?? null,
@@ -325,8 +325,8 @@ async function operator() {
   const mediaDist = arg('--media-dist');
   if (mediaDist) {
     const media = readMediaArtefacts(fromCaller(mediaDist));
-    if (network.holohomes?.dnaIdentity && media.rentalsDnaIdentity !== network.holohomes.dnaIdentity) {
-      throw new Error(`the combined hApp's rentals DNA ${media.rentalsDnaIdentity} is not this network's HomesDemo DNA ${network.holohomes.dnaIdentity}; media not enabled`);
+    if (network.homesdemo?.dnaIdentity && media.rentalsDnaIdentity !== network.homesdemo.dnaIdentity) {
+      throw new Error(`the combined hApp's rentals DNA ${media.rentalsDnaIdentity} is not this network's HomesDemo DNA ${network.homesdemo.dnaIdentity}; media not enabled`);
     }
     if (network.media && (network.media.happSha256 !== media.combinedSha256 || network.media.dnaIdentity !== media.dnaIdentity)) {
       throw new Error(`this network already advertises media hApp ${network.media.happSha256} (DNA ${network.media.dnaIdentity}); ${mediaDist} holds ${media.combinedSha256} (DNA ${media.dnaIdentity}). The data is left untouched.`);
@@ -360,21 +360,21 @@ async function operator() {
   }
 
   // Connect (and authorise signing) for this process, then write the operator's connection file.
-  const opsKey = (await agentFor(conductor, 'holohomes-holohomes-ops')).key;
-  const opsHh = new HomesDemoClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
-  const opsUnyt = new UnytClient(await connectApp(admin, conductor.appPort, 'unyt-holohomes-ops'));
+  const opsKey = (await agentFor(conductor, 'homesdemo-homesdemo-ops')).key;
+  const opsHh = new HomesDemoClient(await connectApp(admin, conductor.appPort, 'homesdemo-homesdemo-ops'));
+  const opsUnyt = new UnytClient(await connectApp(admin, conductor.appPort, 'unyt-homesdemo-ops'));
   await connectApp(admin, conductor.appPort, 'unyt-admin');
   const connFile = path.join(dataDir, 'devnet.json');
   writePrivate(
     connFile,
     await connectionFile(conductor, network, [
       { name: 'unyt-admin', key: prog.key, apps: ['unyt-admin'] },
-      { name: 'holohomes-ops', key: opsKey, apps: ['holohomes-holohomes-ops', 'unyt-holohomes-ops'] },
+      { name: 'homesdemo-ops', key: opsKey, apps: ['homesdemo-homesdemo-ops', 'unyt-homesdemo-ops'] },
     ]),
   );
   log(`network ready. Give participants ${descriptorFile} (no secrets).`);
-  log(`  network seed ${network.networkSeed}; HomesDemo DNA ${network.holohomes!.dnaIdentity ?? '(unverified)'} (on this network ${network.holohomesDnaHash}); Unyt DNA ${network.unyt.dnaHash}`);
-  log(`  HomesDemo hApp sha256 ${network.holohomes!.happSha256}${network.holohomes!.version ? `, version ${network.holohomes!.version}` : ''}`);
+  log(`  network seed ${network.networkSeed}; HomesDemo DNA ${network.homesdemo!.dnaIdentity ?? '(unverified)'} (on this network ${network.homesdemoDnaHash}); Unyt DNA ${network.unyt.dnaHash}`);
+  log(`  HomesDemo hApp sha256 ${network.homesdemo!.happSha256}${network.homesdemo!.version ? `, version ${network.homesdemo!.version}` : ''}`);
   log(`  executor connection file: ${connFile}`);
   if (flag('--no-executor')) {
     log(`no executor running: run it with  npm run executor -w unyt -- --devnet ${connFile}`);
@@ -383,7 +383,7 @@ async function operator() {
   const services = await opsHh.getEscrowServices();
   const view = services.find(s => s.service.code_template === network.unyt.codeTemplate && b64(s.executor) === network.executor);
   if (!view) throw new Error('the escrow services are not visible on the operator; is the data directory from another network?');
-  log('test executor running (holohomes-ops). Ctrl-C to stop.');
+  log('test executor running (homesdemo-ops). Ctrl-C to stop.');
   await executorLoop({ hh: opsHh, unyt: opsUnyt, service: view.service, log }, { signal: abort.signal });
 }
 
@@ -391,19 +391,19 @@ async function join() {
   const descriptorPath = arg('--network');
   const name = arg('--name');
   if (!descriptorPath || !name) throw new Error('usage: network-node.ts join --network <network.json> --name <host|guest|...>');
-  if (!/^[a-z0-9-]+$/.test(name) || name === 'holohomes-ops' || name === 'admin') throw new Error('choose a participant name of lowercase letters, digits and dashes');
+  if (!/^[a-z0-9-]+$/.test(name) || name === 'homesdemo-ops' || name === 'admin') throw new Error('choose a participant name of lowercase letters, digits and dashes');
   const network: NetworkDescriptor = JSON.parse(readFileSync(fromCaller(descriptorPath), 'utf8'));
   const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', `node-${name}`));
   const connFile = fromCaller(arg('--connection-file') ?? path.join(UNYT_DIR, '.devnet', 'devnet.json'));
   // Refuse, before starting or installing anything, a network description without hApp identity or a different hApp.
-  if (!network.holohomes || (network.schema ?? 1) < DESCRIPTOR_SCHEMA) {
-    throw new Error(`${descriptorPath} describes a network created before canonical builds (HomesDemo DNA ${network.holohomesDnaHash}). Ask the operator for the current network.json.`);
+  if (!network.homesdemo || (network.schema ?? 1) < DESCRIPTOR_SCHEMA) {
+    throw new Error(`${descriptorPath} describes a network created before canonical builds (HomesDemo DNA ${network.homesdemoDnaHash}). Ask the operator for the current network.json.`);
   }
   const release = homesdemoRelease();
   // Which network a participant data directory belongs to, written on its first join and checked before
   // its conductor starts, so a directory of another network or build is refused without being opened.
-  const markerFile = path.join(dataDir, 'holohomes-node.json');
-  const marker = { schema: 1, name, networkSeed: network.networkSeed, bootstrapUrl: network.bootstrapUrl, happSha256: network.holohomes.happSha256, dnaIdentity: network.holohomes.dnaIdentity };
+  const markerFile = path.join(dataDir, 'homesdemo-node.json');
+  const marker = { schema: 1, name, networkSeed: network.networkSeed, bootstrapUrl: network.bootstrapUrl, happSha256: network.homesdemo.happSha256, dnaIdentity: network.homesdemo.dnaIdentity };
   if (existsSync(markerFile)) {
     const m = JSON.parse(readFileSync(markerFile, 'utf8')) as typeof marker;
     if (m.networkSeed !== marker.networkSeed || m.happSha256 !== marker.happSha256 || m.name !== name) {
@@ -414,15 +414,15 @@ async function join() {
     }
   } else if (existsSync(path.join(dataDir, 'conductor'))) {
     throw new Error(
-      `${dataDir} holds a conductor from before canonical builds (no holohomes-node.json), so its network cannot be checked without opening it. ` +
+      `${dataDir} holds a conductor from before canonical builds (no homesdemo-node.json), so its network cannot be checked without opening it. ` +
         'It is left untouched: use a new --data directory (docs/DNA_VERSIONING.md).',
     );
   }
-  if (release.sha256 !== network.holohomes.happSha256) {
+  if (release.sha256 !== network.homesdemo.happSha256) {
     const mine = release.manifest ? `version ${release.manifest.application.version}, DNA ${release.manifest.dna.hash}` : 'no build manifest';
-    const theirs = `version ${network.holohomes.version ?? 'unknown'}, DNA ${network.holohomes.dnaIdentity ?? 'unknown'}`;
+    const theirs = `version ${network.homesdemo.version ?? 'unknown'}, DNA ${network.homesdemo.dnaIdentity ?? 'unknown'}`;
     throw new Error(
-      `this machine's HomesDemo hApp is not the network's: sha256 ${release.sha256} (${mine}); the network runs ${network.holohomes.happSha256} (${theirs}). ` +
+      `this machine's HomesDemo hApp is not the network's: sha256 ${release.sha256} (${mine}); the network runs ${network.homesdemo.happSha256} (${theirs}). ` +
         'Nothing was installed. Use the homesdemo.happ distributed for this network (check it with npm run verify:artefacts).',
     );
   }
@@ -431,26 +431,26 @@ async function join() {
   const abort = new AbortController();
   await stayUp(conductor, null, abort);
   const admin = conductor.admin;
-  const { key } = await agentFor(conductor, `holohomes-${name}`);
+  const { key } = await agentFor(conductor, `homesdemo-${name}`);
   const unytProps = { [UNYT_ROLE]: { progenitor_pubkey: network.unyt.progenitor } };
   const unytInfo = await installApp(admin, { appId: `unyt-${name}`, happPath: UNYT_HAPP, agentKey: key, roleProperties: unytProps, networkSeed: network.networkSeed });
-  const hhInfo = await installApp(admin, { appId: `holohomes-${name}`, happPath: release.happ, agentKey: key, networkSeed: network.networkSeed, seedRoles: [HH_ROLE] });
+  const hhInfo = await installApp(admin, { appId: `homesdemo-${name}`, happPath: release.happ, agentKey: key, networkSeed: network.networkSeed, seedRoles: [HH_ROLE] });
   const unytDna = b64(cellIdForRole(unytInfo, UNYT_ROLE)[0]);
   const hhDna = b64(cellIdForRole(hhInfo, HH_ROLE)[0]);
-  if (unytDna !== network.unyt.dnaHash || hhDna !== network.holohomesDnaHash) {
+  if (unytDna !== network.unyt.dnaHash || hhDna !== network.homesdemoDnaHash) {
     await conductor.stop();
     throw new Error(
-      `this node's installed apps do not match the network: HomesDemo ${hhDna} (network ${network.holohomesDnaHash}), Unyt ${unytDna} (network ${network.unyt.dnaHash}). ` +
+      `this node's installed apps do not match the network: HomesDemo ${hhDna} (network ${network.homesdemoDnaHash}), Unyt ${unytDna} (network ${network.unyt.dnaHash}). ` +
         `Either the network description is not the operator's, or ${dataDir} holds apps installed for another network or build (use a new --data directory), ` +
         'or the Unyt hApp differs (use unyt/vendor/unyt.happ from npm run fetch -w unyt).',
     );
   }
   // Every HomesDemo and Unyt app in this conductor must be on this network, not only the two just named.
   const foreign = (await admin.listApps({})).filter(a => {
-    const role = a.installed_app_id.startsWith('holohomes-') ? HH_ROLE : a.installed_app_id.startsWith('unyt-') ? UNYT_ROLE : null;
+    const role = a.installed_app_id.startsWith('homesdemo-') ? HH_ROLE : a.installed_app_id.startsWith('unyt-') ? UNYT_ROLE : null;
     if (!role || !a.cell_info[role]) return false;
-    if (a.installed_app_id === `holohomes-${name}` || a.installed_app_id === `unyt-${name}`) return false;
-    return b64(cellIdForRole(a, role)[0]) !== (role === HH_ROLE ? network.holohomesDnaHash : network.unyt.dnaHash);
+    if (a.installed_app_id === `homesdemo-${name}` || a.installed_app_id === `unyt-${name}`) return false;
+    return b64(cellIdForRole(a, role)[0]) !== (role === HH_ROLE ? network.homesdemoDnaHash : network.unyt.dnaHash);
   });
   if (foreign.length) {
     await conductor.stop();
@@ -458,7 +458,7 @@ async function join() {
   }
   writeFileSync(markerFile, JSON.stringify(marker, null, 2));
   const unyt = new UnytClient(await connectApp(admin, conductor.appPort, `unyt-${name}`));
-  const hh = new HomesDemoClient(await connectApp(admin, conductor.appPort, `holohomes-${name}`));
+  const hh = new HomesDemoClient(await connectApp(admin, conductor.appPort, `homesdemo-${name}`));
   const t0 = Date.now();
   await retry('Unyt cell starts', () => unyt.init(), 120, 500);
   log('waiting for the network’s global definition (arrives from the operator over the network)…');
@@ -641,7 +641,7 @@ async function join() {
       log(`created ${samples.length} Alpha 1.4 sample v2 listings with booking policies and public promotion WELCOME15`);
     }
   }
-  writePrivate(connFile, await connectionFile(conductor, network, [{ name, key, apps: [`holohomes-${name}`, `unyt-${name}`] }]));
+  writePrivate(connFile, await connectionFile(conductor, network, [{ name, key, apps: [`homesdemo-${name}`, `unyt-${name}`] }]));
   log(`connection file for this machine's UI: ${connFile}`);
   log(`UI: npm run dev -w ui, then http://localhost:5173/?devnet=${name}. Ctrl-C to stop this node.`);
   await new Promise(() => {});
@@ -661,7 +661,7 @@ async function mediaProvider() {
     throw new Error(`this machine's media provider hApp (sha256 ${media.providerSha256}, DNA ${media.dnaIdentity}) is not the network's (${network.media.providerHappSha256}, DNA ${network.media.dnaIdentity}). Nothing was installed.`);
   }
   const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', `media-${name}`));
-  const markerFile = path.join(dataDir, 'holohomes-media-provider.json');
+  const markerFile = path.join(dataDir, 'homesdemo-media-provider.json');
   const marker = { schema: 1, name, networkSeed: network.networkSeed, bootstrapUrl: network.bootstrapUrl, mediaDnaHash: network.media.dnaHash };
   if (existsSync(markerFile)) {
     const m = JSON.parse(readFileSync(markerFile, 'utf8')) as typeof marker;

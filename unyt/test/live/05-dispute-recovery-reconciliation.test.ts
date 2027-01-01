@@ -39,7 +39,7 @@ after(async () => {
 });
 
 const setOnline = async (p: Participant, online: boolean) => {
-  for (const app of [`unyt-${p.name}`, `holohomes-${p.name}`]) {
+  for (const app of [`unyt-${p.name}`, `homesdemo-${p.name}`]) {
     if (online) await stack.conductor.admin.enableApp({ installed_app_id: app });
     else await stack.conductor.admin.disableApp({ installed_app_id: app });
   }
@@ -60,7 +60,7 @@ test('dispute: the escrow holds the funds until the executor resolves it (host 1
   await sendEscrowSignal(ctx(stack.guest), disputed, 'checkout');
   await runExecutorPass({ ...ctx(stack.ops), service: stack.service });
   await runExecutorPass({ ...ctx(stack.ops), service: stack.service });
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'homesdemo-ops': 0 });
 
   assert.equal((await paymentView(stack.ops, request)).state.payment_status, 'Disputed');
 
@@ -71,7 +71,7 @@ test('dispute: the escrow holds the funds until the executor resolves it (host 1
   const resolved = await executeUntil(stack, request, 'dispute_resolved', new Map([[b64(request), '100']]));
   assert.equal(resolved.state.payment_status, 'Settled');
   await collectAll([stack.guest, stack.host, stack.ops]);
-  assert.deepEqual(await delta(stack, start), { host: 100, guest: -105, 'holohomes-ops': 5 });
+  assert.deepEqual(await delta(stack, start), { host: 100, guest: -105, 'homesdemo-ops': 5 });
 });
 
 test('executor unavailable: the payment waits, parked and unlocked, until the executor is back', async () => {
@@ -91,7 +91,7 @@ test('executor unavailable: the payment waits, parked and unlocked, until the ex
   }
   const locked = await executeUntil(stack, request, 'locked');
   assert.equal(locked.state.booking_status, 'Confirmed');
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'homesdemo-ops': 0 });
 });
 
 test('network interruption: the guest goes offline right after checking out; settlement completes and is collected on return', async () => {
@@ -115,7 +115,7 @@ test('network interruption: the guest goes offline right after checking out; set
   }
   await executeUntil(stack, request, 'settled');
   await collectAll([stack.guest, stack.host, stack.ops]);
-  assert.deepEqual(await delta(stack, start), { host: 150, guest: -155, 'holohomes-ops': 5 });
+  assert.deepEqual(await delta(stack, start), { host: 150, guest: -155, 'homesdemo-ops': 5 });
 });
 
 test('restart/recovery: a RAVE written before the executor crashed is found on Unyt and recorded once', async () => {
@@ -169,10 +169,10 @@ test('balance reconciliation: HomesDemo records, Unyt RAVEs and Unyt ledgers agr
   await collectAll([stack.guest, stack.host, stack.ops], 0);
   const d = await delta(stack, fileStart);
   assert.equal(toMicros(String(d.host)), toMicros(host), 'host ledger = everything the escrow paid the host');
-  assert.equal(toMicros(String(d['holohomes-ops'])), toMicros(fee), 'fee receiver ledger = everything paid as fees');
+  assert.equal(toMicros(String(d['homesdemo-ops'])), toMicros(fee), 'fee receiver ledger = everything paid as fees');
   // Mutual credit is zero-sum: what the guest is down is with the host, the fee receiver, or
   // still locked in an open escrow.
-  assert.equal(d.host + d.guest + d['holohomes-ops'] + Number(stillLocked), 0, `open locks ${stillLocked}`);
+  assert.equal(d.host + d.guest + d['homesdemo-ops'] + Number(stillLocked), 0, `open locks ${stillLocked}`);
   assert.ok(Number(stillLocked) > 0, 'some escrows in this file are still open');
   assert.ok(Number(guest) > 0, 'the guest received refunds/deposits from the escrow');
 });

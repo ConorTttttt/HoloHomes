@@ -349,7 +349,7 @@ export interface BootstrapServer {
   resume(): void;
 }
 
-const ORIGIN = 'holohomes-unyt-devnet';
+const ORIGIN = 'homesdemo-unyt-devnet';
 
 export async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {

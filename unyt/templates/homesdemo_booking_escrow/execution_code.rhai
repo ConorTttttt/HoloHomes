@@ -1,5 +1,5 @@
-/// Subject: holohomes_booking_escrow — HoloHomes_Booking_v1 / Settlement_v1 / Refund_v1 /
-/// Dispute_v1 as execution paths of ONE stateful escrow per HoloHomes booking, so the guest's
+/// Subject: homesdemo_booking_escrow — HomesDemo_Booking_v1 / Settlement_v1 / Refund_v1 /
+/// Dispute_v1 as execution paths of ONE stateful escrow per HomesDemo booking, so the guest's
 /// funds stay locked under a single agreement (a Unyt lock belongs to one agreement and one
 /// executor) from payment to settlement, refund or dispute resolution. One unit per booking:
 /// `terms.unit`, the index of the listing currency's HHT unit (HHT-GBP, HHT-EUR or HHT-USD).
@@ -8,7 +8,7 @@
 /// - Guest (`guest_spender`, `guest_signal`): parks exactly `terms.total`, and signed signals
 ///   `{ kind: "checkout" | "cancel" | "dispute", booking_ref, reason? }`.
 /// - Host (`host_signal`): signed signals `{ kind: "checkout" | "cancel" | "dispute", booking_ref, reason? }`.
-/// - Executor (AuthorizedExecutor, the HoloHomes test executor): runs the agreement. It chooses
+/// - Executor (AuthorizedExecutor, the HomesDemo test executor): runs the agreement. It chooses
 ///   nothing about amounts or receivers except `resolution_host_amount` on a disputed booking.
 ///
 /// Inputs:
@@ -18,7 +18,7 @@
 ///   `guest_instruction` key of a parked data payload, `{ kind, booking_ref, reason? }`.
 /// - consumed_inputs.host_instruction (ProvidedBy host_signal, aggregate, consumed): likewise.
 /// - inputs.terms (Fixed): the booking's financial terms, written into the agreement by the
-///   guest when it is created and checked against the host-signed HoloHomes terms.
+///   guest when it is created and checked against the host-signed HomesDemo terms.
 /// - inputs.previous_execution (Custom GetPreviousExecution): `{ id, output }`; `output.locked`
 ///   is the escrowed balance, `output.carryover` the escrow state.
 /// - inputs.resolution_host_amount (ExecutorProvided, optional): the arbitrator's award to the
@@ -30,11 +30,11 @@
 ///             everything (expired / cancelled before confirmation). Otherwise `total` is locked.
 /// - locked:   dispute signal → disputed (lock held). Host cancel → full refund. Guest cancel
 ///             → full refund up to `cancel_deadline`, after it the host gets
-///             `late_cancel_host_amount`, HoloHomes the service fee, the guest the rest.
+///             `late_cancel_host_amount`, HomesDemo the service fee, the guest the rest.
 ///             Guest checkout, or host checkout once `host_settle_after` has passed → settle:
-///             host gets accommodation, guest gets the deposit back, HoloHomes gets the fee.
+///             host gets accommodation, guest gets the deposit back, HomesDemo gets the fee.
 /// - disputed: only `resolution_host_amount` closes it: host gets that award (0 ≤ award ≤
-///             accommodation + deposit), HoloHomes the fee, the guest the remainder.
+///             accommodation + deposit), HomesDemo the fee, the guest the remainder.
 /// - closed:   nothing can be paid out again. A payment parked after closing is returned.
 /// Every run that is not a payout or a state change throws, so it records nothing.
 /// Times compare as the fixed-width "YYYY-MM-DDTHH:MM:SS" (UTC) prefix of RFC 3339.

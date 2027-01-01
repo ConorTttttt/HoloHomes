@@ -691,7 +691,7 @@ export function OnboardingModal({
                       rows={3}
                       value={rawInvite}
                       onChange={e => setRawInvite(e.target.value)}
-                      placeholder="Paste network.json contents or holohomes-invite:v1:... code here"
+                      placeholder="Paste network.json contents or homesdemo-invite:v1:... code here"
                       data-testid="invite-text-input"
                       className="w-full rounded-xl border border-[#E8E2D9] bg-white p-2.5 font-mono text-[11px] text-[#231D1A]"
                     />

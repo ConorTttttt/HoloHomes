@@ -1,9 +1,9 @@
-# holohomes_booking_escrow_v2
+# homesdemo_booking_escrow_v2
 
 One Smart Agreement per HomesDemo booking made under **booking agreements v2**
 ([docs/BOOKING_AGREEMENTS_V2.md](../../../docs/BOOKING_AGREEMENTS_V2.md)). It holds the guest's
 payment in a Unyt lock and pays out by the booking's fixed terms when the guest or host signals.
-The v1 template, [`holohomes_booking_escrow`](../holohomes_booking_escrow/), is unchanged and
+The v1 template, [`homesdemo_booking_escrow`](../homesdemo_booking_escrow/), is unchanged and
 still runs every agreement created with v1 terms; nothing here reinterprets one.
 
 Built for the HomesDemo Test network (HHT test credits, no real monetary value), one unit per

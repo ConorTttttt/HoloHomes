@@ -66,7 +66,7 @@ separate conductors.
 
 ## Cancellation and refund policy matrix
 
-The escrow script (`unyt/templates/holohomes_booking_escrow/execution_code.rhai`) decides every
+The escrow script (`unyt/templates/homesdemo_booking_escrow/execution_code.rhai`) decides every
 payout; the coordinator's estimate (`escrow_cancellation_estimate`) and the UI show the same numbers.
 Policies: Flexible (`flexible_v1`: free until 1 day before check-in, 50% late), Moderate
 (`moderate_v1`: 5 days, 50%), Strict (`strict_v1`: 7 days, 100%).

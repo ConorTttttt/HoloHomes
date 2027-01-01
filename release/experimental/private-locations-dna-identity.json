@@ -1,5 +1,5 @@
 {
-  "schema": "holohomes-dna-identity/1",
+  "schema": "homesdemo-dna-identity/1",
   "experimental": true,
   "comment": "EXPERIMENTAL DNA of branch feat/private-property-locations: public area only, private entries, sealed arrival information (docs/PROPERTY_PRIVACY.md). Not a release identity: it does not replace release/dna-identity.json (Alpha 1), is never packaged (scripts/package-alpha.sh refuses it) and no network is migrated to it. Recorded by hand from a canonical build; change it by hand only, for an intended integrity change on this branch.",
   "dna": "rentals",

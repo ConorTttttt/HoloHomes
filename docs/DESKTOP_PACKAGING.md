@@ -13,7 +13,7 @@ This document covers how HomesDemo Desktop is assembled into local Linux x86_64 
 - Building a local experimental test artefact requires passing `--experimental-local`, which stamps:
   - Package version: `0.1.0-alpha.3-experimental`
   - Debian version: `0.1.0~alpha.3+experimental`
-  - `resources/holohomes/app-meta.json`: `"experimental": true`
+  - `resources/homesdemo/app-meta.json`: `"experimental": true`
 - Every packaged hApp (`homesdemo.happ` and optional `homesdemo_media.happ`) is SHA-256 verified against `homesdemo-manifest.json`, `media-manifest.json`, and its trusted DNA identity file before staging.
 
 ---
@@ -43,9 +43,9 @@ bash desktop/scripts/package-linux.sh \
 ```
 
 Outputs under `desktop/dist-packages/`:
-- `holohomes-desktop_0.1.0~alpha.3+experimental_amd64.deb` (`126,551,144` bytes / ~121 MB, xz-compressed; SHA-256 `52a4bc8c126d1609df5fdf0f1effa957d6896a12bd8b4a2d8ac61fd54ce90fa5`) + `.sha256`
-- `holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz` (`171,026,774` bytes / ~164 MB, gzip-compressed; SHA-256 `757010c1ed8501f8c50d1f2cba44ca1ebc130a37ecaa732235ce56c965ebe18e`) + `.sha256`
-- `holohomes-desktop-0.1.0-alpha.3-experimental-linux-x64/` (unpacked runnable folder, `400 MB`: `holochain 0.7.1` = `106 MB`, `bundles/` = `5.5 MB`, `ui/dist/` = `8.9 MB`)
+- `homesdemo-desktop_0.1.0~alpha.3+experimental_amd64.deb` (`126,551,144` bytes / ~121 MB, xz-compressed; SHA-256 `52a4bc8c126d1609df5fdf0f1effa957d6896a12bd8b4a2d8ac61fd54ce90fa5`) + `.sha256`
+- `homesdemo-desktop-0.1.0-alpha.3-experimental-linux-x64.tar.gz` (`171,026,774` bytes / ~164 MB, gzip-compressed; SHA-256 `757010c1ed8501f8c50d1f2cba44ca1ebc130a37ecaa732235ce56c965ebe18e`) + `.sha256`
+- `homesdemo-desktop-0.1.0-alpha.3-experimental-linux-x64/` (unpacked runnable folder, `400 MB`: `holochain 0.7.1` = `106 MB`, `bundles/` = `5.5 MB`, `ui/dist/` = `8.9 MB`)
 
 ### Mandatory Hygiene Audit (Build Gate)
 Before creating any archive, `package-linux.sh` fails if it finds:
@@ -82,7 +82,7 @@ Before creating any archive, `package-linux.sh` fails if it finds:
 ## 6. Future Update Strategy
 
 Updates are explicitly separated by layer (no silent DNA migration, no unsigned auto-update execution):
-1. **Desktop shell + frontend** (`holohomes-desktop` `.deb`/`.dmg`/NSIS): upgrade in place while preserving XDG user data.
+1. **Desktop shell + frontend** (`homesdemo-desktop` `.deb`/`.dmg`/NSIS): upgrade in place while preserving XDG user data.
 2. **Coordinator-only hApp updates:** new `homesdemo.happ` SHA-256 with unchanged DNA identity; require explicit user confirmation and never delete source chains.
 3. **Integrity DNA changes (rentals or media):** treated as a new community network identity. No automatic migration of Alpha 1 / Alpha 1.2 participants.
 4. **Unyt compatibility updates:** bump pinned `tag` + `sha256` together in `desktop/src/main/dependency-manager.ts` and `unyt/devnet/fetch-unyt.sh` and re-run live settlement tests.

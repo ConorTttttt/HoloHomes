@@ -45,7 +45,7 @@ all outstanding work from authoritative records. For each booking that names it:
 
 1. **Discover.**
    - It reads the booking from HomesDemo (`get_escrow_work`).
-   - If the booking has no `PaymentAuthorised` event, it looks on Unyt for an agreement titled `HoloHomes booking <ref>`
+   - If the booking has no `PaymentAuthorised` event, it looks on Unyt for an agreement titled `HomesDemo booking <ref>`
      with a payment parked to this executor (`get_requests_to_execute_agreements`). This finds a guest whose client
      stopped between paying and recording.
 2. **Verify the agreement** against the host-signed terms: template, executor, roles and every input rule. If it does
@@ -238,7 +238,7 @@ sequenceDiagram
     participant H as HomesDemo
     G->>U: create agreement, park 205
     Note over G: client stops before PaymentAuthorised
-    E->>U: get_requests_to_execute_agreements → agreement "HoloHomes booking <ref>"
+    E->>U: get_requests_to_execute_agreements → agreement "HomesDemo booking <ref>"
     E->>U: verify, execute → locked
     E->>H: EscrowExecuted(locked)  (state FundsLocked, agreement unknown to HomesDemo)
     G->>U: (fresh client) findOrphanPayment → own agreement + spend
@@ -254,7 +254,7 @@ sequenceDiagram
 
 ## Versioning and compatibility
 
-- **No new template version.** No verified capability needs one (matrix 1–8). `holohomes_booking_escrow` is profile
+- **No new template version.** No verified capability needs one (matrix 1–8). `homesdemo_booking_escrow` is profile
   `v1`, `original_executor_only`, and every agreement, old and new, keeps its exact meaning. The profile can be found
   through `recoveryProfileFor`. TEST 12 checks that a new agreement has exactly the original executor rule and inputs.
 - **The DNA hash is unchanged.** Only the rentals **coordinator** changed. Integrity zomes, entry types and

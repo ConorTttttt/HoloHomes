@@ -82,7 +82,7 @@ export interface DiagnosticReportInput {
 }
 
 export interface PrivacyDiagnosticReport {
-  schema: 'holohomes-desktop-diagnostics/1';
+  schema: 'homesdemo-desktop-diagnostics/1';
   generatedAt: string;
   privacyNotice: string;
   redactedFields: string[];
@@ -164,7 +164,7 @@ export function buildPrivacyDiagnosticReport(input: DiagnosticReportInput): Priv
     : null;
 
   return {
-    schema: 'holohomes-desktop-diagnostics/1',
+    schema: 'homesdemo-desktop-diagnostics/1',
     generatedAt: new Date().toISOString(),
     privacyNotice:
       'Review this report before sharing. Private keys, passphrases, auth tokens, message bodies, exact locations, private arrival details, door codes, wallet balances, and personal filesystem paths have been excluded or redacted.',

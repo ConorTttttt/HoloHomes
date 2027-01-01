@@ -26,7 +26,7 @@ export type ShownQuote = {
 export type QuotedParts = Pick<ShownQuote, 'currency' | 'accommodation' | 'deposit' | 'service_fee' | 'total'>;
 
 const MAX_REMEMBERED = 50;
-export const quoteMemoryKey = (agent: string) => `holohomes.shown-quotes.v1:${agent}`;
+export const quoteMemoryKey = (agent: string) => `homesdemo.shown-quotes.v1:${agent}`;
 
 function load(agent: string, storage: QuoteStorage | null): Record<string, ShownQuote> {
   try {

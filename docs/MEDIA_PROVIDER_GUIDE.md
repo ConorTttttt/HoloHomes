@@ -25,14 +25,14 @@ check them with `node scripts/media-release.mjs verify --dist dist`).
 HOLOCHAIN_BIN=~/unyt-tools/holochain-0.7.1/bin/holochain \
 node unyt/devnet/network-node.ts media-provider \
   --network network.json --media-dist dist \
-  --data /srv/holohomes/media-provider --name community-1
+  --data /srv/homesdemo/media-provider --name community-1
 ```
 
 It refuses to install anything unless:
 
 * `network.json` has a `media` block (the operator started the network with `--media-dist`);
 * the local provider hApp's sha256 and media DNA identity are the network's;
-* the data directory is new, or belongs to a provider of this same network (`holohomes-media-provider.json`).
+* the data directory is new, or belongs to a provider of this same network (`homesdemo-media-provider.json`).
 
 After installing, it checks that its media cell's DNA hash (identity + network seed) equals the
 network's `media.dnaHash`.
@@ -42,7 +42,7 @@ storage). Run it under a service manager, for example:
 
 ```ini
 [Service]
-ExecStart=/usr/bin/node /opt/holohomes/unyt/devnet/network-node.ts media-provider --network /etc/holohomes/network.json --media-dist /opt/holohomes/dist --data /srv/holohomes/media-provider
+ExecStart=/usr/bin/node /opt/homesdemo/unyt/devnet/network-node.ts media-provider --network /etc/homesdemo/network.json --media-dist /opt/homesdemo/dist --data /srv/homesdemo/media-provider
 Environment=HOLOCHAIN_BIN=/opt/holochain-0.7.1/bin/holochain
 Restart=on-failure
 MemoryMax=2G
@@ -97,7 +97,7 @@ Every 30 s (`HH_MEDIA_PROVIDER_STATUS_MS`) the provider logs, and writes
 
 `network-node.ts operator --media-dist dist` advertises shared media in `network.json`. To derive the
 seeded media DNA hash, the operator installs a media-only app (`media-provider-operator`) under a
-**new agent key**: never the executor's (`holohomes-ops`) or the progenitor's. That app is
+**new agent key**: never the executor's (`homesdemo-ops`) or the progenitor's. That app is
 **disabled** unless the operator also passes `--media-provider`, in which case the operator's machine
 also serves photographs. Media hosting therefore stays separate from escrow execution even on one
 machine. Running a separate provider machine (above) keeps them fully separate.

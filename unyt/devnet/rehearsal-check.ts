@@ -15,7 +15,7 @@ async function open(file: string, name: string) {
   const admin = await connectAdmin(c.adminPort);
   return {
     name,
-    hh: new HomesDemoClient(await connectApp(admin, c.appPort, `holohomes-${name}`)),
+    hh: new HomesDemoClient(await connectApp(admin, c.appPort, `homesdemo-${name}`)),
     unyt: new UnytClient(await connectApp(admin, c.appPort, `unyt-${name}`)),
   };
 }

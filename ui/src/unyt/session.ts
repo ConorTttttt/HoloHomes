@@ -23,7 +23,7 @@ export type DevnetCell = {
   keyPair: { publicKey: number[]; privateKey: number[] };
 };
 export type DevnetApp = { appId: string; token: number[]; cells: DevnetCell[] };
-export type DevnetAgent = { pubKey: string; holohomes?: DevnetApp; unyt?: DevnetApp };
+export type DevnetAgent = { pubKey: string; homesdemo?: DevnetApp; unyt?: DevnetApp };
 export type DevnetInfo = {
   appPort: number;
   network: {
@@ -155,7 +155,7 @@ export function authoriseRuntimeAppPayload(app: DevnetApp): void {
  */
 export function activateStandaloneSession(runtime: StandaloneRuntimeSession): void {
   resetEscrowSession();
-  authorise(runtime.holohomes);
+  authorise(runtime.homesdemo);
   authorise(runtime.unyt);
   // Authorise any optional Holochain-cell services independently so an optional service error
   // can never prevent HomesDemo or Unyt wallet session activation.
@@ -170,8 +170,8 @@ export function activateStandaloneSession(runtime: StandaloneRuntimeSession): vo
   if (typeof window !== 'undefined') {
     window.__HC_LAUNCHER_ENV__ = {
       APP_INTERFACE_PORT: runtime.appPort,
-      INSTALLED_APP_ID: runtime.holohomes.appId,
-      APP_INTERFACE_TOKEN: runtime.holohomes.token,
+      INSTALLED_APP_ID: runtime.homesdemo.appId,
+      APP_INTERFACE_TOKEN: runtime.homesdemo.token,
     };
   }
   // The media cell this community expects: a different one (another version or seed) is never used.
@@ -211,13 +211,13 @@ export async function bootstrapDevnet(): Promise<boolean> {
   if (!res.ok) throw new Error('No running devnet: start it with `npm run devnet -w unyt`.');
   const info = (await res.json()) as DevnetInfo;
   const agent = info.agents[name];
-  if (!agent?.holohomes) throw new Error(`Unknown devnet agent "${name}" (try guest, host or holohomes-ops)`);
-  authorise(agent.holohomes);
+  if (!agent?.homesdemo) throw new Error(`Unknown devnet agent "${name}" (try guest, host or homesdemo-ops)`);
+  authorise(agent.homesdemo);
   if (agent.unyt) authorise(agent.unyt);
   window.__HC_LAUNCHER_ENV__ = {
     APP_INTERFACE_PORT: info.appPort,
-    INSTALLED_APP_ID: agent.holohomes.appId,
-    APP_INTERFACE_TOKEN: agent.holohomes.token,
+    INSTALLED_APP_ID: agent.homesdemo.appId,
+    APP_INTERFACE_TOKEN: agent.homesdemo.token,
   };
   devnetAgent = { name, info };
   return true;
@@ -243,8 +243,8 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
     const dn = devnetAgent;
     if (dn) {
       const agent = dn.info.agents[dn.name];
-      if (!agent.holohomes || !agent.unyt) return null;
-      const hhClient = await connect(dn.info.appPort, agent.holohomes.token);
+      if (!agent.homesdemo || !agent.unyt) return null;
+      const hhClient = await connect(dn.info.appPort, agent.homesdemo.token);
       const unytClient = await connect(dn.info.appPort, agent.unyt.token);
       activeClients = [hhClient, unytClient];
       const hh = new HomesDemoClient(hhClient);
@@ -270,7 +270,7 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
 
     const st = standaloneRuntime;
     if (!st) return null;
-    const hhClient = await connect(st.appPort, st.holohomes.token);
+    const hhClient = await connect(st.appPort, st.homesdemo.token);
     const unytClient = await connect(st.appPort, st.unyt.token);
     activeClients = [hhClient, unytClient];
     const hh = new HomesDemoClient(hhClient);

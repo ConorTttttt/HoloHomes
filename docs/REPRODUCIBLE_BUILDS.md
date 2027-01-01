@@ -48,8 +48,8 @@ separately, through a second rust-overlay input, so the conductor binaries are u
 | Compiler version | 1.95.0 (Nix) and 1.99.0 (rustup) produced different wasm and DNA hashes | one pinned compiler in both environments; `build:canonical` refuses another (release and commit hash) |
 | Absolute dependency paths | 46 to 57 `/home/<user>/.cargo/registry/src/…` strings per zome (panic and `#[track_caller]` locations) | `--remap-path-prefix=$CARGO_HOME=/cargo` (covers registry sources and git checkouts) |
 | Standard-library source paths | 10 to 15 `/home/<user>/.rustup/toolchains/stable-…/lib/rustlib/src/rust/…` per zome: with the `rust-src` component installed, rustc points std locations at the local copy | `--remap-path-prefix=<sysroot>/lib/rustlib/src/rust=/rustc/<commit>`, the mapping the official std already uses, so builds with and without rust-src agree; the sysroot as a whole maps to `/rust-sysroot` |
-| Checkout path | not embedded at present (cargo passes workspace members to rustc as relative paths) | mapped to `/holohomes` anyway, for path dependencies and future build scripts |
-| Cargo target directory | not embedded at present (no generated source is included in the wasm) | mapped to `/holohomes-target`, so `OUT_DIR` code cannot leak it |
+| Checkout path | not embedded at present (cargo passes workspace members to rustc as relative paths) | mapped to `/homesdemo` anyway, for path dependencies and future build scripts |
+| Cargo target directory | not embedded at present (no generated source is included in the wasm) | mapped to `/homesdemo-target`, so `OUT_DIR` code cannot leak it |
 | Nix store paths | none in the wasm (Nix's rustc is the official binary; its std paths are `/rustc/…`) | sysroot mapping covers it |
 | Environment variables | `RUSTFLAGS`, `CARGO_BUILD_RUSTFLAGS`, `CARGO_PROFILE_*`, target-specific rustflags or linker, `CARGO_INCREMENTAL` could change the output | cleared; flags are passed through `CARGO_ENCODED_RUSTFLAGS`, which takes precedence over every other source. Strict mode also clears `RUSTC`, `RUSTC_WRAPPER` and `RUSTC_WORKSPACE_WRAPPER` |
 | Cargo configuration files | any `.cargo/config.toml` from the checkout up to `/`, or in `CARGO_HOME`, could set profile, target, linker or rustc options | strict mode refuses such a file; plain `build.rustflags` is harmless (overridden) |
@@ -98,7 +98,7 @@ inside a memory-capped service (README).
 | `build-info.json` | **no** | build time and, in CI, the run id: variable release metadata, kept apart |
 | `SHA256SUMS` | yes | checksums of the files above except `build-info.json` |
 
-The build configuration id (`hh-canonical-1-b0b52d7c6854`) is a hash of everything about the build that
+The build configuration id (now `hh-canonical-2-89849355865a`; `hh-canonical-1-b0b52d7c6854` before the HomesDemo rename) is a hash of everything about the build that
 is not source or paths: the scheme version, compiler release and commit, target, flags, the remap
 targets and the release profile.
 
@@ -108,7 +108,7 @@ targets and the release profile.
   and the DNA's integrity manifest (name, network seed, properties). Peers with the same DNA hash share a network.
   Coordinator zomes are not part of it.
 - A **network's cell DNA hash** is the same DNA with that network's seed applied
-  (`network.json` → `holohomesDnaHash`). It differs per network by design.
+  (`network.json` → `homesdemoDnaHash`). It differs per network by design.
 - The **hApp sha256** covers everything in the package: coordinator wasm, manifests, compression.
   Two hApps can share a DNA hash while differing in coordinators: a coordinator-only update.
 
@@ -120,7 +120,7 @@ So a matching DNA hash alone does not show the hApp is the same file. The manife
 | Build | Environment | Checkout | Result |
 |---|---|---|---|
 | A | the development worktree, `nix develop` (rust-overlay 1.99.0), the developer's user, own target dir on a scratch disk | a worktree in the developer's home directory | reference for the comparison |
-| B | `git archive` export, `nix develop`, own target and temp dirs | `<scratch>/repro/bc/a/holohomes` | identical to A |
+| B | `git archive` export, `nix develop`, own target and temp dirs | `<scratch>/repro/bc/a/homesdemo` | identical to A |
 | C | `git archive` export, `nix develop`, own target and temp dirs, **fresh `CARGO_HOME`** (every dependency downloaded again) | `<scratch>/repro/bc/b/second checkout/hh-repro` (a path with a space) | identical to A |
 | D | Docker `rust:1.99.0-slim-trixie` (Debian, rustup in `/usr/local/rustup`), user **root**, `HOME=/root`, own `CARGO_HOME`, no Nix | `/build/elsewhere/src` | wasm identical to A; packed on the host: `.dna` and `.happ` identical |
 

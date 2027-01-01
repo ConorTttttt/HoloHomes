@@ -1,6 +1,6 @@
 manifest_version: '0'
-name: holo_airbnb_media
-description: HoloHomes rentals plus the optional shared public-media DNA (Alpha 1.2 prototype)
+name: homesdemo_media
+description: HomesDemo rentals plus the optional shared public-media DNA (Alpha 1.2 prototype)
 roles:
 - name: rentals
   provisioning:

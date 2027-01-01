@@ -187,20 +187,20 @@ async function assertReconciled(t: TestContext, bookings: BookingPaymentView[], 
   const byUnit = new Map<string, BookingPaymentView[]>();
   for (const b of bookings) byUnit.set(String(b.terms.unit_index), [...(byUnit.get(String(b.terms.unit_index)) ?? []), b]);
   for (const [unit, bs] of byUnit) {
-    const expected = { guest: '0', host: '0', 'holohomes-ops': '0' };
+    const expected = { guest: '0', host: '0', 'homesdemo-ops': '0' };
     for (const b of bs) {
       expected.guest = addAmounts(expected.guest, b.terms.deposit);
       expected.host = addAmounts(expected.host, b.terms.accommodation);
-      expected['holohomes-ops'] = addAmounts(expected['holohomes-ops'], b.terms.service_fee);
+      expected['homesdemo-ops'] = addAmounts(expected['homesdemo-ops'], b.terms.service_fee);
     }
     // The executor process collects the fee on its own; wait for that (an observed state, not a sleep).
     const { value: now } = await waitFor(t, net, `unit ${unit}: the fee receiver collects`, async () => {
       const cur = await balances(net, [], unit);
-      return toMicros(subAmounts(cur['holohomes-ops'], before[unit]['holohomes-ops'])) === toMicros(expected['holohomes-ops']) ? cur : null;
+      return toMicros(subAmounts(cur['homesdemo-ops'], before[unit]['homesdemo-ops'])) === toMicros(expected['homesdemo-ops']) ? cur : null;
     }, 180_000);
-    const actual = Object.fromEntries((['guest', 'host', 'holohomes-ops'] as const).map(k => [k, subAmounts(now[k], before[unit][k])]));
+    const actual = Object.fromEntries((['guest', 'host', 'homesdemo-ops'] as const).map(k => [k, subAmounts(now[k], before[unit][k])]));
     t.diagnostic(`reconcile unit ${unit}: expected ${JSON.stringify(expected)} actual ${JSON.stringify(actual)}`);
-    for (const k of ['guest', 'host', 'holohomes-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `unit ${unit} ${k}: ${actual[k]} vs ${expected[k]}`);
+    for (const k of ['guest', 'host', 'homesdemo-ops'] as const) assert.equal(toMicros(actual[k]), toMicros(expected[k]), `unit ${unit} ${k}: ${actual[k]} vs ${expected[k]}`);
   }
   for (const b of bookings) {
     const rave = await settlementRave(b.request_hash);

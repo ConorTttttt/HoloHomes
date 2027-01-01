@@ -27,7 +27,7 @@ import { UnytClient } from '../lib/transactor.ts';
 import { identityFile } from '../../scripts/dna-identity.mjs';
 
 const REPO_ROOT = path.resolve(UNYT_DIR, '..');
-const ORIGIN = 'holohomes-diagnostics';
+const ORIGIN = 'homesdemo-diagnostics';
 const fromCaller = (p: string) => path.resolve(process.env.INIT_CWD ?? process.cwd(), p);
 const arg = (name: string) => {
   const i = process.argv.indexOf(name);
@@ -40,7 +40,7 @@ if (!name) {
   process.exit(2);
 }
 const isOperator = name === 'operator';
-const agentName = isOperator ? 'holohomes-ops' : name;
+const agentName = isOperator ? 'homesdemo-ops' : name;
 const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', isOperator ? 'node-operator' : `node-${name}`));
 const connFile = fromCaller(arg('--connection-file') ?? (isOperator ? path.join(dataDir, 'devnet.json') : path.join(UNYT_DIR, '.devnet', 'devnet.json')));
 
@@ -66,7 +66,7 @@ const readJson = (f: string) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf
 const errorText = (e: unknown) => scrub(e instanceof Error ? e.message : String(e));
 
 const report: Record<string, unknown> = {
-  schema: 'holohomes-diagnostics/1',
+  schema: 'homesdemo-diagnostics/1',
   generatedAt: new Date().toISOString(),
   participant: name,
   notice: 'HomesDemo Test diagnostics. Contains no keys, credentials, messages or addresses; agent keys and hashes are shortened.',
@@ -76,7 +76,7 @@ const report: Record<string, unknown> = {
 const pkg = readJson(path.join(REPO_ROOT, 'package.json'));
 const status = tryRun('git', ['-C', REPO_ROOT, 'status', '--porcelain', '--untracked-files=no']);
 report.versions = {
-  holohomes: pkg?.version ?? null,
+  homesdemo: pkg?.version ?? null,
   checkoutCommit: tryRun('git', ['-C', REPO_ROOT, 'rev-parse', '--short=12', 'HEAD']),
   checkoutModified: status === null ? null : status.length > 0,
   holochain: tryRun(resolveHolochainBin(), ['--version'])?.replace(/^holochain /, '') ?? null,
@@ -87,17 +87,17 @@ report.versions = {
 };
 
 // ── Network membership (public facts the node recorded when it joined) ──────────────────────
-const marker = readJson(path.join(dataDir, isOperator ? 'network.json' : 'holohomes-node.json'));
+const marker = readJson(path.join(dataDir, isOperator ? 'network.json' : 'homesdemo-node.json'));
 const identity = readJson(identityFile());
 report.network = marker
   ? {
       dataDirectory: 'present',
       // The seed names the network (network.json is shared with every participant); it is not a secret.
       networkSeed: marker.networkSeed ?? null,
-      happSha256: short(marker.happSha256 ?? marker.holohomes?.happSha256),
-      dnaIdentity: marker.dnaIdentity ?? marker.holohomes?.dnaIdentity ?? null,
+      happSha256: short(marker.happSha256 ?? marker.homesdemo?.happSha256),
+      dnaIdentity: marker.dnaIdentity ?? marker.homesdemo?.dnaIdentity ?? null,
       canonicalDnaIdentity: identity?.dnaHash ?? null,
-      dnaIsCanonical: (marker.dnaIdentity ?? marker.holohomes?.dnaIdentity) === identity?.dnaHash,
+      dnaIsCanonical: (marker.dnaIdentity ?? marker.homesdemo?.dnaIdentity) === identity?.dnaHash,
     }
   : { dataDirectory: existsSync(dataDir) ? 'present, not joined to a network' : 'not found', looked_in: scrub(dataDir) };
 
@@ -142,7 +142,7 @@ interface ConnApp {
   token: number[];
   cells: { role: string; cellId: [string, string]; capSecret: number[]; signingKey: number[]; keyPair: { publicKey: number[]; privateKey: number[] } }[];
 }
-const conn = readJson(connFile) as { adminPort: number; appPort: number; agents: Record<string, { pubKey: string; holohomes?: ConnApp; unyt?: ConnApp }> } | null;
+const conn = readJson(connFile) as { adminPort: number; appPort: number; agents: Record<string, { pubKey: string; homesdemo?: ConnApp; unyt?: ConnApp }> } | null;
 
 async function live() {
   if (!conn) return { conductor: `no connection file (${scrub(connFile)}): is this node started with net:join or net:operator?` };
@@ -209,9 +209,9 @@ async function live() {
     return AppWebsocket.connect({ url: new URL(`ws://127.0.0.1:${conn.appPort}`), token: app.token, wsClientOptions: { origin: ORIGIN }, defaultTimeout: 30_000 });
   };
 
-  if (agent.holohomes) {
+  if (agent.homesdemo) {
     try {
-      const ws = await open(agent.holohomes);
+      const ws = await open(agent.homesdemo);
       const call = <T>(fn: string, payload: unknown = null) => ws.callZome({ role_name: 'rentals', zome_name: 'rentals', fn_name: fn, payload }) as Promise<T>;
       const trips = (await call<BookingViewWithLifecycle[]>('get_my_bookings')) ?? [];
       const listings = (await call<{ listing_hash: Uint8Array }[]>('get_my_listings')) ?? [];
@@ -231,17 +231,17 @@ async function live() {
         nights: b.payment ? Math.round((b.payment.check_out - b.payment.check_in) / 86_400_000_000) : null,
         currencyUnit: b.payment?.terms.unit_index ?? null,
       });
-      out.holohomes = { connected: true, listings: listings.length, bookings: [...trips.map(describe('guest')), ...hosted.map(describe('host'))] };
+      out.homesdemo = { connected: true, listings: listings.length, bookings: [...trips.map(describe('guest')), ...hosted.map(describe('host'))] };
       if (isOperator) {
         // The executor's view: bookings that name it, and what each is waiting for.
         const work = (await call<{ request_hash: Uint8Array; state: { booking_status: string; payment_status: string } }[]>('get_escrow_work').catch(() => null)) ?? null;
-        (out.holohomes as Record<string, unknown>).executorWork = work
+        (out.homesdemo as Record<string, unknown>).executorWork = work
           ? work.map(w => ({ booking: short(encodeHashToBase64(w.request_hash)), status: w.state.booking_status, payment: w.state.payment_status }))
           : 'unavailable';
       }
       await closeApp(ws);
     } catch (e) {
-      out.holohomes = { connected: false, error: errorText(e) };
+      out.homesdemo = { connected: false, error: errorText(e) };
     }
   }
 
@@ -274,13 +274,13 @@ const l = report.live as Record<string, unknown>;
 const v = report.versions as Record<string, unknown>;
 const n = report.network as Record<string, unknown>;
 console.log(`HomesDemo diagnostics (${name})`);
-console.log(`  HomesDemo ${v.holohomes} (checkout ${v.checkoutCommit}${v.checkoutModified ? ', modified' : ''}), Holochain ${v.holochain}, Unyt ${v.unyt}, Node ${v.node}`);
+console.log(`  HomesDemo ${v.homesdemo} (checkout ${v.checkoutCommit}${v.checkoutModified ? ', modified' : ''}), Holochain ${v.holochain}, Unyt ${v.unyt}, Node ${v.node}`);
 console.log(`  network: ${n.dataDirectory === 'present' ? `${n.networkSeed}, DNA ${n.dnaIsCanonical ? 'canonical' : 'NOT canonical'}` : n.dataDirectory}`);
 console.log(`  conductor: ${l.conductor}`);
 if (l.synchronisation) {
   for (const [dna, s] of Object.entries(l.synchronisation as Record<string, { knownPeers: number; pendingFetches: number | null }>)) console.log(`  cell ${dna}: ${s.knownPeers} known peers, ${s.pendingFetches ?? '?'} pending fetches`);
 }
-const hh = l.holohomes as { connected: boolean; listings?: number; bookings?: { as: string; booking: string; status: string; payment: string }[]; error?: string } | undefined;
+const hh = l.homesdemo as { connected: boolean; listings?: number; bookings?: { as: string; booking: string; status: string; payment: string }[]; error?: string } | undefined;
 if (hh) console.log(`  HomesDemo: ${hh.connected ? `${hh.listings} listing(s), ${hh.bookings!.length} booking(s)` : `not connected: ${hh.error}`}`);
 for (const b of hh?.bookings ?? []) console.log(`    ${b.as.padEnd(5)} ${b.booking} ${b.status}${b.payment ? ` / ${b.payment}` : ''}`);
 const w = l.wallet as { connected: boolean; balances?: unknown; uncollectedPayouts?: number | null; error?: string } | undefined;
@@ -290,7 +290,7 @@ if (log.errorsAndWarningsInTail !== undefined) {
   console.log(`  conductor log: ${log.errorsAndWarningsInTail} recent error/warning line(s), ${log.errors} kind(s) of error`);
   for (const g of log.groups!.slice(0, 5)) console.log(`    ${g.level} ${g.module} ×${g.count}${g.note ? ` (${g.note})` : ''}`);
 }
-const work = (l.holohomes as { executorWork?: unknown[] | string } | undefined)?.executorWork;
+const work = (l.homesdemo as { executorWork?: unknown[] | string } | undefined)?.executorWork;
 if (work !== undefined) console.log(`  executor: ${Array.isArray(work) ? `${work.length} escrow booking(s) name this executor` : work}`);
 console.log(`\nWrote ${path.relative(process.env.INIT_CWD ?? process.cwd(), outFile) || outFile}. Read it, then send it to the test supervisor.`);
 process.exit(0);

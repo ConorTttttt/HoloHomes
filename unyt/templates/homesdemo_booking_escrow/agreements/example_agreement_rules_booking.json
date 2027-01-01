@@ -1,5 +1,5 @@
 {
-  "title": "HoloHomes booking HH-0001 escrow (example; HoloHomes creates one per booking)",
+  "title": "HomesDemo booking HH-0001 escrow (example; HomesDemo creates one per booking)",
   "input_rules": [
     { "name": "guest_spender_allocations", "instruction": { "ProvidedBy": "guest_spender" } },
     { "name": "guest_instruction", "instruction": { "ProvidedBy": "guest_signal" } },
@@ -50,6 +50,6 @@
       "qualification": { "Authorized": ["uhCAk_HOST_AGENT_KEY"] }
     }
   ],
-  "tags": [{ "Public": "holohomes" }],
+  "tags": [{ "Public": "homesdemo" }],
   "permissions": { "Default": null }
 }

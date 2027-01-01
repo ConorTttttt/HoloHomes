@@ -370,7 +370,7 @@ test('v2 recovery profile distinguishes same-identity restart from unsupported f
   const v = viewV2();
   const profile = recoveryProfileFor(v);
   assert.equal(profile, V2_ESCROW_PROFILE);
-  assert.equal(profile.template, 'holohomes_booking_escrow_v2');
+  assert.equal(profile.template, 'homesdemo_booking_escrow_v2');
   assert.equal(profile.template_version, 'v2');
   assert.equal(profile.secondary_executor, false);
   assert.match(profile.limitations.join(' '), /failover/i);

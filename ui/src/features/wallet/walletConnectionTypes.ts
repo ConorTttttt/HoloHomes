@@ -86,8 +86,8 @@ export interface NetworkInvitation {
   warning: string;
   bootstrapUrl: string;
   networkSeed: string;
-  holohomesDnaHash: string;
-  holohomes?: {
+  homesdemoDnaHash: string;
+  homesdemo?: {
     happSha256: string;
     dnaIdentity: string | null;
     version: string | null;
@@ -148,7 +148,7 @@ export interface StandaloneRuntimeSession {
     /** The media cell DNA hash the community expects (absent: no shared photographs). */
     media?: { dnaHash: string; dnaIdentity: string } | null;
   };
-  holohomes: RuntimeAppPayload;
+  homesdemo: RuntimeAppPayload;
   unyt: RuntimeAppPayload;
   services?: ServiceConnectionDescriptor[];
 }
@@ -167,7 +167,7 @@ export interface LauncherStatusSnapshot {
     name: string;
     bootstrapUrl: string;
     networkSeed: string;
-    holohomesDnaHash: string;
+    homesdemoDnaHash: string;
     unytDnaHash: string;
     canonicalVerified: boolean;
     creditLimit: string;

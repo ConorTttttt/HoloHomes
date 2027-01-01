@@ -1,8 +1,8 @@
-# holohomes_booking_escrow
+# homesdemo_booking_escrow
 
 One Smart Agreement per HomesDemo booking. It holds the guest's payment (accommodation, security deposit and
 service fee) in a Unyt lock. It then pays out according to the booking's fixed terms when the guest or host signals
-checkout, cancellation or a dispute. The "logical agreements" HoloHomes_Booking_v1, Settlement_v1, Refund_v1 and
+checkout, cancellation or a dispute. The "logical agreements" HomesDemo_Booking_v1, Settlement_v1, Refund_v1 and
 Dispute_v1 are execution paths of this one stateful agreement. One agreement means one lock, so there is never any
 need to move a lock between agreements.
 

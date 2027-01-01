@@ -38,7 +38,10 @@ pub fn request_booking(input: RequestBookingInput) -> ExternResult<Record> {
     create_request(input, None)
 }
 
-pub(crate) fn create_request(input: RequestBookingInput, v2: Option<RequestV2>) -> ExternResult<Record> {
+pub(crate) fn create_request(
+    input: RequestBookingInput,
+    v2: Option<RequestV2>,
+) -> ExternResult<Record> {
     let listing_record = latest_listing_record(input.listing_hash.clone(), false)?
         .ok_or_else(|| guest_error("Listing not found"))?;
     let listing: Listing = decode_entry(&listing_record)?;
@@ -196,10 +199,14 @@ pub(crate) fn respond(input: RespondToBookingInput, with_escrow: bool) -> Extern
     if input.decision == BookingDecision::Accepted {
         if let Some(rv2) = &request.v2 {
             if rv2.check_in_at <= sys_time()? {
-                return Err(crate::policy::coded("ARRIVAL_PASSED", "The check-in time has already passed."));
+                return Err(crate::policy::coded(
+                    "ARRIVAL_PASSED",
+                    "The check-in time has already passed.",
+                ));
             }
             if !with_escrow {
-                let pv = crate::policy::policy_revision(&rv2.policy_revision, &request.listing_hash)?;
+                let pv =
+                    crate::policy::policy_revision(&rv2.policy_revision, &request.listing_hash)?;
                 if pv.policy.payment == PaymentRequirement::Escrow {
                     return Err(guest_error(
                         "This request was made under a policy that requires escrow: accept it with accept_booking_v2",

@@ -43,7 +43,7 @@ pub const MAX_READ_MARKER_MESSAGES: usize = 200;
 /// Checked against the author's own timestamp; the coordinator applies shorter limits.
 pub const BOOKING_CONVERSATION_DAYS_AFTER_CHECKOUT: i64 = 365;
 const MICROS_PER_DAY: i64 = 86_400_000_000;
-const CONVERSATION_NAMESPACE: &str = "holohomes.private-conversation.v1";
+const CONVERSATION_NAMESPACE: &str = "homesdemo.private-conversation.v1";
 
 /// Which conversation a message belongs to. Public (validation needs it), so it names only
 /// records that are already public: a listing and its prospective guest, or a booking request.

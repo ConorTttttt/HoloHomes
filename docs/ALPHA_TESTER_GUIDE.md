@@ -33,26 +33,26 @@ For hosts and guests taking part in a supervised HomesDemo Alpha 1 test. The per
 ## 1. Set up (once)
 
 ```bash
-git clone https://github.com/ConorTttttt/HoloHomes.git holohomes
-cd holohomes
+git clone https://github.com/ConorTttttt/HoloHomes.git homesdemo
+cd homesdemo
 git checkout <release commit>             # from the package README.txt, or from the operator
 nix develop                               # takes a while the first time
 npm ci
 npm run fetch -w unyt                     # the Unyt release, checked against its published sha256
 
 # Put the package and network.json from the operator in this folder, then:
-sha256sum -c holohomes-0.1.0-alpha.1.tar.gz.sha256
-tar -xzf holohomes-0.1.0-alpha.1.tar.gz
-(cd holohomes-0.1.0-alpha.1 && sha256sum -c SHA256SUMS)
+sha256sum -c homesdemo-0.1.0-alpha.1.tar.gz.sha256
+tar -xzf homesdemo-0.1.0-alpha.1.tar.gz
+(cd homesdemo-0.1.0-alpha.1 && sha256sum -c SHA256SUMS)
 ```
 
-Compare the hApp sha256 in `holohomes-0.1.0-alpha.1/README.txt` with the one the operator sent you separately. They
+Compare the hApp sha256 in `homesdemo-0.1.0-alpha.1/README.txt` with the one the operator sent you separately. They
 must be identical.
 
-In every new terminal, go to the `holohomes` folder, run `nix develop`, and set:
+In every new terminal, go to the `homesdemo` folder, run `nix develop`, and set:
 
 ```bash
-A=holohomes-0.1.0-alpha.1/artefacts
+A=homesdemo-0.1.0-alpha.1/artefacts
 ROLE=host                                 # or: ROLE=guest
 ```
 
@@ -82,7 +82,7 @@ This starts your node and creates your identity and storage in `hh-alpha1-$ROLE/
 [join] UI: npm run dev -w ui, then http://localhost:5173/?devnet=guest. Ctrl-C to stop this node.
 ```
 
-Leave it running. In a **second terminal** (`nix develop`, in the `holohomes` folder):
+Leave it running. In a **second terminal** (`nix develop`, in the `homesdemo` folder):
 
 ```bash
 npm run dev -w ui

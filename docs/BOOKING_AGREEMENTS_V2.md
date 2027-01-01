@@ -171,7 +171,7 @@ from the listing):
 | `cancellation_policy` | `Flexible` / `Moderate` / `Strict` (the `ESCROW_POLICIES` table) |
 | `acceptance` | `Manual`, `Automatic` or `Conditional` (§8) |
 | `conditions` | notice period, min/max nights, max guests (used by `Conditional`) |
-| `escrow_service` | the escrow service acceptance uses. It must be a **version-2** service (`EscrowService.escrow_version = 2`, whose `code_template` is `holohomes_booking_escrow_v2`); validation pairs v2 terms with v2 services and v1 with v1 |
+| `escrow_service` | the escrow service acceptance uses. It must be a **version-2** service (`EscrowService.escrow_version = 2`, whose `code_template` is `homesdemo_booking_escrow_v2`); validation pairs v2 terms with v2 services and v1 with v1 |
 | `inspection_hours` | 24 (fixed in v2) |
 
 **Disclosure.** `quote_booking_v2` returns the policy with the price, so the guest sees escrow,

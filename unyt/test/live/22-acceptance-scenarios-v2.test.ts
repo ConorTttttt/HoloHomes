@@ -40,7 +40,7 @@ const hashOf = (r: unknown): ActionHash =>
   (r as { signed_action: { hashed: { hash: ActionHash } } }).signed_action.hashed.hash;
 
 const setOnline = async (p: Participant, online: boolean) => {
-  for (const app of [`unyt-${p.name}`, `holohomes-${p.name}`]) {
+  for (const app of [`unyt-${p.name}`, `homesdemo-${p.name}`]) {
     await retry(`${online ? 'enable' : 'disable'} ${app}`, () =>
       online
         ? stack.conductor.admin.enableApp({ installed_app_id: app })
@@ -229,7 +229,7 @@ test('Scenario B: cancellation quote matches actual ledger outcomes (full, late,
     const e = await balances(stack, [], '0');
     return (
       toMicros(e.host) - toMicros(start.host) === 120n * 1_000_000n &&
-      toMicros(e['holohomes-ops']) - toMicros(start['holohomes-ops']) === 5n * 1_000_000n &&
+      toMicros(e['homesdemo-ops']) - toMicros(start['homesdemo-ops']) === 5n * 1_000_000n &&
       toMicros(e.guest) - toMicros(start.guest) === -125n * 1_000_000n
     ) || null;
   }, 40, 1500);

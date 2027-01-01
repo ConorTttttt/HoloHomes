@@ -1,6 +1,6 @@
 /**
  * The HomesDemo test executor as its own process, attached to a running devnet as the
- * holohomes-ops agent, plus read-only recovery tooling for any devnet agent. Use it to show
+ * homesdemo-ops agent, plus read-only recovery tooling for any devnet agent. Use it to show
  * executor outages and recovery: stop it, make payments, start it again — its first pass
  * re-derives every outstanding operation from Unyt and HomesDemo and carries on.
  *
@@ -32,12 +32,12 @@ const arg = (name: string) => {
 };
 const devnetFile = arg('--devnet') ?? process.env.HOMESDEMO_DEVNET_FILE ?? path.join(process.env.HOMESDEMO_DEVNET_DIR ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet'), 'devnet.json');
 const devnet = JSON.parse(readFileSync(devnetFile, 'utf8'));
-const agent = arg('--agent') ?? 'holohomes-ops';
-const log = (m: string) => console.log(`[${agent === 'holohomes-ops' ? 'executor' : agent}] ${m}`);
+const agent = arg('--agent') ?? 'homesdemo-ops';
+const log = (m: string) => console.log(`[${agent === 'homesdemo-ops' ? 'executor' : agent}] ${m}`);
 
 async function connect(): Promise<ExecutorContext> {
   const admin = await connectAdmin(devnet.adminPort);
-  const hh = new HomesDemoClient(await connectApp(admin, devnet.appPort, `holohomes-${agent}`));
+  const hh = new HomesDemoClient(await connectApp(admin, devnet.appPort, `homesdemo-${agent}`));
   const unyt = new UnytClient(await connectApp(admin, devnet.appPort, `unyt-${agent}`));
   const services = await hh.getEscrowServices();
   const view = services.find(s => s.service.code_template === devnet.network.codeTemplate && b64(s.executor) === devnet.network.executor);
@@ -61,7 +61,7 @@ async function participantViews() {
 
 if (process.argv.includes('--status')) {
   // Read-only. The executor sees the bookings that name it; a participant sees their own trips.
-  const isExecutor = agent === 'holohomes-ops';
+  const isExecutor = agent === 'homesdemo-ops';
   const views = isExecutor
     ? (await ctx.hh.getEscrowWork()).map(view => ({ view, lifecycle: null }))
     : await participantViews();
@@ -87,7 +87,7 @@ if (process.argv.includes('--status')) {
   process.exit(0);
 }
 
-if (agent !== 'holohomes-ops') throw new Error('Only holohomes-ops runs the executor; use --status for a read-only view as another agent');
+if (agent !== 'homesdemo-ops') throw new Error('Only homesdemo-ops runs the executor; use --status for a read-only view as another agent');
 
 const resolve = process.argv.indexOf('--resolve');
 if (resolve > 0) {

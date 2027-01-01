@@ -16,7 +16,7 @@ How a test network is put together, on one machine or several, is in
 | Process | `holochain` conductor process; the executor loop is a separate `node` process | — |
 | Storage | data directory (`<root>/<node>/data`), restarted from disk in the restart tests | — |
 | Identity | in-process lair keystore and agent key; the same key is the participant's HomesDemo and Unyt identity | — |
-| Apps | `unyt-<name>` and `holohomes-<name>`, installed on its own conductor only | the packed hApps and their network seed |
+| Apps | `unyt-<name>` and `homesdemo-<name>`, installed on its own conductor only | the packed hApps and their network seed |
 | Network | its own peer store and DHT share | one private `kitsune2-bootstrap-srv` (bootstrap and relay) |
 
 The test process holds one websocket client per participant, as each participant's UI would, and

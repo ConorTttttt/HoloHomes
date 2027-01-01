@@ -84,7 +84,7 @@ export interface ApplicationReadinessSummary {
 }
 
 export interface ComponentDiagnosticEntry {
-  component: 'holohomes' | 'identity' | 'wallet' | 'media' | 'network' | 'optional_service';
+  component: 'homesdemo' | 'identity' | 'wallet' | 'media' | 'network' | 'optional_service';
   id: string;
   label: string;
   status: string;
@@ -94,7 +94,7 @@ export interface ComponentDiagnosticEntry {
 }
 
 export interface LauncherArchitectureSnapshot {
-  holohomes: HomesDemoAppConnectionStatus;
+  homesdemo: HomesDemoAppConnectionStatus;
   identity: ParticipantIdentityStatus;
   wallet: UnytWalletConnectionStatus;
   media: OptionalMediaServiceStatus;
@@ -167,10 +167,10 @@ export function buildLauncherArchitectureSnapshot(params: {
             ? 'Disconnected from local HomesDemo cell'
             : 'HomesDemo cell not provisioned yet';
 
-  const holohomes: HomesDemoAppConnectionStatus = {
+  const homesdemo: HomesDemoAppConnectionStatus = {
     state: homesdemoState,
-    appId: profile?.holohomesAppId ?? null,
-    dnaHash: network?.holohomesDnaHash ?? null,
+    appId: profile?.homesdemoAppId ?? null,
+    dnaHash: network?.homesdemoDnaHash ?? null,
     label: homesdemoLabel,
   };
 
@@ -241,7 +241,7 @@ export function buildLauncherArchitectureSnapshot(params: {
   };
 
   // 5. Network membership
-  const canonicalVerified = Boolean(network?.holohomes?.dnaIdentity === canonicalDnaHash);
+  const canonicalVerified = Boolean(network?.homesdemo?.dnaIdentity === canonicalDnaHash);
   const networkStatus: NetworkMembershipStatus['status'] =
     state === 'IncompatibleNetwork'
       ? 'incompatible'
@@ -320,8 +320,8 @@ export function buildLauncherArchitectureSnapshot(params: {
   // 7. Component diagnostics
   const diagnostics: ComponentDiagnosticEntry[] = [
     {
-      component: 'holohomes',
-      id: 'holohomes',
+      component: 'homesdemo',
+      id: 'homesdemo',
       label: 'HomesDemo application',
       status: homesdemoState,
       tone:
@@ -404,7 +404,7 @@ export function buildLauncherArchitectureSnapshot(params: {
   }
 
   return {
-    holohomes,
+    homesdemo,
     identity,
     wallet,
     media,

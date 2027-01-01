@@ -36,7 +36,7 @@ import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const STATE_FILE = 'holohomes-demo.json';
+const STATE_FILE = 'homesdemo-demo.json';
 const STATE_SCHEMA = 1;
 const UNYT_SHA256 = 'e8a283195718bbad94d746ab31cf9a67d452f593ebb67bd8697c36d9aaf72dcd';
 const GiB = 1024 ** 3;
@@ -217,15 +217,15 @@ function findDesktopApp() {
   const pk = path.join(REPO, 'desktop', 'dist-packages');
   if (existsSync(pk)) {
     for (const e of readdirSync(pk)) {
-      const w = path.join(pk, e, 'holohomes-desktop');
+      const w = path.join(pk, e, 'homesdemo-desktop');
       if (e.endsWith('-linux-x64') && existsSync(w)) candidates.push(w);
     }
   }
-  candidates.push('/opt/holohomes-desktop/holohomes-desktop');
+  candidates.push('/opt/homesdemo-desktop/homesdemo-desktop');
   for (const c of candidates) {
     if (!existsSync(c)) continue;
     const dir = path.dirname(realpathSync(c));
-    const res = path.join(dir, 'resources', 'holohomes');
+    const res = path.join(dir, 'resources', 'homesdemo');
     if (existsSync(path.join(res, 'app-meta.json'))) return { wrapper: c, dir, res };
   }
   return null;
@@ -364,7 +364,7 @@ async function startAll({ resuming }) {
       demoDir: DEMO_DIR,
       createdAt: new Date().toISOString(),
       operatorPort: await freePort(),
-      networkSeed: `holohomes-demo-${DEMO_ID}-${Date.now().toString(36)}`,
+      networkSeed: `homesdemo-demo-${DEMO_ID}-${Date.now().toString(36)}`,
       sampleListings: flag('--sample-listings'),
       desktops: !flag('--no-desktops'),
       warning: 'HomesDemo local demo. TEST NETWORK ONLY: HHT test credits have no monetary value.',
@@ -558,7 +558,7 @@ function status() {
   say(`  created:   ${state.createdAt}; last started ${state.lastStartedAt ?? 'never'}`);
   say(`  community: ${network?.name ?? 'not created yet'} at http://127.0.0.1:${state.operatorPort}${network ? `, seed ${network.networkSeed}` : ''}`);
   if (network) {
-    say(`  DNA:       rentals ${network.holohomes?.dnaIdentity ?? '?'} (experimental)${network.media ? `, media ${network.media.dnaIdentity}` : ''}`);
+    say(`  DNA:       rentals ${network.homesdemo?.dnaIdentity ?? '?'} (experimental)${network.media ? `, media ${network.media.dnaIdentity}` : ''}`);
     say(`  executor:  ${String(network.executor).slice(0, 16)}…  credit line ${network.creditLimit} HHT per currency`);
   }
   say('\n  Components:');
@@ -644,7 +644,7 @@ async function reset() {
 
 const HELP = `HomesDemo local full demo   (TEST NETWORK ONLY: HHT test credits have no monetary value)
 
-  npm run demo:full     [-- --sample-listings] [-- --no-desktops] [-- --app <holohomes-desktop>]
+  npm run demo:full     [-- --sample-listings] [-- --no-desktops] [-- --app <homesdemo-desktop>]
   npm run demo:status
   npm run demo:stop
   npm run demo:resume

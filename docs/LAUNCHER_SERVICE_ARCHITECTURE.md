@@ -14,7 +14,7 @@ The launcher runtime (`standalone/lib/component-readiness.ts`) and frontend runt
 
 | # | Responsibility | Backend (`standalone/`) | Frontend (`ui/src/features/runtime/`) | Required for Settlement? |
 | --- | --- | --- | --- | --- |
-| 1 | **HomesDemo application connection** | `holohomes` (`HomesDemoAppConnectionStatus`) | `deriveHomesDemoConnection()` | Yes |
+| 1 | **HomesDemo application connection** | `homesdemo` (`HomesDemoAppConnectionStatus`) | `deriveHomesDemoConnection()` | Yes |
 | 2 | **Participant identity** | `identity` (`ParticipantIdentityStatus`) | `deriveParticipantIdentity()` (keeps Flowsta separate from local keystore) | Yes (keystore key) |
 | 3 | **Unyt wallet connection** | `wallet` (`UnytWalletConnectionStatus`) | `deriveUnytWalletConnection()` | Yes |
 | 4 | **Optional media service connection** | `media` (`OptionalMediaServiceStatus`) | `deriveOptionalMediaConnection()` | **No** (`required: false`) |
@@ -130,7 +130,7 @@ Existing schema-2 `network.json` files without `services` remain 100% valid. Com
 }
 ```
 
-`holohomes-node.json` (`NodeMarker`) is untouched and remains compatible with `npm run net:join -w unyt`.
+`homesdemo-node.json` (`NodeMarker`) is untouched and remains compatible with `npm run net:join -w unyt`.
 
 ---
 
@@ -187,7 +187,7 @@ const dispose = walletConnection.serviceRegistry.registerConnector({
    - `readiness.settlementReady === true`
    - `readiness.optionalServicesReady === false`
    - `readiness.degradedOptionalServices` containing the affected `serviceId`s.
-2. **Core DNA protection.** `findForeignApps()` only rejects unexpected `holohomes-*` or `unyt-*` apps with mismatched core DNA hashes; optional service hApps (e.g., `holomedia-*` or `media-*`) are never flagged as foreign core apps.
+2. **Core DNA protection.** `findForeignApps()` only rejects unexpected `homesdemo-*` or `unyt-*` apps with mismatched core DNA hashes; optional service hApps (e.g., `holomedia-*` or `media-*`) are never flagged as foreign core apps.
 3. **Privilege & credential isolation.** `AdminWebsocket` stays strictly inside the launcher backend. Optional Holochain cell credentials are issued per-service inside `try/catch`, authorised in browser JS memory via `authoriseRuntimeAppPayload()`, and never written to `localStorage` or `participant-profile.json`.
 4. **Honest unconfigured state.** When no media service is configured, diagnostics display `Not configured (optional)` rather than faking a connection or treating it as an error.
 
@@ -213,7 +213,7 @@ Reviewed read-only from `feat/shared-media-distribution` (commit `bb71de8`):
 | Interface Item | Claude's Contract (`MEDIA_LAUNCHER_INTERFACE.md`) | Launcher Architecture Status (`feat/standalone-wallet-v2`) |
 | --- | --- | --- |
 | **hApp bundle & roles** | Optional `workdir-media/homesdemo_media.happ` adds `media` role alongside unchanged `rentals` (`uhC0kc-yCQS…`). Rentals-only hApp continues to work. | **Aligned.** Launcher does not require `media` and keeps `rentals` DNA identity separate. No media DNA hash is hardcoded. |
-| **Role detection** | Present iff `appInfo().cell_info` contains `media` role. | **Aligned.** `ConductorOptionalCellAdapter` auto-discovers any provisioned `media` role on `holohomes-*` apps as `holohomes-media-role` (`required: false`, `sameAgentKey: true`). |
+| **Role detection** | Present iff `appInfo().cell_info` contains `media` role. | **Aligned.** `ConductorOptionalCellAdapter` auto-discovers any provisioned `media` role on `homesdemo-*` apps as `homesdemo-media-role` (`required: false`, `sameAgentKey: true`). |
 | **Network membership** | Same `networkSeed` policy & same bootstrap/relay as `rentals`; no extra ports. | **Aligned.** `OptionalServiceRegistry` reuses the participant's existing conductor; no extra ports or daemons required. |
 | **Readiness flags** | Suggests `media.installed` (role present) and `media.ready` (cell provisioned + round-trip succeeds). | **Aligned.** `OptionalMediaServiceStatus` and `ConnectionDiagnosticsSnapshot` expose `mediaInstalled` / `mediaReady` (`installed`, `ready`). |
 | **Write-lane isolation** | Media `callZome` goes directly to `media` role and must **not** share booking/escrow write lanes. | **Aligned.** `sharedWriteLanes` in `ui/src/unyt/session.ts` applies strictly to `HomesDemoClient` (`rentals`) and `UnytClient` (`alliance`). |

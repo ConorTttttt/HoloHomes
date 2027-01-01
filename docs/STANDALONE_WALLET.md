@@ -2,7 +2,7 @@
 
 This document specifies the standalone participant wallet provisioning architecture ported onto `integration/alpha-1.1` (`feat/standalone-wallet-v2`), dynamic trusted DNA identity resolution, shared network reconnection defaults, separated service diagnostics, and remaining Holochain Launcher dependencies.
 
-> **Test credits only.** HHT-GBP, HHT-EUR, and HHT-USD are non-monetary mutual-credit test units on a private test network. Escrow settlement uses a trusted test executor (`holohomes-ops`).
+> **Test credits only.** HHT-GBP, HHT-EUR, and HHT-USD are non-monetary mutual-credit test units on a private test network. Escrow settlement uses a trusted test executor (`homesdemo-ops`).
 > **Not a consumer desktop installer.** Running `standalone/server.ts` from a checkout is a **developer-assisted standalone launch**, distinct from a packaged desktop application, production financial readiness, or a general public network.
 
 ---
@@ -19,12 +19,12 @@ Audit of the Alpha 1 codebase (`ui/src/unyt/session.ts`, `ui/src/features/wallet
 | Enforce canonical hApp sha256 & DNA identity before install | Launcher (`bridge-controller.ts`) + Client (`inviteParser.ts`) | Prevents joining pre-canonical or mismatched networks |
 | Read `rentals` / `agent_linking` zome data | React app (`AppWebsocket` via `HolochainAdapter`) | Standard participant app interface |
 | Call Unyt `init()`, `getCurrentGlobalDefinition()`, `initiateCreditCheck()`, `getLedger()`, `getMyCurrentAppliedCreditLimit()`, `getIncomingRaves()`, `getHistory()`, `createReceiptFromRave()` | React app or Launcher (`AppWebsocket` via `UnytClient`) | Standard Unyt `transactor` externs on participant's own cell |
-| Parse `network.json` / `holohomes-invite:v1:` QR URIs & validate schema | React app (`inviteParser.ts`) & Launcher (`invite.ts`) | Public descriptor contains no secrets |
+| Parse `network.json` / `homesdemo-invite:v1:` QR URIs & validate schema | React app (`inviteParser.ts`) & Launcher (`invite.ts`) | Public descriptor contains no secrets |
 
 ### Core Pairing & Identity Rules
 
-1. **Same `AgentPubKey` across both cells**: A participant's HomesDemo app (`holohomes-<handle>`, role `rentals`) and Unyt app (`unyt-<handle>`, role `alliance`) MUST be installed under the exact same `AgentPubKey` in the participant's Lair keystore.
-2. **Never copy executor or progenitor identities**: Provisioning explicitly rejects any key matching `network.executor` or `network.unyt.progenitor`, and blocks reserved handles (`holohomes-ops`, `admin`, `unyt-admin`, `operator`, `executor`, `system`, `ops`).
+1. **Same `AgentPubKey` across both cells**: A participant's HomesDemo app (`homesdemo-<handle>`, role `rentals`) and Unyt app (`unyt-<handle>`, role `alliance`) MUST be installed under the exact same `AgentPubKey` in the participant's Lair keystore.
+2. **Never copy executor or progenitor identities**: Provisioning explicitly rejects any key matching `network.executor` or `network.unyt.progenitor`, and blocks reserved handles (`homesdemo-ops`, `admin`, `unyt-admin`, `operator`, `executor`, `system`, `ops`).
 3. **Zero secrets in `localStorage`**: Private keys live in the conductor's Lair keystore. Ephemeral app auth tokens and cell signing credentials exist only in browser JS memory (`ui/src/unyt/session.ts`), fetched over a loopback-only, nonce-authenticated (`X-HH-Launcher-Nonce`), `Cache-Control: no-store` endpoint (`POST /__hh_launcher/session`).
 4. **Dynamic trusted DNA identity (no hardcoded Alpha 1 DNA)**: Both `standalone/lib/bridge-controller.ts` and `ui/vite.config.ts` (`__HH_EXPECTED_DNA_IDENTITY__`) resolve the expected DNA identity through `scripts/dna-identity.mjs` (`release/experimental/ACTIVE` -> `release/experimental/private-messaging-dna-identity.json` on Alpha 1.1: `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`, honestly labeled `EXPERIMENTAL`). When a build manifest (`--manifest` or adjacent `homesdemo-manifest.json`) exists, both `dna.hash` and `happ.sha256` are cross-verified before opening participant data.
 5. **Shared Alpha 1.1 write serialisation & network defaults**: `ui/src/unyt/session.ts` attaches `sharedWriteLanes` to both devnet and standalone `HomesDemoClient` and `UnytClient`. `standalone/lib/bridge-controller.ts` calls `startLocalConductor()` from `unyt/lib/conductor.ts`, automatically inheriting Alpha 1.1's `NETWORK_DEFAULTS` (15 s agent-info refresh, 20 s republish interval, 10 s bootstrap poll, 60 s Holochain request timeout) with zero duplicated configuration logic.
@@ -35,9 +35,9 @@ Audit of the Alpha 1 codebase (`ui/src/unyt/session.ts`, `ui/src/features/wallet
 | --- | --- |
 | **Developer-assisted standalone launch** | Supported (`node standalone/server.ts` + `dist/homesdemo.happ` + `ui/dist/`) |
 | **Packaged desktop application** | Not yet shipped — requires official Holochain Launcher / Electron / Tauri host implementing `window.__HH_LAUNCHER_BRIDGE__` |
-| **Independent wallet provisioning** | Supported per participant via isolated `--data` directory, keystore, and paired `holohomes-*` + `unyt-*` cells |
-| **Test-community membership** | Supported via schema-2 `network.json` or `holohomes-invite:v1:` QR URI validation |
-| **Production financial readiness** | Not ready — HHT test credits only, trusted `holohomes-ops` test executor, experimental DNA |
+| **Independent wallet provisioning** | Supported per participant via isolated `--data` directory, keystore, and paired `homesdemo-*` + `unyt-*` cells |
+| **Test-community membership** | Supported via schema-2 `network.json` or `homesdemo-invite:v1:` QR URI validation |
+| **Production financial readiness** | Not ready — HHT test credits only, trusted `homesdemo-ops` test executor, experimental DNA |
 
 ---
 
@@ -63,8 +63,8 @@ standalone/
 ├── tsconfig.json
 ├── server.ts                        # Loopback HTTP server serving ui/dist + /__hh_launcher/*
 ├── lib/
-│   ├── invite.ts                    # Schema-2 network.json & holohomes-invite:v1: URI validation
-│   ├── participant-store.ts         # holohomes-node.json (net:join compatible) & non-secret profile
+│   ├── invite.ts                    # Schema-2 network.json & homesdemo-invite:v1: URI validation
+│   ├── participant-store.ts         # homesdemo-node.json (net:join compatible) & non-secret profile
 │   └── bridge-controller.ts         # Conductor lifecycle, cell detection, pairing, credit check
 └── test/
     └── standalone.test.ts           # Unit tests for invite parsing, validation, store & security
@@ -87,7 +87,7 @@ ui/src/features/wallet/
 
 - `NoWallet`: No launcher bridge or Unyt cell is available in the current session.
 - `DetectingWallet`: Checking for an existing conductor/wallet or devnet session.
-- `WalletAvailable`: Existing compatible `holohomes-<handle>` + `unyt-<handle>` cells detected; ready to issue a runtime session without re-installing.
+- `WalletAvailable`: Existing compatible `homesdemo-<handle>` + `unyt-<handle>` cells detected; ready to issue a runtime session without re-installing.
 - `NetworkRequired`: Standalone launcher is running on a fresh data directory and awaits a community invitation (`network.json` or QR invite).
 - `Provisioning`: Launcher is starting the conductor, generating/reusing one `AgentPubKey`, installing both hApps, verifying DNA hashes, running `unyt.init()`, waiting for `GlobalDefinition`, and running `initiateCreditCheck()`.
 - `Connecting`: Activating ephemeral in-memory `AppWebsocket` session and verifying live Unyt ledger connectivity.
@@ -99,7 +99,7 @@ ui/src/features/wallet/
 
 ### Duplicate Prevention & Directory Binding
 
-- `StandaloneBridgeController` checks `<dataDir>/holohomes-node.json` (same schema as `npm run net:join -w unyt`) **before** starting the conductor: directories bound to another `networkSeed`, another `happSha256`, another handle, or pre-canonical builds are refused untouched.
+- `StandaloneBridgeController` checks `<dataDir>/homesdemo-node.json` (same schema as `npm run net:join -w unyt`) **before** starting the conductor: directories bound to another `networkSeed`, another `happSha256`, another handle, or pre-canonical builds are refused untouched.
 - `provision()` checks `admin.listApps({})` first and `WalletConnectionService.provisionAndConnect()` checks `bridge.getStatus()` before provisioning, so repeated calls reuse the existing paired cells and never duplicate installations.
 
 ---
@@ -107,7 +107,7 @@ ui/src/features/wallet/
 ## 5. Identity Persistence & Restart Behaviour
 
 - On restart of `standalone/server.ts` against the same `--data` directory:
-  1. `StandaloneBridgeController.initialize()` detects `holohomes-node.json`, `network.json`, and `conductor/`, verifies canonical DNA & hApp checksums, starts the persisted conductor, and verifies both cells share the same `AgentPubKey`.
+  1. `StandaloneBridgeController.initialize()` detects `homesdemo-node.json`, `network.json`, and `conductor/`, verifies canonical DNA & hApp checksums, starts the persisted conductor, and verifies both cells share the same `AgentPubKey`.
   2. `ui/src/main.tsx` calls `restorePersistedStandaloneSession()` **before** mounting React, immediately restoring `window.__HC_LAUNCHER_ENV__` and the in-memory Unyt session with zero URL parameters.
   3. Because a restarted Holochain conductor changes its kitsune2 transport identity and peers can take 5–60s to re-discover it (`docs/NETWORK_TOPOLOGY.md`), `ui/src/unyt/session.ts` races `hh.getEscrowServices()` (10s) and—once `unyt.whoami()` confirms the local Unyt cell is live—falls back to the persisted `network.json` escrow service metadata so the participant's Travel Wallet and balances load immediately.
 
@@ -156,8 +156,8 @@ Required launcher host capabilities behind that bridge:
 
 ## 8. Known Limitations
 
-- **Single community per `--data` directory**: Switching to a different test community requires a separate `--data` directory (enforced by `holohomes-node.json`).
-- **QR camera/image scanning**: `decodeQrFromImageFile()` relies on browser `BarcodeDetector`; browsers without `BarcodeDetector` fall back gracefully to uploading `network.json` or pasting `holohomes-invite:v1:...` URIs.
+- **Single community per `--data` directory**: Switching to a different test community requires a separate `--data` directory (enforced by `homesdemo-node.json`).
+- **QR camera/image scanning**: `decodeQrFromImageFile()` relies on browser `BarcodeDetector`; browsers without `BarcodeDetector` fall back gracefully to uploading `network.json` or pasting `homesdemo-invite:v1:...` URIs.
 - **No direct fiat/production currency**: HHT credits remain non-monetary test units (`docs/KNOWN_LIMITATIONS.md`).
 - **Full booking settlement flow in standalone E2E**: The live standalone E2E suite verifies onboarding, live Unyt ledger & credit limits, restart persistence, disconnect/reconnect, and identity isolation; full multi-party stay payment/settlement remains covered by `scripts/e2e.sh live` and `unyt/test/live/13-network-booking.test.ts` + `14-network-interruptions.test.ts`.
 

@@ -26,7 +26,7 @@ function cliArg(name) {
   return i > 0 ? process.argv[i + 1] : undefined;
 }
 
-// Usage: node desktop/scripts/e2e-packaged-desktop.mjs --app <extracted>/opt/holohomes-desktop/holohomes-desktop-bin --root <new dir>
+// Usage: node desktop/scripts/e2e-packaged-desktop.mjs --app <extracted>/opt/homesdemo-desktop/homesdemo-desktop-bin --root <new dir>
 // (verify-clean-desktop.mjs prints an extracted root). The root must not exist: nothing is deleted.
 const WORKTREE = REPO;
 const ALPHA12_DIST = path.join(REPO, 'dist');
@@ -39,7 +39,7 @@ const PHOTO_2 = path.join(WORKTREE, 'ui/src/assets/images/edinburgh_georgian_bed
 const OPERATOR_CWD = REPO;
 
 if (!cliArg('--app') && !process.env.HOMESDEMO_DESKTOP_BIN) {
-  throw new Error('Pass --app <extracted .deb>/opt/holohomes-desktop/holohomes-desktop-bin');
+  throw new Error('Pass --app <extracted .deb>/opt/homesdemo-desktop/homesdemo-desktop-bin');
 }
 if (!existsSync(APP_BIN)) {
   throw new Error(`Extracted desktop binary not found at ${APP_BIN}.`);
@@ -654,8 +654,8 @@ try {
   if (survivingPids.length > 0) {
     throw new Error(`Orphaned conductor PIDs survived shutdown: ${survivingPids.join(', ')}`);
   }
-  const hostLock = path.join(hostHome, '.local/share/holohomes/profiles/desktop-host/holohomes-desktop.lock');
-  const guestLock = path.join(guestHome, '.local/share/holohomes/profiles/desktop-guest/holohomes-desktop.lock');
+  const hostLock = path.join(hostHome, '.local/share/homesdemo/profiles/desktop-host/homesdemo-desktop.lock');
+  const guestLock = path.join(guestHome, '.local/share/homesdemo/profiles/desktop-guest/homesdemo-desktop.lock');
   if (existsSync(hostLock) || existsSync(guestLock)) {
     throw new Error('Desktop lockfile remained after clean shutdown');
   }

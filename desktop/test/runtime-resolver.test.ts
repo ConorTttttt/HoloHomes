@@ -55,7 +55,7 @@ test('resolveHolochainRuntime prefers bundled executable and rejects incompatibl
 test('resolveAppBundles verifies packaged hApp checksums and handles absent optional media', () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'hh-bundles-'));
   try {
-    const res = path.join(tmp, 'holohomes');
+    const res = path.join(tmp, 'homesdemo');
     mkdirSync(path.join(res, 'ui', 'dist'), { recursive: true });
     mkdirSync(path.join(res, 'bundles'), { recursive: true });
     writeFileSync(path.join(res, 'ui', 'dist', 'index.html'), '<html></html>');

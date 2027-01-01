@@ -41,7 +41,7 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            checkout: holohomes
+            checkout: homesdemo
           # Another runner image and a deeper checkout path. Not a path with spaces here: inside
           # `nix develop` the C compiler wrapper splits NIX_LDFLAGS (which holds the checkout path)
           # on whitespace, so host build scripts cannot link. The rustup build covers spaces.

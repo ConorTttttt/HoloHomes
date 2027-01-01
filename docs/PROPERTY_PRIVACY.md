@@ -39,7 +39,7 @@ Each item names where the data lived on Alpha 1 and what this branch does with i
 | 12 | `BookingRequest.message`, `BookingMessage.body` | Public entries: an address typed into a message is public | Unchanged on this branch (limitation L5). **Resolved on `feat/private-messaging`**: messages and booking notes are end-to-end encrypted ([PRIVATE_MESSAGING.md](PRIVATE_MESSAGING.md)) |
 | 13 | Browser geocoding (Photon, `photon.komoot.io`) | The address query and the exact pin go to a third party | **Unchanged** (limitation L7) |
 | 14 | UI | The explore map, the host views and `approxArea` drew from the exact point | The UI only ever receives the public area from listing data; the "Where you'll be" map draws the listing's own cell |
-| 15 | Browser storage | The mock adapter persists its whole state in `localStorage` (`holohomes:dht-mock:v3`) | The mock now keeps hosts' private details there too; this applies to the browser preview only. The live adapter stores no private details in the browser |
+| 15 | Browser storage | The mock adapter persists its whole state in `localStorage` (`homesdemo:dht-mock:v3`) | The mock now keeps hosts' private details there too; this applies to the browser preview only. The live adapter stores no private details in the browser |
 | 16 | Diagnostics (`unyt/devnet/diagnose.ts`) | Already redacts addresses, titles and message text | Unchanged; private details are never fetched by diagnostics |
 | 17 | Logs and test output | Sweettests and e2e tests print listing records | Records hold the public area only |
 | 18 | Source-chain history | The Alpha 1 DNA keeps every exact location in history permanently | See [LOCATION_MIGRATION.md](LOCATION_MIGRATION.md): this cannot be undone on that network |

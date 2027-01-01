@@ -5,7 +5,7 @@
  * conductors and Unyt) through the personal testing workflow of docs/DESKTOP_USER_TESTING.md,
  * stops and resumes the demo, checks everything persisted, and finally resets the demo.
  *
- *   HOMESDEMO_DEMO_DIR=<new dir> node desktop/scripts/e2e-demo-acceptance.mjs [--app <holohomes-desktop>] [--keep]
+ *   HOMESDEMO_DEMO_DIR=<new dir> node desktop/scripts/e2e-demo-acceptance.mjs [--app <homesdemo-desktop>] [--keep]
  *
  * The windows are driven through loopback DevTools ports (HOMESDEMO_DEMO_DEBUG_PORTS), the only
  * difference from a person's run. Results: <demo dir>/../<name>-results.json; screenshots go to
@@ -452,11 +452,11 @@ try {
   host = guest = null;
   demo('stop');
   if (!KEEP) {
-    demo('reset', '--confirm', JSON.parse(readFileSync(path.join(DEMO_DIR, 'holohomes-demo.json'), 'utf8')).id);
+    demo('reset', '--confirm', JSON.parse(readFileSync(path.join(DEMO_DIR, 'homesdemo-demo.json'), 'utf8')).id);
     if (existsSync(DEMO_DIR)) throw new Error('demo:reset left the demo directory in place');
     step('npm run demo:reset --confirm <id>: removed only this demo');
   }
-  results.network = { name: network.name, seed: network.networkSeed, rentalsDna: network.holohomes?.dnaIdentity, mediaDna: network.media?.dnaIdentity };
+  results.network = { name: network.name, seed: network.networkSeed, rentalsDna: network.homesdemo?.dnaIdentity, mediaDna: network.media?.dnaIdentity };
   results.finishedAt = new Date().toISOString();
   results.passed = true;
   writeFileSync(RESULTS, JSON.stringify(results, null, 2));
@@ -468,7 +468,7 @@ try {
   console.error('[demo-e2e] FAILED:', err);
   process.exitCode = 1;
 } finally {
-  if (existsSync(path.join(DEMO_DIR, 'holohomes-demo.json'))) {
+  if (existsSync(path.join(DEMO_DIR, 'homesdemo-demo.json'))) {
     try {
       demo('stop');
     } catch (e) {

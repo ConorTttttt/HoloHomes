@@ -137,11 +137,11 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       await expect(gGuide.getByTestId('guest-access-status-badge')).toHaveText('Scheduled');
       await expect(gGuide).not.toContainText('LIVE-4711');
 
-      // 6. Unrelated 3rd devnet participant (holohomes-ops) cannot read private details or arrival info
+      // 6. Unrelated 3rd devnet participant (homesdemo-ops) cannot read private details or arrival info
       const dn = loadDevnetJson();
       const admin = await connectAdmin(dn.adminPort);
       try {
-        const opsApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
+        const opsApp = await connectApp(admin, dn.appPort, 'homesdemo-homesdemo-ops');
         try {
           const opsHH = new HomesDemoClient(opsApp);
           await expect(

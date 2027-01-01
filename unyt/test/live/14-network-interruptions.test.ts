@@ -287,10 +287,10 @@ test('INT 4: the executor crashes during settlement (after Unyt ran it, before H
       return got >= 1 || null;
     });
   }
-  await waitFor(t, net, 'executor collects the INT 4 fee', async () => !amountEq((await balances(net, [], '0'))['holohomes-ops'], start['holohomes-ops']) || null);
+  await waitFor(t, net, 'executor collects the INT 4 fee', async () => !amountEq((await balances(net, [], '0'))['homesdemo-ops'], start['homesdemo-ops']) || null);
   const end = await balances(net, [], '0');
   assert.deepEqual(
-    ['host', 'guest', 'holohomes-ops'].map(k => subAmounts(end[k], start[k])),
+    ['host', 'guest', 'homesdemo-ops'].map(k => subAmounts(end[k], start[k])),
     ['100', '50', '5'],
     'one settlement: host 2 nights, deposit back, fee once',
   );
@@ -343,7 +343,7 @@ test('INT 5: the guest is offline while the executor refunds its cancellation; o
   assert.deepEqual(await outcomes(t, net.guest, r, 2), ['locked', 'guest_cancelled_full_refund']);
   const end = await balances(net, [], '0');
   assert.equal(subAmounts(end.guest, start.guest), locked.terms.total, 'the whole payment comes back');
-  for (const k of ['host', 'holohomes-ops']) assert.ok(amountEq(end[k], start[k]), `${k} unchanged`);
+  for (const k of ['host', 'homesdemo-ops']) assert.ok(amountEq(end[k], start[k]), `${k} unchanged`);
   for (const p of [net.guest, net.host, net.ops]) await calendar(t, net, p, l, daysAhead(84), daysAhead(86), false, 'INT 5 refunded');
 });
 

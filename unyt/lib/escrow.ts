@@ -32,9 +32,9 @@ import { classifyError, RetryTracker, type ErrorClass } from './retry.ts';
 import { PAYMENT_START_MARGIN_MICROS, payoutV2, toMicros as micros, type TermsAmountsV2 } from './agreementsV2.ts';
 import { HOMESDEMO_BACKGROUND_WRITES, HOMESDEMO_WRITES, laneCall, type WriteLanes } from './writeLane.ts';
 
-export const ESCROW_TEMPLATE_TITLE = 'holohomes_booking_escrow';
+export const ESCROW_TEMPLATE_TITLE = 'homesdemo_booking_escrow';
 /** Booking agreements v2 (docs/BOOKING_AGREEMENTS_V2.md): the template for terms with `v2`. */
-export const ESCROW_TEMPLATE_V2_TITLE = 'holohomes_booking_escrow_v2';
+export const ESCROW_TEMPLATE_V2_TITLE = 'homesdemo_booking_escrow_v2';
 /** The template a service's `escrow_version` names (0 or 1: v1; 2: v2). */
 export const escrowTemplateTitle = (escrowVersion: number | undefined) => (escrowVersion === 2 ? ESCROW_TEMPLATE_V2_TITLE : ESCROW_TEMPLATE_TITLE);
 export const HH_ROLE = 'rentals';
@@ -139,7 +139,7 @@ export type BookingEventKind =
   | { ExecutionFailed: { reason: string } };
 
 /**
- * The outcomes the escrow script (templates/holohomes_booking_escrow/execution_code.rhai) reports.
+ * The outcomes the escrow script (templates/homesdemo_booking_escrow/execution_code.rhai) reports.
  * A contract test checks this list against the script and the coordinator.
  */
 export const ESCROW_OUTCOMES = [
@@ -154,7 +154,7 @@ export const ESCROW_OUTCOMES = [
   'dispute_resolved',
   'held',
   'late_payment_returned',
-  // v2 template only (templates/holohomes_booking_escrow_v2):
+  // v2 template only (templates/homesdemo_booking_escrow_v2):
   'accommodation_settled',
   'deposit_released',
   'deposit_claimed',
@@ -562,8 +562,8 @@ export function escrowServiceFor(services: EscrowServiceView[], listingCurrency:
   return services.find(s => s.service.currency === currency && (!executor || b64(s.executor) === b64(executor))) ?? null;
 }
 
-// Former product name, kept: payment recovery finds existing agreements by this exact title.
-export const escrowAgreementTitle = (view: BookingPaymentView) => `HoloHomes booking ${b64(view.request_hash)}`;
+// Payment recovery finds agreements by this exact title.
+export const escrowAgreementTitle = (view: BookingPaymentView) => `HomesDemo booking ${b64(view.request_hash)}`;
 
 /** The per-booking Smart Agreement, exactly as the guest creates it on Unyt. */
 export function buildEscrowAgreement(view: BookingPaymentView, codeTemplate: B64): SmartAgreementInput {
@@ -587,7 +587,7 @@ export function buildEscrowAgreement(view: BookingPaymentView, codeTemplate: B64
       { name: 'terms', instruction: { Fixed: escrowTerms(view) } },
       { name: 'resolution_host_amount', instruction: 'ExecutorProvided' },
     ],
-    tags: [{ Public: 'holohomes' }],
+    tags: [{ Public: 'homesdemo' }],
     permissions: { Default: null },
   };
 }
@@ -739,7 +739,7 @@ export function guestShareOfLock(
   }
 }
 
-/** `guestShareOfLock` for v2 terms (templates/holohomes_booking_escrow_v2). */
+/** `guestShareOfLock` for v2 terms (templates/homesdemo_booking_escrow_v2). */
 function guestShareOfLockV2(terms: PaymentTerms, outcome: EscrowOutcome, paidHost: string, paidFee?: string): string | null {
   const t = amountsV2(terms);
   const fmt = (x: bigint) => fromMicros(x);
@@ -922,7 +922,7 @@ const errorText = (e: unknown) => String((e as { message?: string })?.message ??
 /** The caller's own escrow agreement for a booking, by its title (only the guest creates one). */
 export async function findOwnAgreement(ctx: Pick<EscrowContext, 'unyt'>, view: BookingPaymentView): Promise<B64 | null> {
   const mine = await ctx.unyt.call<{ id: B64; title: string }[][]>('get_all_my_smart_agreements', null);
-  const title = `HoloHomes booking ${b64(view.request_hash)}`;
+  const title = `HomesDemo booking ${b64(view.request_hash)}`;
   for (const versions of mine) {
     // The first version is the one payments are parked on; an update makes a new agreement hash.
     const first = versions[0];
@@ -1429,7 +1429,7 @@ async function discoverOrphanAgreements(ctx: ExecutorContext, views: BookingPaym
   for (const g of grouped) {
     const agreement = b64(g.id);
     const sa = await ctx.unyt.getSmartAgreement(agreement).catch(() => null);
-    const ref = sa ? /^HoloHomes booking (\S+)$/.exec(sa.title)?.[1] : undefined;
+    const ref = sa ? /^HomesDemo booking (\S+)$/.exec(sa.title)?.[1] : undefined;
     if (ref && unknown.has(ref)) found.set(ref, agreement);
   }
   return found;

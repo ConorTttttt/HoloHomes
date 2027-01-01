@@ -1,4 +1,4 @@
-//! Drives `templates/holohomes_booking_escrow_v2/execution_code.rhai` through the real Unyt Rhai
+//! Drives `templates/homesdemo_booking_escrow_v2/execution_code.rhai` through the real Unyt Rhai
 //! engine (rave_engine 0.13.0), one execution at a time, carrying `previous_execution` the way the
 //! DNA does. Every run is checked for conservation in its own unit:
 //!     paid out this run + newly locked == parked this run + previously locked,
@@ -119,7 +119,7 @@ struct Escrow {
 
 impl Escrow {
     fn new(unit: &str, m: &Money) -> Self {
-        Self::with(template("holohomes_booking_escrow_v2"), terms(unit, m), unit)
+        Self::with(template("homesdemo_booking_escrow_v2"), terms(unit, m), unit)
     }
     fn with(code: Vec<u8>, terms: Value, unit: &str) -> Self {
         Escrow { code, terms, unit: unit.into(), prev: None, locked: 0, runs: 0, received: BTreeMap::new(), parked: 0 }
@@ -451,7 +451,7 @@ fn inconsistent_terms_are_refused() {
     ] {
         let mut t = terms("0", &STD);
         t[field] = json!(value);
-        let mut e = Escrow::with(template("holohomes_booking_escrow_v2"), t, "0");
+        let mut e = Escrow::with(template("homesdemo_booking_escrow_v2"), t, "0");
         e.refused("2027-01-08T10:00:00", Step { pay: vec![("0", "200")], ..Default::default() }, needle);
     }
 }
@@ -480,7 +480,7 @@ fn the_v1_template_still_runs_v1_terms() {
         "payment_deadline": "2027-01-08T00:00:00", "cancel_deadline": "2027-01-08T00:00:00",
         "host_settle_after": "2027-01-19T00:00:00", "policy": "flexible_v1", "unit": "0"
     });
-    let mut e = Escrow::with(template("holohomes_booking_escrow"), t, "0");
+    let mut e = Escrow::with(template("homesdemo_booking_escrow"), t, "0");
     assert_eq!(e.outcome("2027-01-07T10:00:00", Step { pay: vec![("0", "205")], ..Default::default() }), "locked");
     assert_eq!(e.outcome("2027-01-18T10:00:00", Step { guest: vec![sig("checkout")], ..Default::default() }), "settled");
     assert_eq!(e.got(&host()), "150");

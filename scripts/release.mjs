@@ -112,8 +112,8 @@ function buildManifest(configText) {
   for (const z of COORDINATOR) zomes.coordinator[z] = fileInfo(path.join(WASM_DIR, `${z}.wasm`));
   const tc = toolchain();
   return {
-    schema: 'holohomes-build-manifest/1',
-    application: { name: 'holohomes', version: pkg.version, happ: 'homesdemo.happ', role: 'rentals' },
+    schema: 'homesdemo-build-manifest/1',
+    application: { name: 'homesdemo', version: pkg.version, happ: 'homesdemo.happ', role: 'rentals' },
     source: source(),
     // DNA identity: what peers must share to be on the same network. The hash here is the DNA's
     // own; a network seed (network.json) gives each network's cells a different, derived hash.
@@ -148,7 +148,7 @@ const commands = {
     writeJson(path.join(dist, MANIFEST_NAME), manifest);
     // Variable release metadata, kept out of the reproducible manifest.
     const info = {
-      schema: 'holohomes-build-info/1',
+      schema: 'homesdemo-build-info/1',
       builtAt: new Date().toISOString(),
       ci: process.env.GITHUB_RUN_ID ? { runId: process.env.GITHUB_RUN_ID, runAttempt: process.env.GITHUB_RUN_ATTEMPT, workflow: process.env.GITHUB_WORKFLOW, ref: process.env.GITHUB_REF } : null,
     };

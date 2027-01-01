@@ -50,7 +50,7 @@ test('insufficient funds: Unyt refuses a payment beyond the 1000 HHT credit limi
   await assert.rejects(authorisePayment(ctx(stack.guest), view, stack.service), /credit|limit|insufficient|balance/i);
   const after = await paymentView(stack.guest, request);
   assert.equal(after.state.payment_status, 'Unpaid', 'no PaymentAuthorised is recorded for a refused payment');
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 test('failed execution: an under-payment is refused and reported; a top-up then locks and refunds the excess', async () => {
@@ -79,7 +79,7 @@ test('failed execution: an under-payment is refused and reported; a top-up then 
   assert.equal(Number(lockRave.locked), 205);
   assert.equal(Number(lockRave.paid_guest), 100);
   await collectAll([stack.guest]);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'homesdemo-ops': 0 });
 });
 
 test('duplicates: a second authorisation is refused, a second parked payment is returned, repeated events are idempotent', async () => {
@@ -100,7 +100,7 @@ test('duplicates: a second authorisation is refused, a second parked payment is 
   const held = await executeUntil(stack, request, 'held');
   assert.equal(held.state.payment_status, 'FundsLocked', 'a returned duplicate leaves the booking confirmed');
   await collectAll([stack.guest]);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'homesdemo-ops': 0 });
 
   // Recording the same executor outcome twice yields one event.
   const before = locked.events.length;
@@ -130,7 +130,7 @@ test('duplicate settlement: guest and host both check out, the escrow pays out e
   const history = await escrowHistory(stack.ops.unyt, settled);
   assert.deepEqual(history.map(h => h.outcome), ['locked', 'held', 'settled']);
   await collectAll([stack.guest, stack.host, stack.ops]);
-  assert.deepEqual(await delta(stack, start), { host: 150, guest: -155, 'holohomes-ops': 5 });
+  assert.deepEqual(await delta(stack, start), { host: 150, guest: -155, 'homesdemo-ops': 5 });
 });
 
 test('payment deadline: an unpaid reservation expires by itself, and a late payment is returned in full', async () => {
@@ -151,7 +151,7 @@ test('payment deadline: an unpaid reservation expires by itself, and a late paym
   const expired = await executeUntil(stack, request, 'expired');
   assert.equal(expired.state.payment_status, 'Refunded');
   await collectAll([stack.guest]);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 export type { Participant };

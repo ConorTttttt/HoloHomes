@@ -42,7 +42,7 @@ npm run demo
 What `npm run demo` (`scripts/demo.mjs`) does:
 1. Resolves a Holochain 0.7.1 conductor (`HOLOCHAIN_BIN`, `.tools/`, or `PATH`) and checks its version.
 2. Picks free ports (defaulting to `47201` admin / `47202` app / `5173` UI, or respects `HOMESDEMO_DEVNET_ADMIN_PORT`, `HOMESDEMO_DEVNET_APP_PORT`, and `UI_PORT`).
-3. Starts the live Unyt + HomesDemo devnet, executor (`holohomes-ops`), and price oracle (`npm run devnet -w unyt`).
+3. Starts the live Unyt + HomesDemo devnet, executor (`homesdemo-ops`), and price oracle (`npm run devnet -w unyt`).
 4. Starts the Vite frontend (`npm run dev -w ui`) serving `/@homesdemo-devnet/devnet.json` (dev builds only).
 5. Prints session URLs and test agent public keys. Pressing `Ctrl+C` (`SIGINT` / `SIGTERM`) shuts down both the frontend and the devnet conductor cleanly.
 
@@ -64,7 +64,7 @@ npm run demo -- --no-executor --no-oracle
 
 - **Guest:** `http://localhost:<uiPort>/?devnet=guest`
 - **Host:** `http://localhost:<uiPort>/?devnet=host`
-- **Executor:** `http://localhost:<uiPort>/?devnet=holohomes-ops`
+- **Executor:** `http://localhost:<uiPort>/?devnet=homesdemo-ops`
 
 Seeded listings (visible via **Explore** -> search `"London"` with a wide radius such as `500 km`):
 - **Example HomesDemo Cottage** (`50 HHT-GBP` / night)

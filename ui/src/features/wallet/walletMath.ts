@@ -694,7 +694,7 @@ function outcomeToTxMeta(
         direction: 'locked',
         status: 'disputed',
       };
-    // Booking agreements v2 (holohomes_booking_escrow_v2).
+    // Booking agreements v2 (homesdemo_booking_escrow_v2).
     case 'accommodation_settled':
       return role === 'host'
         ? {

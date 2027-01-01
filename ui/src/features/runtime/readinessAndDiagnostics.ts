@@ -330,7 +330,7 @@ export function deriveComponentDiagnosticsSnapshot(
   const isMock = Boolean(walletSnapshot?.isMockPreview);
 
   const wallet = deriveUnytWalletConnection({ isMock, connection, walletSnapshot });
-  const holohomes = deriveHomesDemoConnection({
+  const homesdemo = deriveHomesDemoConnection({
     isMock,
     adapterError,
     connection,
@@ -341,7 +341,7 @@ export function deriveComponentDiagnosticsSnapshot(
   const media = deriveOptionalMediaConnection(services);
   const readiness = deriveApplicationReadiness({
     isMock,
-    homesdemoStatus: holohomes.status,
+    homesdemoStatus: homesdemo.status,
     identityStatus: identity.status,
     communityStatus: network.status,
     walletState: wallet.state,
@@ -393,20 +393,20 @@ export function deriveComponentDiagnosticsSnapshot(
 
   const components: ComponentDiagnosticItem[] = [
     {
-      component: 'holohomes',
-      id: 'holohomes',
+      component: 'homesdemo',
+      id: 'homesdemo',
       label: 'HomesDemo connection',
-      status: holohomes.status,
+      status: homesdemo.status,
       tone:
-        holohomes.status === 'connected'
+        homesdemo.status === 'connected'
           ? 'ok'
-          : holohomes.status === 'connecting'
+          : homesdemo.status === 'connecting'
             ? 'warn'
-            : holohomes.status === 'disconnected'
+            : homesdemo.status === 'disconnected'
               ? 'error'
               : 'neutral',
       required: true,
-      message: holohomes.label,
+      message: homesdemo.label,
     },
     {
       component: 'identity',
@@ -493,8 +493,8 @@ export function deriveComponentDiagnosticsSnapshot(
 
   return {
     userStatusLabel: formatUserConnectionState(wallet.state),
-    homesdemoStatus: holohomes.status,
-    homesdemoLabel: holohomes.label,
+    homesdemoStatus: homesdemo.status,
+    homesdemoLabel: homesdemo.label,
     identityStatus: identity.status,
     identityLabel: identity.label,
     communityStatus: network.status,

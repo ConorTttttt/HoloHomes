@@ -40,7 +40,7 @@ Unit tests in `unyt/test/unit` use fixtures and say so. They are not evidence of
   ┌───────────────────────────────────────────────────────────────────┐
   │ HomesDemo hApp (rentals DNA)       Unyt hApp (alliance DNA, as released)
   │  Listing, BookingRequest/Response   HHT-GBP/EUR/USD units, credit limits, fees
-  │  EscrowService  (executor's offer)  template holohomes_booking_escrow
+  │  EscrowService  (executor's offer)  template homesdemo_booking_escrow
   │  PaymentTerms   (host-signed)       one Smart Agreement per booking
   │  BookingEvent   (timeline)          parked spends/signals, RAVEs, ledgers
   └───────────────────────────────────────────────────────────────────┘
@@ -48,7 +48,7 @@ Unit tests in `unyt/test/unit` use fixtures and say so. They are not evidence of
 ```
 
 There is no server, database, custodial wallet or blockchain. Each participant signs their own actions on their own
-chain. The executor is an ordinary agent; the devnet calls it `holohomes-ops`.
+chain. The executor is an ordinary agent; the devnet calls it `homesdemo-ops`.
 
 **Why a separate hApp instead of a bridge DNA:**
 - Unyt's DNA is used exactly as released, so HomesDemo inherits its validation unchanged.
@@ -110,7 +110,7 @@ The test network is set up by its progenitor (`unyt/lib/network.ts`):
 - a credit-limit agreement with a fixed 1,000 limit in each unit;
 - a fee agreement with no unit fees, so payments carry no fees.
 
-The escrow is one template, `unyt/templates/holohomes_booking_escrow` (Rhai). Its README has the full behaviour
+The escrow is one template, `unyt/templates/homesdemo_booking_escrow` (Rhai). Its README has the full behaviour
 table. The spec's four logical agreements (Booking, Settlement, Refund and Dispute v1) are execution paths of this
 one stateful agreement. With one lock per booking, nothing ever needs moving between agreements.
 
@@ -247,7 +247,7 @@ What it does:
   every 5 minutes (`HOMESDEMO_ORACLE_INTERVAL_MS`), refuses stale (> 1 h), future-dated or implausible quotes, and
   publishes them with Unyt's own `create_conversion_table`. A failed fetch keeps the previous sheet.
 - Sheet layout: `reference_unit` USD, `forex_rates` GBP/EUR, an empty `data` map (HHT has no market price), and the
-  HOT prices in `additional_data` as JSON tagged `holohomes-demo-price/v1`, `asset: "HOT (stand-in for HoloFuel)"`.
+  HOT prices in `additional_data` as JSON tagged `homesdemo-demo-price/v1`, `asset: "HOT (stand-in for HoloFuel)"`.
 - When the host accepts, the client reads the latest sheet and passes the price in the listing's currency. The zome
   stores it in the immutable `PaymentTerms.price_reference`: sheet hash, source, asset, currency, unit price,
   `total_equivalent` (= total ÷ unit price, 6 dp) and `priced_at`. Integrity validation recomputes the conversion
@@ -265,7 +265,7 @@ second source (needs a key) and compared against CoinGecko before publishing.
 
 Release upgrade checklist:
 1. Replace `fetchHotPrices` with an actual HoloFuel price source; change `DEMO_ASSET`, `DEMO_SOURCE` and the
-   `holohomes-demo-price/v1` kind (the zome stores source and asset, so old and new terms stay distinguishable).
+   `homesdemo-demo-price/v1` kind (the zome stores source and asset, so old and new terms stay distinguishable).
 2. Run the oracle as a properly managed key, or use Holo's pricing oracle agent in the global definition.
 3. Remove the "Demo pricing" labels in `ui/src/unyt/EscrowPanel.tsx` and `DevEscrowPanel.tsx`.
 4. Decide whether the agreement should enforce the price (e.g. a `Query` input on the sheet) rather than show it.
@@ -294,7 +294,7 @@ npm run devnet -w unyt         # local HomesDemo Test network + executor (Ctrl-C
 npm run dev -w ui              # then open, in separate windows:
 #   http://localhost:5173/?devnet=host           Hosting → Requests → "Accept with HHT escrow"
 #   http://localhost:5173/?devnet=guest          Trips → booking → "Pay 205 HHT-GBP", "Check out"
-#   http://localhost:5173/?devnet=holohomes-ops  DEV panel: run executor, resolve disputes
+#   http://localhost:5173/?devnet=homesdemo-ops  DEV panel: run executor, resolve disputes
 ```
 
 The devnet seeds two listings, both Flexible:

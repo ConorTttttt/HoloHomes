@@ -45,7 +45,7 @@ CANONICAL="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.
 [ "$CONDUCTOR" = "0.7.1" ] || fail "the manifest says it supports Holochain $CONDUCTOR; Alpha 1 runs on 0.7.1 (rebuild with the canonical toolchain)"
 [ "$VERSION" = "$(node -p 'require(process.argv[1]).version' "$ROOT/package.json")" ] || fail "manifest version $VERSION differs from package.json"
 
-NAME="holohomes-$VERSION"
+NAME="homesdemo-$VERSION"
 PKG="$OUT/$NAME"
 [ ! -e "$PKG" ] || fail "$PKG exists: choose a new output directory (nothing is overwritten)"
 mkdir -p "$PKG/artefacts" "$PKG/docs"
@@ -61,7 +61,7 @@ cp "$ROOT/docs/releases/v$VERSION.md" "$PKG/RELEASE_NOTES.md"
 pin() { grep -E "^$1=" "$ROOT/unyt/devnet/fetch-unyt.sh" | cut -d'"' -f2; }
 cat > "$PKG/artefacts/unyt-requirements.json" <<EOF
 {
-  "schema": "holohomes-unyt-requirements/1",
+  "schema": "homesdemo-unyt-requirements/1",
   "unyt": {
     "release": "https://github.com/unytco/unyt-sandbox/releases/tag/$(pin UNYT_TAG)",
     "tag": "$(pin UNYT_TAG)",
@@ -108,7 +108,7 @@ EOF
 
 # Nothing private may be in the package: keys, credentials, connection files, conductor data,
 # keystores, or paths from the machine that made it.
-if find "$PKG" \( -name 'devnet.json' -o -name '*.sqlite*' -o -name 'lair*' -o -name '*.key' -o -name '*.pem' -o -name 'holohomes-node.json' -o -name 'network.json' -o -path '*/conductor/*' -o -path '*/ks/*' \) | grep -q .; then
+if find "$PKG" \( -name 'devnet.json' -o -name '*.sqlite*' -o -name 'lair*' -o -name '*.key' -o -name '*.pem' -o -name 'homesdemo-node.json' -o -name 'network.json' -o -path '*/conductor/*' -o -path '*/ks/*' \) | grep -q .; then
   fail "refusing to package private files: $(find "$PKG" \( -name 'devnet.json' -o -name '*.sqlite*' -o -name 'network.json' \) | head -3)"
 fi
 if grep -rIlE 'privateKey|capSecret|signingKey|BEGIN [A-Z ]*PRIVATE KEY|passphrase' "$PKG" | grep -v '/docs/\|RELEASE_NOTES.md' | grep -q .; then

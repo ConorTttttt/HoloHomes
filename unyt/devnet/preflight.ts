@@ -148,22 +148,22 @@ if (!existsSync(happ)) {
 }
 
 // ── Network description (participants) ─────────────────────────────────────────────────────
-let network: { schema?: number; name?: string; bootstrapUrl?: string; networkSeed?: string; holohomes?: { happSha256?: string; dnaIdentity?: string | null } } | null = null;
+let network: { schema?: number; name?: string; bootstrapUrl?: string; networkSeed?: string; homesdemo?: { happSha256?: string; dnaIdentity?: string | null } } | null = null;
 if (participant) {
   const nf = arg('--network') ? fromCaller(arg('--network')!) : null;
   if (!nf || !existsSync(nf)) {
     record('network.json', 'fail', 'pass --network <the operator’s network.json>');
   } else {
     network = readJson(nf);
-    if ((network!.schema ?? 1) < 2 || !network!.holohomes) {
+    if ((network!.schema ?? 1) < 2 || !network!.homesdemo) {
       record('network.json', 'fail', 'created before canonical builds (format 1); ask the operator for the current network.json');
     } else {
-      const sameHapp = happSha !== null && network!.holohomes.happSha256 === happSha;
-      const sameDna = network!.holohomes.dnaIdentity === canonical.dnaHash;
+      const sameHapp = happSha !== null && network!.homesdemo.happSha256 === happSha;
+      const sameDna = network!.homesdemo.dnaIdentity === canonical.dnaHash;
       record('network.json', sameHapp && sameDna ? 'pass' : 'fail', [
         `${network!.name ?? 'network'}`,
-        sameHapp ? 'hApp matches' : `hApp differs (network runs ${short(network!.holohomes.happSha256)}, this machine has ${short(happSha)})`,
-        sameDna ? 'canonical DNA' : `network DNA ${network!.holohomes.dnaIdentity} is not the canonical ${canonical.dnaHash}`,
+        sameHapp ? 'hApp matches' : `hApp differs (network runs ${short(network!.homesdemo.happSha256)}, this machine has ${short(happSha)})`,
+        sameDna ? 'canonical DNA' : `network DNA ${network!.homesdemo.dnaIdentity} is not the canonical ${canonical.dnaHash}`,
       ].join('; '));
     }
   }
@@ -186,15 +186,15 @@ const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', parti
 
 // ── Data directory: new, or this network's ────────────────────────────────────────────────
 {
-  const marker = path.join(dataDir, 'holohomes-node.json');
+  const marker = path.join(dataDir, 'homesdemo-node.json');
   const descriptor = path.join(dataDir, 'network.json');
   const shown = arg('--data') ?? path.relative(process.env.INIT_CWD ?? process.cwd(), dataDir);
   if (!existsSync(dataDir) || !existsSync(path.join(dataDir, 'conductor'))) {
     record('Data directory', 'pass', `${shown}: new (this machine's identity and storage will be created there)`);
   } else if (participant && existsSync(marker)) {
     const m = readJson(marker);
-    const same = network && m.networkSeed === network.networkSeed && m.happSha256 === network.holohomes?.happSha256 && m.name === role;
-    const sameNetwork = network && m.networkSeed === network.networkSeed && m.happSha256 === network.holohomes?.happSha256;
+    const same = network && m.networkSeed === network.networkSeed && m.happSha256 === network.homesdemo?.happSha256 && m.name === role;
+    const sameNetwork = network && m.networkSeed === network.networkSeed && m.happSha256 === network.homesdemo?.happSha256;
     record(
       'Data directory',
       same ? 'pass' : 'fail',
@@ -206,7 +206,7 @@ const dataDir = fromCaller(arg('--data') ?? path.join(UNYT_DIR, '.devnet', parti
     );
   } else if (!participant && existsSync(descriptor)) {
     const d = readJson(descriptor);
-    const same = d.holohomes?.happSha256 === happSha;
+    const same = d.homesdemo?.happSha256 === happSha;
     record('Data directory', same ? 'pass' : 'fail', same ? `${shown}: an existing network of this build (it will be restarted, same seed ${d.networkSeed})` : `${shown} holds a network of another build: keep it, and use a new --data directory`);
   } else {
     record('Data directory', 'fail', `${shown} holds a conductor that cannot be identified (from before canonical builds): keep it, and use a new --data directory`);
@@ -250,7 +250,7 @@ async function main() {
   }
 
   if (flag('--json')) {
-    console.log(JSON.stringify({ schema: 'holohomes-preflight/1', role, at: new Date().toISOString(), results }, null, 2));
+    console.log(JSON.stringify({ schema: 'homesdemo-preflight/1', role, at: new Date().toISOString(), results }, null, 2));
   } else {
     const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' } as const;
     console.log(`HomesDemo preflight (${role})`);

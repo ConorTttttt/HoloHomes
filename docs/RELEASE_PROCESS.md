@@ -9,7 +9,7 @@ reproducible), [DNA_VERSIONING.md](DNA_VERSIONING.md) (when the DNA may change),
 ## What is distributed
 
 One package, made from the canonical build by `bash scripts/package-alpha.sh` (step 4):
-`holohomes-<version>.tar.gz` and its `.sha256`.
+`homesdemo-<version>.tar.gz` and its `.sha256`.
 
 | In the package | Who needs it | Purpose |
 |---|---|---|
@@ -91,9 +91,9 @@ a second way too (for example in the invitation message), so a swapped file is n
 Testers check before installing:
 
 ```bash
-sha256sum -c holohomes-<version>.tar.gz.sha256
-tar -xzf holohomes-<version>.tar.gz && (cd holohomes-<version> && sha256sum -c SHA256SUMS)
-npm run preflight -w unyt -- --role <operator|host|guest> --happ holohomes-<version>/artefacts/homesdemo.happ …
+sha256sum -c homesdemo-<version>.tar.gz.sha256
+tar -xzf homesdemo-<version>.tar.gz && (cd homesdemo-<version> && sha256sum -c SHA256SUMS)
+npm run preflight -w unyt -- --role <operator|host|guest> --happ homesdemo-<version>/artefacts/homesdemo.happ …
 # or, in a checkout of the same commit (needs hc):
 npm run verify:artefacts -- --happ <dir>/homesdemo.happ --manifest <dir>/homesdemo-manifest.json --identity
 ```

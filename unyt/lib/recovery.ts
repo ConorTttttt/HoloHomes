@@ -61,7 +61,7 @@ export interface RecoveryProfile {
 }
 
 export const LEGACY_ESCROW_PROFILE: RecoveryProfile = {
-  template: 'holohomes_booking_escrow',
+  template: 'homesdemo_booking_escrow',
   template_version: 'v1',
   method: 'original_executor_only',
   participant_recovery: false,
@@ -80,9 +80,9 @@ export const LEGACY_ESCROW_PROFILE: RecoveryProfile = {
   ],
 };
 
-/** Recovery profile for booking agreements v2 (`holohomes_booking_escrow_v2`). */
+/** Recovery profile for booking agreements v2 (`homesdemo_booking_escrow_v2`). */
 export const V2_ESCROW_PROFILE: RecoveryProfile = {
-  template: 'holohomes_booking_escrow_v2',
+  template: 'homesdemo_booking_escrow_v2',
   template_version: 'v2',
   method: 'original_executor_only',
   participant_recovery: false,

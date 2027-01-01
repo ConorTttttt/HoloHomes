@@ -23,7 +23,7 @@ export interface ParticipantProfile {
   handle: string;
   displayName: string;
   agentPubKey: string;
-  holohomesAppId: string;
+  homesdemoAppId: string;
   unytAppId: string;
   networkName: string;
   networkSeed: string;
@@ -62,7 +62,7 @@ export interface DataDirInspection {
   corruptedError?: string;
 }
 
-const MARKER_FILE = 'holohomes-node.json';
+const MARKER_FILE = 'homesdemo-node.json';
 const NETWORK_FILE = 'network.json';
 const PROFILE_FILE = 'participant-profile.json';
 const PENDING_ID_FILE = 'pending-identity.json';
@@ -120,7 +120,7 @@ export function checkDirectoryBinding(
 
   if (inspection.marker) {
     const m = inspection.marker;
-    const expectedSha = descriptor.holohomes?.happSha256 ?? '';
+    const expectedSha = descriptor.homesdemo?.happSha256 ?? '';
     if (m.networkSeed !== descriptor.networkSeed || m.happSha256 !== expectedSha) {
       return {
         ok: false,
@@ -139,7 +139,7 @@ export function checkDirectoryBinding(
   if (inspection.hasConductor) {
     return {
       ok: false,
-      message: 'This data directory holds a conductor created before canonical builds (missing holohomes-node.json). Use a fresh data directory.',
+      message: 'This data directory holds a conductor created before canonical builds (missing homesdemo-node.json). Use a fresh data directory.',
     };
   }
 
@@ -182,7 +182,7 @@ export function persistJoinedParticipant(
     handle: string;
     displayName: string;
     agentPubKey: string;
-    holohomesAppId: string;
+    homesdemoAppId: string;
     unytAppId: string;
     descriptor: NetworkDescriptorV2;
     services?: Record<string, PersistedServiceSummary>;
@@ -194,8 +194,8 @@ export function persistJoinedParticipant(
     name: params.handle,
     networkSeed: params.descriptor.networkSeed,
     bootstrapUrl: params.descriptor.bootstrapUrl,
-    happSha256: params.descriptor.holohomes?.happSha256 ?? '',
-    dnaIdentity: params.descriptor.holohomes?.dnaIdentity ?? null,
+    happSha256: params.descriptor.homesdemo?.happSha256 ?? '',
+    dnaIdentity: params.descriptor.homesdemo?.dnaIdentity ?? null,
   };
   const existingProfile = readJsonSafe<ParticipantProfile>(path.join(dataDir, PROFILE_FILE));
   const now = Date.now();
@@ -204,7 +204,7 @@ export function persistJoinedParticipant(
     handle: params.handle,
     displayName: params.displayName.trim() || params.handle,
     agentPubKey: params.agentPubKey,
-    holohomesAppId: params.holohomesAppId,
+    homesdemoAppId: params.homesdemoAppId,
     unytAppId: params.unytAppId,
     networkName: params.descriptor.name,
     networkSeed: params.descriptor.networkSeed,

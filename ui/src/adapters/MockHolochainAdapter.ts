@@ -90,7 +90,7 @@ import {
   type SetPrivateDetailsInput,
 } from './privateLocation';
 
-const STORAGE_KEY = 'holohomes:dht-mock:v3';
+const STORAGE_KEY = 'homesdemo:dht-mock:v3';
 
 function randomHash(prefix: 'uhCkk' | 'uhCAk'): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

@@ -9,7 +9,7 @@
 //! - `BookingEvent`: a signed record of a lifecycle step (payment authorised, check-in/out,
 //!   dispute) or of an escrow execution the executor ran on Unyt (citing its RAVE).
 //!
-//! The money itself lives on the Unyt network, in the `holohomes_booking_escrow` agreement
+//! The money itself lives on the Unyt network, in the `homesdemo_booking_escrow` agreement
 //! (unyt/templates). Validation here cannot read another DNA, so it checks *who* may write
 //! each record and that the numbers are self-consistent; each participant's client checks the
 //! cited Unyt agreement and RAVEs against the terms (unyt/lib/escrow.ts).
@@ -159,7 +159,7 @@ pub struct EscrowService {
     pub name: String,
     /// Base64 DnaHash of the Unyt network ("alliance" DNA) the escrow runs on.
     pub unyt_dna_hash: String,
-    /// Base64 ActionHash of the `holohomes_booking_escrow` code template on that network.
+    /// Base64 ActionHash of the `homesdemo_booking_escrow` code template on that network.
     pub code_template: String,
     /// Base64 ActionHash of the network's GlobalDefinition the executor runs against.
     pub global_definition: String,
@@ -175,8 +175,8 @@ pub struct EscrowService {
     pub deposit_nights: u32,
     /// True for a test network whose credits have no real monetary value.
     pub test_network: bool,
-    /// Which escrow template `code_template` is: 0 or 1 = `holohomes_booking_escrow` (v1 terms),
-    /// 2 = `holohomes_booking_escrow_v2` (booking agreements v2). Absent in services written
+    /// Which escrow template `code_template` is: 0 or 1 = `homesdemo_booking_escrow` (v1 terms),
+    /// 2 = `homesdemo_booking_escrow_v2` (booking agreements v2). Absent in services written
     /// before v2, which read as 0. v2 terms are only valid against a version-2 service.
     #[serde(default)]
     pub escrow_version: u8,

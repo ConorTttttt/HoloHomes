@@ -187,7 +187,7 @@ pub fn validate_booking_policy(
     reject_if!(deposit > MAX_DEPOSIT_MICROS, "The security deposit is larger than the supported maximum");
     reject_if!(
         policy.payment == PaymentRequirement::NoEscrow && deposit != 0,
-        "A security deposit needs escrow: HoloHomes cannot hold it otherwise"
+        "A security deposit needs escrow: HomesDemo cannot hold it otherwise"
     );
     reject_if!(policy.inspection_hours != INSPECTION_HOURS, "The inspection period is {INSPECTION_HOURS} hours");
     let c = policy.conditions;

@@ -86,7 +86,7 @@ function injectNonceMeta(html: string, nonce: string): string {
 
 async function main() {
   const dataDir = path.resolve(
-    arg('--data') ?? process.env.HOMESDEMO_STANDALONE_DATA ?? process.env.HOLOHOMES_STANDALONE_DATA ?? path.join(REPO_ROOT, 'standalone', '.participant'),
+    arg('--data') ?? process.env.HOMESDEMO_STANDALONE_DATA ?? path.join(REPO_ROOT, 'standalone', '.participant'),
   );
   const port = Number(arg('--port') ?? process.env.HOMESDEMO_STANDALONE_PORT ?? 48700);
   const uiDistDir = path.resolve(arg('--ui-dist') ?? path.join(REPO_ROOT, 'ui', 'dist'));

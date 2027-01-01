@@ -47,7 +47,7 @@ test('host declines: no terms, nothing can be paid, no money moves', async () =>
     stack.host.hh.acceptWithEscrow({ request_hash: request, escrow_service_hash: raw(stack.serviceHash) }),
     /already|declined|responded/i,
   );
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 test('cancel after acceptance but before payment: dates released, no money moves, no escrow', async () => {
@@ -61,7 +61,7 @@ test('cancel after acceptance but before payment: dates released, no money moves
   assert.equal(view.state.releases_dates, true);
   const busy = (await stack.host.hh.call('get_booking_busy_ranges_for_listing', listing)) as { check_in: number }[];
   assert.ok(!busy.some(r => r.check_in === checkIn), 'the cancelled reservation no longer blocks its dates');
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 test('host cancels a paid booking: full 205 HHT refund to the guest', async () => {
@@ -70,7 +70,7 @@ test('host cancels a paid booking: full 205 HHT refund to the guest', async () =
   const { request } = await requestAndAccept(stack, listing, { startInDays: 40 });
   await authorisePayment(ctx(stack.guest), await paymentView(stack.guest, request), stack.service);
   const locked = await executeUntil(stack, request, 'locked');
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'holohomes-ops': 0 }, 'the 205 HHT left the guest when it was locked');
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: -205, 'homesdemo-ops': 0 }, 'the 205 HHT left the guest when it was locked');
 
   // An ordinary cancellation is refused once money is in escrow.
   await assert.rejects(
@@ -83,7 +83,7 @@ test('host cancels a paid booking: full 205 HHT refund to the guest', async () =
   assert.equal(done.state.payment_status, 'Refunded');
   assert.equal(done.state.releases_dates, true);
   await collectAll([stack.guest]);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 test('guest cancels before the policy deadline: full refund', async () => {
@@ -96,7 +96,7 @@ test('guest cancels before the policy deadline: full refund', async () => {
   const done = await executeUntil(stack, request, 'guest_cancelled_full_refund');
   assert.equal(done.state.payment_status, 'Refunded');
   await collectAll([stack.guest]);
-  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'holohomes-ops': 0 });
+  assert.deepEqual(await delta(stack, start), { host: 0, guest: 0, 'homesdemo-ops': 0 });
 });
 
 test('guest cancels after the flexible_v1 deadline: host 75, fee 5, guest refunded 125', async () => {
@@ -114,5 +114,5 @@ test('guest cancels after the flexible_v1 deadline: host 75, fee 5, guest refund
   assert.equal(done.state.payment_status, 'PartiallyRefunded');
   assert.equal(done.state.booking_status, 'Cancelled');
   await collectAll([stack.guest, stack.host, stack.ops]);
-  assert.deepEqual(await delta(stack, start), { host: 75, guest: -80, 'holohomes-ops': 5 });
+  assert.deepEqual(await delta(stack, start), { host: 75, guest: -80, 'homesdemo-ops': 5 });
 });

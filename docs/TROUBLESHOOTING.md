@@ -14,7 +14,7 @@ and send the report to the operator if the fix here does not help ([ALPHA_TESTER
 | Bootstrap and relay server (operator) | `kitsune2-bootstrap-srv` comes with `nix develop`. |
 | Dependencies installed | Run `npm ci` in the checkout. |
 | Unyt hApp / agreement library | Run `npm run fetch -w unyt`. It downloads the pinned Unyt release and refuses a file whose sha256 differs. |
-| SHA256SUMS | A packaged file is damaged or was changed. Download the package again and check `sha256sum -c holohomes-0.1.0-alpha.1.tar.gz.sha256` first. |
+| SHA256SUMS | A packaged file is damaged or was changed. Download the package again and check `sha256sum -c homesdemo-0.1.0-alpha.1.tar.gz.sha256` first. |
 | Build manifest | The hApp is not the one its manifest describes. Use the files from one package, unmodified. |
 | Canonical DNA | The build is not the Alpha 1.1 DNA. Use the distributed package; do not build your own for the test. |
 | Checkout (WARN) | The tools and UI come from another commit than the hApp. Run `git checkout <commit>`, using the commit the warning names. |

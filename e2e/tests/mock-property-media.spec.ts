@@ -358,7 +358,7 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
       // Inspect IndexedDB stored bytes directly to verify ZERO EXIF/GPS/XMP/IPTC/COM & record real byte benchmarks
       const idbMetrics = await page.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const req = indexedDB.open('holohomes-photo-storage', 2);
+          const req = indexedDB.open('homesdemo-photo-storage', 2);
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
         });
@@ -517,7 +517,7 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
       await expect(editedCard).toHaveAttribute('data-listing-status', 'Archived', { timeout: 10_000 });
 
       // Export mock localStorage state (which holds listing + ListingPhoto local:// references) BEFORE closing context
-      const exportedStateJson = await page.evaluate(() => localStorage.getItem('holohomes:dht-mock:v3') ?? '');
+      const exportedStateJson = await page.evaluate(() => localStorage.getItem('homesdemo:dht-mock:v3') ?? '');
       expect(exportedStateJson.length).toBeGreaterThan(100);
 
       await navigateView(page, 'Explore');
@@ -531,7 +531,7 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
         await p2.goto('/');
         await expect(p2.getByRole('banner')).toBeVisible({ timeout: 20_000 });
         await p2.evaluate((raw) => {
-          localStorage.setItem('holohomes:dht-mock:v3', raw);
+          localStorage.setItem('homesdemo:dht-mock:v3', raw);
           const s = JSON.parse(raw);
           // Re-activate the Graça listing in Context B so we open its host-uploaded local:// photo without IndexedDB bytes!
           const graca = s.listings.find((l: { listing: { title: string } }) =>
@@ -547,7 +547,7 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
           );
           if (alfama) s.photos[alfama.listing_hash] = (s.photos[alfama.listing_hash] ?? []).slice(0, 3);
           if (belem) s.photos[belem.listing_hash] = [];
-          localStorage.setItem('holohomes:dht-mock:v3', JSON.stringify(s));
+          localStorage.setItem('homesdemo:dht-mock:v3', JSON.stringify(s));
         }, exportedStateJson);
 
         await p2.reload();

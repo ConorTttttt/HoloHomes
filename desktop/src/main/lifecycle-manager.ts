@@ -187,7 +187,7 @@ export class DesktopLifecycleManager {
     if (!this.deps.bundles.mediaHappPath) {
       return 'Not bundled (optional — photos stay local)';
     }
-    const mediaSvc = this.lastLauncherStatus?.services?.find(s => s.serviceId === 'holohomes-media-role');
+    const mediaSvc = this.lastLauncherStatus?.services?.find(s => s.serviceId === 'homesdemo-media-role');
     if (!mediaSvc) {
       return 'Ready for community setup (optional)';
     }

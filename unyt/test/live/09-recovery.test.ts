@@ -86,7 +86,7 @@ afterEach(async () => {
 });
 
 const setOnline = async (p: Participant, online: boolean) => {
-  for (const app of [`unyt-${p.name}`, `holohomes-${p.name}`]) {
+  for (const app of [`unyt-${p.name}`, `homesdemo-${p.name}`]) {
     // Retried: just after a conductor restart the admin API can report a transient "database is locked".
     await retry(`${online ? 'enable' : 'disable'} ${app}`, () =>
       online
@@ -243,7 +243,7 @@ test('TEST 3 — executor offline during checkout: settlement stays pending, the
   assert.deepEqual(outcomes(history), ['locked', 'settled'], 'settled exactly once');
   const agreement = (await paymentView(guest, request)).state.unyt_agreement!;
   // Agreement-level outcome above; ledger level (receipts) here, separately.
-  await collectUntil(agreement, start, [guest, stack.host, stack.ops], { [guest.name]: 50, host: 150, 'holohomes-ops': 5 });
+  await collectUntil(agreement, start, [guest, stack.host, stack.ops], { [guest.name]: 50, host: 150, 'homesdemo-ops': 5 });
 });
 
 test('TEST 4 — executor offline during cancellation: no false refund, then the policy outcome', async () => {
@@ -373,7 +373,7 @@ test('TEST 7 — duplicate recovery requests: repeated and parallel passes settl
 
 test('TEST 8 — concurrent execution: the executor races itself and a secondary agent; one run wins', async () => {
   const guest = await freshGuest();
-  const secondary = await addForTest('holohomes-recovery');
+  const secondary = await addForTest('homesdemo-recovery');
   const request = await booking(guest, { startInDays: 46 });
   const { agreement } = await authorisePayment(ctxOf(guest), await paymentView(guest, request), stack.service);
   await until('executor sees the payment', async () => ((await stack.ops.unyt.call<unknown[]>('get_parked_links_by_ea', raw(agreement))).length ? true : null));
@@ -389,7 +389,7 @@ test('TEST 8 — concurrent execution: the executor races itself and a secondary
 
 test('TEST 9 — recovery attempts before any deadline are refused by Unyt, not by the UI', async () => {
   const guest = await freshGuest();
-  const secondary = await addForTest(`holohomes-recovery-${n}`);
+  const secondary = await addForTest(`homesdemo-recovery-${n}`);
   const request = await booking(guest, { startInDays: 50 });
   const { agreement, locked } = await payAndLock(guest, request);
   const ps = [guest, stack.host, stack.ops];

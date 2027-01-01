@@ -61,7 +61,7 @@ test('example booking: quote, accept, lock 205 HHT, settle 150 / 50 / 5', async 
   const end = await balances(stack);
   assert.deepEqual(
     Object.fromEntries(Object.entries(end).map(([k, v]) => [k, Number(v)])),
-    { host: 150, guest: -155, 'holohomes-ops': 5 },
+    { host: 150, guest: -155, 'homesdemo-ops': 5 },
     `ledgers after settlement: ${JSON.stringify(end)}`,
   );
 

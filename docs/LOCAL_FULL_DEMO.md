@@ -5,7 +5,7 @@ copies of the production desktop app, one for a host and one for a guest, so one
 HomesDemo from beginning to end.
 
 **TEST NETWORK ONLY.** HHT test credits have no monetary value. The demo uses the experimental
-Alpha 1.4 v2 network identity (`uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`) and never
+Alpha 1.4 v2 network identity (`uhC0kTZP8-TK_nLPD3bLYB3sUlWHwXGnGS8-pDMOLGC5ig86AnjP4`) and never
 connects to, reads or changes any Alpha 1.3 or other HomesDemo network, identity or keystore.
 
 For a step-by-step walkthrough written for non-specialists, see
@@ -29,8 +29,8 @@ Other options:
 - `--app <path>` chooses which packaged desktop executable to run. Without it the demo uses the
   first one it finds from:
   1. `HOMESDEMO_DESKTOP_APP`
-  2. `desktop/dist-packages/*-linux-x64/holohomes-desktop`
-  3. `/opt/holohomes-desktop/holohomes-desktop` (the installed `.deb`)
+  2. `desktop/dist-packages/*-linux-x64/homesdemo-desktop`
+  3. `/opt/homesdemo-desktop/homesdemo-desktop` (the installed `.deb`)
 - `--no-desktops` starts only the network services (operator, executor, photo provider), with no
   windows.
 
@@ -92,7 +92,7 @@ Everything is stored under the demo directory:
 
 ```text
 <demo>/
-  holohomes-demo.json      state: id, fixed operator port, network seed, options
+  homesdemo-demo.json      state: id, fixed operator port, network seed, options
   network.json             community invitation, with no secrets
   operator/  media/  sample/
   host-desktop/  guest-desktop/   each with data/ config/ cache/ state/ (desktop --data-dir layout)
@@ -151,7 +151,7 @@ It writes screenshots to `docs/screenshots/desktop-demo/`. It needs a new, empty
 
 ```bash
 HOMESDEMO_DEMO_DIR=/mnt/holochain/hh-tmp/demo-accept-1 \
-  node desktop/scripts/e2e-demo-acceptance.mjs --app <extracted>/opt/holohomes-desktop/holohomes-desktop
+  node desktop/scripts/e2e-demo-acceptance.mjs --app <extracted>/opt/homesdemo-desktop/homesdemo-desktop
 ```
 
 Only for this test, it sets `HOMESDEMO_DEMO_DEBUG_PORTS` so that Playwright can attach to the two

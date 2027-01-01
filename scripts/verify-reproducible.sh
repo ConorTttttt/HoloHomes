@@ -34,7 +34,7 @@ build() { # side, checkout dir, [cargo home]
   )
 }
 
-build a "$WORK/a/holohomes"
+build a "$WORK/a/homesdemo"
 build b "$WORK/b/second checkout/hh-repro" "${HH_REPRO_CARGO_HOME_B:-}"
 
 node "$ROOT/scripts/release.mjs" compare "$WORK/dist-a" "$WORK/dist-b"

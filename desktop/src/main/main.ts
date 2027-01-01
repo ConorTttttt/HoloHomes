@@ -25,7 +25,7 @@ const MAX_INVITE_FILE_BYTES = 256 * 1024;
 
 function isPackagedResourcesLayout(): string | undefined {
   const candidates = [
-    process.resourcesPath ? path.join(process.resourcesPath, 'holohomes') : '',
+    process.resourcesPath ? path.join(process.resourcesPath, 'homesdemo') : '',
     path.resolve(__dirname, '..', 'resources'),
   ].filter(Boolean);
   return candidates.find(dir => existsSync(path.join(dir, 'app-meta.json')));
@@ -83,8 +83,7 @@ const paths: DesktopPaths = resolveDesktopPaths({
 ensureDesktopDirs(paths);
 
 // Scope Electron's own profile & single-instance lock per HomesDemo participant profile.
-// Former product name, kept: the OS keychain entry that unlocks existing accounts is filed under it.
-app.setName('HoloHomes');
+app.setName('HomesDemo');
 app.setPath('userData', paths.electronUserDataDir);
 
 if (cliArgs.softwareWebgl) {
@@ -147,8 +146,8 @@ function buildDesktopInfo() {
     },
     credentials: credStatus,
     storageSummary: {
-      dataRootRedacted: paths.profile === 'default' ? '~/.local/share/holohomes' : `~/.local/share/holohomes/profiles/${paths.profile}`,
-      cacheRootRedacted: paths.profile === 'default' ? '~/.cache/holohomes' : `~/.cache/holohomes/profiles/${paths.profile}`,
+      dataRootRedacted: paths.profile === 'default' ? '~/.local/share/homesdemo' : `~/.local/share/homesdemo/profiles/${paths.profile}`,
+      cacheRootRedacted: paths.profile === 'default' ? '~/.cache/homesdemo' : `~/.cache/homesdemo/profiles/${paths.profile}`,
     },
   };
 }

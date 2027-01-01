@@ -41,7 +41,7 @@ Until `ready`, publishing is disabled with an honest message; reads fall back to
   the launcher may start; its interface would be `MediaTransport`, configured out of band.)
 * Participants who want to act as durable providers should run a conductor that stays online with the default
   full-arc setting (`targetArcFactor: 1`); a zero-arc node holds nothing.
-* Browser cache: IndexedDB database `holohomes-media-cache`, default cap 64 MiB, LRU. Origin/profile changes
+* Browser cache: IndexedDB database `homesdemo-media-cache`, default cap 64 MiB, LRU. Origin/profile changes
   start with an empty cache; content is refetched and re-verified.
 
 ## 5. Failure behaviour the launcher must preserve
