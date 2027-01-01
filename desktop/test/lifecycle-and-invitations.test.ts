@@ -20,7 +20,7 @@ function okBackend(name = 'gnome_libsecret'): CredentialBackend {
 }
 
 function makeFakeBundles(tmp: string): ResolvedAppBundles {
-  const happ = path.join(tmp, 'holo_airbnb.happ');
+  const happ = path.join(tmp, 'homesdemo.happ');
   writeFileSync(happ, 'fake-happ');
   return {
     mode: 'development',

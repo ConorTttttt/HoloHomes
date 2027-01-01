@@ -77,7 +77,7 @@ Outside Nix, put a Holochain 0.7.1 conductor on `PATH` or set `HOLOCHAIN_BIN` to
 nix develop                      # holochain/hc/lair 0.7.1, rustc 1.99.0, node 24
 npm ci                           # exact dependencies from package-lock.json
 npm run fetch -w unyt            # pinned Unyt hApp + smart agreement library (sha256-checked)
-npm run build:happ               # zomes -> wasm -> workdir/holo_airbnb.happ (canonical flags)
+npm run build:happ               # zomes -> wasm -> workdir/homesdemo.happ (canonical flags)
 ```
 
 With the canonical toolchain, `npm run build:happ` reproduces the canonical DNA
@@ -122,9 +122,9 @@ npm run test:live -w unyt        # live suites 01-12 on the real Unyt hApp, one 
 npm run test:recovery -w unyt    # executor outage and restart suite only (09)
 npm run test:network -w unyt     # live suites 13-14: guest, host and executor on independent conductors (~20 min)
 npm ci --prefix e2e              # browser suites (Playwright):
-HOLOHOMES_E2E_DIR=<new dir> bash scripts/e2e.sh mock          # no conductor
-HOLOHOMES_E2E_DIR=<new dir> bash scripts/e2e.sh live          # throwaway devnet with an executor
-HOLOHOMES_E2E_DIR=<new dir> bash scripts/e2e.sh live-manual   # the same, executor run by the tests
+HOMESDEMO_E2E_DIR=<new dir> bash scripts/e2e.sh mock          # no conductor
+HOMESDEMO_E2E_DIR=<new dir> bash scripts/e2e.sh live          # throwaway devnet with an executor
+HOMESDEMO_E2E_DIR=<new dir> bash scripts/e2e.sh live-manual   # the same, executor run by the tests
 ```
 
 CI runs the fast checks on every push ([ci.yml](.github/workflows/ci.yml)). [integration.yml](.github/workflows/integration.yml)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packages local Linux x86_64 desktop artefacts for HoloHomes:
+# Packages local Linux x86_64 desktop artefacts for HomesDemo:
 #   1. Portable bundle directory + .tar.gz + .sha256
 #   2. Installable .deb package + .sha256 (via fakeroot dpkg-deb)
 #
@@ -84,30 +84,30 @@ fi
 [ -f "$REPO_ROOT/ui/dist/index.html" ] || fail "ui/dist/index.html missing; run npm run build -w ui"
 [ -f "$DESKTOP_DIR/dist/main.cjs" ] || fail "desktop/dist/main.cjs missing; run npm run build:main"
 [ -f "$DESKTOP_DIR/dist/preload.cjs" ] || fail "desktop/dist/preload.cjs missing; run npm run build:main"
-[ -f "$HAPP_DIR/holo_airbnb.happ" ] || fail "holo_airbnb.happ missing in $HAPP_DIR"
-[ -f "$HAPP_DIR/holohomes-manifest.json" ] || fail "holohomes-manifest.json missing in $HAPP_DIR"
+[ -f "$HAPP_DIR/homesdemo.happ" ] || fail "homesdemo.happ missing in $HAPP_DIR"
+[ -f "$HAPP_DIR/homesdemo-manifest.json" ] || fail "homesdemo-manifest.json missing in $HAPP_DIR"
 
 # Verify rentals hApp SHA-256 against manifest & expected identity
-RENTALS_SHA="$(sha256sum < "$HAPP_DIR/holo_airbnb.happ" | cut -d' ' -f1)"
+RENTALS_SHA="$(sha256sum < "$HAPP_DIR/homesdemo.happ" | cut -d' ' -f1)"
 node -e '
   const fs = require("fs");
   const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const identity = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   const actualSha = process.argv[3];
-  if (manifest.happ?.sha256 !== actualSha) throw new Error(`holo_airbnb.happ sha256 mismatch: manifest ${manifest.happ?.sha256} vs actual ${actualSha}`);
-  if (manifest.dna?.hash !== identity.dnaHash) throw new Error(`holo_airbnb.happ DNA hash mismatch: manifest ${manifest.dna?.hash} vs identity ${identity.dnaHash}`);
+  if (manifest.happ?.sha256 !== actualSha) throw new Error(`homesdemo.happ sha256 mismatch: manifest ${manifest.happ?.sha256} vs actual ${actualSha}`);
+  if (manifest.dna?.hash !== identity.dnaHash) throw new Error(`homesdemo.happ DNA hash mismatch: manifest ${manifest.dna?.hash} vs identity ${identity.dnaHash}`);
   console.log("ok      verified rentals bundle", identity.dnaHash, actualSha.slice(0, 12) + "...");
-' "$HAPP_DIR/holohomes-manifest.json" "$DNA_IDENTITY_SRC" "$RENTALS_SHA"
+' "$HAPP_DIR/homesdemo-manifest.json" "$DNA_IDENTITY_SRC" "$RENTALS_SHA"
 
 HAS_MEDIA=0
-if [ -f "$HAPP_DIR/holo_airbnb_media.happ" ] && [ -f "$HAPP_DIR/media-manifest.json" ] && [ -f "$MEDIA_IDENTITY_SRC" ]; then
-  MEDIA_SHA="$(sha256sum < "$HAPP_DIR/holo_airbnb_media.happ" | cut -d' ' -f1)"
+if [ -f "$HAPP_DIR/homesdemo_media.happ" ] && [ -f "$HAPP_DIR/media-manifest.json" ] && [ -f "$MEDIA_IDENTITY_SRC" ]; then
+  MEDIA_SHA="$(sha256sum < "$HAPP_DIR/homesdemo_media.happ" | cut -d' ' -f1)"
   node -e '
     const fs = require("fs");
     const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
     const identity = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
     const actualSha = process.argv[3];
-    if (manifest.combinedHapp?.sha256 !== actualSha) throw new Error(`holo_airbnb_media.happ sha256 mismatch`);
+    if (manifest.combinedHapp?.sha256 !== actualSha) throw new Error(`homesdemo_media.happ sha256 mismatch`);
     if (manifest.dna?.hash !== identity.dnaHash) throw new Error(`media DNA hash mismatch`);
     console.log("ok      verified combined media bundle", identity.dnaHash, actualSha.slice(0, 12) + "...");
   ' "$HAPP_DIR/media-manifest.json" "$MEDIA_IDENTITY_SRC" "$MEDIA_SHA"
@@ -172,21 +172,21 @@ cat > "$APP_DIR/resources/app/package.json" <<EOF
 }
 EOF
 
-# Install HoloHomes resources (bundles, UI, Holochain runtime, icons, licences)
+# Install HomesDemo resources (bundles, UI, Holochain runtime, icons, licences)
 RES="$APP_DIR/resources/holohomes"
 mkdir -p "$RES/ui/dist" "$RES/bundles" "$RES/bin" "$RES/icons" "$RES/LICENSES"
 cp -a "$REPO_ROOT/ui/dist/." "$RES/ui/dist/"
-cp "$HAPP_DIR/holo_airbnb.happ" "$HAPP_DIR/holohomes-manifest.json" "$RES/bundles/"
+cp "$HAPP_DIR/homesdemo.happ" "$HAPP_DIR/homesdemo-manifest.json" "$RES/bundles/"
 cp "$DNA_IDENTITY_SRC" "$RES/bundles/rentals-dna-identity.json"
 if [ "$HAS_MEDIA" -eq 1 ]; then
-  cp "$HAPP_DIR/holo_airbnb_media.happ" "$HAPP_DIR/media-manifest.json" "$RES/bundles/"
+  cp "$HAPP_DIR/homesdemo_media.happ" "$HAPP_DIR/media-manifest.json" "$RES/bundles/"
   cp "$MEDIA_IDENTITY_SRC" "$RES/bundles/media-dna-identity.json"
 fi
 install -m 0755 "$HC_BIN" "$RES/bin/holochain"
 
 # Icons
 cp "$DESKTOP_DIR/assets/icon.svg" "$RES/icons/icon.svg"
-cp "$DESKTOP_DIR/assets/icons/"holohomes-*.png "$RES/icons/"
+cp "$DESKTOP_DIR/assets/icons/"homesdemo-*.png "$RES/icons/"
 
 # Licences & notices (explicitly document Unyt non-bundled retrieval)
 [ -f "$APP_DIR/LICENSE" ] && cp "$APP_DIR/LICENSE" "$RES/LICENSES/ELECTRON-LICENSE.txt"
@@ -301,7 +301,7 @@ EOF
 cp "$DESKTOP_DIR/assets/icon.svg" "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/holohomes-desktop.svg"
 for s in 16 32 48 128 256 512; do
   mkdir -p "$DEB_ROOT/usr/share/icons/hicolor/${s}x${s}/apps"
-  cp "$DESKTOP_DIR/assets/icons/holohomes-${s}.png" "$DEB_ROOT/usr/share/icons/hicolor/${s}x${s}/apps/holohomes-desktop.png"
+  cp "$DESKTOP_DIR/assets/icons/homesdemo-${s}.png" "$DEB_ROOT/usr/share/icons/hicolor/${s}x${s}/apps/holohomes-desktop.png"
 done
 
 INSTALLED_KB="$(find "$DEB_ROOT/opt" "$DEB_ROOT/usr" -type f -printf '%s\n' | awk '{s+=$1} END {print int((s+1023)/1024)}')"
@@ -314,7 +314,7 @@ Architecture: amd64
 Installed-Size: $INSTALLED_KB
 Depends: libgtk-3-0t64 | libgtk-3-0, libnss3, libasound2t64 | libasound2, libsecret-1-0, libgbm1, libxss1
 Recommends: gnome-keyring | kwalletd5 | kwallet6
-Maintainer: HomesDemo Developers <dev@holohomes.local>
+Maintainer: HomesDemo Developers <dev@homesdemo.local>
 Description: HomesDemo peer-to-peer accommodation marketplace (local alpha)
  Desktop application bundling the HomesDemo production interface, Electron
  shell, Holochain 0.7.1 runtime, and verified HomesDemo hApp bundles.

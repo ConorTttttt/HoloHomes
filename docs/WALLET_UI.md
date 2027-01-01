@@ -210,7 +210,7 @@ npm run dev -w ui
 ```
 
 `npm run devnet` replaces `<devnet dir>/conductor` on every start (a fresh network). Set
-`HOLOHOMES_DEVNET_DIR` (read by the devnet, the executor, the Vite dev server, the demo launcher and the
+`HOMESDEMO_DEVNET_DIR` (read by the devnet, the executor, the Vite dev server, the demo launcher and the
 e2e helpers) to keep a run away from an existing devnet.
 
 ### Browser suites (Playwright)
@@ -222,7 +222,7 @@ bash scripts/e2e.sh live                 # live-01 … live-03, devnet with its 
 bash scripts/e2e.sh live-manual          # live-04, the executor driven by the test
 ```
 
-Each run gets its own directory (`HOLOHOMES_E2E_DIR`), devnet and ports (47401/47402/5175), and uses the
+Each run gets its own directory (`HOMESDEMO_E2E_DIR`), devnet and ports (47401/47402/5175), and uses the
 canonical hApp in `dist/` when built. Use a Chromium build Playwright knows, or set
 `PLAYWRIGHT_CHROMIUM_BIN`. Heavy: run one at a time under a memory cap.
 

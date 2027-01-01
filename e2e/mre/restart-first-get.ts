@@ -3,7 +3,7 @@
  * network reads can block for the whole request timeout (60 s) although the only other peer is
  * online and healthy (docs/RESTART_RECOVERY.md, sections 3.1, 3.2 and 7).
  *
- * Two conductors, one bootstrap/relay server, one small DNA (the HoloHomes media DNA: put_chunk /
+ * Two conductors, one bootstrap/relay server, one small DNA (the HomesDemo media DNA: put_chunk /
  * get_chunk, nothing else). A stays up. Each trial: B stops; A writes a new chunk; B starts on the
  * same data; B calls get_chunk for the new chunk once a second until it returns it. Because every
  * join starts at an EMPTY storage arc (kitsune2 core_space `local_agent_join`), B is not an
@@ -13,10 +13,10 @@
  * MRE_GATE=1 holds the first get until B's transport knows its own address.
  *
  *   HOLOCHAIN_BIN=.../holochain-0.7.1 MRE_DIR=/mnt/holochain/hh-tmp/<new> \
- *   [MRE_TRIALS=5] [HOLOHOMES_CONDUCTOR_STOP_SIGNAL=SIGINT|SIGTERM] [RUST_LOG=...] \
+ *   [MRE_TRIALS=5] [HOMESDEMO_CONDUCTOR_STOP_SIGNAL=SIGINT|SIGTERM] [RUST_LOG=...] \
  *   node --import tsx e2e/mre/restart-first-get.ts
  *
- * Writes <MRE_DIR>/mre-report.json. Conductor configuration is the HoloHomes one (unyt/lib/conductor.ts).
+ * Writes <MRE_DIR>/mre-report.json. Conductor configuration is the HomesDemo one (unyt/lib/conductor.ts).
  */
 import { randomBytes, createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -40,7 +40,7 @@ const DIR = process.env.MRE_DIR!;
 if (!DIR) throw new Error('set MRE_DIR to a NEW directory');
 if (existsSync(path.join(DIR, 'mre-report.json'))) throw new Error(`${DIR} was already used`);
 mkdirSync(DIR, { recursive: true });
-const HAPP = process.env.MRE_HAPP ?? path.join(ROOT, 'dist/holo_airbnb_media_provider.happ');
+const HAPP = process.env.MRE_HAPP ?? path.join(ROOT, 'dist/homesdemo_media_provider.happ');
 const TRIALS = Number(process.env.MRE_TRIALS ?? 5);
 const SEED = `mre-${randomBytes(6).toString('hex')}`;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -96,7 +96,7 @@ try {
     const launch = Date.now();
     b = await boot('b', bootstrap.url, ports);
     trial.b_answers_ms = Date.now() - launch;
-    // MRE_GATE=1: first wait until B's transport knows its own address (the HoloHomes mitigation).
+    // MRE_GATE=1: first wait until B's transport knows its own address (the HomesDemo mitigation).
     if (process.env.MRE_GATE === '1') trial.gate = await b.conductor.awaitOwnTransportUrl();
     // Gets are fired once a second WITHOUT waiting for the previous one, so a request lost in
     // transit (it blocks for the whole request timeout) does not hide whether later ones get through.

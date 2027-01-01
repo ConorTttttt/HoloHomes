@@ -15,7 +15,7 @@ import { Transform } from 'node:stream';
 
 /**
  * Pinned Unyt release metadata matching `unyt/devnet/fetch-unyt.sh`.
- * `unyt.happ` (FSL-1.1-ALv2) is NOT bundled inside the HoloHomes desktop installer;
+ * `unyt.happ` (FSL-1.1-ALv2) is NOT bundled inside the HomesDemo desktop installer;
  * it is fetched on first run and strictly verified against its pinned SHA-256 digest.
  */
 export const PINNED_UNYT_RELEASE = {
@@ -165,7 +165,7 @@ export class UnytDependencyManager {
     if (this.explicitLocalPath && existsSync(this.explicitLocalPath)) {
       const candidateSha = (await computeFileSha256Stream(this.explicitLocalPath)).toLowerCase();
       if (candidateSha !== this.expectedSha256) {
-        const msg = `Configured HOLOHOMES_UNYT_HAPP failed SHA-256 verification (expected ${this.expectedSha256.slice(0, 12)}…, got ${candidateSha.slice(0, 12)}…).`;
+        const msg = `Configured HOMESDEMO_UNYT_HAPP failed SHA-256 verification (expected ${this.expectedSha256.slice(0, 12)}…, got ${candidateSha.slice(0, 12)}…).`;
         onProgress?.({ component: 'unyt', phase: 'error', downloadedBytes: 0, totalBytes: null, message: msg });
         throw new Error(msg);
       }

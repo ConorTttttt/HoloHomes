@@ -29,9 +29,9 @@ import {
   updateListingPricingDirect,
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
-const manualExecutor = process.env.HOLOHOMES_E2E_EXECUTOR === 'manual';
+const manualExecutor = process.env.HOMESDEMO_E2E_EXECUTOR === 'manual';
 
 test.describe('Live: revised price, payout collection, reconnection, identity and mobile wallet', () => {
   test.skip(manualExecutor, 'needs the automatic devnet executor (scripts/e2e.sh live)');
@@ -238,7 +238,7 @@ test.describe('Live: revised price, payout collection, reconnection, identity an
       const card = await pPage.getByTestId('currency-card-HHT-GBP').boundingBox();
       expect(card!.x).toBeGreaterThanOrEqual(0);
       expect(card!.x + card!.width).toBeLessThanOrEqual(390);
-      await pPage.screenshot({ path: `${process.env.HOLOHOMES_SCREENSHOTS_DIR ?? 'docs/screenshots'}/11-mobile-wallet.png`, fullPage: true });
+      await pPage.screenshot({ path: `${process.env.HOMESDEMO_SCREENSHOTS_DIR ?? 'docs/screenshots'}/11-mobile-wallet.png`, fullPage: true });
     } finally {
       await guest.context.close();
       await host.context.close();

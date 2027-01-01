@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { MockHolochainAdapter } from '../../adapters/MockHolochainAdapter';
-import type { GeoPoint, HoloHomesAdapter, ListingView } from '../../adapters/HoloHomesAdapter';
+import type { GeoPoint, HomesDemoAdapter, ListingView } from '../../adapters/HomesDemoAdapter';
 import {
   EMPTY_PRIVATE_DETAILS,
   type HostAccessDetails,
@@ -45,7 +45,7 @@ import {
 import { getPublicPrivacyLevel } from './publicPrivacy';
 
 type PrivatePropertyDetailsModalProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   listingView: ListingView;
   onClose: () => void;
   onRelocate: (listingView: ListingView) => void;

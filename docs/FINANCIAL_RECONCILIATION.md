@@ -104,7 +104,7 @@ which the panel retries on its next refresh because the payout is still incoming
 
 ### Fixes
 
-- **Authoritative wait in the browser tests.** `e2e/helpers/holohomes.ts`
+- **Authoritative wait in the browser tests.** `e2e/helpers/homesdemo.ts`
   `waitForSettlementReconciled(requestHashes)` reads, from each receiver's own conductor, the
   booking's verified RAVEs, its incoming list and its own receipts, and waits until every
   receiver (guest, host, fee receiver) has collected every payout. On timeout it fails with
@@ -130,7 +130,7 @@ A zome call commits all its writes atomically when it returns. Two calls writing
 chain at once race for its head; the loser is refused with "source chain head has moved" and
 **nothing it wrote was committed**. The same holds for "could not be completed but may be
 retried" (`DepMissingFromDht`). Only these two are retried automatically
-(`isRetryableUnytWrite`, `isRetryableHoloHomesWrite`, `retryTransientCommit`, bounded to 30 s;
+(`isRetryableUnytWrite`, `isRetryableHomesDemoWrite`, `retryTransientCommit`, bounded to 30 s;
 5 s for background writes). Timeouts, closed connections and every other error are surfaced, never
 retried blindly: their outcome is uncertain.
 
@@ -169,7 +169,7 @@ chain through one **write lane**:
 The lane does not replace the retry: the conductor's own scheduled arrival deliveries, a remote
 call handled by this agent's conductor, and another tab or device on the same agent still write
 to the chain outside the page. Background and person classification is per extern
-(`HOLOHOMES_WRITES`, `HOLOHOMES_BACKGROUND_WRITES`, `UNYT_WRITES`, `UNYT_BACKGROUND_WRITES`),
+(`HOMESDEMO_WRITES`, `HOMESDEMO_BACKGROUND_WRITES`, `UNYT_WRITES`, `UNYT_BACKGROUND_WRITES`),
 unit-tested in `unyt/test/unit/write-lane.test.ts`. Node tools and the executor do not use lanes.
 Known gap: `agent_linking` (Flowsta identity) writes are not routed through the lane; they are
 rare, person-initiated, and still covered by the retry.

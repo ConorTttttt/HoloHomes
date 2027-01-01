@@ -1,4 +1,4 @@
-import type { BusyRange, ListingExtras, ListingMatch, ListingReviews } from '../adapters/HoloHomesAdapter';
+import type { BusyRange, ListingExtras, ListingMatch, ListingReviews } from '../adapters/HomesDemoAdapter';
 import {
   convertAmount,
   formatHfAmount,

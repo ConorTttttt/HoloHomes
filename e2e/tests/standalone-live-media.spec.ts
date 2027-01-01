@@ -14,7 +14,7 @@
  * conductor) retrieve every photograph from the independent provider alone; again after a provider
  * restart; and with every provider offline the UI says so honestly and booking stays usable.
  *
- * Env: HOLOHOMES_OPERATOR_NETWORK_JSON, HOLOHOMES_STANDALONE_E2E_RUN_DIR, HH_MEDIA_PHOTOS_DIR
+ * Env: HOMESDEMO_OPERATOR_NETWORK_JSON, HOMESDEMO_STANDALONE_E2E_RUN_DIR, HH_MEDIA_PHOTOS_DIR
  * (e2e/media-live/make-real-photos.py output). Writes <run dir>/media-acceptance.json.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -32,7 +32,7 @@ import {
   submitBookingRequest,
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 import {
   blockHttpImages,
   collectUntilBalance,
@@ -52,8 +52,8 @@ import {
   type ManagedProc,
 } from '../helpers/standalone.ts';
 
-const RUN_DIR = process.env.HOLOHOMES_STANDALONE_E2E_RUN_DIR || '';
-const NETWORK_JSON = process.env.HOLOHOMES_OPERATOR_NETWORK_JSON || '';
+const RUN_DIR = process.env.HOMESDEMO_STANDALONE_E2E_RUN_DIR || '';
+const NETWORK_JSON = process.env.HOMESDEMO_OPERATOR_NETWORK_JSON || '';
 const PHOTOS_DIR = process.env.HH_MEDIA_PHOTOS_DIR || '';
 const RESULTS = path.join(RUN_DIR, 'media-acceptance.json');
 
@@ -94,7 +94,7 @@ test.describe('Alpha 1.2 standalone booking with distributed photographs', () =>
   test.setTimeout(150 * 60_000);
 
   test('five real photographs reach an independent provider, the guest, and later guests while the host is offline', async ({ browser }) => {
-    expect(NETWORK_JSON, 'HOLOHOMES_OPERATOR_NETWORK_JSON').toBeTruthy();
+    expect(NETWORK_JSON, 'HOMESDEMO_OPERATOR_NETWORK_JSON').toBeTruthy();
     expect(PHOTOS_DIR, 'HH_MEDIA_PHOTOS_DIR').toBeTruthy();
     const network = JSON.parse(readFileSync(NETWORK_JSON, 'utf8')) as { media?: { dnaHash: string; dnaIdentity: string; happSha256: string } };
     const photos = JSON.parse(readFileSync(path.join(PHOTOS_DIR, 'photos.json'), 'utf8')) as PhotosJson;

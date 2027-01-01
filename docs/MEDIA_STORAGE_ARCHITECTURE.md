@@ -44,7 +44,7 @@ To decouple React components from storage mechanics and allow seamless drop-in o
 - Defined typed `MediaStorage` interface (`ui/src/features/media/types.ts`) and implemented:
   - **`IndexedDbMediaStorage`** (`ui/src/features/media/mediaStorage.ts`, DB v2): preserves the legacy v1 `photos` store, adds `variants` (`${contentHash}:${variant}` for `thumbnail` / `card` / `gallery` / `fullscreen`) and `metadata` stores (tracking dimensions, byte sizes, and `temporary` flag for abandoned draft cleanup).
   - **`MemoryMediaStorage`**: in-memory `MediaStorage` for deterministic unit tests.
-- Extended `HoloHomesAdapter` cleanly with backward-compatible optional methods (`storeProcessedPhoto`, `markPhotosPublished`, `cleanupTemporaryPhotos`, `replaceListingPhotos`, `getMediaStorageCapabilities`) and `variant` parameter on `resolvePhotoUrl(storageUrl, variant)`.
+- Extended `HomesDemoAdapter` cleanly with backward-compatible optional methods (`storeProcessedPhoto`, `markPhotosPublished`, `cleanupTemporaryPhotos`, `replaceListingPhotos`, `getMediaStorageCapabilities`) and `variant` parameter on `resolvePhotoUrl(storageUrl, variant)`.
 - Updated `PhotoImg.tsx` to load responsive variants cleanly, display an honest `"Photo unavailable"` state (`data-testid="photo-unavailable"`) when another profile/device lacks bytes, and **never substitute stock photography**.
 
 ---

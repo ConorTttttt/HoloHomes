@@ -3,7 +3,7 @@
  *
  * Every node is its own `holochain` process with its own data directory, keystore and agent, meeting
  * only through a local bootstrap/relay server. Providers install the provider hApp
- * (holo_airbnb_media_provider.happ: the media DNA only), so they hold no rentals cell (no listings,
+ * (homesdemo_media_provider.happ: the media DNA only), so they hold no rentals cell (no listings,
  * bookings, messages or arrival information) and no Unyt cell (no executor authority).
  *
  * Per trial, on a fresh network seed:
@@ -20,7 +20,7 @@
  * Each guest is new so that nothing is served from its own cache or arc; it waits for its own
  * transport address first, as the launcher does (RESTART_RECOVERY.md).
  *
- *   HOLOHOMES_MEDIA_LIVE_DIR=/mnt/holochain/hh-tmp/<new> HOLOCHAIN_BIN=... \
+ *   HOMESDEMO_MEDIA_LIVE_DIR=/mnt/holochain/hh-tmp/<new> HOLOCHAIN_BIN=... \
  *   [MP_TRIALS=5] [MP_PHOTOS=3] node --import tsx e2e/media-live/multi-provider.ts
  *
  * Writes <dir>/multi-provider.json. Heavy (up to five conductors): run alone, under a 6 GB cap.
@@ -55,12 +55,12 @@ import type { PhotoVariantName, ProcessedPhotoResult } from '../../ui/src/featur
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
-const RUN = process.env.HOLOHOMES_MEDIA_LIVE_DIR;
-if (!RUN) throw new Error('set HOLOHOMES_MEDIA_LIVE_DIR to a NEW directory');
+const RUN = process.env.HOMESDEMO_MEDIA_LIVE_DIR;
+if (!RUN) throw new Error('set HOMESDEMO_MEDIA_LIVE_DIR to a NEW directory');
 if (existsSync(path.join(RUN, 'multi-provider.json'))) throw new Error(`${RUN} was already used: give each run a new directory`);
 mkdirSync(RUN, { recursive: true });
-const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'dist/holo_airbnb_media.happ');
-const PROVIDER_HAPP = process.env.HH_MEDIA_PROVIDER_HAPP ?? path.join(ROOT, 'dist/holo_airbnb_media_provider.happ');
+const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'dist/homesdemo_media.happ');
+const PROVIDER_HAPP = process.env.HH_MEDIA_PROVIDER_HAPP ?? path.join(ROOT, 'dist/homesdemo_media_provider.happ');
 const FIXTURES = process.env.HH_MEDIA_FIXTURES ?? path.join(RUN, 'fixtures');
 const TRIALS = Number(process.env.MP_TRIALS ?? 5);
 const PHOTOS = Number(process.env.MP_PHOTOS ?? 3);

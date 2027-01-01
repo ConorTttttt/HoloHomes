@@ -19,7 +19,7 @@ import {
 } from '../lib/pricing';
 import { formatApproximateDistance } from '../features/privateArrival/publicPrivacy';
 import { PhotoImg } from './PhotoImg';
-import type { ListingMatch, ListingPhoto } from '../adapters/HoloHomesAdapter';
+import type { ListingMatch, ListingPhoto } from '../adapters/HomesDemoAdapter';
 
 type ListingCardProps = {
   match: ListingMatch;

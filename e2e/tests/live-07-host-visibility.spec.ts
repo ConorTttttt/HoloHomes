@@ -7,7 +7,7 @@ import {
   navigateView,
   openGuestSession,
   openHostSession,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 test.describe('Live Host Property Visibility on Holochain Conductors', () => {
   test('host hides property with confirmation modal, guest search excludes it, and host restores visibility', async ({
@@ -34,13 +34,13 @@ test.describe('Live Host Property Visibility on Holochain Conductors', () => {
     };
 
     try {
-      // 1. Guest initially sees Example HoloHomes Cottage in Explore
+      // 1. Guest initially sees Example HomesDemo Cottage in Explore
       await searchLondonAsGuest();
       await expect(
         gPage.getByRole('heading', { name: 'Example HomesDemo Cottage' }).first(),
       ).toBeVisible({ timeout: 30_000 });
 
-      // 2. Host opens Hosting -> hides Example HoloHomes Cottage via toggle + confirmation modal
+      // 2. Host opens Hosting -> hides Example HomesDemo Cottage via toggle + confirmation modal
       await navigateView(hPage, 'Hosting');
       const hostCard = hPage.locator('article', { hasText: 'Example HomesDemo Cottage' }).first();
       await expect(hostCard).toBeVisible({ timeout: 25_000 });

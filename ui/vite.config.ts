@@ -25,13 +25,13 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    // Dev server only: serves the local HoloHomes Test devnet's connection file (written by
+    // Dev server only: serves the local HomesDemo Test devnet's connection file (written by
     // `npm run devnet -w unyt`) for `?devnet=<agent>`. Never part of a production build.
     {
-      name: 'holohomes-devnet',
+      name: 'homesdemo-devnet',
       apply: 'serve',
       configureServer(server) {
-        server.middlewares.use('/@holohomes-devnet/devnet.json', (req, res) => {
+        server.middlewares.use('/@homesdemo-devnet/devnet.json', (req, res) => {
           // The file holds the devnet agents' zome-call signing keys. The dev server listens on
           // every interface (`host: true`, for hc-spin), so serve it to this machine only.
           const from = req.socket.remoteAddress ?? '';
@@ -40,8 +40,8 @@ export default defineConfig({
             res.end('the devnet connection file is served to this machine only');
             return;
           }
-          const dir = process.env.HOLOHOMES_DEVNET_DIR
-            ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR)
+          const dir = process.env.HOMESDEMO_DEVNET_DIR
+            ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR)
             : path.resolve(ROOT_DIR, '../unyt/.devnet');
           const file = path.join(dir, 'devnet.json');
           if (!fs.existsSync(file)) {

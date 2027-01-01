@@ -47,7 +47,7 @@ export function zoomForRadiusKm(radiusKm: number): number {
 
 /**
  * Generates an accurate geodesic circle polygon in GeoJSON [lng, lat] order
- * for rendering the HoloHomes search radius on MapLibre GL JS.
+ * for rendering the HomesDemo search radius on MapLibre GL JS.
  */
 export function buildRadiusCircleGeoJson(
   center: { lat: number; lng: number },

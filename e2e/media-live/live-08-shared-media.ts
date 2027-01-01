@@ -3,14 +3,14 @@
  *
  * Every participant is its own `holochain` OS process with its own data directory, keystore and agent,
  * meeting only through a local bootstrap server. The code under test is the shipped client layer
- * (ui/src/features/media/shared) driving the packed holo_airbnb_media.happ over real app websockets.
+ * (ui/src/features/media/shared) driving the packed homesdemo_media.happ over real app websockets.
  * No storage directory, process or browser profile is shared between participants.
  *
- *   HOLOHOMES_MEDIA_LIVE_DIR=/mnt/holochain/hh-tmp/media-live-<new> \
+ *   HOMESDEMO_MEDIA_LIVE_DIR=/mnt/holochain/hh-tmp/media-live-<new> \
  *   HOLOCHAIN_BIN=~/unyt-tools/holochain-0.7.1/bin/holochain \
  *   node --import tsx e2e/media-live/live-08-shared-media.ts
  *
- * Needs `npm run build:happ` (workdir-media/holo_airbnb_media.happ), kitsune2-bootstrap-srv on PATH and
+ * Needs `npm run build:happ` (workdir-media/homesdemo_media.happ), kitsune2-bootstrap-srv on PATH and
  * fixtures from make-fixtures.py (generated here when absent). Heavy: run under a 6 GB cap, alone.
  */
 import { execFileSync } from 'node:child_process';
@@ -28,11 +28,11 @@ import type { PhotoVariantName, ProcessedPhotoResult } from '../../ui/src/featur
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
-const RUN = process.env.HOLOHOMES_MEDIA_LIVE_DIR;
-if (!RUN) throw new Error('set HOLOHOMES_MEDIA_LIVE_DIR to a NEW directory');
+const RUN = process.env.HOMESDEMO_MEDIA_LIVE_DIR;
+if (!RUN) throw new Error('set HOMESDEMO_MEDIA_LIVE_DIR to a NEW directory');
 if (existsSync(path.join(RUN, 'results.json'))) throw new Error(`${RUN} was already used: give each run a new directory`);
 mkdirSync(RUN, { recursive: true });
-const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'workdir-media/holo_airbnb_media.happ');
+const HAPP = process.env.HH_MEDIA_HAPP ?? path.join(ROOT, 'workdir-media/homesdemo_media.happ');
 const FIXTURES = process.env.HH_MEDIA_FIXTURES ?? path.join(RUN, 'fixtures');
 const SEED = `media-live-${Date.now()}`;
 const APP_ID = 'media-live';

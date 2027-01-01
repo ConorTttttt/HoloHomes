@@ -4,7 +4,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { connectAdmin, connectApp } from '../../unyt/lib/conductor.ts';
-import { HoloHomesClient } from '../../unyt/lib/escrow.ts';
+import { HomesDemoClient } from '../../unyt/lib/escrow.ts';
 import { raw } from '../../unyt/lib/transactor.ts';
 import {
   acceptBookingWithEscrow,
@@ -20,10 +20,10 @@ import {
   selectTripsTab,
   submitBookingRequest,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 test.describe('Live Private Arrival UI on Experimental DNA', () => {
-  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR === 'manual', 'needs automatic devnet executor (scripts/e2e.sh live)');
+  test.skip(process.env.HOMESDEMO_E2E_EXECUTOR === 'manual', 'needs automatic devnet executor (scripts/e2e.sh live)');
 
   test('host configures private address & codes, escrow locks, schedule & unrelated-party guards hold, guest decrypts Arrival Guide & acknowledges correction', async ({
     browser,
@@ -143,7 +143,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       try {
         const opsApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
         try {
-          const opsHH = new HoloHomesClient(opsApp);
+          const opsHH = new HomesDemoClient(opsApp);
           await expect(
             opsHH.call('get_my_private_property_details', raw(dn.network.exampleListing)),
           ).rejects.toThrow(/Only the listing's host/i);

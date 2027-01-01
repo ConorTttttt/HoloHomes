@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the pinned Unyt release that the HoloHomes integration is built and tested against,
+# Downloads the pinned Unyt release that the HomesDemo integration is built and tested against,
 # and verifies every file against the sha256 digests GitHub publishes for those release assets.
 #
 #   unyt.happ / alliance.dna  — the Unyt hApp (DNA "alliance", zome "transactor"), from

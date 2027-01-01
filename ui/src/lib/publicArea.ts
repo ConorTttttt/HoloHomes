@@ -7,7 +7,7 @@
  * from them; this module exists so the map and the browser mock agree with the zome.
  */
 import { cellToBoundary, cellToLatLng, getResolution, isValidCell, latLngToCell } from 'h3-js';
-import type { GeoPoint } from '../adapters/HoloHomesAdapter';
+import type { GeoPoint } from '../adapters/HomesDemoAdapter';
 import {
   DEFAULT_PUBLIC_AREA_RESOLUTION,
   type PublicAreaResolution,

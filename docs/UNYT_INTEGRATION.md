@@ -244,7 +244,7 @@ The live reconciliation test checks the following:
 What it does:
 - The devnet names a dedicated `price-oracle` agent as the network's `pricing_oracle` in the Unyt global definition.
 - `unyt/lib/price-oracle.ts` fetches `holotoken` in USD, GBP and EUR from CoinGecko's free `simple/price` endpoint
-  every 5 minutes (`HOLOHOMES_ORACLE_INTERVAL_MS`), refuses stale (> 1 h), future-dated or implausible quotes, and
+  every 5 minutes (`HOMESDEMO_ORACLE_INTERVAL_MS`), refuses stale (> 1 h), future-dated or implausible quotes, and
   publishes them with Unyt's own `create_conversion_table`. A failed fetch keeps the previous sheet.
 - Sheet layout: `reference_unit` USD, `forex_rates` GBP/EUR, an empty `data` map (HHT has no market price), and the
   HOT prices in `additional_data` as JSON tagged `holohomes-demo-price/v1`, `asset: "HOT (stand-in for HoloFuel)"`.
@@ -284,7 +284,7 @@ Requirements:
 ```bash
 npm ci
 npm run fetch -w unyt          # unyt.happ v1.0.0-dev.1 (sha256-checked), smart_agreement_library @ b1b5b60
-npm run build:happ             # HomesDemo wasm + workdir/holo_airbnb.happ
+npm run build:happ             # HomesDemo wasm + workdir/homesdemo.happ
 
 npm run test -w unyt           # unit tests (fixtures only)
 npm run test:live -w unyt      # 21 live tests on real Unyt, ~10 min (set HC_TMP to a roomy disk)

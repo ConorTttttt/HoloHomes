@@ -17,7 +17,7 @@ suites (they need Python/Rust toolchains and, for MoQ, QUIC networking unrelated
 | holochain-open-dev/file-storage (Option E, third party) | `main-0.7` (default `main` targets hdk 0.5.3) | `ee0bffd6e1300010c933f46b454394a79bc234d8` | **MIT** (LICENSE file) |
 | holochain-moq | `main` | `fba4ccf0e11b9840d1f0fa6636d5450fe56fb1e5` | `MIT OR Apache-2.0` in workspace `Cargo.toml` (no LICENSE file) |
 
-**Licence consequence:** three of four projects have no licence file. HoloHomes therefore **does not copy or
+**Licence consequence:** three of four projects have no licence file. HomesDemo therefore **does not copy or
 vendor any code** from them. They are used as architectural and test-vector references; the same author owns
 them, so a later extraction into Media Core is a licensing decision for that owner, not a technical blocker.
 
@@ -26,7 +26,7 @@ them, so a later extraction into Media Core is a licensing decision for that own
 Categories: DR directly reusable · AD reusable through an adapter · MOD reusable with modification · REF
 architectural reference · EXP experimental · UNS unsupported · NIM not implemented.
 
-| Capability | Repo @ branch / commit | Source files | Lang | Runtime / Holochain | Status (evidence) | HoloHomes verdict |
+| Capability | Repo @ branch / commit | Source files | Lang | Runtime / Holochain | Status (evidence) | HomesDemo verdict |
 |---|---|---|---|---|---|---|
 | Typed IDs, rights flags | media-core @ `afffdfa` | `crates/content-core/src/lib.rs` | Rust | std only | operational [src] | **REF**: music-rights oriented; not needed for public photos |
 | Signed manifest verification (Music S1/S2 v1 packages) | media-core @ `afffdfa` | `compat.rs`, `binding.rs` | Rust | std + ed25519 | operational, vector-tested against Python [src] | **REF/EXP**: verifies *Music ciphertext* manifests only; format is encrypted-package specific |
@@ -35,10 +35,10 @@ architectural reference · EXP experimental · UNS unsupported · NIM not implem
 | Replication / network distribution | media-core | – | – | – | **NIM**: no network distribution, no public-media, no replica placement on any branch (PRs 6–19 are entitlement, key lifecycle, docs) | not usable as availability layer |
 | Public (unencrypted) image assets | media-core | – | – | – | **NIM**; threat model requires fail-closed ciphertext | **do not weaken**: public photos live outside Core's contracts |
 | Signed album artwork manifest | music @ `f7311d6` | `holochain_music/artwork_transport.py` | Python | needs Music S2 identity DNA + S1 host | EXP: branch says "pending testing", **never run on two live conductors** [doc, src] | **REF**: shows the manifest-pins-digest idea. Wrapping key is *publicly derived* (no confidentiality) |
-| Image preparation | music @ `f7311d6` | `holochain_music/artwork.py` | Python | stdlib | operational locally [src]; RGB/RGBA PNG only, ≤1200×1200, ≤768 KiB, one image per album | **REF**: HoloHomes' browser pipeline already exceeds it (WebP/JPEG, 4 variants, EXIF/GPS strip) |
+| Image preparation | music @ `f7311d6` | `holochain_music/artwork.py` | Python | stdlib | operational locally [src]; RGB/RGBA PNG only, ≤1200×1200, ≤768 KiB, one image per album | **REF**: HomesDemo' browser pipeline already exceeds it (WebP/JPEG, 4 variants, EXIF/GPS strip) |
 | Storage node, receipts | music @ `e6c8764` | `crates/storage-node`, docs `s4-storage-node.md` | Rust HTTP | loopback default; **pins one artist key**; S1 encrypted format only | prototype [doc, src] | **REF**: signed-receipt shape; single-artist pinning rules out multi-host marketplace |
 | Audit / replica repair | music @ `4786f56` | `holochain_storage/{audit,repair}.py` | Python | local | operational locally [src] | **REF**: audit-then-repair semantics reused in `audit_asset` + refetch |
-| Artwork over MoQ | music @ `f7311d6` | `artwork_transport.py` + `crates/moq-music` | Python+Rust | requires artist's host online | EXP; availability = artist's host | **REF**: this is exactly the "host must be online" model HoloHomes must improve on |
+| Artwork over MoQ | music @ `f7311d6` | `artwork_transport.py` + `crates/moq-music` | Python+Rust | requires artist's host online | EXP; availability = artist's host | **REF**: this is exactly the "host must be online" model HomesDemo must improve on |
 | Media preparation (FFmpeg), Creator Studio | video @ `6e878c4` | `scripts/prepare-creator.mjs`, `src/` | Node/TS | FFmpeg | operational for video [doc, src] | **REF**: keep out of image path (brief) |
 | Resumable upload + quarantine receipts (tus) | video @ `6e878c4` | `server/` (Sprint 5) | Node | local lab, opt-in | EXP, localhost only [doc] | **REF**: resumability idea mirrored by idempotent chunk writes |
 | HLS packaging / adaptive selection | video @ `6e878c4` | `src/`, `scripts/` | TS | hls.js | operational locally [doc] | **REF** for future walkthrough videos; unused now |
@@ -48,7 +48,7 @@ architectural reference · EXP experimental · UNS unsupported · NIM not implem
 
 ### Test coverage and vectors
 Media Core ships Python-generated golden vectors (`scripts/generate_music_vectors.py`,
-`generate_music_entitlement_vectors.py`) consumed by Rust tests: the right pattern. HoloHomes follows it:
+`generate_music_entitlement_vectors.py`) consumed by Rust tests: the right pattern. HomesDemo follows it:
 `dnas/media/test-vectors/public-image-v1.json` is checked by **both** the Rust integrity zome and the TypeScript
 client (run: both pass). A future Media Core "public-image" profile can adopt this vector file unchanged.
 
@@ -78,7 +78,7 @@ by Media Core (Options D/F as extension points).*
 
 Why, from the evidence:
 1. The browser can speak only to its Holochain conductor. Of everything audited, only a Holochain DNA is
-   reachable from HoloHomes' UI without new infrastructure.
+   reachable from HomesDemo' UI without new infrastructure.
 2. Nothing audited provides network availability for *public* images: Media Core's CAS is local and
    ciphertext-bound; Music artwork needs the artist's host online (the very failure to fix); MoQ has no
    browser or static-object path.
@@ -87,7 +87,7 @@ Why, from the evidence:
    is justified by items 1–2, and every other option can later be added as another `MediaTransport` without
    changing references.
 4. Not chosen: B (Python + Music identity DNA), C/D (would need an operated-node fleet and a new browser
-   transport before any photo works), E (the closest candidate: MIT and hdk 0.7.1 on `main-0.7`. I did not adopt it because the pieces HoloHomes needs are exactly what it lacks: a recomputed SHA-256 that a `ListingPhoto.content_hash` can pin, size bounds, variants, and no stored file names. Wrapping it would mean forking its integrity zome, i.e. the same new DNA plus an extra dependency. The `media` zome is a small, auditable equivalent; if the owner prefers upstream reuse, `MediaTransport` makes swapping possible without changing references).
+   transport before any photo works), E (the closest candidate: MIT and hdk 0.7.1 on `main-0.7`. I did not adopt it because the pieces HomesDemo needs are exactly what it lacks: a recomputed SHA-256 that a `ListingPhoto.content_hash` can pin, size bounds, variants, and no stored file names. Wrapping it would mean forking its integrity zome, i.e. the same new DNA plus an extra dependency. The `media` zome is a small, auditable equivalent; if the owner prefers upstream reuse, `MediaTransport` makes swapping possible without changing references).
 
 ## What is reused vs adapted vs new
 

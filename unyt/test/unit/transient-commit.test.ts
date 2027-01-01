@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AppClient } from '@holochain/client';
 import {
-  holoHomesRetryPolicy,
-  HoloHomesClient,
+  homesDemoRetryPolicy,
+  HomesDemoClient,
   isHeadMovedError,
   isMissingDependencyError,
   isRetryableUnytWrite,
@@ -125,7 +125,7 @@ test('a host accepting with escrow before the request has validated on its condu
       return answers.shift()!();
     },
   } as unknown as AppClient;
-  const accepted = await new HoloHomesClient(client).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) });
+  const accepted = await new HomesDemoClient(client).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) });
   assert.ok(accepted.terms_hash);
   assert.deepEqual(calls, ['accept_booking_with_escrow', 'accept_booking_with_escrow']);
 
@@ -138,7 +138,7 @@ test('a host accepting with escrow before the request has validated on its condu
       throw new Error('Guest precondition failed: these dates overlap an accepted booking');
     },
   } as unknown as AppClient;
-  await assert.rejects(new HoloHomesClient(strict).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) }), /overlap/);
+  await assert.rejects(new HomesDemoClient(strict).acceptWithEscrow({ request_hash: new Uint8Array(39), escrow_service_hash: new Uint8Array(39) }), /overlap/);
   assert.equal(refused.length, 1);
 });
 
@@ -195,12 +195,12 @@ test('a dependency still propagating is retried for a write the person made, nev
   ]) {
     assert.equal(isMissingDependencyError(new Error(m)), false, m);
   }
-  const write = holoHomesRetryPolicy('request_booking');
+  const write = homesDemoRetryPolicy('request_booking');
   assert.equal(write.timeoutMs, 30_000);
   assert.equal(write.isTransient(new Error(NOT_ARRIVED[0])), true);
   assert.equal(write.isTransient(new Error(DEP_MISSING)), true);
-  assert.equal(holoHomesRetryPolicy('get_listing').isTransient(new Error(NOT_ARRIVED[0])), false, 'a poll does not wait on a missing record');
-  const bg = holoHomesRetryPolicy('sync_private_messages');
+  assert.equal(homesDemoRetryPolicy('get_listing').isTransient(new Error(NOT_ARRIVED[0])), false, 'a poll does not wait on a missing record');
+  const bg = homesDemoRetryPolicy('sync_private_messages');
   assert.equal(bg.timeoutMs, 5_000);
   assert.equal(bg.isTransient(new Error(NOT_ARRIVED[1])), false);
 });
@@ -213,7 +213,7 @@ test('a write refused until the listing arrives succeeds once, and a listing tha
       if (++calls < 4) throw new Error(NOT_ARRIVED[0]);
       return 'request-hash';
     },
-    { ...holoHomesRetryPolicy('request_booking'), now: c.now, sleep: c.sleep },
+    { ...homesDemoRetryPolicy('request_booking'), now: c.now, sleep: c.sleep },
   );
   assert.deepEqual([value, attempts, calls], ['request-hash', 4, 4]);
 
@@ -221,7 +221,7 @@ test('a write refused until the listing arrives succeeds once, and a listing tha
   await assert.rejects(
     retryTransientCommit(async () => {
       throw new Error(NOT_ARRIVED[0]);
-    }, { ...holoHomesRetryPolicy('request_booking'), now: c2.now, sleep: c2.sleep }),
+    }, { ...homesDemoRetryPolicy('request_booking'), now: c2.now, sleep: c2.sleep }),
     /Listing not found/,
   );
   assert.ok(c2.now() <= 30_000, `bounded: ${c2.now()} ms`);

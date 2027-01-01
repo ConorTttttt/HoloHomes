@@ -19,7 +19,7 @@ const EXPECTED_DNA = {
   experimental: isExperimental(ACTIVE_ID_FILE),
   sourceLabel: ACTIVE_ID_FILE,
 };
-const CANONICAL_HOLOHOMES_DNA_HASH = EXPECTED_DNA.dnaHash;
+const CANONICAL_HOMESDEMO_DNA_HASH = EXPECTED_DNA.dnaHash;
 
 function makeInviteJson(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -31,7 +31,7 @@ function makeInviteJson(overrides: Record<string, unknown> = {}): string {
     holohomesDnaHash: 'uhC0kSeededHH',
     holohomes: {
       happSha256: 'abc123',
-      dnaIdentity: CANONICAL_HOLOHOMES_DNA_HASH,
+      dnaIdentity: CANONICAL_HOMESDEMO_DNA_HASH,
       version: '0.1.0-alpha.1',
       buildConfig: 'hh-canonical-1',
       verified: true,
@@ -67,7 +67,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
     hasProvisionedWallet: false,
     participant: { handle: null, displayName: null, agentPubKey: null },
     network: null,
-    canonicalDnaHash: CANONICAL_HOLOHOMES_DNA_HASH,
+    canonicalDnaHash: CANONICAL_HOMESDEMO_DNA_HASH,
     expectedDna: EXPECTED_DNA,
     localHappSha256: 'abc123',
     creditStatus: 'not_requested',
@@ -93,7 +93,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
     },
     async validateInvite(rawInvite) {
       const parsed = JSON.parse(rawInvite) as { holohomes?: { dnaIdentity?: string } };
-      if (parsed.holohomes?.dnaIdentity !== CANONICAL_HOLOHOMES_DNA_HASH) {
+      if (parsed.holohomes?.dnaIdentity !== CANONICAL_HOMESDEMO_DNA_HASH) {
         return {
           valid: false,
           code: 'DNA_MISMATCH',

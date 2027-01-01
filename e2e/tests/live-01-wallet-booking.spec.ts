@@ -21,12 +21,12 @@ import {
   submitBookingRequest,
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
-  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
+  test.skip(process.env.HOMESDEMO_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
 
   test('executes full guest/host/executor booking lifecycle with live Unyt settlement and conservation', async ({
     browser,
@@ -58,7 +58,7 @@ test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
       await navigateView(oPage, 'Account');
       await expect(oPage.getByText('Technical identifiers')).toBeVisible();
 
-      // Verify host has Example HoloHomes Cottage in Hosting -> My Listings
+      // Verify host has Example HomesDemo Cottage in Hosting -> My Listings
       await navigateView(hPage, 'Hosting');
       await expect(hPage.getByText('Example HomesDemo Cottage').first()).toBeVisible({ timeout: 20_000 });
 

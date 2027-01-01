@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { ListingExtras } from '../adapters/HoloHomesAdapter';
+import type { ListingExtras } from '../adapters/HomesDemoAdapter';
 import { addAmounts, subAmounts } from '../../../unyt/lib/amounts.ts';
 import { escrowQuoteAmounts } from '../../../unyt/lib/pricing.ts';
 import { calculateDetailedStayPricing } from './pricing';

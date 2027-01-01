@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# The canonical HoloHomes build (docs/REPRODUCIBLE_BUILDS.md): refuses a non-canonical toolchain or
+# The canonical HomesDemo build (docs/REPRODUCIBLE_BUILDS.md): refuses a non-canonical toolchain or
 # cargo configuration, builds and packs the hApp, writes the distribution directory and checks the
 # DNA identity against release/dna-identity.json.
 #
 #   scripts/build-canonical.sh            (npm run build:canonical)
 #
-# HH_DIST_DIR   output directory (default ./dist): holo_airbnb.happ, rentals.dna, wasm/,
-#               holohomes-manifest.json (reproducible), build-info.json (time, CI run), SHA256SUMS;
-#               and the optional media artefacts: media.dna, holo_airbnb_media.happ, media-manifest.json,
+# HH_DIST_DIR   output directory (default ./dist): homesdemo.happ, rentals.dna, wasm/,
+#               homesdemo-manifest.json (reproducible), build-info.json (time, CI run), SHA256SUMS;
+#               and the optional media artefacts: media.dna, homesdemo_media.happ, media-manifest.json,
 #               MEDIA_SHA256SUMS (scripts/media-release.mjs).
 # HH_SKIP_IDENTITY_CHECK=1   build and write the manifest without comparing the DNA identity
 #               (scripts/verify-reproducible.sh compares builds with each other instead).

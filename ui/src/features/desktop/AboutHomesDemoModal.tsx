@@ -1,13 +1,13 @@
 import { X } from 'lucide-react';
 import type { DesktopInfo } from './desktopBridge';
 
-export interface AboutHoloHomesModalProps {
+export interface AboutHomesDemoModalProps {
   open: boolean;
   info: DesktopInfo | null;
   onClose: () => void;
 }
 
-export function AboutHoloHomesModal({ open, info, onClose }: AboutHoloHomesModalProps) {
+export function AboutHomesDemoModal({ open, info, onClose }: AboutHomesDemoModalProps) {
   if (!open) return null;
 
   return (
@@ -15,7 +15,7 @@ export function AboutHoloHomesModal({ open, info, onClose }: AboutHoloHomesModal
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="about-holohomes-title"
+      aria-labelledby="about-homesdemo-title"
     >
       <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-[#E8E2D9] bg-white p-6 shadow-xl space-y-4 text-[#231D1A]">
         <div className="flex items-start justify-between gap-3">
@@ -23,7 +23,7 @@ export function AboutHoloHomesModal({ open, info, onClose }: AboutHoloHomesModal
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A5718]">
               Peer-to-peer accommodation
             </p>
-            <h2 id="about-holohomes-title" className="font-editorial text-2xl font-semibold">
+            <h2 id="about-homesdemo-title" className="font-editorial text-2xl font-semibold">
               HomesDemo Desktop
             </h2>
             <p className="text-xs text-[#6B625C]">

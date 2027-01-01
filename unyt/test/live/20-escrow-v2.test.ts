@@ -1,8 +1,8 @@
 /**
  * Live booking agreements v2 escrow validation on the REAL pinned Unyt DNA and REAL v2
- * HoloHomes DNA (docs/ALPHA_1_4_FINANCIAL_VALIDATION.md).
+ * HomesDemo DNA (docs/ALPHA_1_4_FINANCIAL_VALIDATION.md).
  *
- * Track 1 runs the full HoloHomes v2 flow (policy -> quote -> request -> accept -> lock ->
+ * Track 1 runs the full HomesDemo v2 flow (policy -> quote -> request -> accept -> lock ->
  * cancel/dispute/refusals) with the real clock.
  *
  * Track 2 runs the EXACT, unmodified production `holohomes_booking_escrow_v2` template directly
@@ -41,7 +41,7 @@ const REPORT_PATH =
 
 interface ScenarioRecord {
   name: string;
-  track: 'full_holohomes_real_clock' | 'real_unyt_direct_deterministic_deadlines';
+  track: 'full_homesdemo_real_clock' | 'real_unyt_direct_deterministic_deadlines';
   currency: string;
   unit: string;
   initial_balances: Record<string, string>;
@@ -370,7 +370,7 @@ function recordScenario(entry: ScenarioRecord) {
   report.push(entry);
 }
 
-// ── Track 1: Full HoloHomes v2 DNA + real Unyt DNA + real clock ────────────────────────────
+// ── Track 1: Full HomesDemo v2 DNA + real Unyt DNA + real clock ────────────────────────────
 
 test('Track 1: v2 template registration and Scenario C lock/refusals across GBP, EUR, USD', async () => {
   for (const unit of HHT_UNITS) {
@@ -448,7 +448,7 @@ test('Track 1: v2 template registration and Scenario C lock/refusals across GBP,
     const runs = await escrowHistory(stack.ops.unyt, done);
     recordScenario({
       name: `track1_lock_premature_checkout_host_cancel_${fiat}`,
-      track: 'full_holohomes_real_clock',
+      track: 'full_homesdemo_real_clock',
       currency: unit.currency,
       unit: unit.index,
       initial_balances: startBal,
@@ -555,7 +555,7 @@ test('Track 1: guest late cancellation and stay dispute (including low award < s
     const lateRuns = await escrowHistory(stack.ops.unyt, doneLate);
     recordScenario({
       name: 'track1_guest_cancelled_late_GBP',
-      track: 'full_holohomes_real_clock',
+      track: 'full_homesdemo_real_clock',
       currency: 'HHT-GBP',
       unit: '0',
       initial_balances: startLate,
@@ -619,7 +619,7 @@ test('Track 1: guest late cancellation and stay dispute (including low award < s
   assert.deepEqual(dispRuns.flatMap(r => r.problems), []);
   recordScenario({
     name: 'track1_stay_dispute_low_award_EUR',
-    track: 'full_holohomes_real_clock',
+    track: 'full_homesdemo_real_clock',
     currency: 'HHT-EUR',
     unit: '1',
     initial_balances: startDisp,

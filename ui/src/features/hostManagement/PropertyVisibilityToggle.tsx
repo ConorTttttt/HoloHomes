@@ -10,7 +10,7 @@ type PropertyVisibilityToggleProps = {
 
 /**
  * Accessible visibility switch for a hosted property.
- * - Live (`Active`): green switch ON, green status dot, "Live on HoloHomes".
+ * - Live (`Active`): green switch ON, green status dot, "Live on HomesDemo".
  * - Hidden (`Archived`): grey switch OFF, amber status dot, "Hidden from guests".
  */
 export function PropertyVisibilityToggle({

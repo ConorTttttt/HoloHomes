@@ -1,4 +1,4 @@
-import type { ReviewView } from '../adapters/HoloHomesAdapter';
+import type { ReviewView } from '../adapters/HomesDemoAdapter';
 
 export const orders = ['Newest', 'Oldest', 'Highest rated', 'Lowest rated'] as const;
 export type ReviewOrder = (typeof orders)[number];

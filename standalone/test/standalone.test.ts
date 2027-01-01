@@ -32,7 +32,7 @@ function makeValidDescriptor(overrides?: Partial<NetworkDescriptorV2>): NetworkD
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'holohomes-test-seed-1',
-    holohomesDnaHash: 'uhC0kSeededHoloHomesDna001',
+    holohomesDnaHash: 'uhC0kSeededHomesDemoDna001',
     holohomes: {
       happSha256: HAPP_SHA,
       dnaIdentity: EXPECTED_DNA,

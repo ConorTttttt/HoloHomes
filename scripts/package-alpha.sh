@@ -4,7 +4,7 @@
 #   bash scripts/package-alpha.sh <canonical build dir, e.g. dist> <output dir>
 #
 # The build directory is what `npm run build:canonical` writes (or the CI artefact
-# holohomes-canonical-<commit>): holo_airbnb.happ, rentals.dna, holohomes-manifest.json,
+# homesdemo-canonical-<commit>): homesdemo.happ, rentals.dna, homesdemo-manifest.json,
 # build-info.json and SHA256SUMS. Nothing is rebuilt. The package holds the hApp, the DNA, the
 # manifest, build information, the Unyt version and digests, and the tester and operator
 # documents, with a SHA256SUMS over all of it.
@@ -23,7 +23,7 @@ OUT="${2:?usage: package-alpha.sh <canonical build dir> <output dir>}"
 BUILD="$(cd "$BUILD" && pwd)"
 fail() { echo "package-alpha: $*" >&2; exit 1; }
 
-for f in holo_airbnb.happ rentals.dna holohomes-manifest.json build-info.json SHA256SUMS; do
+for f in homesdemo.happ rentals.dna homesdemo-manifest.json build-info.json SHA256SUMS; do
   [ -f "$BUILD/$f" ] || fail "$BUILD has no $f: run npm run build:canonical first"
 done
 (cd "$BUILD" && sha256sum --check --quiet SHA256SUMS) || fail "$BUILD/SHA256SUMS does not match its files"
@@ -32,14 +32,14 @@ done
 read -r VERSION COMMIT MODIFIED DNA HAPP_SHA DNA_SHA CONDUCTOR BUILD_CONFIG < <(node -e '
   const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
   console.log([m.application.version, m.source.commit, m.source.modified, m.dna.hash, m.happ.sha256, m.dna.sha256, m.supportedConductor.holochain, m.buildConfig.id].join(" "));
-' "$BUILD/holohomes-manifest.json")
+' "$BUILD/homesdemo-manifest.json")
 # Only the canonical Alpha 1 identity is ever packaged: never an experimental DNA (scripts/dna-identity.mjs).
 if [ -n "${HH_DNA_IDENTITY_FILE:-}" ] || [ -e "$ROOT/release/experimental/ACTIVE" ]; then
   fail "an experimental DNA identity is declared (HH_DNA_IDENTITY_FILE or release/experimental/ACTIVE): experimental builds are never packaged"
 fi
 CANONICAL="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).dnaHash)' "$ROOT/release/dna-identity.json")"
 [ "$DNA" = "$CANONICAL" ] || fail "the build's DNA $DNA is not the canonical $CANONICAL (release/dna-identity.json)"
-[ "$(sha256sum < "$BUILD/holo_airbnb.happ" | cut -d' ' -f1)" = "$HAPP_SHA" ] || fail "holo_airbnb.happ is not the hApp the manifest describes"
+[ "$(sha256sum < "$BUILD/homesdemo.happ" | cut -d' ' -f1)" = "$HAPP_SHA" ] || fail "homesdemo.happ is not the hApp the manifest describes"
 [ "$(sha256sum < "$BUILD/rentals.dna" | cut -d' ' -f1)" = "$DNA_SHA" ] || fail "rentals.dna is not the DNA the manifest describes"
 [ "$MODIFIED" = "false" ] || fail "the build was made from a modified checkout (source.modified=$MODIFIED)"
 [ "$CONDUCTOR" = "0.7.1" ] || fail "the manifest says it supports Holochain $CONDUCTOR; Alpha 1 runs on 0.7.1 (rebuild with the canonical toolchain)"
@@ -50,7 +50,7 @@ PKG="$OUT/$NAME"
 [ ! -e "$PKG" ] || fail "$PKG exists: choose a new output directory (nothing is overwritten)"
 mkdir -p "$PKG/artefacts" "$PKG/docs"
 
-cp "$BUILD/holo_airbnb.happ" "$BUILD/rentals.dna" "$BUILD/holohomes-manifest.json" "$BUILD/build-info.json" "$PKG/artefacts/"
+cp "$BUILD/homesdemo.happ" "$BUILD/rentals.dna" "$BUILD/homesdemo-manifest.json" "$BUILD/build-info.json" "$PKG/artefacts/"
 cp "$ROOT/release/dna-identity.json" "$PKG/artefacts/"
 for d in ALPHA_TESTER_GUIDE ALPHA_OPERATOR_GUIDE PHYSICAL_NETWORK_TEST ALPHA_TEST_CHECKLIST TROUBLESHOOTING KNOWN_LIMITATIONS; do
   cp "$ROOT/docs/$d.md" "$PKG/docs/"
@@ -87,9 +87,9 @@ FOR A SUPERVISED TEST NETWORK ONLY. HHT test credits have no monetary value. The
 executor is a trusted test service run by the operator.
 
 Contents
-  artefacts/holo_airbnb.happ        the HomesDemo hApp (sha256 $HAPP_SHA)
+  artefacts/homesdemo.happ        the HomesDemo hApp (sha256 $HAPP_SHA)
   artefacts/rentals.dna             its DNA (identity $DNA)
-  artefacts/holohomes-manifest.json build manifest: source commit, toolchain, every zome's sha256
+  artefacts/homesdemo-manifest.json build manifest: source commit, toolchain, every zome's sha256
   artefacts/build-info.json         when and where it was built (not part of what is verified)
   artefacts/dna-identity.json       the canonical DNA identity this build must have
   artefacts/unyt-requirements.json  the Unyt release and digests every machine fetches

@@ -7,8 +7,8 @@ launcher (`standalone/lib/bridge-controller.ts`, `invite.ts`, `service-registry.
 (docs/MEDIA_PROVIDER_GUIDE.md). Section 6 lists what was built.
 
 ## 1. Application and roles
-* hApp bundle: `workdir-media/holo_airbnb_media.happ` (built by `npm run build:happ`, which also still builds
-  the unchanged `workdir/holo_airbnb.happ`).
+* hApp bundle: `workdir-media/homesdemo_media.happ` (built by `npm run build:happ`, which also still builds
+  the unchanged `workdir/homesdemo.happ`).
 * Roles: `rentals` (unchanged DNA `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`) and `media`
   (DNA `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`, **experimental**,
   `release/experimental/shared-media-dna-identity.json`, `provisioning: create`,
@@ -57,7 +57,7 @@ Until `ready`, publishing is disabled with an honest message; reads fall back to
   `{schema:1, roleName:'media', required:false, experimental:true, dnaIdentity, dnaHash, happSha256, providerHappSha256}`
   where `dnaHash` is the **seeded** media DNA of this network. An existing different `media` block is refused.
 * **Install plan.** `planMediaInstall` (standalone/lib/invite.ts) decides per participant:
-  `combined` (install `holo_airbnb_media.happ`, seeding `rentals` and `media`) or `rentals_only` with a reason:
+  `combined` (install `homesdemo_media.happ`, seeding `rentals` and `media`) or `rentals_only` with a reason:
   `not_advertised`, `malformed`, `no_local_bundle`, `identity_mismatch`, `bundle_mismatch`. The rentals
   `HAPP_MISMATCH` check is unchanged, and a media problem never blocks joining.
 * **Existing installs are never replaced.** A participant already installed rentals-only keeps that app; the
@@ -73,5 +73,5 @@ Until `ready`, publishing is disabled with an honest message; reads fall back to
   | remote photo unavailable | no holder online | "Photo unavailable" + retry, never a substitute |
 * **Bounded retrieval retries** in `PhotoImg` for `hhmedia://` refs: 3, 6, 12, 24, 45, 60 s (7 attempts), then
   the unavailable state with a manual retry button.
-* **Launcher flags**: `--media-happ <file>` (else `HOLOHOMES_MEDIA_HAPP`, else beside the rentals hApp or in
+* **Launcher flags**: `--media-happ <file>` (else `HOMESDEMO_MEDIA_HAPP`, else beside the rentals hApp or in
   `dist/`), `--no-media`.

@@ -61,7 +61,7 @@ import type {
   ListingMatch,
   ListingPhoto,
   ListingReviews,
-} from '../adapters/HoloHomesAdapter';
+} from '../adapters/HomesDemoAdapter';
 
 type ListingDetailProps = {
   agreements?: Agreements;

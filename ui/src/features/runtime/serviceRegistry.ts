@@ -1,7 +1,7 @@
 /**
  * Frontend registry for discovering, tracking, and connecting optional application services.
  *
- * Isolates optional service failures so they never throw into core HoloHomes browsing,
+ * Isolates optional service failures so they never throw into core HomesDemo browsing,
  * participant identity, standalone wallet provisioning, or Unyt escrow settlement.
  */
 import type {

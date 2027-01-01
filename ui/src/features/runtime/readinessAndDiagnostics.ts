@@ -1,7 +1,7 @@
 /**
  * Pure derivation functions separating all seven launcher and participant setup responsibilities:
  *
- * 1. HoloHomes application connection
+ * 1. HomesDemo application connection
  * 2. Participant identity
  * 3. Unyt wallet connection
  * 4. Optional media service connection
@@ -34,14 +34,14 @@ export interface SeparatedDiagnosticsParams {
   flowstaVerified?: boolean;
 }
 
-export function deriveHoloHomesConnection(params: {
+export function deriveHomesDemoConnection(params: {
   isMock: boolean;
   adapterError: string | null;
   connection: WalletConnectionStatusSnapshot;
   walletState: WalletConnectionState;
-}): { status: ConnectionDiagnosticsSnapshot['holohomesStatus']; label: string } {
+}): { status: ConnectionDiagnosticsSnapshot['homesdemoStatus']; label: string } {
   const { isMock, adapterError, connection, walletState } = params;
-  const status: ConnectionDiagnosticsSnapshot['holohomesStatus'] = isMock
+  const status: ConnectionDiagnosticsSnapshot['homesdemoStatus'] = isMock
     ? 'preview'
     : adapterError
       ? 'disconnected'
@@ -245,7 +245,7 @@ export function deriveOptionalMediaConnection(services: ServiceStatusRecord[]): 
 
 export function deriveApplicationReadiness(params: {
   isMock: boolean;
-  holohomesStatus: ConnectionDiagnosticsSnapshot['holohomesStatus'];
+  homesdemoStatus: ConnectionDiagnosticsSnapshot['homesdemoStatus'];
   identityStatus: ConnectionDiagnosticsSnapshot['identityStatus'];
   communityStatus: ConnectionDiagnosticsSnapshot['communityStatus'];
   walletState: WalletConnectionState;
@@ -256,7 +256,7 @@ export function deriveApplicationReadiness(params: {
 }): ApplicationReadinessState {
   const {
     isMock,
-    holohomesStatus,
+    homesdemoStatus,
     identityStatus,
     communityStatus,
     walletState,
@@ -266,7 +266,7 @@ export function deriveApplicationReadiness(params: {
     errorMessage,
   } = params;
 
-  const coreAppReady = holohomesStatus === 'connected' || holohomesStatus === 'preview';
+  const coreAppReady = homesdemoStatus === 'connected' || homesdemoStatus === 'preview';
   const identityReady = identityStatus === 'persisted' || isMock;
   const networkJoined = communityStatus === 'joined' || communityStatus === 'preview';
   const walletReady =
@@ -291,7 +291,7 @@ export function deriveApplicationReadiness(params: {
   } else if (walletState === 'NetworkRequired' || walletState === 'NoWallet' || walletState === 'Provisioning') {
     overall = 'setup_required';
     summary =
-      holohomesStatus === 'preview'
+      homesdemoStatus === 'preview'
         ? 'Browser preview ready. Use the Standalone Launcher to activate a live Travel Wallet.'
         : walletState === 'Provisioning'
           ? 'Setting up your core HomesDemo and Unyt wallet services…'
@@ -330,7 +330,7 @@ export function deriveComponentDiagnosticsSnapshot(
   const isMock = Boolean(walletSnapshot?.isMockPreview);
 
   const wallet = deriveUnytWalletConnection({ isMock, connection, walletSnapshot });
-  const holohomes = deriveHoloHomesConnection({
+  const holohomes = deriveHomesDemoConnection({
     isMock,
     adapterError,
     connection,
@@ -341,7 +341,7 @@ export function deriveComponentDiagnosticsSnapshot(
   const media = deriveOptionalMediaConnection(services);
   const readiness = deriveApplicationReadiness({
     isMock,
-    holohomesStatus: holohomes.status,
+    homesdemoStatus: holohomes.status,
     identityStatus: identity.status,
     communityStatus: network.status,
     walletState: wallet.state,
@@ -493,8 +493,8 @@ export function deriveComponentDiagnosticsSnapshot(
 
   return {
     userStatusLabel: formatUserConnectionState(wallet.state),
-    holohomesStatus: holohomes.status,
-    holohomesLabel: holohomes.label,
+    homesdemoStatus: holohomes.status,
+    homesdemoLabel: holohomes.label,
     identityStatus: identity.status,
     identityLabel: identity.label,
     communityStatus: network.status,

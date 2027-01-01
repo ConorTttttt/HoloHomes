@@ -1,6 +1,6 @@
 //! Booking agreements v2 on real conductors (docs/BOOKING_AGREEMENTS_V2.md).
 //!
-//! The executor is an agent that records its escrow outcomes on HoloHomes, exactly as the real
+//! The executor is an agent that records its escrow outcomes on HomesDemo, exactly as the real
 //! executor does after running the Unyt agreement. No Unyt network runs here (the Rhai harness in
 //! unyt/harness/escrow_v2 runs the v2 template itself). Production rules are not relaxed: every
 //! stay uses real times relative to now, so "next day" and "starts in 25 minutes" are real.

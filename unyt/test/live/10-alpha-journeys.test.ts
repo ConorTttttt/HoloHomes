@@ -1,6 +1,6 @@
 /**
- * Alpha 1 cross-system journeys on the real Unyt and HoloHomes hApps. Each test follows one
- * booking through HoloHomes (search, calendar, lifecycle), Unyt (agreement, lock, RAVEs, ledgers)
+ * Alpha 1 cross-system journeys on the real Unyt and HomesDemo hApps. Each test follows one
+ * booking through HomesDemo (search, calendar, lifecycle), Unyt (agreement, lock, RAVEs, ledgers)
  * and the client libraries (verification, accounting) together, where the other live files each
  * check one part:
  *

@@ -30,7 +30,7 @@ export function getExpectedDnaIdentity(): ExpectedDnaIdentityMeta {
 }
 
 /** Convenience accessor kept for backward compatibility; returns empty string if unset. */
-export const CANONICAL_HOLOHOMES_DNA_HASH = getExpectedDnaIdentity().dnaHash;
+export const CANONICAL_HOMESDEMO_DNA_HASH = getExpectedDnaIdentity().dnaHash;
 
 export const INVITE_URI_PREFIX = 'holohomes-invite:v1:';
 

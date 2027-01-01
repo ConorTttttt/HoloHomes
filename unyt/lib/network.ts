@@ -1,5 +1,5 @@
 /**
- * Node-only: stands up the "HoloHomes Test" Unyt network from its progenitor, the way the Unyt
+ * Node-only: stands up the "HomesDemo Test" Unyt network from its progenitor, the way the Unyt
  * app's own setup wizard and sweettests do (`smart_agreement_library.rs::
  * setup_global_definition_with_migration_window`, `global-init-wizard.ts`):
  *
@@ -47,7 +47,7 @@ export interface NetworkSetupOptions {
   windowDays?: number;
   /**
    * The agent allowed to publish conversion sheets (Unyt validation refuses anyone else).
-   * DEMO: the HoloHomes Test oracle prices HOT from CoinGecko as a stand-in for HoloFuel.
+   * DEMO: the HomesDemo Test oracle prices HOT from CoinGecko as a stand-in for HoloFuel.
    * TODO(release): use Holo's actual HoloFuel pricing oracle.
    */
   pricingOracle?: Uint8Array | B64 | null;

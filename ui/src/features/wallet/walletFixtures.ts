@@ -229,7 +229,7 @@ export function buildWalletFixture(
           listingHash: 'uhCkkMockListing01',
           listingTitle: 'Alfama Sunlit Terrace Loft',
           referenceId: 'uhCkkMockSpend01',
-          source: 'holohomes_escrow',
+          source: 'homesdemo_escrow',
         },
       );
       break;
@@ -570,7 +570,7 @@ export function buildWalletFixture(
           listingHash: 'uhCkkMockListing03',
           listingTitle: 'Lisbon Eco Studio & Workspace',
           referenceId: 'uhCkkMockDisputeEvt01',
-          source: 'holohomes_escrow',
+          source: 'homesdemo_escrow',
         },
         {
           id: 'rave:uhCkkMockDisputeRave01',

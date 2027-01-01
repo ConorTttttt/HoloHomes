@@ -3,7 +3,7 @@
  * `sync_private_messages`, which reports each new incoming message once and carries no content:
  * the toast never contains a message body, a sender name or the listing.
  */
-import type { ActionHash, AgentPubKey } from '../../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey } from '../../adapters/HomesDemoAdapter';
 import type { ConversationContext, ConversationSummary, NewMessageNotice } from '../../adapters/privateMessaging';
 
 export const GUEST_NOTICE = 'You have a new message about your stay.';

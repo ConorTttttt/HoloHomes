@@ -4,7 +4,7 @@
 //   node devnet/rehearsal-check.ts <network.json> <host connection file> <guest connection file>
 import { readFileSync } from 'node:fs';
 import { connectAdmin, connectApp } from '../lib/conductor.ts';
-import { authorisePayment, HoloHomesClient } from '../lib/escrow.ts';
+import { authorisePayment, HomesDemoClient } from '../lib/escrow.ts';
 import { b64, raw, UnytClient } from '../lib/transactor.ts';
 
 const [netFile, hostConn, guestConn] = process.argv.slice(2);
@@ -15,7 +15,7 @@ async function open(file: string, name: string) {
   const admin = await connectAdmin(c.adminPort);
   return {
     name,
-    hh: new HoloHomesClient(await connectApp(admin, c.appPort, `holohomes-${name}`)),
+    hh: new HomesDemoClient(await connectApp(admin, c.appPort, `holohomes-${name}`)),
     unyt: new UnytClient(await connectApp(admin, c.appPort, `unyt-${name}`)),
   };
 }

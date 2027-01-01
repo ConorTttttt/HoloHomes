@@ -1,5 +1,5 @@
 /**
- * Transport-agnostic optional service discovery and health evaluation for HoloHomes Standalone.
+ * Transport-agnostic optional service discovery and health evaluation for HomesDemo Standalone.
  *
  * Supports future optional application services (such as shared media distribution) regardless of
  * architecture:
@@ -90,7 +90,7 @@ export interface ServiceDiscoveryContext {
   network: NetworkDescriptorV2 | null;
   agentPubKey: string | null;
   installedApps: AppInfo[];
-  /** The participant's own HoloHomes app, when provisioned. */
+  /** The participant's own HomesDemo app, when provisioned. */
   participantAppId?: string | null;
   /** The media cell DNA hash the joined network expects (network.json `media.dnaHash`). */
   expectedMediaDnaHash?: string | null;
@@ -297,7 +297,7 @@ export class ConductorOptionalCellAdapter implements ServiceDiscoveryAdapter {
     }
 
     // Reconcile with docs/MEDIA_LAUNCHER_INTERFACE.md: auto-discover an optional provisioned
-    // `media` role on any installed HoloHomes app without hardcoding a media DNA hash.
+    // `media` role on any installed HomesDemo app without hardcoding a media DNA hash.
     // The expected media DNA hash comes from the joined network's descriptor, so another media version is
     // reported as incompatible rather than used.
     for (const app of ctx.installedApps) {

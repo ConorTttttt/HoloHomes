@@ -100,7 +100,7 @@ flowchart TB
 |---|---|
 | rentals DNA | `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy` — **unchanged**; `rentals_integrity.wasm` sha256 `bd6032fd…` byte-identical |
 | media DNA (experimental) | `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm` |
-| media hApp | `workdir-media/holo_airbnb_media.happ` (checksum varies with coordinator builds; not an identity) |
+| media hApp | `workdir-media/homesdemo_media.happ` (checksum varies with coordinator builds; not an identity) |
 Coordinator-only changes keep the DNA hash; integrity changes (as above) change it. Media references stay
 valid across coordinator upgrades. An integrity upgrade starts a new media network seed: because `asset_id` and
 chunk digests are content-derived, a migration is a re-publication of the same bytes under the same references.

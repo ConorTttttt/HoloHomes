@@ -4,7 +4,7 @@
  * test depends on, or sends anything to, the real service.
  */
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { navigateView, dismissWelcomeGuide } from '../helpers/holohomes.ts';
+import { navigateView, dismissWelcomeGuide } from '../helpers/homesdemo.ts';
 
 type ReverseMode = 'ok' | 'fail' | 'sea';
 

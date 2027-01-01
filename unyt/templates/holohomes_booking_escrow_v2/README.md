@@ -1,12 +1,12 @@
 # holohomes_booking_escrow_v2
 
-One Smart Agreement per HoloHomes booking made under **booking agreements v2**
+One Smart Agreement per HomesDemo booking made under **booking agreements v2**
 ([docs/BOOKING_AGREEMENTS_V2.md](../../../docs/BOOKING_AGREEMENTS_V2.md)). It holds the guest's
 payment in a Unyt lock and pays out by the booking's fixed terms when the guest or host signals.
 The v1 template, [`holohomes_booking_escrow`](../holohomes_booking_escrow/), is unchanged and
 still runs every agreement created with v1 terms; nothing here reinterprets one.
 
-Built for the HoloHomes Test network (HHT test credits, no real monetary value), one unit per
+Built for the HomesDemo Test network (HHT test credits, no real monetary value), one unit per
 listing currency (HHT-GBP/EUR/USD = units 0/1/2). Each booking's escrow runs in exactly one of
 them, `terms.unit`, and refuses a payment parked in any other unit.
 
@@ -15,7 +15,7 @@ them, `terms.unit`, and refuses a payment parked in any other unit.
 | | v1 | v2 |
 |---|---|---|
 | Guest pays | accommodation + deposit + fee | accommodation + deposit |
-| HoloHomes fee | from the guest | from the host's earnings: `F` at checkout, `min(F, host gross)` on a late cancellation or stay award |
+| HomesDemo fee | from the guest | from the host's earnings: `F` at checkout, `min(F, host gross)` on a late cancellation or stay award |
 | Payment deadline | `payment_deadline` | `payment_deadline` for the guest to start paying; a covering payment parked by `lock_deadline` (+10 min) still locks |
 | Checkout | settles everything, deposit back | settles the accommodation; the deposit stays locked for a 24 h inspection |
 | Guest cancel | any time before settlement | only before `check_in_at`; after it a guest cancel is recorded and ignored |

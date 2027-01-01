@@ -3,19 +3,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { connectAdmin, connectApp } from '../../unyt/lib/conductor.ts';
-import { HoloHomesClient, runExecutorPass } from '../../unyt/lib/escrow.ts';
+import { HomesDemoClient, runExecutorPass } from '../../unyt/lib/escrow.ts';
 import { reconcilePayouts, verifiedHistory } from '../../unyt/lib/recovery.ts';
 import { UnytClient, addAmounts, b64, raw, unitAmount } from '../../unyt/lib/transactor.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '..', '..');
 export const DEVNET_JSON_PATH = path.join(
-  process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(REPO_ROOT, 'unyt', '.devnet'),
+  process.env.HOMESDEMO_DEVNET_DIR ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR) : path.join(REPO_ROOT, 'unyt', '.devnet'),
   'devnet.json',
 );
 // The documentation's screenshots by default; scripts/e2e.sh writes a run's own elsewhere.
-export const SCREENSHOTS_DIR = process.env.HOLOHOMES_SCREENSHOTS_DIR
-  ? path.resolve(process.env.HOLOHOMES_SCREENSHOTS_DIR)
+export const SCREENSHOTS_DIR = process.env.HOMESDEMO_SCREENSHOTS_DIR
+  ? path.resolve(process.env.HOMESDEMO_SCREENSHOTS_DIR)
   : path.join(REPO_ROOT, 'docs', 'screenshots');
 
 export interface AgentSession {
@@ -373,7 +373,7 @@ export async function queryConductorBalances(unitIndex = '0'): Promise<{
     const guestUnyt = new UnytClient(gApp);
     const hostUnyt = new UnytClient(hApp);
     const opsUnyt = new UnytClient(oApp);
-    const opsHH = new HoloHomesClient(opsHhApp);
+    const opsHH = new HomesDemoClient(opsHhApp);
 
     const [gLed, hLed, oLed, work] = await Promise.all([
       guestUnyt.getLedger(),
@@ -442,7 +442,7 @@ export async function readSettlementReconciliation(requestHashes: string[]): Pro
     const opsHhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
     clients.push(gApp as never, hApp as never, oApp as never, opsHhApp as never);
     const unyt = { guest: new UnytClient(gApp), host: new UnytClient(hApp), fee: new UnytClient(oApp) };
-    const opsHH = new HoloHomesClient(opsHhApp);
+    const opsHH = new HomesDemoClient(opsHhApp);
     const payouts: PayoutDiagnostic[] = [];
     let reconciled = true;
     for (const req of requestHashes) {
@@ -503,7 +503,7 @@ export async function runSingleExecutorPass(): Promise<void> {
     const hhApp = await connectApp(admin, dn.appPort, 'holohomes-holohomes-ops');
     const unytApp = await connectApp(admin, dn.appPort, 'unyt-holohomes-ops');
     clients.push(hhApp as never, unytApp as never);
-    const opsHH = new HoloHomesClient(hhApp);
+    const opsHH = new HomesDemoClient(hhApp);
     const opsUnyt = new UnytClient(unytApp);
     const services = await opsHH.getEscrowServices();
     const svc = services.find(s => s.service.code_template === dn.network.codeTemplate)?.service;
@@ -534,7 +534,7 @@ export async function createLiveListingDirect(opts: {
   try {
     const hostApp = await connectApp(admin, dn.appPort, 'holohomes-host');
     clients.push(hostApp as never);
-    const hostHH = new HoloHomesClient(hostApp);
+    const hostHH = new HomesDemoClient(hostApp);
     const rec = (await hostHH.call('create_listing', {
       title: opts.title,
       description: `E2E test listing in ${opts.currency}.`,
@@ -590,8 +590,8 @@ export async function triggerTestEscrowSetup(opts: {
     const gApp = await connectApp(admin, dn.appPort, 'holohomes-guest');
     const hApp = await connectApp(admin, dn.appPort, 'holohomes-host');
     clients.push(gApp as never, hApp as never);
-    const guestHH = new HoloHomesClient(gApp);
-    const hostHH = new HoloHomesClient(hApp);
+    const guestHH = new HomesDemoClient(gApp);
+    const hostHH = new HomesDemoClient(hApp);
     const DAY = 86_400_000_000;
     const checkIn = Math.floor((Date.now() * 1000) / DAY + opts.startInDays) * DAY;
     const checkOut = checkIn + opts.nights * DAY;
@@ -654,7 +654,7 @@ export async function updateListingPricingDirect(
   try {
     const hostApp = await connectApp(admin, dn.appPort, 'holohomes-host');
     clients.push(hostApp as never);
-    const hostHH = new HoloHomesClient(hostApp);
+    const hostHH = new HomesDemoClient(hostApp);
     const latest = (await hostHH.call('get_listing', raw(listingHash))) as { signed_action: { hashed: { hash: Uint8Array } } };
     await hostHH.call('update_listing', {
       original_listing_hash: raw(listingHash),
@@ -679,7 +679,7 @@ export async function escrowServiceParams(currency = 'HHT-GBP'): Promise<{ depos
   try {
     const app = await connectApp(admin, dn.appPort, 'holohomes-guest');
     clients.push(app as never);
-    const services = await new HoloHomesClient(app).getEscrowServices();
+    const services = await new HomesDemoClient(app).getEscrowServices();
     const svc = services.find(s => s.service.currency === currency && s.service.code_template === dn.network.codeTemplate);
     if (!svc) throw new Error(`no ${currency} escrow service on the devnet`);
     return { depositNights: svc.service.deposit_nights, serviceFee: svc.service.service_fee };

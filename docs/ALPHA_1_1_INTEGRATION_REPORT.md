@@ -134,7 +134,7 @@ launcher and hc-spin still use Holochain's defaults.
 ## 5. Privacy results
 
 - **Five parties, live** (test 16 MSG 8, independent conductors): the executor, a second guest and an unrelated
-  peer are refused arrival information and hold, in their full HoloHomes and Unyt states, no street address,
+  peer are refused arrival information and hold, in their full HomesDemo and Unyt states, no street address,
   arrival instructions, door code, coordinates (text or encoded), dispute detail or message text. The public
   dispute event names the category only. Positive controls: the host holds its private details, the scanned parties
   hold the sealed ciphertext. MSG 1–7 (message plaintext, booking notes, cancellation reasons, signals) pass as before.

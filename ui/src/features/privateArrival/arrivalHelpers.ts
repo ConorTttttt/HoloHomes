@@ -5,7 +5,7 @@
  * Eligibility is NEVER computed here: all status helpers only format the authoritative
  * `EligibilityView`, `HostItemStatus`, and `GuestItemState` returned by the adapter.
  */
-import type { GeoPoint } from '../../adapters/HoloHomesAdapter';
+import type { GeoPoint } from '../../adapters/HomesDemoAdapter';
 import type {
   AccessDetailsInput,
   ArrivalInfoKind,

@@ -3,10 +3,10 @@ import { b64 } from '../../../../unyt/lib/transactor';
 import { getEscrowSession } from '../../unyt/session';
 import { useEffect, useState } from 'react';
 import type { BookingPolicy, OfferTerms, MoneyBreakdownV2 } from '../../contracts/bookingAgreementsV2';
-import type { HoloHomesAdapter } from '../../adapters/HoloHomesAdapter';
+import type { HomesDemoAdapter } from '../../adapters/HomesDemoAdapter';
 import { feedback } from './agreements';
 
-type Props = { adapter: HoloHomesAdapter; listing: string };
+type Props = { adapter: HomesDemoAdapter; listing: string };
 const formStyle =
   'grid gap-2 text-xs [&_input]:w-full [&_select]:w-full [&_input]:rounded-lg [&_select]:rounded-lg [&_input]:border [&_select]:border [&_input]:p-2 [&_select]:p-2 disabled:opacity-60';
 const button = 'rounded-lg bg-[#2B2320] px-3 py-2 font-semibold text-white disabled:opacity-50';

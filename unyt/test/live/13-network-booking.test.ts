@@ -1,5 +1,5 @@
 /**
- * HoloHomes on INDEPENDENT conductors (docs/MULTI_CONDUCTOR_TESTING.md).
+ * HomesDemo on INDEPENDENT conductors (docs/MULTI_CONDUCTOR_TESTING.md).
  *
  * The guest, the host and the escrow executor each run their own Holochain 0.7.1 conductor
  * process, with separate storage, lair keystores, agent keys and app installations, on a private
@@ -106,7 +106,7 @@ test('NET 1: three independent conductors (own process, storage, keystore, keys 
   });
   assert.equal(new Set([net.progenitor.key, net.ops.key, net.host.key, net.guest.key].map(b64)).size, 4, 'four distinct agent keys');
 
-  // One HoloHomes DNA on every conductor, under this network's seed.
+  // One HomesDemo DNA on every conductor, under this network's seed.
   const hhDna = new Set<string>();
   for (const n of nodes) {
     const info = (await n.conductor.admin.listApps({})).find(a => a.installed_app_id.startsWith('holohomes-'))!;
@@ -116,7 +116,7 @@ test('NET 1: three independent conductors (own process, storage, keystore, keys 
   t.diagnostic(`net network seed ${net.networkSeed}; HomesDemo DNA on this network ${[...hhDna][0]}; Unyt DNA ${net.unytDnaHash}`);
 
   // Peer discovery: every conductor learns all 7 agent infos (Unyt: progenitor, executor, host,
-  // guest; HoloHomes: executor, host, guest) and the transport addresses of all three conductors.
+  // guest; HomesDemo: executor, host, guest) and the transport addresses of all three conductors.
   for (const n of nodes) {
     const { value } = await waitFor(t, net, `conductor ${n.name} knows every agent on the network`, async () => {
       const infos = await n.conductor.admin.agentInfo({ dna_hashes: null });

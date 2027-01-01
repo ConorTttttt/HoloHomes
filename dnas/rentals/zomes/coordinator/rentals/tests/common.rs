@@ -22,7 +22,7 @@ pub async fn setup(agents: usize) -> (SweetConductorBatch, Vec<SweetCell>) {
     let dna_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../workdir/rentals.dna");
     let dna_file = SweetDnaFile::from_bundle(&dna_path).await.unwrap();
     let apps = conductors
-        .setup_app("holo-airbnb", &[dna_file])
+        .setup_app("homesdemo", &[dna_file])
         .await
         .unwrap();
     let cells = apps.cells_flattened();

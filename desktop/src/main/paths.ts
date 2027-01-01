@@ -65,17 +65,18 @@ export function parseDesktopCliArgs(argv: string[], env: NodeJS.ProcessEnv = pro
     return eq ? eq.slice(prefix.length) : undefined;
   };
 
-  const profile = sanitizeProfileName(readFlag('--profile') ?? env.HOLOHOMES_DESKTOP_PROFILE);
-  const explicitDataDir = readFlag('--data-dir') ?? env.HOLOHOMES_DESKTOP_DATA_DIR;
-  const invitePath = readFlag('--invite') ?? env.HOLOHOMES_INVITE_FILE;
-  const noMedia = argv.includes('--no-media') || env.HOLOHOMES_NO_MEDIA === '1';
-  const unytDownloadUrl = readFlag('--unyt-url') ?? env.HOLOHOMES_UNYT_DOWNLOAD_URL;
+  // The HOLOHOMES_ names still work here, so an existing setup never opens the wrong data directory.
+  const profile = sanitizeProfileName(readFlag('--profile') ?? env.HOMESDEMO_DESKTOP_PROFILE ?? env.HOLOHOMES_DESKTOP_PROFILE);
+  const explicitDataDir = readFlag('--data-dir') ?? env.HOMESDEMO_DESKTOP_DATA_DIR ?? env.HOLOHOMES_DESKTOP_DATA_DIR;
+  const invitePath = readFlag('--invite') ?? env.HOMESDEMO_INVITE_FILE;
+  const noMedia = argv.includes('--no-media') || env.HOMESDEMO_NO_MEDIA === '1';
+  const unytDownloadUrl = readFlag('--unyt-url') ?? env.HOMESDEMO_UNYT_DOWNLOAD_URL;
   const softwareWebgl =
     argv.includes('--software-webgl') ||
-    env.HOLOHOMES_SOFTWARE_WEBGL === '1' ||
+    env.HOMESDEMO_SOFTWARE_WEBGL === '1' ||
     !argv.includes('--no-software-webgl');
 
-  const rawLabel = readFlag('--label') ?? env.HOLOHOMES_DESKTOP_LABEL;
+  const rawLabel = readFlag('--label') ?? env.HOMESDEMO_DESKTOP_LABEL;
   const windowLabel = rawLabel?.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) || undefined;
 
   return {
@@ -116,7 +117,7 @@ export function resolveDesktopPaths(options?: {
   const platform = options?.platform ?? process.platform;
   const env = options?.env ?? process.env;
   const home = options?.homeDir ? path.resolve(options.homeDir) : os.homedir();
-  const profile = sanitizeProfileName(options?.profile ?? env.HOLOHOMES_DESKTOP_PROFILE);
+  const profile = sanitizeProfileName(options?.profile ?? env.HOMESDEMO_DESKTOP_PROFILE ?? env.HOLOHOMES_DESKTOP_PROFILE);
 
   const profileSuffix = profile === DEFAULT_PROFILE_NAME ? '' : path.join('profiles', profile);
   const joinProfile = (base: string) => (profileSuffix ? path.join(base, profileSuffix) : base);

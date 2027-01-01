@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { navigateView, openMockSession } from '../helpers/holohomes.ts';
+import { navigateView, openMockSession } from '../helpers/homesdemo.ts';
 
 test.describe('Mock / Browser Preview Wallet & Onboarding (no devnet)', () => {
   test('default browser session shows onboarding and honest no_wallet state without mock balances', async ({

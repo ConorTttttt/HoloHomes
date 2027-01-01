@@ -11,7 +11,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { navigateView } from './holohomes.ts';
+import { navigateView } from './homesdemo.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -88,8 +88,8 @@ export function startStandaloneServer(dataDir: string, port: number, extraArgs: 
       path.join(REPO_ROOT, 'standalone', 'server.ts'),
       '--data', dataDir,
       '--port', String(port),
-      '--happ', path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'),
-      '--manifest', path.join(REPO_ROOT, 'dist', 'holohomes-manifest.json'),
+      '--happ', path.join(REPO_ROOT, 'dist', 'homesdemo.happ'),
+      '--manifest', path.join(REPO_ROOT, 'dist', 'homesdemo-manifest.json'),
       '--ui-dist', path.join(REPO_ROOT, 'ui', 'dist'),
       ...extraArgs,
     ],

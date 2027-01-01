@@ -94,7 +94,7 @@ import type {
   BusyRange,
   GeoPoint,
   HcRecord,
-  HoloHomesAdapter,
+  HomesDemoAdapter,
   IdentityLink,
   Listing,
   ListingCategory,
@@ -112,7 +112,7 @@ import type {
   SearchMethod,
   SearchOutput,
   StoredPhotoResult,
-} from './HoloHomesAdapter';
+} from './HomesDemoAdapter';
 
 const LOCAL_META_STORAGE_KEY = 'holohomes.hc.local-prefs.v1';
 
@@ -537,7 +537,7 @@ function convertReviewView(raw: RawReviewView): ReviewView {
  * Production Holochain adapter backed by `Api.connect()` (`@holochain/client` +
  * `@msgpack/msgpack`), the v2 `rentals` zomes, and `@flowsta/holochain` identity linking.
  */
-export class HolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
+export class HolochainAdapter implements HomesDemoAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
   private meta: LocalClientState;
   private simulatedLatencyMs = 0;
 

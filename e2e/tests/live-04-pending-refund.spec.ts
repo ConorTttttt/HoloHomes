@@ -17,10 +17,10 @@ import {
   runSingleExecutorPass,
   triggerTestEscrowSetup,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 test.describe('Live (manual executor): pending refunds in the wallet', () => {
-  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR !== 'manual', 'needs scripts/e2e.sh live-manual (no automatic executor)');
+  test.skip(process.env.HOMESDEMO_E2E_EXECUTOR !== 'manual', 'needs scripts/e2e.sh live-manual (no automatic executor)');
 
   test('a cancellation awaiting the executor is a pending refund, never also held; the refund is collected once', async ({ browser }) => {
     const listing = await createLiveListingDirect({ title: `E2E Refund Studio ${Date.now().toString(36)}`, nightly: 40, currency: 'GBP' });

@@ -1,4 +1,4 @@
-# HoloHomes Alpha 1.4 — Supervised User Testing Guide
+# HomesDemo Alpha 1.4 — Supervised User Testing Guide
 
 > **TEST NETWORK ONLY.** All payments use `HHT-GBP`, `HHT-EUR`, or `HHT-USD` test credits, which
 > have **no monetary value**. The escrow executor is a trusted test operator running locally.
@@ -49,7 +49,7 @@ npm run demo:reset -- --confirm <demo-id>
 To use an unpacked portable binary or separate data directory:
 
 ```bash
-HOLOHOMES_DEMO_DIR=/mnt/holochain/hh-tmp/my-a14-demo \
+HOMESDEMO_DEMO_DIR=/mnt/holochain/hh-tmp/my-a14-demo \
   npm run demo:full -- --sample-listings --app /path/to/holohomes-desktop
 ```
 

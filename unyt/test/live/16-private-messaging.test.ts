@@ -474,7 +474,7 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   const checkIn = (Math.floor(nowMicros() / DAY) + 9) * DAY;
   // The stranger seeing the listing says nothing about the guest's node: a full-arc node reads
   // only what it holds itself (RESTART_RECOVERY.md, section 3.5), so wait on the guest's.
-  // request_booking then retries "Listing not found" on its own, bounded (holoHomesRetryPolicy).
+  // request_booking then retries "Listing not found" on its own, bounded (homesDemoRetryPolicy).
   await waitFor(t, net, 'the private listing reaches the guest', async () => (await net.guest.hh.call('get_listing', privateListing)) ?? null);
   const r = hashOf(await net.guest.hh.call('request_booking', { listing_hash: privateListing, check_in: checkIn, check_out: checkIn + 2 * DAY, guests: 1, message: '' }));
   await waitFor(t, net, 'privacy-scan request reaches the host', async () => (await net.host.hh.getBooking(r))?.lifecycle);
@@ -520,7 +520,7 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
   const locked = (await paymentSeen(t, net, net.guest, r, 'privacy-scan lock reaches the guest', x => x.state.payment_status === 'FundsLocked')).value;
   await sendEscrowSignal(ctx(net.guest), locked, 'dispute', DISPUTE_DETAIL, 'cleanliness');
   await arrives(t, net.host, booking(r), DISPUTE_DETAIL);
-  // The executor can see Disputed (from the Unyt instruction) before the HoloHomes event that
+  // The executor can see Disputed (from the Unyt instruction) before the HomesDemo event that
   // mirrors it arrives: wait for the public event itself, then check what it says.
   const disputed = await waitFor(t, net, 'the executor holds the public dispute event', async () => {
     const x = await net.ops.hh.getBookingPayment(r);

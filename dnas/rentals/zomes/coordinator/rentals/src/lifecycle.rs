@@ -115,7 +115,7 @@ pub enum LifecycleStatus {
     Withdrawn,
     /// The host declined.
     Declined,
-    /// The host accepted a booking without escrow. Payment is arranged outside HoloHomes.
+    /// The host accepted a booking without escrow. Payment is arranged outside HomesDemo.
     AcceptedNoEscrow,
     /// The host accepted, but this reader cannot yet tell whether payment terms apply.
     Synchronising,
@@ -280,7 +280,7 @@ pub struct BookingLifecycle {
     /// The escrow's money state. `None` without escrow, or while that is still unknown.
     pub payment_status: Option<PaymentStatus>,
     pub escrow: EscrowApplicability,
-    /// The latest executor outcome recorded on HoloHomes, e.g. `settled`.
+    /// The latest executor outcome recorded on HomesDemo, e.g. `settled`.
     pub last_outcome: Option<String>,
     pub viewer: ViewerRole,
     pub cancelled_by: Option<Party>,

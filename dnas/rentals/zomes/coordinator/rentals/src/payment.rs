@@ -253,7 +253,7 @@ pub struct AcceptWithEscrowInput {
     pub price: Option<PriceInput>,
 }
 
-/// A price read from the HoloHomes Test pricing oracle's conversion sheet. The zome converts the
+/// A price read from the HomesDemo Test pricing oracle's conversion sheet. The zome converts the
 /// booking total with it and stores the result as the terms' `PriceReference`.
 /// DEMO: HOT stands in for HoloFuel. TODO(release): use actual HoloFuel pricing.
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -559,7 +559,7 @@ pub fn record_booking_event(input: RecordBookingEventInput) -> ExternResult<Reco
         }
     }
     // Best-effort ordering for the steps that need a confirmed booking. The escrow itself
-    // enforces the financial ordering; this keeps the HoloHomes record coherent.
+    // enforces the financial ordering; this keeps the HomesDemo record coherent.
     let state = derive_state(&terms, &host, &events, sys_time()?);
     match &input.kind {
         // A late PaymentAuthorised is accepted only to name the agreement of a payment the

@@ -1,4 +1,4 @@
-import type { CancellationPolicy } from '../adapters/HoloHomesAdapter';
+import type { CancellationPolicy } from '../adapters/HomesDemoAdapter';
 import { addDaysIso, formatShortDate, todayIsoDate, unixUsToIsoDate, US_PER_DAY } from './dates';
 
 export type CancellationTierInfo = {

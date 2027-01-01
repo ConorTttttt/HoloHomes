@@ -3,7 +3,7 @@ import type {
   BookingView,
   Listing,
   ListingPhoto,
-} from '../../adapters/HoloHomesAdapter';
+} from '../../adapters/HomesDemoAdapter';
 import {
   currentDevnet,
   currentStandaloneSession,
@@ -302,7 +302,7 @@ export async function loadWalletSnapshot(
   /** Every verified run of every booking, with its unit: what each released to this agent. */
   const verifiedRuns: { unit: string; execution: EscrowExecution & { problems: string[] } }[] = [];
 
-  // Collect escrow summaries, HoloHomes booking events, and verified Unyt RAVEs per agreement
+  // Collect escrow summaries, HomesDemo booking events, and verified Unyt RAVEs per agreement
   await Promise.all(
     resolvedBookings.map(async ({ booking, role, payment }) => {
       const { title, photoUrl } = resolveListingInfo(
@@ -328,7 +328,7 @@ export async function loadWalletSnapshot(
         try {
           executions = await fetchEscrowHistory(session.unyt, payment);
         } catch {
-          // Agreement RAVE history unavailable for this booking; HoloHomes events remain intact
+          // Agreement RAVE history unavailable for this booking; HomesDemo events remain intact
         }
       }
       const latest = executions.length ? [...executions].sort((a, b) => a.timestamp - b.timestamp)[executions.length - 1] : null;

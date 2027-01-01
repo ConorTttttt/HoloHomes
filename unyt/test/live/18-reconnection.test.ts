@@ -21,9 +21,9 @@
  * complete within its bound fails the test with the measurements so far.
  *
  * Network configuration under test (recorded in the report):
- *   HOLOHOMES_GOSSIP_INITIATE_MS / HOLOHOMES_GOSSIP_JITTER_MS   kitsune2 gossip initiation
- *   HOLOHOMES_AGENT_INFO_REFRESH_MS                              agent info re-sign interval
- *   HOLOHOMES_ZERO_ARC_NODES                                     conductors run with arc 0
+ *   HOMESDEMO_GOSSIP_INITIATE_MS / HOMESDEMO_GOSSIP_JITTER_MS   kitsune2 gossip initiation
+ *   HOMESDEMO_AGENT_INFO_REFRESH_MS                              agent info re-sign interval
+ *   HOMESDEMO_ZERO_ARC_NODES                                     conductors run with arc 0
  *   RECON_TRIALS (freezes), RECON_RESTARTS, RECON_FREEZE_MS
  *   RECON_PEER_META=1   observation only: every 2 s from the interruption until the receipt, record
  *                       the host's and executor's peer meta for the guest's transport address
@@ -45,17 +45,17 @@ let net: Topology;
 const trials: Record<string, unknown>[] = [];
 const hints: { who: string; at: number; message: string }[] = [];
 
-/** The value in effect: the variable, else the HoloHomes test-network default ('default' = Holochain's). */
+/** The value in effect: the variable, else the HomesDemo test-network default ('default' = Holochain's). */
 const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HomesDemo default)`;
 const config = {
-  bootstrap_poll_max_ms: eff('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS'),
-  gossip_initiate_ms: process.env.HOLOHOMES_GOSSIP_INITIATE_MS ?? 'default (120000)',
-  gossip_jitter_ms: process.env.HOLOHOMES_GOSSIP_JITTER_MS
-    ?? (process.env.HOLOHOMES_GOSSIP_INITIATE_MS ? `10% (${Math.round(Number(process.env.HOLOHOMES_GOSSIP_INITIATE_MS) / 10)})` : 'default (10000)'),
-  min_publish_interval_ms: eff('HOLOHOMES_MIN_PUBLISH_INTERVAL_MS'),
-  request_timeout_s: eff('HOLOHOMES_REQUEST_TIMEOUT_S'),
-  agent_info_refresh_ms: eff('HOLOHOMES_AGENT_INFO_REFRESH_MS'),
-  zero_arc_nodes: process.env.HOLOHOMES_ZERO_ARC_NODES ?? 'none',
+  bootstrap_poll_max_ms: eff('HOMESDEMO_BOOTSTRAP_POLL_MAX_MS'),
+  gossip_initiate_ms: process.env.HOMESDEMO_GOSSIP_INITIATE_MS ?? 'default (120000)',
+  gossip_jitter_ms: process.env.HOMESDEMO_GOSSIP_JITTER_MS
+    ?? (process.env.HOMESDEMO_GOSSIP_INITIATE_MS ? `10% (${Math.round(Number(process.env.HOMESDEMO_GOSSIP_INITIATE_MS) / 10)})` : 'default (10000)'),
+  min_publish_interval_ms: eff('HOMESDEMO_MIN_PUBLISH_INTERVAL_MS'),
+  request_timeout_s: eff('HOMESDEMO_REQUEST_TIMEOUT_S'),
+  agent_info_refresh_ms: eff('HOMESDEMO_AGENT_INFO_REFRESH_MS'),
+  zero_arc_nodes: process.env.HOMESDEMO_ZERO_ARC_NODES ?? 'none',
   freeze_ms: Number(process.env.RECON_FREEZE_MS ?? 45_000),
   freezes: Number(process.env.RECON_TRIALS ?? 4),
   restarts: Number(process.env.RECON_RESTARTS ?? 2),

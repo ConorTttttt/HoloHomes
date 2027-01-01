@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { dismissWelcomeGuide, navigateView } from '../helpers/holohomes.ts';
+import { dismissWelcomeGuide, navigateView } from '../helpers/homesdemo.ts';
 
 for (const width of [1360, 390]) {
   for (const host of [true, false]) {
@@ -148,7 +148,7 @@ test('a different identity cannot see saved notes or open drafts', async ({ page
   await page.getByText('Save note').click();
   await page.getByText('Edit note').click();
   await page.getByLabel('Private note').fill('Private draft A');
-  await page.evaluate(() => (window as any).__HOLOHOMES_MOCK_TEST__.switchAgent('unrelated-synthetic-agent'));
+  await page.evaluate(() => (window as any).__HOMESDEMO_MOCK_TEST__.switchAgent('unrelated-synthetic-agent'));
   await dismissWelcomeGuide(page);
   await expect(page.getByLabel('Private note')).toHaveCount(0);
   await open();

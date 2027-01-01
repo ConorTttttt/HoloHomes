@@ -11,7 +11,7 @@
  * A listing's location cannot change after publishing (the integrity zome refuses it), so a
  * published listing's location is `fixed`: shown, never edited.
  */
-import type { GeoPoint } from '../adapters/HoloHomesAdapter';
+import type { GeoPoint } from '../adapters/HomesDemoAdapter';
 import type { Place, PlaceAddress, PlacePrivateSuggestion } from './geocode';
 
 export type LocationStatus = 'empty' | 'editing' | 'resolving' | 'confirmed' | 'failed' | 'fixed';

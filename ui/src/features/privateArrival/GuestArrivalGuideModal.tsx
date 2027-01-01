@@ -25,10 +25,10 @@ import {
 import { MockHolochainAdapter } from '../../adapters/MockHolochainAdapter';
 import type {
   BookingView,
-  HoloHomesAdapter,
+  HomesDemoAdapter,
   Listing,
   ListingPhoto,
-} from '../../adapters/HoloHomesAdapter';
+} from '../../adapters/HomesDemoAdapter';
 import type { AskHostResult, GuestArrivalInfo } from '../../adapters/privateLocation';
 import { PropertyAreaMap } from '../../components/PropertyAreaMap';
 import { PhotoImg } from '../../components/PhotoImg';
@@ -55,7 +55,7 @@ const TONE_BADGE: Record<StatusTone, string> = {
 };
 
 type GuestArrivalGuideModalProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   booking: BookingView;
   listing?: Listing;
   coverPhoto?: ListingPhoto;

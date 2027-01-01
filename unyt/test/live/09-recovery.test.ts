@@ -1,6 +1,6 @@
 /**
  * Escrow recovery, executor resilience and fund safety on the REAL pinned Unyt runtime and the
- * real HoloHomes hApp (docs/ESCROW_RECOVERY.md). Nothing is mocked.
+ * real HomesDemo hApp (docs/ESCROW_RECOVERY.md). Nothing is mocked.
  *
  * Outages are produced two ways, and each test says which:
  * - "agent offline": the agent's two apps are disabled on the conductor (its cells stop
@@ -194,7 +194,7 @@ test('TEST 2 — interrupted after the lock: the RAVE is discovered and recorded
   const guest = await freshGuest();
   const request = await booking(guest, { startInDays: 24 });
   const { agreement } = await authorisePayment(ctxOf(guest), await paymentView(guest, request), stack.service);
-  // The executor runs the agreement and "crashes" before writing the HoloHomes event.
+  // The executor runs the agreement and "crashes" before writing the HomesDemo event.
   await until('raw execution', async () =>
     stack.ops.unyt.executeRave({ ea_id: agreement, global_definition: stack.network.globalDefinition, executor_inputs: {} }).then(() => true, () => null),
   );

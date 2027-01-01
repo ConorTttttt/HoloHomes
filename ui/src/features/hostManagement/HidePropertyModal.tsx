@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, EyeOff, Loader2, ShieldCheck, X } from 'lucide-react';
 import { PhotoImg } from '../../components/PhotoImg';
-import type { ListingView } from '../../adapters/HoloHomesAdapter';
+import type { ListingView } from '../../adapters/HomesDemoAdapter';
 import type { ReplacedListingMeta } from './replacedListings';
 
 type HidePropertyModalProps = {

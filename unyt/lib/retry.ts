@@ -3,7 +3,7 @@
  * so the executor, the recovery module and the UI can share it.
  *
  * A retry schedule is not state: losing it on a restart loses nothing, because the executor
- * re-derives its work from Unyt and HoloHomes on every pass.
+ * re-derives its work from Unyt and HomesDemo on every pass.
  */
 
 export type ErrorClass =
@@ -52,7 +52,7 @@ export function backoffDelay(attempt: number, policy: BackoffPolicy = DEFAULT_BA
 
 /**
  * Per-operation retry bookkeeping for one executor process. It is only a schedule: losing it on a
- * restart loses nothing, because every pass re-derives the work from Unyt and HoloHomes.
+ * restart loses nothing, because every pass re-derives the work from Unyt and HomesDemo.
  */
 export class RetryTracker {
   private entries = new Map<string, { attempts: number; nextAt: number; lastError: string; class: ErrorClass }>();

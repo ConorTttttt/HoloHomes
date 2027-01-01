@@ -9,7 +9,7 @@ online.
 
 | | Media provider |
 |---|---|
-| Bundle | `holo_airbnb_media_provider.happ`: a single `media` role (the media DNA `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`). |
+| Bundle | `homesdemo_media_provider.happ`: a single `media` role (the media DNA `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`). |
 | Holds | Content-addressed photograph chunks and manifests published by hosts: public, sanitised variants only (EXIF/GPS/camera/owner metadata is stripped in the host's browser before publication). |
 | Does **not** hold | Listings, bookings, payments, private messages, private property details or arrival information: it has **no rentals cell**, so it cannot receive or decrypt any of them. |
 | Financial authority | **None.** It has its own agent key, generated on its own conductor. It never needs the escrow executor's key or the Unyt progenitor's key, and holds no Unyt cell. |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the HoloHomes hApp as it was at an earlier commit, for the live legacy-compatibility
+# Builds the HomesDemo hApp as it was at an earlier commit, for the live legacy-compatibility
 # tests (unyt/test/live/11-booking-sync.test.ts): an agent running that older coordinator joins
 # the same network as agents running this one.
 #

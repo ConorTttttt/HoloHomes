@@ -5,9 +5,9 @@
  * conductors and Unyt) through the personal testing workflow of docs/DESKTOP_USER_TESTING.md,
  * stops and resumes the demo, checks everything persisted, and finally resets the demo.
  *
- *   HOLOHOMES_DEMO_DIR=<new dir> node desktop/scripts/e2e-demo-acceptance.mjs [--app <holohomes-desktop>] [--keep]
+ *   HOMESDEMO_DEMO_DIR=<new dir> node desktop/scripts/e2e-demo-acceptance.mjs [--app <holohomes-desktop>] [--keep]
  *
- * The windows are driven through loopback DevTools ports (HOLOHOMES_DEMO_DEBUG_PORTS), the only
+ * The windows are driven through loopback DevTools ports (HOMESDEMO_DEMO_DEBUG_PORTS), the only
  * difference from a person's run. Results: <demo dir>/../<name>-results.json; screenshots go to
  * HH_DEMO_SCREENSHOTS (default docs/screenshots/desktop-demo). Photographs: HH_MEDIA_PHOTOS_DIR
  * (real camera JPEGs with EXIF) or the UI's sample photographs.
@@ -36,8 +36,8 @@ import {
   waitForLifecycle,
 } from './lib/desktop-ui-steps.mjs';
 
-const DEMO_DIR = process.env.HOLOHOMES_DEMO_DIR ? path.resolve(process.env.HOLOHOMES_DEMO_DIR) : null;
-if (!DEMO_DIR) throw new Error('Set HOLOHOMES_DEMO_DIR to a NEW directory for this run.');
+const DEMO_DIR = process.env.HOMESDEMO_DEMO_DIR ? path.resolve(process.env.HOMESDEMO_DEMO_DIR) : null;
+if (!DEMO_DIR) throw new Error('Set HOMESDEMO_DEMO_DIR to a NEW directory for this run.');
 if (existsSync(DEMO_DIR)) throw new Error(`${DEMO_DIR} already exists; use a new directory for each run.`);
 const argv = process.argv.slice(2);
 const appArg = argv.includes('--app') ? argv[argv.indexOf('--app') + 1] : null;
@@ -79,7 +79,7 @@ async function freePort() {
 }
 
 const ports = [await freePort(), await freePort()];
-const demoEnv = { ...process.env, HOLOHOMES_DEMO_DIR: DEMO_DIR, HOLOHOMES_DEMO_DEBUG_PORTS: ports.join(',') };
+const demoEnv = { ...process.env, HOMESDEMO_DEMO_DIR: DEMO_DIR, HOMESDEMO_DEMO_DEBUG_PORTS: ports.join(',') };
 
 function demo(cmd, ...extra) {
   const t0 = Date.now();

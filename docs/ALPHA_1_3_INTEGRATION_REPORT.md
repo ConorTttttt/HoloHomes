@@ -12,7 +12,7 @@ Alpha 1.3 brings together two lines of work:
 - the Linux desktop application: `feat/desktop-application` at b867f8c, with Electron, the `.deb`,
   the OS keyring, the standalone wallet and desktop onboarding.
 
-The goal is that one person can install HoloHomes and use it from beginning to end, as host and as
+The goal is that one person can install HomesDemo and use it from beginning to end, as host and as
 guest, on their own computer.
 
 ## 1. Identities (unchanged)
@@ -27,7 +27,7 @@ guest, on their own computer.
 
 The canonical build of this branch, made with rustc 1.99.0 and path remapping, gives
 `dist/SHA256SUMS` and `dist/MEDIA_SHA256SUMS` byte-identical to Alpha 1.2. Only the commit and
-modified fields of `holohomes-manifest.json` differ.
+modified fields of `homesdemo-manifest.json` differ.
 
 ## 2. Commits
 
@@ -54,7 +54,7 @@ how it was exercised in the packaged app.
 | Readiness gates (`awaitOwnTransportUrl`, `firstAnswer`, `awaitOwnFullArc`) | demo resume: the community and sync stages record their real durations |
 | Network defaults (Alpha 1.1/1.2) | every demo run |
 | `SIGINT` conductor stop (`conductorStopSignal`), with bounded `SIGKILL` | `demo:stop`: 16 conductor processes stopped in 0.7–1.3 s, none left behind |
-| Propagation retries (`retryTransientCommit`, `holoHomesRetryPolicy`) | booking, escrow and messaging steps |
+| Propagation retries (`retryTransientCommit`, `homesDemoRetryPolicy`) | booking, escrow and messaging steps |
 | Per-cell write serialisation (`WriteLanes`) | accept, pay and check-out while messages sync in the background |
 | Media read bounds and variant cache | 3 real photographs through the independent provider; gallery within 2.0 s |
 | Standalone wallet provisioning | both windows: 39–49 s from **Set up community & wallet** to an active credit line |
@@ -66,24 +66,24 @@ the `SIGINT` stop the merged runtime actually uses (see `docs/RESTART_RECOVERY.m
 
 ## 4. Startup screen (Phase 3)
 
-The window opens immediately. `ui/index.html` carries a static "Starting HoloHomes…" shell, and web
+The window opens immediately. `ui/index.html` carries a static "Starting HomesDemo…" shell, and web
 fonts no longer block the first paint. The startup screen shows seven stages, each driven by a real
 event:
 
 | Stage | Event | Status when it does not succeed |
 |---|---|---|
-| Starting HoloHomes | runtime resolved, Unyt bundle verified | `error` |
+| Starting HomesDemo | runtime resolved, Unyt bundle verified | `error` |
 | Opening your identity | `detectInternal`: returning participant, or a community is still needed | `error` (incompatible) |
 | Starting your local node | `startLocalConductor`, active then done | `error` if the conductor exits |
 | Connecting to your community | `awaitOwnTransportUrl` (15 s bound) | `degraded` |
-| Synchronising listings | `warmUpNetwork`: first answer, then full arc (30 s bound) | `degraded`: "Still synchronising… You can use HoloHomes meanwhile." |
+| Synchronising listings | `warmUpNetwork`: first answer, then full arc (30 s bound) | `degraded`: "Still synchronising… You can use HomesDemo meanwhile." |
 | Connecting your wallet | `checkWalletNow()`: one read-only credit snapshot | `degraded`, wallet detail shown |
 | Ready | lifecycle phase `ready` | — |
 
 There are no percentages and no timers. On a first run, the node, community, sync and wallet stages
 are `skipped` ("Starts when you join a community in the next step."), and onboarding follows as
 before. Failure states offer **Retry startup**, **Restart local service**, **View diagnostics**,
-**Retry OS keyring**, a session-only passphrase and, where safe, **Open HoloHomes anyway**. Five
+**Retry OS keyring**, a session-only passphrase and, where safe, **Open HomesDemo anyway**. Five
 unit tests in `desktop/test/startup-stages.test.ts` cover the order, the returning participant, an
 unavailable wallet, the first run and failure.
 
@@ -358,7 +358,7 @@ raising upstream with the f4 evidence, once a transport trace confirms it.
 5. **Disputes** are resolved by an operator command; there is no resolution UI.
 6. **An orphaned conductor** can remain if the Electron process is killed with `SIGKILL` (no
    shutdown hook runs). Stop it by its PID before relaunching. This was not tested in this milestone.
-7. **Noisy IPC error during startup.** "HoloHomes local service is not ready yet" is logged while
+7. **Noisy IPC error during startup.** "HomesDemo local service is not ready yet" is logged while
    the renderer polls status before the controller exists. It is harmless but noisy.
 8. **Requirements.** The demo needs Node 24, `systemd --user`, a graphical session, about 6 GiB of
    free memory and the repository, for the network tools. The installed app alone needs none of

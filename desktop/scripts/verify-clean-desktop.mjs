@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Clean-environment verification of the packaged HoloHomes Linux desktop app, run from an
+ * Clean-environment verification of the packaged HomesDemo Linux desktop app, run from an
  * extracted .deb outside the repository.
  *
  *   node desktop/scripts/verify-clean-desktop.mjs --deb <file.deb> --root <new empty dir>
@@ -67,7 +67,7 @@ const APP_DIR = path.join(EXTRACT_ROOT, 'opt/holohomes-desktop');
 const APP_BIN = path.join(APP_DIR, 'holohomes-desktop-bin');
 if (!existsSync(APP_BIN)) throw new Error(`Packaged binary missing: ${APP_BIN}`);
 
-const expectedRentalsDna = JSON.parse(readFileSync(path.join(REPO, 'dist/holohomes-manifest.json'), 'utf8')).dna.hash;
+const expectedRentalsDna = JSON.parse(readFileSync(path.join(REPO, 'dist/homesdemo-manifest.json'), 'utf8')).dna.hash;
 const expectedMediaDna = JSON.parse(readFileSync(path.join(REPO, 'dist/media-manifest.json'), 'utf8')).dna.hash;
 
 let unytHits = 0;
@@ -107,7 +107,7 @@ function cleanProfile(name) {
     XDG_CURRENT_DESKTOP: process.env.XDG_CURRENT_DESKTOP ?? '',
     XDG_SESSION_DESKTOP: process.env.XDG_SESSION_DESKTOP ?? '',
     DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? '',
-    HOLOHOMES_UNYT_DOWNLOAD_URL: unytUrl,
+    HOMESDEMO_UNYT_DOWNLOAD_URL: unytUrl,
     LANG: process.env.LANG ?? 'C.UTF-8',
   };
   return { home, xdg, env };

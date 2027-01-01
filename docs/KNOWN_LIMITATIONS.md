@@ -102,7 +102,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
   wrong money action. See also [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md#restarts).
 - **A write that builds on a record still arriving** (a listing just found, a request or acceptance still
   propagating) is refused by the coordinator before it writes anything. Both clients now retry it for up to 30 s
-  (`holoHomesRetryPolicy`; RESTART_RECOVERY.md, section 6), then show the original error. A full-arc node reads
+  (`homesDemoRetryPolicy`; RESTART_RECOVERY.md, section 6), then show the original error. A full-arc node reads
   only what it holds, so "found by search" does not mean "readable here" yet; past 30 s the person has to try
   again. Reads are not retried for missing records.
 - **A record written just before its author goes offline** may not have been published yet. Nobody else can read it
@@ -222,7 +222,7 @@ holds**. Nothing is stored as "the" state. This has consequences:
   For the same reason, `rustfmt` must not be run on the integrity zomes, `geo_utils` or `identity_attestation`:
   moving source lines moves panic locations in the wasm (CI checks formatting on the coordinator crates only).
 - Installed identifiers keep their historical names for compatibility: the hApp is `holo_airbnb`
-  (`workdir/holo_airbnb.happ`), the DNA role is `rentals`, and the Rust crates are `rentals` and `rentals_integrity`.
+  (`workdir/homesdemo.happ`), the DNA role is `rentals`, and the Rust crates are `rentals` and `rentals_integrity`.
   User-facing text says HomesDemo.
 - The Unyt hApp is pinned to the dev release `unyt-sandbox v1.0.0-dev.1` (sha256-verified by `npm run fetch -w unyt`).
 

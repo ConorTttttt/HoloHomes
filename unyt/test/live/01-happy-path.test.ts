@@ -1,5 +1,5 @@
 /**
- * The example booking end to end on real Unyt: Example HoloHomes Cottage, 3 nights × 50 HHT,
+ * The example booking end to end on real Unyt: Example HomesDemo Cottage, 3 nights × 50 HHT,
  * 50 HHT deposit, 5 HHT fee, 205 HHT total. Settles host +150, guest deposit back, fee +5.
  */
 import assert from 'node:assert/strict';

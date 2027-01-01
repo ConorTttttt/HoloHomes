@@ -22,10 +22,10 @@ import {
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
   waitForSettlementReconciled,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancellations, Disputes, Insufficient Capacity, Identity Switch', () => {
-  test.skip(process.env.HOLOHOMES_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
+  test.skip(process.env.HOMESDEMO_E2E_EXECUTOR === 'manual', 'needs the automatic devnet executor (scripts/e2e.sh live)');
 
   test('Scenario J & K: Simultaneous GBP + EUR active escrows stay isolated per currency and settle cleanly', async ({
     browser,

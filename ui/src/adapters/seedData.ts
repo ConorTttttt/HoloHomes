@@ -18,7 +18,7 @@ import type {
   ListingView,
   ReviewView,
   SavedTripList,
-} from './HoloHomesAdapter';
+} from './HomesDemoAdapter';
 
 export const MY_AGENT_PUBKEY: AgentPubKey = 'uhCAk7mR9xQ2vP4nL8wT1cY6bK3fD5sJ0hN2gE4uZ8aV1xM';
 

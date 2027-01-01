@@ -11,7 +11,7 @@ import path from 'node:path';
 import type { TestContext } from 'node:test';
 import type { ActionHash } from '@holochain/client';
 import type { BookingLifecycleSummary, BookingPaymentView } from '../../lib/escrow.ts';
-import { HOLOHOMES_HAPP, type Participant } from '../../lib/stack.ts';
+import { HOMESDEMO_HAPP, type Participant } from '../../lib/stack.ts';
 import { cgroupMemoryPeakMb, observe, startTopology, type Topology } from '../../lib/topology.ts';
 import { sleep } from './helpers.ts';
 
@@ -178,8 +178,8 @@ export function writeNetworkReport(net: Topology, label: string) {
   const report = {
     suite: label,
     network_seed: net.networkSeed,
-    // The hApp under test, to match the report with a build manifest (dist/holohomes-manifest.json).
-    happ: { file: path.basename(HOLOHOMES_HAPP), sha256: createHash('sha256').update(readFileSync(HOLOHOMES_HAPP)).digest('hex') },
+    // The hApp under test, to match the report with a build manifest (dist/homesdemo-manifest.json).
+    happ: { file: path.basename(HOMESDEMO_HAPP), sha256: createHash('sha256').update(readFileSync(HOMESDEMO_HAPP)).digest('hex') },
     conductors: [...net.nodes.values()].map(n => ({ name: n.name, data_dir: n.dataDir, participants: n.participants.map(p => p.name) })),
     measurements: net.measurements,
     memory_peak: net.memoryPeak(),

@@ -47,7 +47,7 @@ function readExistingLock(lockFile: string): InstanceLockPayload | null {
 }
 
 /**
- * Acquires an atomic exclusive lockfile for a participant profile directory so two HoloHomes
+ * Acquires an atomic exclusive lockfile for a participant profile directory so two HomesDemo
  * desktop instances never open the same Holochain conductor databases concurrently.
  * Automatically reclaims stale locks whose owning PID is no longer alive on this host.
  */

@@ -106,7 +106,7 @@ HomesDemo distinguishes six independently versioned layers (surfaced read-only i
 | --- | --- | --- |
 | **Desktop shell** | `desktop/package.json` version + Electron version | Safe to upgrade in place; preserves XDG participant/keystore data |
 | **Frontend UI** | `ui/dist` build bundled with shell | Coupled to shell release; never fetches unverified remote JS |
-| **Coordinator zomes** | `holo_airbnb.happ` SHA-256 | Updates bundle checksum without altering DNA hash; no silent reinstall |
+| **Coordinator zomes** | `homesdemo.happ` SHA-256 | Updates bundle checksum without altering DNA hash; no silent reinstall |
 | **Integrity DNA (rentals)** | `rentals-dna-identity.json` (`uhC0kc-yCQSH…` experimental) | Breaking change = new network. Never auto-migrated |
 | **Optional media DNA** | `media-dna-identity.json` (`uhC0kzpL3xNv…` experimental) | Optional (`required: false`); incompatible version is disabled without touching user data |
 | **Unyt wallet component** | Pinned tag + SHA-256 (`v1.0.0-dev.1`, `e8a28319…`) | Downloaded & verified separately; never silently replaced |

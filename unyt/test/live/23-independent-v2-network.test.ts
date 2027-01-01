@@ -23,7 +23,7 @@ import type { ActionHash } from '@holochain/client';
 import { connectApp, startLocalConductor, type LocalConductor } from '../../lib/conductor.ts';
 import { authorisePayment, collectPayouts, sendEscrowSignal } from '../../lib/escrow.ts';
 import { installMediaProvider, readMediaArtefacts } from '../../lib/media-network.ts';
-import { HOLOHOMES_HAPP, type Participant } from '../../lib/stack.ts';
+import { HOMESDEMO_HAPP, type Participant } from '../../lib/stack.ts';
 import { startExecutorProcess, type ExecutorProcess, type Topology } from '../../lib/topology.ts';
 import { b64, raw, toMicros } from '../../lib/transactor.ts';
 import { balances, ctx, DAY, nowMicros, retry, until } from './helpers.ts';
@@ -42,9 +42,9 @@ before(async () => {
   guest2 = await net.addNode('guest2', 'guest2');
   stranger = await net.addNode('stranger', 'stranger');
 
-  const mediaDist = path.resolve(path.dirname(HOLOHOMES_HAPP));
+  const mediaDist = path.resolve(path.dirname(HOMESDEMO_HAPP));
   const seedRoles = (process.env.HH_SEED_ROLES ?? '').split(',').map(s => s.trim());
-  if (seedRoles.includes('media') && existsSync(path.join(mediaDist, 'holo_airbnb_media_provider.happ'))) {
+  if (seedRoles.includes('media') && existsSync(path.join(mediaDist, 'homesdemo_media_provider.happ'))) {
     const md = mkdtempSync(path.join(net.root, 'node-media-provider-'));
     mediaNode = await startLocalConductor({
       dataDir: md,
@@ -194,7 +194,7 @@ test('independent conductors: v2 discovery, media offline retrieval + concurrenc
   const hostMediaTask = hasMediaRole
     ? (async () => {
         const samplePhotoPath = path.resolve(
-          path.dirname(HOLOHOMES_HAPP),
+          path.dirname(HOMESDEMO_HAPP),
           '../ui/src/assets/images/cornwall_coastal_cottage_1796428409674.jpg',
         );
         const rawBytes = readFileSync(samplePhotoPath).subarray(0, 64 * 1024);

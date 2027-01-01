@@ -7,7 +7,7 @@ import { formatDeadline } from './dates';
  * for the calling agent, at call time. Everything here only turns that answer into labels,
  * groupings and sentences, so every screen says the same thing about the same booking.
  */
-import type { ActionHash, BookingView } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, BookingView } from '../adapters/HomesDemoAdapter';
 import type { PaymentStatus } from '../../../unyt/lib/escrow.ts';
 
 export type LifecycleStatus =

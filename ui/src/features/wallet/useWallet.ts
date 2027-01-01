@@ -38,7 +38,7 @@ export interface UseWalletOptions {
   photosByHash: Record<ActionHash, ListingPhoto[]>;
   /** Enables background refresh polling when wallet view is active. */
   active?: boolean;
-  /** Optional callback to re-fetch HoloHomes bookings before refreshing wallet state. */
+  /** Optional callback to re-fetch HomesDemo bookings before refreshing wallet state. */
   onRefreshBookings?: () => Promise<void>;
 }
 

@@ -101,16 +101,16 @@ jobs:
       # A workflow artefact only: nothing is published as a release.
       - uses: actions/upload-artifact@v4
         with:
-          name: holohomes-canonical-${{ github.sha }}
+          name: homesdemo-canonical-${{ github.sha }}
           path: |
-            dist/holo_airbnb.happ
+            dist/homesdemo.happ
             dist/rentals.dna
             dist/wasm/*.wasm
-            dist/holohomes-manifest.json
+            dist/homesdemo-manifest.json
             dist/build-info.json
             dist/SHA256SUMS
-            dist/holo_airbnb_media.happ
-            dist/holo_airbnb_media_provider.happ
+            dist/homesdemo_media.happ
+            dist/homesdemo_media_provider.happ
             dist/media.dna
             dist/media-manifest.json
             dist/MEDIA_SHA256SUMS
@@ -147,7 +147,7 @@ jobs:
         run: nix develop -c npm run fetch -w unyt
       - uses: actions/download-artifact@v4
         with:
-          name: holohomes-canonical-${{ github.sha }}
+          name: homesdemo-canonical-${{ github.sha }}
           path: ci-artefacts
       - name: Build and pack the hApp, and compare with the first job's build (another runner)
         env:
@@ -172,7 +172,7 @@ jobs:
           exit $code
       - name: Live suites (versioned by active DNA)
         env:
-          HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
+          HH_HAPP: ${{ github.workspace }}/dist/homesdemo.happ
         run: |
           if [ -f release/experimental/ACTIVE ] && grep -q booking-agreements-v2 release/experimental/ACTIVE; then
             nix develop -c bash -c 'npm run test:live:v2 -w unyt && npm run test:recovery:v2 -w unyt && npm run test:scenarios:v2 -w unyt'
@@ -181,7 +181,7 @@ jobs:
           fi
       - name: Live recovery suite 09 (executor outages, restarts; bounded conductor memory)
         env:
-          HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
+          HH_HAPP: ${{ github.workspace }}/dist/homesdemo.happ
         run: nix develop -c npm run test:recovery -w unyt
       - name: Conductor logs on failure
         if: failure()
@@ -219,13 +219,13 @@ jobs:
       # These suites run the first job's canonical artefacts as distributed, after verifying them.
       - uses: actions/download-artifact@v4
         with:
-          name: holohomes-canonical-${{ github.sha }}
+          name: homesdemo-canonical-${{ github.sha }}
           path: dist
       - name: Verify the canonical artefacts (checksums, unpacked DNA hash, every zome)
-        run: nix develop -c npm run verify:artefacts -- --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --identity
+        run: nix develop -c npm run verify:artefacts -- --happ dist/homesdemo.happ --manifest dist/homesdemo-manifest.json --identity
       - name: Network suites (versioned by active DNA)
         env:
-          HH_HAPP: ${{ github.workspace }}/dist/holo_airbnb.happ
+          HH_HAPP: ${{ github.workspace }}/dist/homesdemo.happ
           HH_NET_REPORT_DIR: ${{ github.workspace }}/.hc-tmp/reports
         run: |
           if [ -f release/experimental/ACTIVE ] && grep -q booking-agreements-v2 release/experimental/ACTIVE; then
@@ -267,7 +267,7 @@ jobs:
         run: nix develop -c npm ci
       - uses: actions/download-artifact@v4
         with:
-          name: holohomes-canonical-${{ github.sha }}
+          name: homesdemo-canonical-${{ github.sha }}
           path: dist
       - name: Verify the media artefacts before running them
         run: nix develop -c node scripts/media-release.mjs verify --dist dist
@@ -279,9 +279,9 @@ jobs:
           "$RUNNER_TEMP/pyenv/bin/python" e2e/media-live/make-fixtures.py "$HC_TMP/media-fixtures" 16
       - name: live-08 shared media
         env:
-          HH_MEDIA_HAPP: ${{ github.workspace }}/dist/holo_airbnb_media.happ
+          HH_MEDIA_HAPP: ${{ github.workspace }}/dist/homesdemo_media.happ
           HH_MEDIA_FIXTURES: ${{ github.workspace }}/.hc-tmp/media-fixtures
-          HOLOHOMES_MEDIA_LIVE_DIR: ${{ github.workspace }}/.hc-tmp/media-live
+          HOMESDEMO_MEDIA_LIVE_DIR: ${{ github.workspace }}/.hc-tmp/media-live
         # The suite's privacy scan runs python3 with Pillow: use the venv made for the fixtures.
         run: nix develop -c bash -c 'PATH="$RUNNER_TEMP/pyenv/bin:$PATH" node --import tsx e2e/media-live/live-08-shared-media.ts'
       - name: Media results and logs

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Home, ImageOff, RefreshCw } from 'lucide-react';
-import { getHoloHomesAdapter, type HoloHomesAdapter } from '../adapters';
+import { getHomesDemoAdapter, type HomesDemoAdapter } from '../adapters';
 import type { PhotoVariantName } from '../features/media/types';
 import { sharedPhotoState } from '../features/media/shared/photoState';
 
@@ -31,7 +31,7 @@ type PhotoImgProps = {
   loading?: 'lazy' | 'eager';
   variant?: PhotoVariantName;
   showUnavailableNotice?: boolean;
-  adapter?: HoloHomesAdapter;
+  adapter?: HomesDemoAdapter;
 };
 
 export function PhotoImg({
@@ -43,7 +43,7 @@ export function PhotoImg({
   showUnavailableNotice = false,
   adapter,
 }: PhotoImgProps) {
-  const activeAdapter = adapter ?? getHoloHomesAdapter();
+  const activeAdapter = adapter ?? getHomesDemoAdapter();
   const isLocalRef = needsResolution(storageUrl);
   const [resolvedUrl, setResolvedUrl] = useState<string | null>(() =>
     !storageUrl ? null : isLocalRef ? null : storageUrl,

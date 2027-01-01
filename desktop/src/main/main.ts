@@ -60,7 +60,7 @@ function createElectronCredentialBackend(): CredentialBackend {
 function resolveWindowIcon(packagedResourcesDir?: string): string | undefined {
   const candidates = packagedResourcesDir
     ? [
-        path.join(packagedResourcesDir, 'icons', 'holohomes-256.png'),
+        path.join(packagedResourcesDir, 'icons', 'homesdemo-256.png'),
         path.join(packagedResourcesDir, 'icons', 'icon.svg'),
       ]
     : [
@@ -82,7 +82,7 @@ const paths: DesktopPaths = resolveDesktopPaths({
 });
 ensureDesktopDirs(paths);
 
-// Scope Electron's own profile & single-instance lock per HoloHomes participant profile.
+// Scope Electron's own profile & single-instance lock per HomesDemo participant profile.
 // Former product name, kept: the OS keychain entry that unlocks existing accounts is filed under it.
 app.setName('HoloHomes');
 app.setPath('userData', paths.electronUserDataDir);
@@ -254,7 +254,7 @@ async function exportDiagnosticsViaDialog(): Promise<{ saved: boolean; filePath?
   const stamp = new Date().toISOString().slice(0, 10);
   const dialogOptions: Electron.SaveDialogOptions = {
     title: 'Export Privacy-Redacted Diagnostic Report',
-    defaultPath: `holohomes-diagnostics-${stamp}.json`,
+    defaultPath: `homesdemo-diagnostics-${stamp}.json`,
     filters: [{ name: 'JSON report', extensions: ['json'] }],
   };
   const result = mainWindow
@@ -506,7 +506,7 @@ async function boot(): Promise<void> {
     bundlesDir: paths.bundlesDir,
     downloadsDir: paths.downloadsDir,
     downloadUrl: cliArgs.unytDownloadUrl,
-    explicitLocalPath: process.env.HOLOHOMES_UNYT_HAPP,
+    explicitLocalPath: process.env.HOMESDEMO_UNYT_HAPP,
   });
 
   lifecycle = new DesktopLifecycleManager({

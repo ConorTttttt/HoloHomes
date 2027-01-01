@@ -107,7 +107,7 @@ test('a returning participant installed without media reports role absent (not i
     canonicalDnaHash: 'uhC0kc',
     expectedDnaVersion: 'x',
     expectedDnaExperimental: true,
-    holohomesAppReady: true,
+    homesdemoAppReady: true,
     creditStatus: 'active',
     appliedCreditLimits: { '0': '1000' },
     services: statuses,

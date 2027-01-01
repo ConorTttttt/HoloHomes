@@ -1,6 +1,6 @@
 /**
- * Starts a private local "HoloHomes Test" network: one conductor running the released Unyt hApp
- * and the HoloHomes hApp for four test agents (unyt-admin, holohomes-ops, host, guest), with
+ * Starts a private local "HomesDemo Test" network: one conductor running the released Unyt hApp
+ * and the HomesDemo hApp for four test agents (unyt-admin, holohomes-ops, host, guest), with
  * HHT test credits (one unit per currency: HHT-GBP, HHT-EUR, HHT-USD), the escrow template, one
  * EscrowService per currency, example listings in GBP and EUR, the test
  * executor loop (unless --no-executor) and the DEMO price oracle (unless --no-oracle; it prices
@@ -22,13 +22,13 @@ import { HHT_UNITS } from '../lib/network.ts';
 import { startStack, type Participant } from '../lib/stack.ts';
 import { b64, raw } from '../lib/transactor.ts';
 
-// HOLOHOMES_DEVNET_DIR moves the whole devnet (conductor data and devnet.json) elsewhere, e.g. so a
+// HOMESDEMO_DEVNET_DIR moves the whole devnet (conductor data and devnet.json) elsewhere, e.g. so a
 // test run never touches a developer's own devnet. Whatever directory it is, its conductor/ is
 // replaced: a fresh network every time.
-const DEVNET_DIR = process.env.HOLOHOMES_DEVNET_DIR ? path.resolve(process.env.HOLOHOMES_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet');
+const DEVNET_DIR = process.env.HOMESDEMO_DEVNET_DIR ? path.resolve(process.env.HOMESDEMO_DEVNET_DIR) : path.join(UNYT_DIR, '.devnet');
 const DATA_DIR = path.join(DEVNET_DIR, 'conductor');
-const adminPort = Number(process.env.HOLOHOMES_DEVNET_ADMIN_PORT ?? 47201);
-const appPort = Number(process.env.HOLOHOMES_DEVNET_APP_PORT ?? 47202);
+const adminPort = Number(process.env.HOMESDEMO_DEVNET_ADMIN_PORT ?? 47201);
+const appPort = Number(process.env.HOMESDEMO_DEVNET_APP_PORT ?? 47202);
 const runExecutor = !process.argv.includes('--no-executor');
 const runOracle = !process.argv.includes('--no-oracle');
 
@@ -174,7 +174,7 @@ if (runOracle) {
   log(`price oracle running: ${DEMO_PRICING_NOTE}`);
   void runPriceOracle(stack.oracle.unyt, stack.network.globalDefinition, {
     signal: abort.signal,
-    intervalMs: Number(process.env.HOLOHOMES_ORACLE_INTERVAL_MS ?? 5 * 60_000),
+    intervalMs: Number(process.env.HOMESDEMO_ORACLE_INTERVAL_MS ?? 5 * 60_000),
     apiKey: process.env.COINGECKO_API_KEY,
     log,
   });

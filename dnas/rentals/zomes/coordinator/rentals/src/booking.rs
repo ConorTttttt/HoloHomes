@@ -392,7 +392,7 @@ pub fn cancel_booking(input: CancelBookingInput) -> ExternResult<Record> {
     must_get_record(response_hash, true)
 }
 
-/// Records on HoloHomes that the guest or host cancelled an escrow booking whose payment is
+/// Records on HomesDemo that the guest or host cancelled an escrow booking whose payment is
 /// parked or locked. Call it after parking the `cancel` signal on the Unyt agreement: that
 /// signal is what the escrow acts on; this record says who cancelled, why, and when, so every
 /// reader sees the booking as "cancellation pending" until the executor's refund is recorded.
@@ -541,7 +541,7 @@ pub(crate) fn booking_response_record(request_hash: &ActionHash) -> ExternResult
     Ok(earliest)
 }
 
-/// Everything HoloHomes holds about one booking, read with one link query and one batched get.
+/// Everything HomesDemo holds about one booking, read with one link query and one batched get.
 pub(crate) struct ResolvedBooking {
     pub request_hash: ActionHash,
     pub request_record: Record,

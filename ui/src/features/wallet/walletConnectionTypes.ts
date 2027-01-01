@@ -211,7 +211,7 @@ export interface CreditCheckOutcome {
 }
 
 /**
- * Contract between the HoloHomes frontend and a privileged local Holochain launcher runtime
+ * Contract between the HomesDemo frontend and a privileged local Holochain launcher runtime
  * (either `standalone/server.ts` over loopback nonce-authenticated HTTP or a future
  * Holochain Launcher preload hook `window.__HH_LAUNCHER_BRIDGE__`).
  */
@@ -299,8 +299,8 @@ export interface WalletConnectionStatusSnapshot {
 
 export interface ConnectionDiagnosticsSnapshot {
   userStatusLabel: string;
-  holohomesStatus: 'connected' | 'connecting' | 'disconnected' | 'preview';
-  holohomesLabel: string;
+  homesdemoStatus: 'connected' | 'connecting' | 'disconnected' | 'preview';
+  homesdemoLabel: string;
   identityStatus: 'persisted' | 'pending' | 'preview' | 'unset';
   identityLabel: string;
   communityStatus: 'joined' | 'not_joined' | 'incompatible' | 'preview';

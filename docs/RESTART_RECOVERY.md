@@ -80,7 +80,7 @@ Lowering the request timeout would shorten it, but it broke 45 s interruptions i
 (docs/NETWORK_RELIABILITY.md), so 60 s is kept.
 
 The launcher does this before it reports a returning participant's wallet as available; the test
-topology does the same in its readiness check (`HOLOHOMES_WARMUP=0` turns it off for comparisons).
+topology does the same in its readiness check (`HOMESDEMO_WARMUP=0` turns it off for comparisons).
 
 ### 3.3 Stop signal
 
@@ -98,7 +98,7 @@ stop (probe check `old_url_retired_at_executor`, MRE `a_view_of_old_b_after_stop
 improvement is not a tombstone; it is consistent with connections being closed cleanly instead of
 timing out.
 
-**Fix:** `conductorStopSignal()` defaults to SIGINT (`HOLOHOMES_CONDUCTOR_STOP_SIGNAL=SIGTERM`
+**Fix:** `conductorStopSignal()` defaults to SIGINT (`HOMESDEMO_CONDUCTOR_STOP_SIGNAL=SIGTERM`
 restores the old behaviour for comparisons); stops wait up to 15 s before SIGKILL. The e2e helper
 now signals only the launcher, which stops its conductor cleanly. A systemd unit must not send
 SIGTERM to the conductor directly (docs/MEDIA_PROVIDER_GUIDE.md, "Stopping").
@@ -186,7 +186,7 @@ is online again or the network interface changes, the page reconciles at once (s
 A write refused because the record it builds on has not reached this conductor yet (a listing just
 found, a request or acceptance still propagating) is refused by the coordinator before anything is
 written; a zome call that returns an error commits nothing. Such writes are now retried for up to
-30 s by both clients (UI `Api.call`, Node `HoloHomesClient.call`; `holoHomesRetryPolicy`), and
+30 s by both clients (UI `Api.call`, Node `HomesDemoClient.call`; `homesDemoRetryPolicy`), and
 `DepMissingFromDht` likewise. Reads are not retried for missing records (a poll must not wait on a
 record that is simply not there). Transport timeouts are never retried: their outcome is unknown.
 After the bound the original, specific error is shown. This addresses NET 6 (`create_review`

@@ -29,7 +29,7 @@ if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
 fi
 
 # Some Linux GPU/VA-API combinations cause Electron/Chromium to
-# blocklist WebGL2 or crash its GPU process. HoloHomes uses MapLibre,
+# blocklist WebGL2 or crash its GPU process. HomesDemo uses MapLibre,
 # so force Chromium onto the software ANGLE renderer via ELECTRON_BINARY,
 # because hc-spin spawns Electron directly and does not forward ELECTRON_EXTRA_LAUNCH_ARGS.
 if [ -z "${ELECTRON_BINARY:-}" ]; then

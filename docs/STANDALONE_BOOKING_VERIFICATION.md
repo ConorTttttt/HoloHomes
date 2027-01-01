@@ -26,14 +26,14 @@ export HOLOCHAIN_BIN=/path/to/holochain-0.7.1/bin/holochain
 # Build production UI and verify canonical/experimental DNA artefacts
 npm run build -w ui
 npm run verify:dna
-npm run verify:artefacts -- --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json
+npm run verify:artefacts -- --happ dist/homesdemo.happ --manifest dist/homesdemo-manifest.json
 
 # Start an isolated participant launcher (repeat with separate --data and --port per participant)
 node standalone/server.ts \
   --data /mnt/holochain/hh-work/participant-maya \
   --port 48700 \
-  --happ dist/holo_airbnb.happ \
-  --manifest dist/holohomes-manifest.json \
+  --happ dist/homesdemo.happ \
+  --manifest dist/homesdemo-manifest.json \
   --ui-dist ui/dist
 ```
 
@@ -49,7 +49,7 @@ Hardcoded Alpha 1 DNA assumptions were removed across `standalone/` and `ui/`. E
 |---|---|---|
 | Active experimental release descriptor | **Passed** | `release/experimental/private-messaging-dna-identity.json` (`experimental-private-messaging-1`, `EXPERIMENTAL`) |
 | `npm run verify:dna` | **Passed** | `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy` |
-| `npm run verify:artefacts` (`dist/holo_airbnb.happ`) | **Passed** | hApp sha256 `b7299fabd40d9a1ae7355b453e0e36a91e9f3a3d7d0059e29c0a0b9f726ed7d4`; 4 zomes match `dist/holohomes-manifest.json` |
+| `npm run verify:artefacts` (`dist/homesdemo.happ`) | **Passed** | hApp sha256 `b7299fabd40d9a1ae7355b453e0e36a91e9f3a3d7d0059e29c0a0b9f726ed7d4`; 4 zomes match `dist/homesdemo-manifest.json` |
 | Network-seed modifier verification | **Passed** | Observed in Run 12 (`operator.log`): base DNA `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy` → seeded `uhC0kuq7ieq2F3k99ngyyPHO1cC5UubqbWZ_fTK3VEz0XBYy_Bozo` (seed `holohomes-test-mxtt1nxf`); Unyt DNA `uhC0kxs-zx6htKK4IH1dVQZR08HuBAKdESYz9xQ-7QkKE7c-faCyb` |
 | Alpha 1 wrong-DNA invite refusal | **Passed** | `standalone-live-onboarding.spec.ts` refused Alpha 1 hash `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4` with plain-language incompatibility alert leaving existing identity/data untouched |
 | Pre-canonical (schema 1) invite refusal | **Passed** | Refused with `invite-incompatible-alert`; zero automatic replacement of identity, installed apps, or keystore |
@@ -65,7 +65,7 @@ All Alpha 1.1 capabilities were preserved during integration into `feat/standalo
 - **Private messaging**: Uses `send_private_message`, `get_conversation_messages`, `sync_private_messages`, and `clearConversationStore()`. Zero deprecated plaintext messaging APIs (`send_message`, `get_messages_for_booking`, `setAllMessages`, `allMessages`) exist in `ui/src/App.tsx`.
 - **Property visibility & host dashboard**: Host visibility lifecycle, listing wizard, and completeness panels preserved.
 - **Exact signed pricing & financial reconciliation**: Preserves `releasedNotArrived` state, independent RAVE verification, incoming payout collection, and exact micro-unit decimal arithmetic.
-- **Per-cell write serialisation**: `ui/src/unyt/session.ts` applies `sharedWriteLanes` on both devnet and standalone `HoloHomesClient` + `UnytClient`.
+- **Per-cell write serialisation**: `ui/src/unyt/session.ts` applies `sharedWriteLanes` on both devnet and standalone `HomesDemoClient` + `UnytClient`.
 - **Identity-scoped state**: Switching or reconnecting resets decrypted conversations and identity-scoped state.
 - **Post-reconnect bug discovered & fixed during Alpha 1.2 verification**:
   - `standalone/lib/bridge-controller.ts`: Returning-participant startup previously awaited `refreshCreditSnapshot()` synchronously before `server.listen()`, which could block past 120 s on a cold-start DHT read (`get_my_current_applied_credit_limit`). Now scheduled asynchronously after startup with a bounded 15 s timeout and clean cancellation in `stop()`.
@@ -110,7 +110,7 @@ Verified by `e2e/tests/standalone-live-booking.spec.ts` (Run 12, run dir `/mnt/h
 Within the same live standalone run:
 - Host created **Canal Row EUR Refund Studio** (60 EUR/night, 0 cleaning, 0% weekend surcharge).
 - Guest requested a 2-night stay (**`185 HHT-EUR`**) and authorised payment; executor locked funds (`executed locked`, `locked recorded` after 1 transient `must_get_valid_record` retry).
-- Executor process group (`HOLOHOMES_OPERATOR_PID`) was paused with `SIGSTOP` for 5 seconds while Guest cancelled for full refund, then resumed with `SIGCONT`.
+- Executor process group (`HOMESDEMO_OPERATOR_PID`) was paused with `SIGSTOP` for 5 seconds while Guest cancelled for full refund, then resumed with `SIGCONT`.
 - Executor recovered and executed `guest_cancelled_full_refund`; Guest collected refund → **`0 HHT-EUR`**, Host remained **`0 HHT-EUR`**.
 - GBP balances remained completely isolated (`-155 HHT-GBP` guest / `150 HHT-GBP` host).
 
@@ -119,10 +119,10 @@ Within the same live standalone run:
 ## 5. Network Reconnection & Catch-Up Measurements
 
 Shared Alpha 1.1 test-network settings (`unyt/lib/conductor.ts`, `NETWORK_DEFAULTS`) are inherited directly by `standalone/lib/bridge-controller.ts` via `startLocalConductor()`:
-- `HOLOHOMES_AGENT_INFO_REFRESH_MS`: `15000` (15 s)
-- `HOLOHOMES_MIN_PUBLISH_INTERVAL_MS`: `20000` (20 s)
-- `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS`: `10000` (10 s)
-- `HOLOHOMES_REQUEST_TIMEOUT_S`: `default` (Holochain 60 s kept)
+- `HOMESDEMO_AGENT_INFO_REFRESH_MS`: `15000` (15 s)
+- `HOMESDEMO_MIN_PUBLISH_INTERVAL_MS`: `20000` (20 s)
+- `HOMESDEMO_BOOTSTRAP_POLL_MAX_MS`: `10000` (10 s)
+- `HOMESDEMO_REQUEST_TIMEOUT_S`: `default` (Holochain 60 s kept)
 
 Raw measurements recorded in `/mnt/holochain/hh-work/e2e-standalone-v2-booking-12/reconnection-metrics.json` (`2026-12-19T02:35:55.565Z`):
 
@@ -161,7 +161,7 @@ Reconciled read-only against Claude's `docs/MEDIA_LAUNCHER_INTERFACE.md` (`b4cb7
 | UI unit tests (`npm run test -w ui`) | 165 | **175 / 175** (+10 standalone/runtime) | Passed |
 | Unyt unit tests (`npm run test:unit -w unyt`) | 99 | **99 / 99** | Passed |
 | Unyt typecheck (`npm run typecheck -w unyt`) | Clean | Clean (exit 0) | Passed |
-| Production UI build (`npm run build -w ui`) | Clean | Clean + 0 `DevEscrowPanel`/`@holohomes-devnet`/`?devnet` refs | Passed |
+| Production UI build (`npm run build -w ui`) | Clean | Clean + 0 `DevEscrowPanel`/`@homesdemo-devnet`/`?devnet` refs | Passed |
 | Mock Playwright suite (`bash scripts/e2e.sh mock`) | 24 | **26 / 26** (+2 standalone onboarding) | Passed |
 | Live standalone onboarding (`standalone-live-onboarding.spec.ts`) | — (new) | **1 / 1** (2.0m) | Passed |
 | Live 20-step standalone booking (`standalone-live-booking.spec.ts`) | — (new) | **1 / 1** (6.5m) | Passed |

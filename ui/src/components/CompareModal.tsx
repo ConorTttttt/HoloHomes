@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CompareGallery } from './CompareGallery';
 import { PropertyNote } from './PropertyNote';
 import { useEscrowQuote } from '../unyt/EscrowQuote';
-import type { ActionHash, ListingMatch, ListingPhoto, ListingReviews } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, ListingMatch, ListingPhoto, ListingReviews } from '../adapters/HomesDemoAdapter';
 
 type Stay = { checkIn: number | null; checkOut: number | null; guests: number };
 

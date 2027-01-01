@@ -6,7 +6,7 @@
  * guest's own conductor must see that RAVE as incoming and write a receipt before the deposit is
  * in its ledger. These tests measure, per receiver, when each of these becomes true:
  *
- *   hh_settled   the HoloHomes record says Settled (what the UI lifecycle shows as Completed)
+ *   hh_settled   the HomesDemo record says Settled (what the UI lifecycle shows as Completed)
  *   rave_seen    the verified settlement RAVE is readable from the agreement
  *   incoming     the receiver's conductor lists the RAVE as incoming (collectable)
  *   collected    a Receipt for it is on the receiver's own chain
@@ -103,7 +103,7 @@ interface Track {
   booking: string;
   unit: string;
   first: Partial<Record<'hh_settled' | 'rave_seen' | PayoutState, number>>;
-  /** True if this receiver saw Settled on HoloHomes while its own payout was not yet collectable. */
+  /** True if this receiver saw Settled on HomesDemo while its own payout was not yet collectable. */
   settled_before_collectable: boolean;
   collected_by_this_client: number;
   claims: { outcome: string; amount: string; state: PayoutState }[];
@@ -248,7 +248,7 @@ test('REC 2: delayed guest collection, concurrent private-message delivery recei
   await sendEscrowSignal(ctx(net.guest), b, 'checkout');
 
   // Background: the host writes private messages, the guest's conductor syncs them (writing
-  // delivery receipts on the guest's HoloHomes chain) while it collects on Unyt.
+  // delivery receipts on the guest's HomesDemo chain) while it collects on Unyt.
   let stop = false;
   let sent = 0;
   let syncs = 0;

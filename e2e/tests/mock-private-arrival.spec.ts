@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { SCREENSHOTS_DIR, navigateView, dismissWelcomeGuide } from '../helpers/holohomes.ts';
+import { SCREENSHOTS_DIR, navigateView, dismissWelcomeGuide } from '../helpers/homesdemo.ts';
 
 const SHOT_DIR = path.join(SCREENSHOTS_DIR, 'private-arrival');
 mkdirSync(SHOT_DIR, { recursive: true });
@@ -281,8 +281,8 @@ test.describe('Private property locations & encrypted guest arrival UI (mock)', 
 
       // Identity switching clears all previously displayed private information immediately
       await page.evaluate(() => {
-        const helper = (window as unknown as { __HOLOHOMES_MOCK_TEST__?: { switchAgent: (a: string) => void } })
-          .__HOLOHOMES_MOCK_TEST__;
+        const helper = (window as unknown as { __HOMESDEMO_MOCK_TEST__?: { switchAgent: (a: string) => void } })
+          .__HOMESDEMO_MOCK_TEST__;
         helper?.switchAgent('uhCAkUnrelatedGuest00000000000000000000000099');
       });
       await expect(guide).toBeHidden();
@@ -362,8 +362,8 @@ test.describe('Private property locations & encrypted guest arrival UI (mock)', 
 
       // Switch to host (Inês) and verify host sees acknowledged ("Available to guest") status
       await page.evaluate(() => {
-        const helper = (window as unknown as { __HOLOHOMES_MOCK_TEST__?: { switchAgent: (a: string) => void } })
-          .__HOLOHOMES_MOCK_TEST__;
+        const helper = (window as unknown as { __HOMESDEMO_MOCK_TEST__?: { switchAgent: (a: string) => void } })
+          .__HOMESDEMO_MOCK_TEST__;
         helper?.switchAgent('uhCAk2pL8vN4qW9xR1mT7bC5kF3jH6yD0sG8eU4aZ2wP9nQ');
       });
       await navigateView(page, 'Hosting');

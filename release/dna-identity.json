@@ -1,6 +1,6 @@
 {
   "schema": "holohomes-dna-identity/1",
-  "comment": "The canonical HoloHomes DNA. CI fails when a build differs (npm run verify:dna). Change this file by hand, and only for an intended DNA change: docs/DNA_VERSIONING.md.",
+  "comment": "The canonical HomesDemo DNA. CI fails when a build differs (npm run verify:dna). Change this file by hand, and only for an intended DNA change: docs/DNA_VERSIONING.md.",
   "dna": "rentals",
   "dnaHash": "uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4",
   "dnaVersion": "alpha-1.1",

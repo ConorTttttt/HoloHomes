@@ -31,7 +31,7 @@ The `.deb` declares these standard desktop libraries (present on standard Ubuntu
 - Linux x86_64 desktop session (Wayland or X11)
 - RAM: 4 GB free recommended (Electron UI shell + managed Holochain conductor)
 - Disk: ~1.5 GB for installed app + verified Unyt download + participant database & photo cache
-- Internet access once on first run to fetch the pinned `unyt.happ` (`v1.0.0-dev.1`, ~5.3 MB) from GitHub Releases and verify its SHA-256 digest (or a pre-configured `HOLOHOMES_UNYT_DOWNLOAD_URL` local mirror on airgapped test LANs)
+- Internet access once on first run to fetch the pinned `unyt.happ` (`v1.0.0-dev.1`, ~5.3 MB) from GitHub Releases and verify its SHA-256 digest (or a pre-configured `HOMESDEMO_UNYT_DOWNLOAD_URL` local mirror on airgapped test LANs)
 
 ---
 

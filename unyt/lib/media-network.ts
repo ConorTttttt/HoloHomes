@@ -1,5 +1,5 @@
 /**
- * The optional shared-media part of a HoloHomes network (docs/MEDIA_PROVIDER_GUIDE.md,
+ * The optional shared-media part of a HomesDemo network (docs/MEDIA_PROVIDER_GUIDE.md,
  * docs/MEDIA_LAUNCHER_INTERFACE.md): reading verified media artefacts, installing a media-only
  * availability provider, and reporting its readiness and storage.
  *
@@ -53,8 +53,8 @@ export function readMediaArtefacts(dir: string): MediaArtefacts {
   const manifestFile = path.join(dir, 'media-manifest.json');
   if (!existsSync(manifestFile)) throw new Error(`no media manifest at ${manifestFile}: build with npm run build:canonical`);
   const m = JSON.parse(readFileSync(manifestFile, 'utf8'));
-  const combinedHapp = path.join(dir, m.combinedHapp?.file ?? 'holo_airbnb_media.happ');
-  const providerHapp = path.join(dir, m.providerHapp?.file ?? 'holo_airbnb_media_provider.happ');
+  const combinedHapp = path.join(dir, m.combinedHapp?.file ?? 'homesdemo_media.happ');
+  const providerHapp = path.join(dir, m.providerHapp?.file ?? 'homesdemo_media_provider.happ');
   for (const f of [combinedHapp, providerHapp]) if (!existsSync(f)) throw new Error(`missing ${f}`);
   const combinedSha256 = sha256File(combinedHapp);
   const providerSha256 = sha256File(providerHapp);

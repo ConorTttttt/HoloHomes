@@ -72,14 +72,14 @@ must be the same on every node of a network.
 
 | Setting | Config key | Variable |
 |---|---|---|
-| Bootstrap poll ceiling | `network.advanced.coreBootstrap.backoffMaxMs` | `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS` (HomesDemo default 10000) |
-| Republish interval | `tuning_params.min_publish_interval` | `HOLOHOMES_MIN_PUBLISH_INTERVAL_MS` (HomesDemo default 20000) |
-| Request timeout | `network.request_timeout_s` | `HOLOHOMES_REQUEST_TIMEOUT_S` (Holochain default 60 kept) |
-| Gossip initiation | `network.advanced.k2Gossip.initiateIntervalMs`, `initiateJitterMs` | `HOLOHOMES_GOSSIP_INITIATE_MS`, `HOLOHOMES_GOSSIP_JITTER_MS` |
-| Agent info refresh | `network.advanced.coreSpace.reSignFreqMs`, `reSignExpireTimeMs` | `HOLOHOMES_AGENT_INFO_REFRESH_MS` (HomesDemo default 15000) |
-| Zero-arc participant | `network.target_arc_factor: 0` | `HOLOHOMES_ZERO_ARC_NODES` |
+| Bootstrap poll ceiling | `network.advanced.coreBootstrap.backoffMaxMs` | `HOMESDEMO_BOOTSTRAP_POLL_MAX_MS` (HomesDemo default 10000) |
+| Republish interval | `tuning_params.min_publish_interval` | `HOMESDEMO_MIN_PUBLISH_INTERVAL_MS` (HomesDemo default 20000) |
+| Request timeout | `network.request_timeout_s` | `HOMESDEMO_REQUEST_TIMEOUT_S` (Holochain default 60 kept) |
+| Gossip initiation | `network.advanced.k2Gossip.initiateIntervalMs`, `initiateJitterMs` | `HOMESDEMO_GOSSIP_INITIATE_MS`, `HOMESDEMO_GOSSIP_JITTER_MS` |
+| Agent info refresh | `network.advanced.coreSpace.reSignFreqMs`, `reSignExpireTimeMs` | `HOMESDEMO_AGENT_INFO_REFRESH_MS` (HomesDemo default 15000) |
+| Zero-arc participant | `network.target_arc_factor: 0` | `HOMESDEMO_ZERO_ARC_NODES` |
 
-`HOLOHOMES_AGENT_INFO_REFRESH_MS = R` sets `reSignExpireTimeMs = 20 min − R` and `reSignFreqMs = R / 4`, so each node
+`HOMESDEMO_AGENT_INFO_REFRESH_MS = R` sets `reSignExpireTimeMs = 20 min − R` and `reSignFreqMs = R / 4`, so each node
 re-signs and republishes its agent info about every R. The cost is one bootstrap publish per agent per R.
 
 ## Measurements
@@ -157,7 +157,7 @@ as the interruption trials already did.
   the mechanisms are the same.
 - **Zero-arc participants were not measured.** A zero-arc node holds no DHT data and asks the network on every read,
   which would remove the dependence on publish and gossip for what it reads, at the cost of every read depending on a
-  reachable authority. `HOLOHOMES_ZERO_ARC_NODES` exists for that experiment.
+  reachable authority. `HOMESDEMO_ZERO_ARC_NODES` exists for that experiment.
 - **Where these settings apply.** Every conductor HomesDemo starts from Node writes its configuration through
   one function (`startLocalConductor`, unyt/lib/conductor.ts): the standalone launcher, the devnet and operator
   (`unyt/devnet/network-node.ts`), media providers, and every live and e2e test. They all carry the settings above

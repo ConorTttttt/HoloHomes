@@ -1,7 +1,7 @@
 //! Private messaging between guests and hosts, on real conductors (docs/PRIVATE_MESSAGING.md).
 //!
 //! Each agent runs its own conductor. Agents vary per test and are named by constants. As in
-//! `private_locations.rs`, the escrow executor records its Unyt outcomes on HoloHomes directly;
+//! `private_locations.rs`, the escrow executor records its Unyt outcomes on HomesDemo directly;
 //! no Unyt network runs here (the live suite `16-private-messaging` runs real Unyt escrow).
 //! Run one test per process (memory): `cargo test --test private_messaging <name>`.
 

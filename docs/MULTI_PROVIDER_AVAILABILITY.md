@@ -11,9 +11,9 @@ bootstrap/relay server.
 
 | Node | hApp | Cells | Notes |
 |---|---|---|---|
-| Host | `holo_airbnb_media.happ` | rentals, media | publishes the photographs through the shipped client layer (`DistributedMediaStorage`) |
-| Provider A, provider B | `holo_airbnb_media_provider.happ` | **media only** | own identity, conductor and storage; no rentals cell (no listings, bookings, messages or arrival information); no Unyt cell (no executor authority). Checked per trial. |
-| Guests 1–3 | `holo_airbnb_media.happ` | rentals, media | each brand new, with an empty cache and empty arc, so bytes must come from someone else |
+| Host | `homesdemo_media.happ` | rentals, media | publishes the photographs through the shipped client layer (`DistributedMediaStorage`) |
+| Provider A, provider B | `homesdemo_media_provider.happ` | **media only** | own identity, conductor and storage; no rentals cell (no listings, bookings, messages or arrival information); no Unyt cell (no executor authority). Checked per trial. |
+| Guests 1–3 | `homesdemo_media.happ` | rentals, media | each brand new, with an empty cache and empty arc, so bytes must come from someone else |
 
 Each guest waits for its own transport address before reading, as the launcher does
 (docs/RESTART_RECOVERY.md). Every variant read is verified chunk by chunk and as a whole against

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, Compass, Heart, Home, Luggage, MessageSquare, ShieldCheck, User, Wallet } from 'lucide-react';
 import { CURRENCY_OPTIONS, getCurrencyOption, type CurrencyCode } from '../lib/currency';
-import type { IdentityLink } from '../adapters/HoloHomesAdapter';
+import type { IdentityLink } from '../adapters/HomesDemoAdapter';
 
 export type AppView = 'explore' | 'saved' | 'trips' | 'host' | 'messages' | 'wallet' | 'account';
 

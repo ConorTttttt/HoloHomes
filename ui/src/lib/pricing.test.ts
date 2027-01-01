@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ListingExtras, ListingMatch } from '../adapters/HoloHomesAdapter';
+import type { ListingExtras, ListingMatch } from '../adapters/HomesDemoAdapter';
 import { isoDateToUnixUs } from './dates';
 import {
   calculateDetailedStayPricing,

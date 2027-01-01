@@ -1,5 +1,5 @@
 /**
- * Exact BigInt micro-unit arithmetic (SCALE = 6) for HoloHomes payment breakdowns.
+ * Exact BigInt micro-unit arithmetic (SCALE = 6) for HomesDemo payment breakdowns.
  * Avoids floating-point rounding drift and never substitutes missing/unavailable amounts with 0.
  */
 

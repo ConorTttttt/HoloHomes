@@ -1,7 +1,7 @@
 //! Booking payments through a Unyt Smart Agreement escrow (test network, HHT test credits).
 //!
-//! HoloHomes keeps the *booking* side here, on its own DHT:
-//! - `EscrowService`: an executor announces that it runs HoloHomes escrows on a Unyt network,
+//! HomesDemo keeps the *booking* side here, on its own DHT:
+//! - `EscrowService`: an executor announces that it runs HomesDemo escrows on a Unyt network,
 //!   with the fee and deposit it charges. Anyone may announce one; hosts choose.
 //! - `PaymentTerms`: the host's signed, immutable financial terms for one accepted booking.
 //!   Validation re-derives every policy-dependent value from the demo policy table below, so a
@@ -91,7 +91,7 @@ pub fn format_amount(micros: i128) -> String {
 
 // ── Demonstration cancellation policies (not legal terms) ──────────────────────────────────
 
-/// The escrow parameters of a cancellation policy. This table is the only place HoloHomes
+/// The escrow parameters of a cancellation policy. This table is the only place HomesDemo
 /// defines them: the coordinator quotes from it, validation re-derives from it, and the Unyt
 /// agreement receives the derived numbers as Fixed inputs.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -167,7 +167,7 @@ pub struct EscrowService {
     pub currency: String,
     /// The index of `currency`'s unit on the Unyt network (the key of its unit maps).
     pub unit_index: u8,
-    /// Receives the HoloHomes service fee.
+    /// Receives the HomesDemo service fee.
     pub fee_receiver: AgentPubKey,
     /// Flat service fee per booking, exact, in `currency`.
     pub service_fee: String,
@@ -225,7 +225,7 @@ impl PaymentTerms {
 }
 
 /// DEMO PRICING: what the booking total was worth in HoloFuel terms when the host accepted,
-/// from the newest conversion sheet of the HoloHomes Test network's pricing oracle.
+/// from the newest conversion sheet of the HomesDemo Test network's pricing oracle.
 ///
 /// The demo oracle prices the HOT token from CoinGecko as a STAND-IN for HoloFuel, which no
 /// public price API lists. TODO(release): replace with actual HoloFuel pricing (Holo's HoloFuel
@@ -267,7 +267,7 @@ pub enum BookingEventKind {
     CheckedIn,
     /// Guest or host. The matching signal is parked on the Unyt agreement too.
     CheckedOut,
-    /// Guest or host; the evidence stays on HoloHomes, the signal goes to the escrow.
+    /// Guest or host; the evidence stays on HomesDemo, the signal goes to the escrow.
     DisputeOpened { reason: String },
     /// Executor: it ran the escrow on Unyt. Mirrors the RAVE's computed values.
     EscrowExecuted {

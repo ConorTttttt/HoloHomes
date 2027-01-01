@@ -1,4 +1,4 @@
-import type { ActionHash, AgentPubKey, BookingView } from '../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey, BookingView } from '../adapters/HomesDemoAdapter';
 import { LIFECYCLE_STATUSES, lifecycleOf, type LifecycleStatus } from '../lib/bookingLifecycle';
 
 /** The booking lifecycle status last seen for a booking (see lib/bookingLifecycle.ts). */

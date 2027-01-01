@@ -11,7 +11,7 @@
  * Hashes are base64 strings, as elsewhere in the adapters. `message_id` is the 16-byte logical
  * id as lowercase hex.
  */
-import type { ActionHash, AgentPubKey } from './HoloHomesAdapter';
+import type { ActionHash, AgentPubKey } from './HomesDemoAdapter';
 
 /** Base64 of an `EntryHash` that is never stored: a conversation's stable id. */
 export type ConversationId = string;

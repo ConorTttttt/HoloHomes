@@ -7,7 +7,7 @@
  * fresh isolated operator test community with shared media enabled (`--media-dist --media-provider`).
  *
  * Reuses the exact verified UI selectors from `e2e/tests/standalone-live-media.spec.ts`
- * and `e2e/helpers/holohomes.ts`.
+ * and `e2e/helpers/homesdemo.ts`.
  */
 import { createRequire } from 'node:module';
 import { execSync, spawn } from 'node:child_process';
@@ -31,14 +31,14 @@ function cliArg(name) {
 const WORKTREE = REPO;
 const ALPHA12_DIST = path.join(REPO, 'dist');
 const UNYT_FILE = path.join(REPO, 'unyt/vendor/unyt.happ');
-const APP_BIN = path.resolve(cliArg('--app') ?? process.env.HOLOHOMES_DESKTOP_BIN ?? '');
+const APP_BIN = path.resolve(cliArg('--app') ?? process.env.HOMESDEMO_DESKTOP_BIN ?? '');
 const E2E_ROOT = path.resolve(cliArg('--root') ?? `/mnt/holochain/hh-tmp/desktop-e2e-${Date.now()}`);
 const SCREENSHOT_DIR = path.resolve(cliArg('--screenshots') ?? path.join(E2E_ROOT, 'screenshots'));
 const PHOTO_1 = path.join(WORKTREE, 'ui/src/assets/images/cornwall_coastal_cottage_1796428409674.jpg');
 const PHOTO_2 = path.join(WORKTREE, 'ui/src/assets/images/edinburgh_georgian_bedroom_1796428411875.jpg');
 const OPERATOR_CWD = REPO;
 
-if (!cliArg('--app') && !process.env.HOLOHOMES_DESKTOP_BIN) {
+if (!cliArg('--app') && !process.env.HOMESDEMO_DESKTOP_BIN) {
   throw new Error('Pass --app <extracted .deb>/opt/holohomes-desktop/holohomes-desktop-bin');
 }
 if (!existsSync(APP_BIN)) {
@@ -156,8 +156,8 @@ function startOperator(dataDir, port, seed) {
       '--listen', `127.0.0.1:${port}`,
       '--seed', seed,
       '--data', dataDir,
-      '--happ', path.join(ALPHA12_DIST, 'holo_airbnb.happ'),
-      '--manifest', path.join(ALPHA12_DIST, 'holohomes-manifest.json'),
+      '--happ', path.join(ALPHA12_DIST, 'homesdemo.happ'),
+      '--manifest', path.join(ALPHA12_DIST, 'homesdemo-manifest.json'),
       '--media-dist', ALPHA12_DIST,
       '--media-provider',
     ],
@@ -209,7 +209,7 @@ function makeCleanEnv(profileHome, unytUrl) {
     XDG_CURRENT_DESKTOP: process.env.XDG_CURRENT_DESKTOP ?? '',
     XDG_SESSION_DESKTOP: process.env.XDG_SESSION_DESKTOP ?? '',
     DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? '',
-    HOLOHOMES_UNYT_DOWNLOAD_URL: unytUrl,
+    HOMESDEMO_UNYT_DOWNLOAD_URL: unytUrl,
     LANG: process.env.LANG ?? 'C.UTF-8',
   };
 }

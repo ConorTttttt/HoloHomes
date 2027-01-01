@@ -98,7 +98,7 @@ Two independent isolated profiles (`desktop-host`, `desktop-guest`) launched fro
 - [06-explore-and-distributed-gallery.png](screenshots/desktop/06-explore-and-distributed-gallery.png) — Guest Explore view with distributed property photos
 - [07-travel-wallet-and-settlement.png](screenshots/desktop/07-travel-wallet-and-settlement.png) — Connected Travel Wallet, all green status pills, settled `-155 HHT-GBP` balance
 - [08-desktop-settings-storage-diagnostics.png](screenshots/desktop/08-desktop-settings-storage-diagnostics.png) — Desktop Settings showing `GNOME Keyring (Secret Service / libsecret)`, storage breakdown, cache clear & privacy-redacted export
-- [09-about-holohomes.png](screenshots/desktop/09-about-holohomes.png) — About HomesDemo modal with shell, runtime & Unyt licence info
+- [09-about-homesdemo.png](screenshots/desktop/09-about-homesdemo.png) — About HomesDemo modal with shell, runtime & Unyt licence info
 
 ---
 

@@ -46,7 +46,7 @@ import type {
   BusyRange,
   GeoPoint,
   HcRecord,
-  HoloHomesAdapter,
+  HomesDemoAdapter,
   IdentityLink,
   Listing,
   ListingExtras,
@@ -63,7 +63,7 @@ import type {
   SearchMethod,
   SearchOutput,
   StoredPhotoResult,
-} from './HoloHomesAdapter';
+} from './HomesDemoAdapter';
 import {
   buildInitialSeedState,
   MY_AGENT_PUBKEY,
@@ -124,7 +124,7 @@ function makeRecord<T>(hash: ActionHash, author: AgentPubKey, entry: T): HcRecor
 
 export const mockMediaNetwork = new MemoryMediaNetwork();
 
-export class MockHolochainAdapter implements HoloHomesAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
+export class MockHolochainAdapter implements HomesDemoAdapter, PrivateLocationAdapter, PrivateMessagingAdapter {
   private _myAgent: AgentPubKey = MY_AGENT_PUBKEY;
   private state: PersistedMockState;
   private latencyMs = 0;

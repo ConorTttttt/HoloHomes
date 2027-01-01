@@ -11,7 +11,7 @@
 import type {
   ActionHash,
   AgentPubKey,
-} from '../../adapters/HoloHomesAdapter';
+} from '../../adapters/HomesDemoAdapter';
 import type {
   ConversationPage,
   ConversationTarget,

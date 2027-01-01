@@ -1,7 +1,7 @@
 /**
  * Experimental evidence for docs/UNYT_RECOVERY_CAPABILITIES.md: runs each recovery-relevant
  * question against the pinned Unyt release on a private local conductor and prints what the
- * runtime actually did. Nothing here is mocked, and nothing here changes HoloHomes behaviour.
+ * runtime actually did. Nothing here is mocked, and nothing here changes HomesDemo behaviour.
  *
  *   HOLOCHAIN_BIN=/path/to/holochain-0.7.1 HC_TMP=/roomy/disk npm run probe -w unyt
  *

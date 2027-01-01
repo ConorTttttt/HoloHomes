@@ -36,7 +36,7 @@ Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-u
   - Saved listings hidden by their host display a `"Hidden by host · Currently unavailable for new bookings"` notice and cannot be queued for comparison or booked.
 - **`ui/src/adapters/MockHolochainAdapter.ts`**:
   - Enforces `if (listingView.listing.status !== 'Active') throw new Error('This listing is not accepting bookings')` in `requestBooking`, matching `dnas/rentals/zomes/coordinator/rentals/src/booking.rs`.
-  - Added mock-only `setMockNextUpdateListingError` helper (exposed on `window.__HOLOHOMES_MOCK_TEST__` only in mock mode) for deterministic failed-update tests.
+  - Added mock-only `setMockNextUpdateListingError` helper (exposed on `window.__HOMESDEMO_MOCK_TEST__` only in mock mode) for deterministic failed-update tests.
 - **`ui/src/features/privateArrival/PrivatePropertyDetailsModal.tsx`**:
   - Fixed a background-poll stability bug uncovered during live conductor verification: changed the modal's initial-load `useEffect` dependency from the `listing.location` object reference (recreated on 5-second background polls and listing refreshes) to primitive `listing.location.lat` / `listing.location.lng`, preventing in-progress private address or access-code edits from being reset mid-session.
 

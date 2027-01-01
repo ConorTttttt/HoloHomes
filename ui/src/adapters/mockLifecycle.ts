@@ -1,4 +1,4 @@
-import type { AgentPubKey, BookingView } from './HoloHomesAdapter';
+import type { AgentPubKey, BookingView } from './HomesDemoAdapter';
 import type { BookingLifecycle, LifecycleStatus, Party, ViewerRole } from '../lib/bookingLifecycle';
 
 /**

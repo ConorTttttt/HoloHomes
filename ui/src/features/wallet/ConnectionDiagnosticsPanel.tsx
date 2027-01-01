@@ -66,7 +66,7 @@ export function ConnectionDiagnosticsPanel({
   const [detailsOpen, setDetailsOpen] = useState(false);
   // The distributed network, as the launcher sees it: a connected local websocket is not enough.
   const bridge = useMemo(() => detectLauncherBridge(), []);
-  const networkHealth = useLauncherNetworkHealth(bridge, diagnostics.holohomesStatus === 'connected');
+  const networkHealth = useLauncherNetworkHealth(bridge, diagnostics.homesdemoStatus === 'connected');
 
   const walletTone: 'ok' | 'warn' | 'error' | 'neutral' =
     diagnostics.walletState === 'Connected'
@@ -148,13 +148,13 @@ export function ConnectionDiagnosticsPanel({
       <div className={`grid-cols-1 gap-2.5 md:grid md:grid-cols-2 ${detailsOpen ? 'grid' : 'hidden'}`}>
         <StatusRow
           label="HomesDemo connection"
-          value={diagnostics.holohomesLabel}
+          value={diagnostics.homesdemoLabel}
           tone={
-            diagnostics.holohomesStatus === 'connected'
+            diagnostics.homesdemoStatus === 'connected'
               ? 'ok'
-              : diagnostics.holohomesStatus === 'connecting'
+              : diagnostics.homesdemoStatus === 'connecting'
                 ? 'warn'
-                : diagnostics.holohomesStatus === 'disconnected'
+                : diagnostics.homesdemoStatus === 'disconnected'
                   ? 'error'
                   : 'neutral'
           }

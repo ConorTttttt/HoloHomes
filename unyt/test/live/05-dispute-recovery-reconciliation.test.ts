@@ -122,7 +122,7 @@ test('restart/recovery: a RAVE written before the executor crashed is found on U
   const listing = await createCottage(stack.host, { title: 'Crash-recovery cottage' });
   const { request } = await requestAndAccept(stack, listing, { startInDays: 42 });
   const { agreement } = await authorisePayment(ctx(stack.guest), await paymentView(stack.guest, request), stack.service);
-  // The executor runs the agreement and "crashes" before telling HoloHomes.
+  // The executor runs the agreement and "crashes" before telling HomesDemo.
   await until('executor sees the spend', async () => {
     try {
       await stack.ops.unyt.executeRave({ ea_id: agreement, global_definition: stack.network.globalDefinition, executor_inputs: {} });

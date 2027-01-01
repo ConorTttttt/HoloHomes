@@ -13,7 +13,7 @@ export const UNYT_DIR = path.resolve(HERE, '..');
 export const VENDOR_DIR = path.join(UNYT_DIR, 'vendor');
 export const UNYT_HAPP = path.join(VENDOR_DIR, 'unyt.happ');
 export const UNYT_LIBRARY = path.join(VENDOR_DIR, 'smart_agreement_library', 'library');
-export const HOLOHOMES_TEMPLATES = path.join(UNYT_DIR, 'templates');
+export const HOMESDEMO_TEMPLATES = path.join(UNYT_DIR, 'templates');
 
 export interface LoadedTemplate {
   codeTemplate: CodeTemplateInput;
@@ -60,4 +60,4 @@ export function loadTemplate(dir: string): LoadedTemplate {
 }
 
 export const libraryTemplate = (title: string) => loadTemplate(path.join(UNYT_LIBRARY, title));
-export const holohomesTemplate = (title: string) => loadTemplate(path.join(HOLOHOMES_TEMPLATES, title));
+export const homesdemoTemplate = (title: string) => loadTemplate(path.join(HOMESDEMO_TEMPLATES, title));

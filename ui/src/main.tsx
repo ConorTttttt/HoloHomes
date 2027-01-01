@@ -8,7 +8,7 @@ import '@fontsource-variable/fraunces/opsz.css';
 import '@fontsource-variable/plus-jakarta-sans';
 import './index.css';
 
-// Development only: `?devnet=<agent>` runs the app as an agent of the local HoloHomes Test
+// Development only: `?devnet=<agent>` runs the app as an agent of the local HomesDemo Test
 // network (see unyt/devnet). `import.meta.env.DEV` is false in production builds, so neither
 // the devnet bootstrap nor its panel can run there.
 const DevEscrowPanel = import.meta.env.DEV

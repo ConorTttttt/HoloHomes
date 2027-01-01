@@ -19,7 +19,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import type { IdentityLink } from '../../adapters/HoloHomesAdapter';
+import type { IdentityLink } from '../../adapters/HomesDemoAdapter';
 import { vaultStatusText } from '../../identity';
 import { TestCreditOnboardingCard } from '../wallet/TestCreditOnboardingCard';
 import { formatUserConnectionState } from '../runtime/readinessAndDiagnostics';

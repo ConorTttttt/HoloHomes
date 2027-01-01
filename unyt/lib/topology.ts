@@ -1,12 +1,12 @@
 /**
- * Node only: a HoloHomes + Unyt test network of INDEPENDENT conductors.
+ * Node only: a HomesDemo + Unyt test network of INDEPENDENT conductors.
  *
  *   bootstrap   one kitsune2-bootstrap-srv: peer discovery and the iroh relay. It stores no
  *               application data; it is the only thing the conductors share.
  *   executor    conductor 1: unyt-admin (the Unyt network's progenitor) and holohomes-ops (the
  *               escrow executor and fee receiver, which publishes the EscrowServices)
- *   host        conductor 2: the host's Unyt and HoloHomes cells
- *   guest       conductor 3: the guest's Unyt and HoloHomes cells
+ *   host        conductor 2: the host's Unyt and HomesDemo cells
+ *   guest       conductor 3: the guest's Unyt and HomesDemo cells
  *   (more)      `addNode` starts another conductor for another participant (e.g. a second guest)
  *
  * Each conductor is its own `holochain` process with its own data directory, lair keystore,
@@ -36,10 +36,10 @@ import {
   type BootstrapServer,
   type LocalConductor,
 } from './conductor.ts';
-import { ESCROW_TEMPLATE_V2_TITLE, HH_ROLE, HoloHomesClient, type EscrowService } from './escrow.ts';
-import { holohomesTemplate, UNYT_DIR, UNYT_HAPP } from './library.ts';
+import { ESCROW_TEMPLATE_V2_TITLE, HH_ROLE, HomesDemoClient, type EscrowService } from './escrow.ts';
+import { homesdemoTemplate, UNYT_DIR, UNYT_HAPP } from './library.ts';
 import { HHT_UNITS, setupTestNetwork, type EscrowFiat, type NetworkSetup } from './network.ts';
-import { DEPOSIT_NIGHTS, HOLOHOMES_HAPP, retry, SERVICE_FEE, sleep, type Participant } from './stack.ts';
+import { DEPOSIT_NIGHTS, HOMESDEMO_HAPP, retry, SERVICE_FEE, sleep, type Participant } from './stack.ts';
 import { b64, UnytClient, type B64 } from './transactor.ts';
 
 export type UnytOnly = Omit<Participant, 'hh'>;
@@ -93,7 +93,7 @@ export interface Topology {
   bootstrap: BootstrapServer;
   nodes: Map<string, NetNode>;
   unytDnaHash: B64;
-  /** The HoloHomes DNA hash the cells run under (the hApp's, modified by the network seed). */
+  /** The HomesDemo DNA hash the cells run under (the hApp's, modified by the network seed). */
   holohomesDnaHash: B64;
   network: NetworkSetup;
   progenitor: UnytOnly;
@@ -184,8 +184,8 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
 
   const launch = async (name: string, ports?: { adminPort: number; appPort: number }) => {
     const dataDir = path.join(opts.root, name);
-    // HOLOHOMES_ZERO_ARC_NODES=guest,host: those conductors hold no DHT data (docs/NETWORK_RELIABILITY.md).
-    const zeroArc = (process.env.HOLOHOMES_ZERO_ARC_NODES ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    // HOMESDEMO_ZERO_ARC_NODES=guest,host: those conductors hold no DHT data (docs/NETWORK_RELIABILITY.md).
+    const zeroArc = (process.env.HOMESDEMO_ZERO_ARC_NODES ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return startLocalConductor({
       dataDir,
       bootstrapUrl: bootstrap.url,
@@ -267,28 +267,28 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
       const unyt = await joinUnyt(node, name, key);
       const info = await installApp(node.conductor.admin, {
         appId: `holohomes-${name}`,
-        happPath: HOLOHOMES_HAPP,
+        happPath: HOMESDEMO_HAPP,
         agentKey: key,
         networkSeed,
-        // A combined bundle (HH_HAPP=dist/holo_airbnb_media.happ) also seeds its media role: HH_SEED_ROLES=rentals,media.
+        // A combined bundle (HH_HAPP=dist/homesdemo_media.happ) also seeds its media role: HH_SEED_ROLES=rentals,media.
         seedRoles: process.env.HH_SEED_ROLES ? process.env.HH_SEED_ROLES.split(',').map(r => r.trim()).filter(Boolean) : [HH_ROLE],
       });
       holohomesDnaHash = b64(cellIdForRole(info, HH_ROLE)[0]);
-      const hh = new HoloHomesClient(await connectApp(node.conductor.admin, node.conductor.appPort, `holohomes-${name}`));
+      const hh = new HomesDemoClient(await connectApp(node.conductor.admin, node.conductor.appPort, `holohomes-${name}`));
       const p: Participant = { name, key, unyt, hh };
       node.participants.push(p);
       log(`${name} on conductor ${node.name}: ${b64(key)}; memory MB ${JSON.stringify(sample().processes)}`);
       return p;
     };
 
-    // One conductor at a time: installing compiles the Unyt and HoloHomes wasm in that conductor,
+    // One conductor at a time: installing compiles the Unyt and HomesDemo wasm in that conductor,
     // and three compilations at once briefly need several GB (see docs/MULTI_CONDUCTOR_TESTING.md).
     const ops = await addParticipantOn(exNode, 'holohomes-ops');
     const host = await addParticipantOn(hostNode, 'host');
     const guest = await addParticipantOn(guestNode, 'guest');
 
-    // The executor authors the escrow template (Unyt) and its services (HoloHomes).
-    const template = holohomesTemplate(ESCROW_TEMPLATE_V2_TITLE);
+    // The executor authors the escrow template (Unyt) and its services (HomesDemo).
+    const template = homesdemoTemplate(ESCROW_TEMPLATE_V2_TITLE);
     const codeTemplate = b64(await retry('publish escrow template', () => ops.unyt.createCodeTemplate(template.codeTemplate), 60, 1000));
     const services = {} as Topology['services'];
     for (const unit of HHT_UNITS) {
@@ -329,7 +329,7 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
       for (const u of node.unytOnly) u.unyt = new UnytClient(await connectApp(admin, appPort, u.name === 'unyt-admin' ? 'unyt-admin' : `unyt-${u.name}`));
       for (const p of node.participants) {
         p.unyt = new UnytClient(await connectApp(admin, appPort, `unyt-${p.name}`));
-        p.hh = new HoloHomesClient(await connectApp(admin, appPort, `holohomes-${p.name}`));
+        p.hh = new HomesDemoClient(await connectApp(admin, appPort, `holohomes-${p.name}`));
       }
       const appSockets = Date.now() - t0;
       // Hold the first network reads until the transport knows its own address: requests sent
@@ -341,7 +341,7 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
       // Overlapping probes (firstAnswer): one lost request must not hold the start-up for 60 s.
       const lost: string[] = [];
       const ready = async (label: string, probe: () => Promise<unknown>) => {
-        const r = process.env.HOLOHOMES_WARMUP === '0'
+        const r = process.env.HOMESDEMO_WARMUP === '0'
           ? { ...(await retry(label, probe, 120, 250).then(() => ({ answered: true }))), unanswered: 0 }
           : await firstAnswer(probe, { everyMs: 3_000, maxMs: 120_000 });
         if (!r.answered) throw new Error(`${label}: no answer in 120 s`);
@@ -356,8 +356,8 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
       const cells = Date.now() - t0;
       // Then, bounded, until the node is an authority again: its reads no longer go out over the
       // network while early requests can still be lost (RESTART_RECOVERY.md, section 3.2).
-      const arc = process.env.HOLOHOMES_WARMUP === '0' ? null : await node.conductor.awaitOwnFullArc({ timeoutMs: 30_000 });
-      if (process.env.HOLOHOMES_WARMUP !== '0' && arc === null) log(`${node.name}: full arc not declared within 30 s; continuing`);
+      const arc = process.env.HOMESDEMO_WARMUP === '0' ? null : await node.conductor.awaitOwnFullArc({ timeoutMs: 30_000 });
+      if (process.env.HOMESDEMO_WARMUP !== '0' && arc === null) log(`${node.name}: full arc not declared within 30 s; continuing`);
       return { apps, appSockets, ownUrl, cells, unanswered: lost.length, fullArc: Date.now() - t0 };
     };
     const get = (name: string) => {
@@ -542,7 +542,7 @@ export async function startExecutorProcess(
   await t.writeConnectionFile('executor', file);
   const child: ChildProcess = spawn(process.execPath, [path.join(UNYT_DIR, 'devnet', 'executor.ts'), '--devnet', file], {
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, HOLOHOMES_EXECUTOR_INTERVAL_MS: String(opts.intervalMs ?? 1000) },
+    env: { ...process.env, HOMESDEMO_EXECUTOR_INTERVAL_MS: String(opts.intervalMs ?? 1000) },
   });
   const lines: string[] = [];
   const waiters: { re: RegExp; from: number; resolve: (l: string) => void }[] = [];

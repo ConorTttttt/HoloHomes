@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { BookingView, ListingView } from '../../adapters/HoloHomesAdapter';
+import type { BookingView, ListingView } from '../../adapters/HomesDemoAdapter';
 import type { BookingLifecycle, LifecycleStatus } from '../../lib/bookingLifecycle';
 import {
   bookingMatchesHostFilter,

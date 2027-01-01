@@ -105,14 +105,14 @@ export interface MoneyBreakdownV2 {
   /** Discounted nights + cleaning fee. */
   accommodation: string;
   security_deposit: string;
-  /** HoloHomes application fee. v2: paid by the host out of the accommodation. */
+  /** HomesDemo application fee. v2: paid by the host out of the accommodation. */
   service_fee: string;
   fee_payer: 'Guest' | 'Host';
   /** What the guest pays into escrow: v2 = accommodation + deposit. */
   guest_total: string;
   /** What the host receives on a completed stay: v2 = accommodation − service fee. */
   host_payout: string;
-  /** Underlying Unyt network transaction fees: "0" on every HoloHomes network so far. */
+  /** Underlying Unyt network transaction fees: "0" on every HomesDemo network so far. */
   network_fee: string;
 }
 

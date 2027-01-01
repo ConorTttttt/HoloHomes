@@ -1,10 +1,10 @@
 /**
- * Preflight for one machine of a supervised HoloHomes Test network (docs/PHYSICAL_NETWORK_TEST.md).
+ * Preflight for one machine of a supervised HomesDemo Test network (docs/PHYSICAL_NETWORK_TEST.md).
  * Checks, without starting or changing anything, that this machine can run its role:
  *
- *   npm run preflight -w unyt -- --role operator --happ <dir>/holo_airbnb.happ --data <dir> [--listen 0.0.0.0:47300]
- *   npm run preflight -w unyt -- --role host  --network network.json --happ <dir>/holo_airbnb.happ --data <dir>
- *   npm run preflight -w unyt -- --role guest --network network.json --happ <dir>/holo_airbnb.happ --data <dir>
+ *   npm run preflight -w unyt -- --role operator --happ <dir>/homesdemo.happ --data <dir> [--listen 0.0.0.0:47300]
+ *   npm run preflight -w unyt -- --role host  --network network.json --happ <dir>/homesdemo.happ --data <dir>
+ *   npm run preflight -w unyt -- --role guest --network network.json --happ <dir>/homesdemo.happ --data <dir>
  *
  * Runtime (Node, Holochain 0.7.1, the bootstrap server on the operator), the distributed artefacts
  * (SHA256SUMS, the build manifest, the canonical DNA identity), the pinned Unyt hApp, free storage
@@ -103,13 +103,13 @@ if (!participant) {
   record('Unyt agreement library', head === want ? 'pass' : 'fail', head === want ? `at ${want!.slice(0, 7)}` : 'missing or not at the pinned commit: run `npm run fetch -w unyt`');
 }
 
-// ── Distributed HoloHomes artefacts ────────────────────────────────────────────────────────
+// ── Distributed HomesDemo artefacts ────────────────────────────────────────────────────────
 // release/dna-identity.json unless an experimental identity is declared (scripts/dna-identity.mjs).
 const canonical = readJson(identityFile()) as { dnaHash: string; dnaVersion: string };
-const happ = fromCaller(arg('--happ') ?? path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'));
+const happ = fromCaller(arg('--happ') ?? path.join(REPO_ROOT, 'dist', 'homesdemo.happ'));
 let happSha: string | null = null;
 if (!existsSync(happ)) {
-  record('HomesDemo hApp', 'fail', `no hApp at ${arg('--happ') ?? 'dist/holo_airbnb.happ'}: pass --happ <distributed holo_airbnb.happ>`);
+  record('HomesDemo hApp', 'fail', `no hApp at ${arg('--happ') ?? 'dist/homesdemo.happ'}: pass --happ <distributed homesdemo.happ>`);
 } else {
   happSha = sha256File(happ);
   // Beside the hApp (a canonical build directory) or one level up (the distribution package).
@@ -128,9 +128,9 @@ if (!existsSync(happ)) {
   } else {
     record('SHA256SUMS', 'warn', 'no SHA256SUMS beside the hApp or in the package; checked against the manifest only');
   }
-  const manifestFile = arg('--manifest') ? fromCaller(arg('--manifest')!) : path.join(path.dirname(happ), 'holohomes-manifest.json');
+  const manifestFile = arg('--manifest') ? fromCaller(arg('--manifest')!) : path.join(path.dirname(happ), 'homesdemo-manifest.json');
   if (!existsSync(manifestFile)) {
-    record('Build manifest', participant ? 'warn' : 'fail', participant ? 'no holohomes-manifest.json beside the hApp; the network checks the hApp sha256' : 'the operator needs holohomes-manifest.json beside the hApp, or --manifest');
+    record('Build manifest', participant ? 'warn' : 'fail', participant ? 'no homesdemo-manifest.json beside the hApp; the network checks the hApp sha256' : 'the operator needs homesdemo-manifest.json beside the hApp, or --manifest');
   } else {
     const m = readJson(manifestFile);
     const matches = m.happ?.sha256 === happSha;

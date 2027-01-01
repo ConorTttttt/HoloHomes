@@ -45,7 +45,7 @@ pub struct MoneyBreakdownV2 {
     pub fee_payer: FeePayer,
     pub guest_total: String,
     pub host_payout: String,
-    /// The Unyt network's own transaction fees: none on HoloHomes networks (`unit_fees: []`).
+    /// The Unyt network's own transaction fees: none on HomesDemo networks (`unit_fees: []`).
     pub network_fee: String,
 }
 

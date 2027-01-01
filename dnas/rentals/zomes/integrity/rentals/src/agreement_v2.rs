@@ -109,7 +109,7 @@ pub fn late_cancel_host_amount(policy: EscrowPolicy, accommodation: i128) -> i12
 pub enum PaymentRequirement {
     /// Paid through the Unyt escrow; the request discloses the deposit and policy.
     Escrow,
-    /// Arranged directly; HoloHomes moves no money.
+    /// Arranged directly; HomesDemo moves no money.
     NoEscrow,
 }
 

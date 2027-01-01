@@ -1,5 +1,5 @@
 /**
- * Helpers for the live tests. These run the real released Unyt hApp and the real HoloHomes hApp
+ * Helpers for the live tests. These run the real released Unyt hApp and the real HomesDemo hApp
  * on a private local conductor; nothing here is mocked.
  */
 import { mkdtempSync } from 'node:fs';

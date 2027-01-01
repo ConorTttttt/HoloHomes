@@ -1,6 +1,6 @@
 /**
  * Phase A proof of concept, against the real released Unyt hApp on a private local network:
- *   1. a progenitor creates the "HoloHomes Test" network (HHT, 1000 credit, zero fees);
+ *   1. a progenitor creates the "HomesDemo Test" network (HHT, 1000 credit, zero fees);
  *   2. two agents join and run the credit check;
  *   3. a genuine mutual-credit payment: guest commits 5 HHT to host, host accepts;
  *   4. an existing library Smart Agreement with locked funds (`lockbox`) is executed:

@@ -7,7 +7,7 @@
 //!
 //! Rules (docs/PRICING.md):
 //! - Nights are whole days from check-in, rounded down, at least one, at most [`MAX_STAY_NIGHTS`].
-//! - Night `i` is the calendar date `check_in + i days` as stored: HoloHomes dates are UTC
+//! - Night `i` is the calendar date `check_in + i days` as stored: HomesDemo dates are UTC
 //!   midnights that name the property's calendar date, so no time zone (or daylight-saving rule)
 //!   is applied to them.
 //! - A night's rate: the listing's custom price for that date if it has one; otherwise, on a

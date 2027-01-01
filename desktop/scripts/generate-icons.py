@@ -54,7 +54,7 @@ def main() -> None:
     base = make_base()
     for s in (16, 32, 48, 128, 256, 512):
         resized = base.resize((s, s), Image.Resampling.LANCZOS)
-        out = OUT_DIR / f"holohomes-{s}.png"
+        out = OUT_DIR / f"homesdemo-{s}.png"
         resized.save(out, "PNG", optimize=True)
         print(f"wrote {out}")
     base.resize((256, 256), Image.Resampling.LANCZOS).save(ROOT / "assets" / "icon-256.png", "PNG", optimize=True)

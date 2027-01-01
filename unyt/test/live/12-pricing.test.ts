@@ -1,5 +1,5 @@
 /**
- * Complete accommodation pricing (hh-pricing-v2) on the real Unyt hApp and real HoloHomes
+ * Complete accommodation pricing (hh-pricing-v2) on the real Unyt hApp and real HomesDemo
  * conductors: the itemised quote a guest sees is the amount the host signs, the agreement locks
  * and the RAVEs pay; a cleaning fee is refunded on any cancellation before the stay; a changed
  * price must be reviewed again; and value is conserved across guest, host, fee receiver and lock.

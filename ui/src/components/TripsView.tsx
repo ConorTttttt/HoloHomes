@@ -28,11 +28,11 @@ import { GuestArrivalGuideModal } from '../features/privateArrival/GuestArrivalG
 import type {
   ActionHash,
   BookingView,
-  HoloHomesAdapter,
+  HomesDemoAdapter,
   IdentityLink,
   Listing,
   ListingPhoto,
-} from '../adapters/HoloHomesAdapter';
+} from '../adapters/HomesDemoAdapter';
 
 const TRIP_GROUPS: StaySection[] = ['Requests', 'Active', 'Upcoming', 'Past', 'Cancelled'];
 const TAB_LABEL: Record<StaySection, string> = {
@@ -52,7 +52,7 @@ const EMPTY_TEXT: Record<StaySection, string> = {
 
 type TripsViewProps = {
   target?: string;
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   bookings: BookingView[];
   listingsByHash: Record<ActionHash, Listing>;
   photosByHash: Record<ActionHash, ListingPhoto[]>;

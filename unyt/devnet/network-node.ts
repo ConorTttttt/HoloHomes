@@ -1,5 +1,5 @@
 /**
- * One machine's part of a HoloHomes Test network spread over several machines
+ * One machine's part of a HomesDemo Test network spread over several machines
  * (docs/NETWORK_TOPOLOGY.md). Each machine runs its own Holochain 0.7.1 conductor, with its own
  * storage, keystore and agent; they meet through one bootstrap and relay server.
  *
@@ -7,7 +7,7 @@
  *
  *   node devnet/network-node.ts operator --public-url http://<operator-ip>:47300 \
  *     [--listen 0.0.0.0:47300] [--seed <network seed>] [--data <dir>] [--no-executor] \
- *     [--happ dist/holo_airbnb.happ] [--manifest dist/holohomes-manifest.json]
+ *     [--happ dist/homesdemo.happ] [--manifest dist/homesdemo-manifest.json]
  *
  *   Installs only a canonical hApp (docs/RELEASE_PROCESS.md): its sha256 must equal the build
  *   manifest's, and the manifest's DNA must be release/dna-identity.json's. --allow-unverified-happ
@@ -23,8 +23,8 @@
  *   node devnet/network-node.ts join --network network.json --name host \
  *     [--data <dir>] [--connection-file unyt/.devnet/devnet.json] [--example-listing] [--happ <file>]
  *
- *   Refuses, before installing anything, unless its HoloHomes hApp has the network's sha256 (every
- *   peer runs the same canonical hApp); then refuses unless the installed HoloHomes and Unyt DNA
+ *   Refuses, before installing anything, unless its HomesDemo hApp has the network's sha256 (every
+ *   peer runs the same canonical hApp); then refuses unless the installed HomesDemo and Unyt DNA
  *   hashes equal the network's. Writes the connection file the dev UI reads, so on that machine
  *   `npm run dev -w ui` and http://localhost:5173/?devnet=<name> act as this participant.
  *
@@ -52,11 +52,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { encodeHashToBase64, getSigningCredentials, type AgentPubKey, type AppInfo, type CellId } from '@holochain/client';
 import { cellIdForRole, connectApp, installApp, startBootstrap, startLocalConductor, type BootstrapServer, type LocalConductor } from '../lib/conductor.ts';
-import { ESCROW_TEMPLATE_V2_TITLE, HH_ROLE, HoloHomesClient, type EscrowService } from '../lib/escrow.ts';
+import { ESCROW_TEMPLATE_V2_TITLE, HH_ROLE, HomesDemoClient, type EscrowService } from '../lib/escrow.ts';
 import { executorLoop } from '../lib/executor-loop.ts';
-import { holohomesTemplate, UNYT_DIR, UNYT_HAPP } from '../lib/library.ts';
+import { homesdemoTemplate, UNYT_DIR, UNYT_HAPP } from '../lib/library.ts';
 import { HHT_UNITS, setupTestNetwork } from '../lib/network.ts';
-import { DEPOSIT_NIGHTS, HOLOHOMES_HAPP, retry, SERVICE_FEE } from '../lib/stack.ts';
+import { DEPOSIT_NIGHTS, HOMESDEMO_HAPP, retry, SERVICE_FEE } from '../lib/stack.ts';
 import { DEFAULT_NETWORK_CREDIT_LIMIT } from '../lib/topology.ts';
 import { b64, UnytClient, type B64 } from '../lib/transactor.ts';
 import { identityFile } from '../../scripts/dna-identity.mjs';
@@ -87,7 +87,7 @@ export interface NetworkDescriptor {
   warning: string;
   bootstrapUrl: string;
   networkSeed: string;
-  /** The HoloHomes cell DNA hash on this network: the DNA identity modified by the network seed. */
+  /** The HomesDemo cell DNA hash on this network: the DNA identity modified by the network seed. */
   holohomesDnaHash: B64;
   /** The hApp every peer installs: checksum, the DNA identity (no seed), version and build configuration. */
   holohomes?: { happSha256: string; dnaIdentity: B64 | null; version: string | null; buildConfig: string | null; verified: boolean };
@@ -152,15 +152,15 @@ const sha256File = (file: string) => createHash('sha256').update(readFileSync(fi
 const REPO_ROOT = path.resolve(UNYT_DIR, '..');
 
 /**
- * The HoloHomes hApp this node installs (--happ, default workdir/holo_airbnb.happ) and, when a build
- * manifest accompanies it (--manifest, or holohomes-manifest.json beside the hApp, or dist/), the
+ * The HomesDemo hApp this node installs (--happ, default workdir/homesdemo.happ) and, when a build
+ * manifest accompanies it (--manifest, or homesdemo-manifest.json beside the hApp, or dist/), the
  * manifest's identity. A manifest that does not describe this hApp is always refused.
  */
-function holohomesRelease() {
-  const happ = fromCaller(arg('--happ') ?? HOLOHOMES_HAPP);
-  if (!existsSync(happ)) throw new Error(`no HomesDemo hApp at ${happ}: use --happ with the distributed holo_airbnb.happ`);
+function homesdemoRelease() {
+  const happ = fromCaller(arg('--happ') ?? HOMESDEMO_HAPP);
+  if (!existsSync(happ)) throw new Error(`no HomesDemo hApp at ${happ}: use --happ with the distributed homesdemo.happ`);
   const sha256 = sha256File(happ);
-  const candidates = arg('--manifest') ? [fromCaller(arg('--manifest')!)] : [path.join(path.dirname(happ), 'holohomes-manifest.json'), path.join(REPO_ROOT, 'dist', 'holohomes-manifest.json')];
+  const candidates = arg('--manifest') ? [fromCaller(arg('--manifest')!)] : [path.join(path.dirname(happ), 'homesdemo-manifest.json'), path.join(REPO_ROOT, 'dist', 'homesdemo-manifest.json')];
   const manifestFile = candidates.find(f => existsSync(f));
   if (arg('--manifest') && !manifestFile) throw new Error(`no build manifest at ${candidates[0]}`);
   let manifest: { application: { version: string }; dna: { hash: B64 }; happ: { sha256: string }; buildConfig: { id: string } } | null = null;
@@ -175,14 +175,14 @@ function holohomesRelease() {
 }
 
 /** The operator installs only a canonical hApp: described by a manifest whose DNA is release/dna-identity.json's. */
-function requireCanonical(release: ReturnType<typeof holohomesRelease>) {
+function requireCanonical(release: ReturnType<typeof homesdemoRelease>) {
   if (flag('--allow-unverified-happ')) {
     log(`WARNING: --allow-unverified-happ: hApp ${release.sha256} is not checked against a canonical build manifest`);
     return false;
   }
   if (!release.manifest) {
     throw new Error(
-      `the hApp ${release.happ} (sha256 ${release.sha256}) has no matching build manifest. Build it with \`npm run build:canonical\` and use dist/holo_airbnb.happ, ` +
+      `the hApp ${release.happ} (sha256 ${release.sha256}) has no matching build manifest. Build it with \`npm run build:canonical\` and use dist/homesdemo.happ, ` +
         'or pass --happ and --manifest for distributed artefacts (--allow-unverified-happ for a private experiment).',
     );
   }
@@ -224,7 +224,7 @@ async function operator() {
     throw new Error('--public-url http://<this machine’s address reachable by the others>:<port> is required: peers reach this node through the relay URL it advertises');
   }
   const descriptorFile = path.join(dataDir, 'network.json');
-  const release = holohomesRelease();
+  const release = homesdemoRelease();
   const verified = requireCanonical(release);
   // Refuse a data directory of another network before starting anything in it.
   if (existsSync(descriptorFile)) {
@@ -275,8 +275,8 @@ async function operator() {
     await retry('executor sees the global definition', () => opsUnyt.getCurrentGlobalDefinition(), 120, 500);
     await retry('executor credit check', () => opsUnyt.initiateCreditCheck(), 120, 500);
     const hhInfo = await installApp(admin, { appId: 'holohomes-holohomes-ops', happPath: release.happ, agentKey: ops.key, networkSeed, seedRoles: [HH_ROLE] });
-    const opsHh = new HoloHomesClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
-    const codeTemplate = b64(await retry('publish escrow template', () => opsUnyt.createCodeTemplate(holohomesTemplate(ESCROW_TEMPLATE_V2_TITLE).codeTemplate), 60, 1000));
+    const opsHh = new HomesDemoClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
+    const codeTemplate = b64(await retry('publish escrow template', () => opsUnyt.createCodeTemplate(homesdemoTemplate(ESCROW_TEMPLATE_V2_TITLE).codeTemplate), 60, 1000));
     const unytDnaHash = b64(cellIdForRole(unytInfo, UNYT_ROLE)[0]);
     const escrowServices: Record<string, B64> = {};
     for (const unit of HHT_UNITS) {
@@ -361,7 +361,7 @@ async function operator() {
 
   // Connect (and authorise signing) for this process, then write the operator's connection file.
   const opsKey = (await agentFor(conductor, 'holohomes-holohomes-ops')).key;
-  const opsHh = new HoloHomesClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
+  const opsHh = new HomesDemoClient(await connectApp(admin, conductor.appPort, 'holohomes-holohomes-ops'));
   const opsUnyt = new UnytClient(await connectApp(admin, conductor.appPort, 'unyt-holohomes-ops'));
   await connectApp(admin, conductor.appPort, 'unyt-admin');
   const connFile = path.join(dataDir, 'devnet.json');
@@ -399,7 +399,7 @@ async function join() {
   if (!network.holohomes || (network.schema ?? 1) < DESCRIPTOR_SCHEMA) {
     throw new Error(`${descriptorPath} describes a network created before canonical builds (HomesDemo DNA ${network.holohomesDnaHash}). Ask the operator for the current network.json.`);
   }
-  const release = holohomesRelease();
+  const release = homesdemoRelease();
   // Which network a participant data directory belongs to, written on its first join and checked before
   // its conductor starts, so a directory of another network or build is refused without being opened.
   const markerFile = path.join(dataDir, 'holohomes-node.json');
@@ -423,7 +423,7 @@ async function join() {
     const theirs = `version ${network.holohomes.version ?? 'unknown'}, DNA ${network.holohomes.dnaIdentity ?? 'unknown'}`;
     throw new Error(
       `this machine's HomesDemo hApp is not the network's: sha256 ${release.sha256} (${mine}); the network runs ${network.holohomes.happSha256} (${theirs}). ` +
-        'Nothing was installed. Use the holo_airbnb.happ distributed for this network (check it with npm run verify:artefacts).',
+        'Nothing was installed. Use the homesdemo.happ distributed for this network (check it with npm run verify:artefacts).',
     );
   }
   log(`joining ${network.name} through ${network.bootstrapUrl} as ${name}`);
@@ -445,7 +445,7 @@ async function join() {
         'or the Unyt hApp differs (use unyt/vendor/unyt.happ from npm run fetch -w unyt).',
     );
   }
-  // Every HoloHomes and Unyt app in this conductor must be on this network, not only the two just named.
+  // Every HomesDemo and Unyt app in this conductor must be on this network, not only the two just named.
   const foreign = (await admin.listApps({})).filter(a => {
     const role = a.installed_app_id.startsWith('holohomes-') ? HH_ROLE : a.installed_app_id.startsWith('unyt-') ? UNYT_ROLE : null;
     if (!role || !a.cell_info[role]) return false;
@@ -458,7 +458,7 @@ async function join() {
   }
   writeFileSync(markerFile, JSON.stringify(marker, null, 2));
   const unyt = new UnytClient(await connectApp(admin, conductor.appPort, `unyt-${name}`));
-  const hh = new HoloHomesClient(await connectApp(admin, conductor.appPort, `holohomes-${name}`));
+  const hh = new HomesDemoClient(await connectApp(admin, conductor.appPort, `holohomes-${name}`));
   const t0 = Date.now();
   await retry('Unyt cell starts', () => unyt.init(), 120, 500);
   log('waiting for the network’s global definition (arrives from the operator over the network)…');

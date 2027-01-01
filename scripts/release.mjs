@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// HoloHomes release tooling (docs/REPRODUCIBLE_BUILDS.md, docs/RELEASE_PROCESS.md).
+// HomesDemo release tooling (docs/REPRODUCIBLE_BUILDS.md, docs/RELEASE_PROCESS.md).
 //
 //   node scripts/release.mjs manifest --dist <dir> --config <file>
-//       Writes <dir>/holohomes-manifest.json (reproducible: the same for every canonical build of a
+//       Writes <dir>/homesdemo-manifest.json (reproducible: the same for every canonical build of a
 //       commit) and <dir>/build-info.json (variable: build time and CI run), plus SHA256SUMS.
 //   node scripts/release.mjs verify-dna [--dist <dir>]
 //       Compares a build with release/dna-identity.json and explains any difference.
@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { identityFile, identityLabel } from './dna-identity.mjs';
 
-/** The Holochain conductor version HoloHomes runs on (flake.nix pins the same release). */
+/** The Holochain conductor version HomesDemo runs on (flake.nix pins the same release). */
 const SUPPORTED_HOLOCHAIN = '0.7.1';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INTEGRITY = ['rentals_integrity', 'agent_linking_integrity'];
@@ -28,10 +28,10 @@ const COORDINATOR = ['rentals', 'agent_linking'];
 const ZOMES = [...INTEGRITY, ...COORDINATOR];
 const WASM_DIR = path.join(ROOT, 'target', 'wasm32-unknown-unknown', 'release');
 const DNA_FILE = path.join(ROOT, 'dnas', 'rentals', 'workdir', 'rentals.dna');
-const HAPP_FILE = path.join(ROOT, 'workdir', 'holo_airbnb.happ');
+const HAPP_FILE = path.join(ROOT, 'workdir', 'homesdemo.happ');
 // release/dna-identity.json, unless an experimental identity is declared (scripts/dna-identity.mjs).
 const IDENTITY_FILE = identityFile();
-export const MANIFEST_NAME = 'holohomes-manifest.json';
+export const MANIFEST_NAME = 'homesdemo-manifest.json';
 
 const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 const fileInfo = (file) => { const b = readFileSync(file); return { sha256: sha256(b), bytes: b.length }; };
@@ -113,13 +113,13 @@ function buildManifest(configText) {
   const tc = toolchain();
   return {
     schema: 'holohomes-build-manifest/1',
-    application: { name: 'holohomes', version: pkg.version, happ: 'holo_airbnb.happ', role: 'rentals' },
+    application: { name: 'holohomes', version: pkg.version, happ: 'homesdemo.happ', role: 'rentals' },
     source: source(),
     // DNA identity: what peers must share to be on the same network. The hash here is the DNA's
     // own; a network seed (network.json) gives each network's cells a different, derived hash.
     dna: { name: 'rentals', hash: dnaHash(DNA_FILE), file: 'rentals.dna', ...fileInfo(DNA_FILE) },
     zomes,
-    happ: { file: 'holo_airbnb.happ', ...fileInfo(HAPP_FILE) },
+    happ: { file: 'homesdemo.happ', ...fileInfo(HAPP_FILE) },
     toolchain: tc,
     // The conductor this hApp runs on, not the one on the build machine's PATH (recorded under
     // toolchain): the zomes are built with hdk 0.7.1, which a 0.7.0 conductor cannot install.
@@ -141,7 +141,7 @@ const commands = {
     mkdirSync(dist, { recursive: true });
     const manifest = buildManifest(readFileSync(a.config, 'utf8'));
     assertNoMachinePaths(manifest, 'the manifest');
-    copyFileSync(HAPP_FILE, path.join(dist, 'holo_airbnb.happ'));
+    copyFileSync(HAPP_FILE, path.join(dist, 'homesdemo.happ'));
     copyFileSync(DNA_FILE, path.join(dist, 'rentals.dna'));
     mkdirSync(path.join(dist, 'wasm'), { recursive: true });
     for (const z of ZOMES) copyFileSync(path.join(WASM_DIR, `${z}.wasm`), path.join(dist, 'wasm', `${z}.wasm`));
@@ -153,7 +153,7 @@ const commands = {
       ci: process.env.GITHUB_RUN_ID ? { runId: process.env.GITHUB_RUN_ID, runAttempt: process.env.GITHUB_RUN_ATTEMPT, workflow: process.env.GITHUB_WORKFLOW, ref: process.env.GITHUB_REF } : null,
     };
     writeJson(path.join(dist, 'build-info.json'), info);
-    const sums = ['holo_airbnb.happ', 'rentals.dna', MANIFEST_NAME, ...ZOMES.map((z) => `wasm/${z}.wasm`)]
+    const sums = ['homesdemo.happ', 'rentals.dna', MANIFEST_NAME, ...ZOMES.map((z) => `wasm/${z}.wasm`)]
       .map((f) => `${sha256(readFileSync(path.join(dist, f)))}  ${f}`).join('\n') + '\n';
     writeFileSync(path.join(dist, 'SHA256SUMS'), sums);
     console.log(`DNA ${manifest.dna.hash}`);
@@ -215,7 +215,7 @@ const commands = {
   compare(a) {
     const [x, y] = a._;
     if (!x || !y) fail('compare needs two dist directories');
-    const files = ['holo_airbnb.happ', 'rentals.dna', MANIFEST_NAME, ...ZOMES.map((z) => `wasm/${z}.wasm`)];
+    const files = ['homesdemo.happ', 'rentals.dna', MANIFEST_NAME, ...ZOMES.map((z) => `wasm/${z}.wasm`)];
     let same = true;
     for (const f of files) {
       const [ax, bx] = [path.join(x, f), path.join(y, f)];

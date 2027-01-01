@@ -1,7 +1,7 @@
 # Reproducible builds
 
 Any developer or CI runner who builds a given HomesDemo commit with the canonical toolchain gets the same files,
-byte for byte: the same zome wasm, the same `rentals.dna`, the same `holo_airbnb.happ`. The username,
+byte for byte: the same zome wasm, the same `rentals.dna`, the same `homesdemo.happ`. The username,
 home directory and checkout location do not matter. So anyone can confirm that a distributed hApp was built from a given commit, and
 peers built separately still land on the same network.
 
@@ -75,7 +75,7 @@ All of these run in `nix develop` (they need `hc`). Run them from the repository
 
 | Command | What it does |
 |---|---|
-| `npm run build:happ` | The everyday build: canonical flags and remapping, packs `workdir/holo_airbnb.happ`. Warns, without failing, on a different compiler. |
+| `npm run build:happ` | The everyday build: canonical flags and remapping, packs `workdir/homesdemo.happ`. Warns, without failing, on a different compiler. |
 | `npm run build:canonical` | Strict: refuses a different compiler or a cargo configuration that changes code generation; builds, packs, writes `dist/` (below) and checks the DNA identity against `release/dna-identity.json`. |
 | `npm run verify:dna [-- --dist dist]` | Compares the last build (or a `dist/`) with `release/dna-identity.json`. On a difference it says whether the cause is **build drift** (another compiler or build configuration) or an **integrity change** (a protocol change, which needs the procedure in DNA_VERSIONING.md). |
 | `npm run verify:artefacts -- --happ <file> --manifest <file> [--identity]` | Checks supplied artefacts: the hApp's sha256, the DNA hash of the DNA unpacked from it, and every zome's wasm against the manifest; with `--identity`, also that the manifest's DNA is the canonical one. |
@@ -91,10 +91,10 @@ inside a memory-capped service (README).
 
 | File | Reproducible? | Content |
 |---|---|---|
-| `holo_airbnb.happ` | yes | the hApp |
+| `homesdemo.happ` | yes | the hApp |
 | `rentals.dna` | yes | the DNA bundle inside it |
 | `wasm/*.wasm` | yes | the four zomes |
-| `holohomes-manifest.json` | yes, for a given commit | application version, source commit, DNA hash, every zome's sha256 and size, DNA and hApp sha256, toolchain versions, supported conductor, build configuration id and its description. No paths, keys or times. Holds `source.modified: true` when the working tree had uncommitted changes. |
+| `homesdemo-manifest.json` | yes, for a given commit | application version, source commit, DNA hash, every zome's sha256 and size, DNA and hApp sha256, toolchain versions, supported conductor, build configuration id and its description. No paths, keys or times. Holds `source.modified: true` when the working tree had uncommitted changes. |
 | `build-info.json` | **no** | build time and, in CI, the run id: variable release metadata, kept apart |
 | `SHA256SUMS` | yes | checksums of the files above except `build-info.json` |
 
@@ -133,7 +133,7 @@ All seven artefacts matched in every build:
 | `rentals.wasm` (coordinator) | `f55436171a23315d35f2b0c4919c0ff96678b83dea9396d7a6dc3ce5c7a5d200` |
 | `agent_linking.wasm` (coordinator) | `e9d6905e81f610b222a460b649e23eb077d2a030ae2fa40771dda3efa1756c4a` |
 | `rentals.dna` | `4c5fe9eeddb08a7c490fe4584495063e6f09a5a169217b57cc43fa1e11dd6b1c` |
-| `holo_airbnb.happ` | `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184` |
+| `homesdemo.happ` | `66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c184` |
 | DNA hash | `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4` |
 
 Builds B and C also produced byte-identical manifests. After the documentation commit, `npm run verify:reproducible`

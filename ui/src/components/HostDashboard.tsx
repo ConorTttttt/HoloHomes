@@ -93,12 +93,12 @@ import type {
   BookingView,
   BusyRange,
   CancellationPolicy,
-  HoloHomesAdapter,
+  HomesDemoAdapter,
   ListingCategory,
   ListingDiscounts,
   ListingPhoto,
   ListingView,
-} from '../adapters/HoloHomesAdapter';
+} from '../adapters/HomesDemoAdapter';
 import { MockHolochainAdapter } from '../adapters/MockHolochainAdapter';
 import { HostPhotoManager, type DraftListingPhoto } from '../features/media/HostPhotoManager';
 import type { PhotoCategory } from '../features/media/types';
@@ -110,7 +110,7 @@ import { CancelBookingDialog } from './CancelBookingDialog';
 type HostTab = 'listings' | 'requests' | 'calendar';
 
 type HostDashboardProps = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   myListings: ListingView[];
   attention: BookingView[];
   incomingRequests: BookingView[];

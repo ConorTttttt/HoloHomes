@@ -1,5 +1,5 @@
 /**
- * A diagnostic report for a supervised HoloHomes Test participant (docs/ALPHA_TESTER_GUIDE.md):
+ * A diagnostic report for a supervised HomesDemo Test participant (docs/ALPHA_TESTER_GUIDE.md):
  * versions, DNA identity, connection and synchronisation state, booking lifecycle states, wallet
  * state and recent conductor errors, for the person running the test.
  *
@@ -7,7 +7,7 @@
  *   npm run diagnose -w unyt -- --name operator --data <operator dir>
  *
  * Run it on the participant's own machine while its node is running (it also reports a node that is
- * not running). It writes holohomes-diagnostics-<name>-<time>.json in the current directory and
+ * not running). It writes homesdemo-diagnostics-<name>-<time>.json in the current directory and
  * prints a summary. Read the file before sending it.
  *
  * Read-only: it reuses the local connection file's credentials (as the UI does), so it authorises
@@ -267,7 +267,7 @@ async function live() {
 report.live = await live();
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-const outFile = fromCaller(arg('--out') ?? `holohomes-diagnostics-${name}-${stamp}.json`);
+const outFile = fromCaller(arg('--out') ?? `homesdemo-diagnostics-${name}-${stamp}.json`);
 writeFileSync(outFile, JSON.stringify(report, null, 2) + '\n');
 
 const l = report.live as Record<string, unknown>;

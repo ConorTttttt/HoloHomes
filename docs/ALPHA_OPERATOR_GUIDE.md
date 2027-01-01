@@ -73,7 +73,7 @@ which a developer's own devnet also uses.
 ## 2. Preflight
 
 ```bash
-npm run preflight -w unyt -- --role operator --happ $A/holo_airbnb.happ --data hh-alpha1-operator
+npm run preflight -w unyt -- --role operator --happ $A/homesdemo.happ --data hh-alpha1-operator
 ```
 
 Every line must read `PASS`; fix any `FAIL` first ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#preflight)). Preflight
@@ -94,7 +94,7 @@ Open TCP 47300 in the firewall for the test machines only. Then, with your LAN a
 
 ```bash
 npm run net:operator -w unyt -- --public-url http://192.168.1.10:47300 \
-  --happ $A/holo_airbnb.happ --manifest $A/holohomes-manifest.json \
+  --happ $A/homesdemo.happ --manifest $A/homesdemo-manifest.json \
   --data hh-alpha1-operator --no-executor
 ```
 
@@ -127,7 +127,7 @@ with the same keys, data and network.
 # What the executor sees and what it is waiting for (changes no booking or payment):
 npm run recovery:status -w unyt -- --devnet "$PWD/hh-alpha1-operator/devnet.json"
 
-# A diagnostic report of this node (reads only; writes holohomes-diagnostics-operator-<time>.json):
+# A diagnostic report of this node (reads only; writes homesdemo-diagnostics-operator-<time>.json):
 npm run diagnose -w unyt -- --name operator --data hh-alpha1-operator
 ```
 
@@ -140,7 +140,7 @@ Optionally, open the operator's own view in a browser. Point the UI at your conn
 `http://localhost:5173/?devnet=holohomes-ops`:
 
 ```bash
-HOLOHOMES_DEVNET_DIR="$PWD/hh-alpha1-operator" npm run dev -w ui
+HOMESDEMO_DEVNET_DIR="$PWD/hh-alpha1-operator" npm run dev -w ui
 ```
 
 Disputes are resolved there.

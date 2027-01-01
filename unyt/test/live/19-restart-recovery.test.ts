@@ -30,7 +30,7 @@
  * RESTART_STAGE_MS (default 300 s). Nothing is hidden by a timeout: incomplete stages are null.
  *
  * Environment: RESTART_TRIALS (default 5), RESTART_KINDS (comma list of dual|guest|host, default
- * dual), and every HOLOHOMES_* network variable (NETWORK_DEFAULTS).
+ * dual), and every HOMESDEMO_* network variable (NETWORK_DEFAULTS).
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -48,11 +48,11 @@ let net: Topology;
 const trials: Record<string, unknown>[] = [];
 const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HomesDemo default)`;
 const config = {
-  bootstrap_poll_max_ms: eff('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS'),
-  min_publish_interval_ms: eff('HOLOHOMES_MIN_PUBLISH_INTERVAL_MS'),
-  request_timeout_s: eff('HOLOHOMES_REQUEST_TIMEOUT_S'),
-  agent_info_refresh_ms: eff('HOLOHOMES_AGENT_INFO_REFRESH_MS'),
-  gossip_initiate_ms: process.env.HOLOHOMES_GOSSIP_INITIATE_MS ?? 'default (120000)',
+  bootstrap_poll_max_ms: eff('HOMESDEMO_BOOTSTRAP_POLL_MAX_MS'),
+  min_publish_interval_ms: eff('HOMESDEMO_MIN_PUBLISH_INTERVAL_MS'),
+  request_timeout_s: eff('HOMESDEMO_REQUEST_TIMEOUT_S'),
+  agent_info_refresh_ms: eff('HOMESDEMO_AGENT_INFO_REFRESH_MS'),
+  gossip_initiate_ms: process.env.HOMESDEMO_GOSSIP_INITIATE_MS ?? 'default (120000)',
   rust_log: process.env.RUST_LOG ?? 'warn',
   trials: Number(process.env.RESTART_TRIALS ?? 5),
   kinds: (process.env.RESTART_KINDS ?? 'dual').split(',').map(s => s.trim()).filter(Boolean),

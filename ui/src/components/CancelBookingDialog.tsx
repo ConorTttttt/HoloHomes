@@ -6,10 +6,10 @@ import { lifecycleOf } from '../lib/bookingLifecycle';
 import { getEscrowSession } from '../unyt/session';
 import { raw } from '../../../unyt/lib/transactor.ts';
 import { sendEscrowSignal } from '../../../unyt/lib/escrow.ts';
-import type { BookingView, HoloHomesAdapter, Listing } from '../adapters/HoloHomesAdapter';
+import type { BookingView, HomesDemoAdapter, Listing } from '../adapters/HomesDemoAdapter';
 
 type Props = {
-  adapter: HoloHomesAdapter;
+  adapter: HomesDemoAdapter;
   booking: BookingView;
   listing: Listing | undefined;
   viewer: 'guest' | 'host';
@@ -21,8 +21,8 @@ type Props = {
 
 /**
  * The one cancellation dialog for guests and hosts. The coordinator's lifecycle says which route
- * applies: an ordinary cancellation (no escrow payment: a HoloHomes record releases the dates),
- * or an escrow cancellation (a signal to the Unyt agreement, mirrored on HoloHomes, with the
+ * applies: an ordinary cancellation (no escrow payment: a HomesDemo record releases the dates),
+ * or an escrow cancellation (a signal to the Unyt agreement, mirrored on HomesDemo, with the
  * money moved later by the escrow executor). Amounts shown are estimates until it does.
  */
 export function CancelBookingDialog({ adapter, booking, listing, viewer, onClose, onDone, onError }: Props) {

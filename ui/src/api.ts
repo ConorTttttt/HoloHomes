@@ -8,7 +8,7 @@ import {
 import { decode } from '@msgpack/msgpack';
 import { mediaRoleCondition, type MediaRoleCondition } from './features/media/shared/mediaRole';
 import type { BookingLifecycle } from './lib/bookingLifecycle';
-import { holoHomesLaneCall, holoHomesRetryPolicy, isRetryableHoloHomesWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
+import { homesDemoLaneCall, homesDemoRetryPolicy, isRetryableHomesDemoWrite, retryTransientCommit, type BookingPaymentView } from '../../unyt/lib/escrow.ts';
 import { sharedWriteLanes } from '../../unyt/lib/writeLane.ts';
 
 const ROLE = 'rentals';
@@ -260,7 +260,7 @@ export class Api {
    * request just received) can be refused with "could not be completed but may be retried"
    * (`DepMissingFromDht`). Such a call wrote nothing, and neither coordinator acts before its
    * commit (signals come from `post_commit`), so it is retried for up to 30 s; so is a write
-   * refused because a record it needs has not reached this node yet (`holoHomesRetryPolicy`).
+   * refused because a record it needs has not reached this node yet (`homesDemoRetryPolicy`).
    * Other errors are returned at once.
    */
   private async call<T>(zome: 'rentals' | 'agent_linking', fn: string, payload: unknown = null): Promise<T> {
@@ -269,13 +269,13 @@ export class Api {
         () => this.client.callZome({ role_name: ROLE, zome_name: zome, fn_name: fn, payload }) as Promise<T>,
         // A moved chain head wrote nothing: a write this page does not control (the conductor's
         // scheduled arrival deliveries, another tab) may have committed at the same moment.
-        zome === 'rentals' ? holoHomesRetryPolicy(fn) : { timeoutMs: 30_000, isTransient: isRetryableHoloHomesWrite },
+        zome === 'rentals' ? homesDemoRetryPolicy(fn) : { timeoutMs: 30_000, isTransient: isRetryableHomesDemoWrite },
       );
       return value;
     };
-    // This page's own writes to the HoloHomes chain take turns (the person's first), shared
+    // This page's own writes to the HomesDemo chain take turns (the person's first), shared
     // with the escrow session's client: background syncs no longer race the person's actions.
-    return zome === 'rentals' ? holoHomesLaneCall(sharedWriteLanes, this.client.myPubKey, fn, payload, run) : run();
+    return zome === 'rentals' ? homesDemoLaneCall(sharedWriteLanes, this.client.myPubKey, fn, payload, run) : run();
   }
 
   /** Calls the `media` zome of the optional media DNA. Media transfers never share the booking write lanes. */

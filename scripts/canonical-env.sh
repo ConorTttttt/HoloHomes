@@ -1,6 +1,6 @@
 # Sourced by the hApp build scripts. Sets up the canonical zome build (docs/REPRODUCIBLE_BUILDS.md):
 #
-#  - the compiler flags every HoloHomes wasm build uses, passed through CARGO_ENCODED_RUSTFLAGS so
+#  - the compiler flags every HomesDemo wasm build uses, passed through CARGO_ENCODED_RUSTFLAGS so
 #    they replace any RUSTFLAGS, CARGO_BUILD_RUSTFLAGS or `build.rustflags` from the environment;
 #  - --remap-path-prefix for every machine-specific directory rustc can embed in the wasm (panic and
 #    track_caller locations): the checkout, CARGO_HOME (registry sources and git checkouts), the

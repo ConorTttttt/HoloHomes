@@ -27,10 +27,10 @@ import {
   isExperimental as resolveIsExperimental,
   readIdentity as resolveReadIdentity,
 } from '../../scripts/dna-identity.mjs';
-import { HH_ROLE, HoloHomesClient } from '../../unyt/lib/escrow.ts';
+import { HH_ROLE, HomesDemoClient } from '../../unyt/lib/escrow.ts';
 import { UNYT_HAPP } from '../../unyt/lib/library.ts';
 import { HHT_UNITS } from '../../unyt/lib/network.ts';
-import { HOLOHOMES_HAPP, retry } from '../../unyt/lib/stack.ts';
+import { HOMESDEMO_HAPP, retry } from '../../unyt/lib/stack.ts';
 import { b64, UNYT_ROLE, UnytClient } from '../../unyt/lib/transactor.ts';
 import {
   parseInviteInput,
@@ -241,7 +241,7 @@ export interface BridgeControllerOptions {
   onConductorExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
   /** Optional start-up milestones (StartupStageEvent), emitted as they are reached. */
   onStartupStage?: (event: StartupStageEvent) => void;
-  /** The combined rentals+media hApp (default dist/holo_airbnb_media.happ when present); null disables media. */
+  /** The combined rentals+media hApp (default dist/homesdemo_media.happ when present); null disables media. */
   mediaHappPath?: string | null;
   manifestPath?: string;
   preloadedInvitePath?: string;
@@ -276,8 +276,8 @@ function loadExpectedDnaIdentity(explicitPath?: string): ExpectedDnaIdentityInfo
 }
 
 /**
- * The optional combined rentals+media hApp: an explicit path (or HOLOHOMES_MEDIA_HAPP), else
- * holo_airbnb_media.happ beside the rentals hApp or in dist/. When a media-manifest.json is beside it,
+ * The optional combined rentals+media hApp: an explicit path (or HOMESDEMO_MEDIA_HAPP), else
+ * homesdemo_media.happ beside the rentals hApp or in dist/. When a media-manifest.json is beside it,
  * its checksum and rentals DNA must match; any problem disables media for new installs only.
  */
 function resolveMediaBundle(
@@ -288,17 +288,17 @@ function resolveMediaBundle(
   let expectedDnaIdentity: string | null = null;
   try {
     const identity = JSON.parse(
-      readFileSync(mediaIdentityPath ?? process.env.HOLOHOMES_MEDIA_IDENTITY_FILE ?? MEDIA_IDENTITY_FILE, 'utf8'),
+      readFileSync(mediaIdentityPath ?? process.env.HOMESDEMO_MEDIA_IDENTITY_FILE ?? MEDIA_IDENTITY_FILE, 'utf8'),
     );
     if (identity.experimental === true && typeof identity.dnaHash === 'string') expectedDnaIdentity = identity.dnaHash;
   } catch {
     expectedDnaIdentity = null;
   }
   if (explicit === null) return { path: null, sha256: null, problem: 'media disabled by configuration', expectedDnaIdentity };
-  const requested = explicit ?? process.env.HOLOHOMES_MEDIA_HAPP;
+  const requested = explicit ?? process.env.HOMESDEMO_MEDIA_HAPP;
   const candidates = requested
     ? [path.resolve(requested)]
-    : [path.join(path.dirname(rentalsHappPath), 'holo_airbnb_media.happ'), path.join(REPO_ROOT, 'dist', 'holo_airbnb_media.happ')];
+    : [path.join(path.dirname(rentalsHappPath), 'homesdemo_media.happ'), path.join(REPO_ROOT, 'dist', 'homesdemo_media.happ')];
   const file = candidates.find(f => existsSync(f));
   if (!file) return { path: null, sha256: null, problem: requested ? `no media hApp at ${requested}` : null, expectedDnaIdentity };
   const sha256 = sha256File(file);
@@ -337,7 +337,7 @@ function verifyBuildManifestIfPresent(
 ): void {
   const candidate = manifestPath
     ? path.resolve(manifestPath)
-    : path.join(path.dirname(happPath), 'holohomes-manifest.json');
+    : path.join(path.dirname(happPath), 'homesdemo-manifest.json');
   if (!existsSync(candidate)) return;
   const manifest = JSON.parse(readFileSync(candidate, 'utf8')) as {
     happ?: { sha256?: string };
@@ -413,7 +413,7 @@ export class StandaloneBridgeController {
 
   private conductor: LocalConductor | null = null;
   private installedAppsCache: AppInfo[] = [];
-  private holohomesAppReady = false;
+  private homesdemoAppReady = false;
   private state: BridgeConnectionState = 'DetectingWallet';
   private profile: ParticipantProfile | null = null;
   private pendingIdentity: { handle: string; displayName: string } | null = null;
@@ -433,9 +433,9 @@ export class StandaloneBridgeController {
     this.dataDir = path.resolve(opts.dataDir);
     this.happPath = path.resolve(
       opts.happPath ??
-        (existsSync(path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'))
-          ? path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ')
-          : HOLOHOMES_HAPP),
+        (existsSync(path.join(REPO_ROOT, 'dist', 'homesdemo.happ'))
+          ? path.join(REPO_ROOT, 'dist', 'homesdemo.happ')
+          : HOMESDEMO_HAPP),
     );
     if (!existsSync(this.happPath)) {
       throw new Error(`HomesDemo hApp not found at ${this.happPath}. Run npm run build:canonical or pass --happ.`);
@@ -631,7 +631,7 @@ export class StandaloneBridgeController {
       });
       this.profile = inspection.profile;
       this.network = null;
-      this.holohomesAppReady = false;
+      this.homesdemoAppReady = false;
       this.installedAppsCache = [];
       await this.refreshOptionalServicesInternal();
       this.state = 'NetworkRequired';
@@ -676,7 +676,7 @@ export class StandaloneBridgeController {
       this.installedAppsCache = apps;
       const hhApp = apps.find(a => a.installed_app_id === hhAppId);
       const unytApp = apps.find(a => a.installed_app_id === unytAppId);
-      this.holohomesAppReady = Boolean(hhApp);
+      this.homesdemoAppReady = Boolean(hhApp);
 
       if (!hhApp || !unytApp) {
         // Partial/incomplete state on disk: never silently invent a replacement key.
@@ -742,7 +742,7 @@ export class StandaloneBridgeController {
 
   /**
    * Bounded network warm-up before the page's first reads (docs/RESTART_RECOVERY.md, "Warm-up"):
-   * a cheap HoloHomes read, repeated every 3 s without waiting for a lost one, until one answers,
+   * a cheap HomesDemo read, repeated every 3 s without waiting for a lost one, until one answers,
    * then until this node declares its full arc again; at most 30 s in all. Read-only; on timeout
    * the launcher carries on and the network status says so.
    */
@@ -750,7 +750,7 @@ export class StandaloneBridgeController {
     let ws: Awaited<ReturnType<typeof connectApp>> | null = null;
     try {
       ws = await connectApp(conductor.admin, conductor.appPort, hhAppId);
-      const hh = new HoloHomesClient(ws);
+      const hh = new HomesDemoClient(ws);
       const t0 = Date.now();
       this.stage({ stage: 'sync', status: 'active', detail: 'Waiting for the first answer from the community network…' });
       const r = await firstAnswer(() => hh.getEscrowServices(), { everyMs: 3_000, maxMs: 30_000 });
@@ -937,7 +937,7 @@ export class StandaloneBridgeController {
       canonicalDnaHash: this.expectedDna.dnaHash,
       expectedDnaVersion: this.expectedDna.dnaVersion,
       expectedDnaExperimental: this.expectedDna.experimental,
-      holohomesAppReady: this.holohomesAppReady,
+      homesdemoAppReady: this.homesdemoAppReady,
       creditStatus: this.creditStatus,
       appliedCreditLimits: this.appliedCreditLimits,
       services,
@@ -1316,7 +1316,7 @@ export class StandaloneBridgeController {
         this.network = descriptor;
         this.profile = persisted.profile;
         this.pendingIdentity = null;
-        this.holohomesAppReady = true;
+        this.homesdemoAppReady = true;
         this.installedAppsCache = await admin.listApps({}).catch(() => existingApps);
         await this.refreshOptionalServicesInternal();
 
@@ -1325,7 +1325,7 @@ export class StandaloneBridgeController {
         const hhWs = await connectApp(admin, conductor.appPort, hhAppId);
         try {
           const unyt = new UnytClient(unytWs);
-          const hh = new HoloHomesClient(hhWs);
+          const hh = new HomesDemoClient(hhWs);
 
           await retry('Unyt cell starts', () => unyt.init(), 60, 1000);
 
@@ -1447,18 +1447,18 @@ export class StandaloneBridgeController {
       const hhInfo = apps.find(a => a.installed_app_id === this.profile!.holohomesAppId);
       const unytInfo = apps.find(a => a.installed_app_id === this.profile!.unytAppId);
       if (!hhInfo || !unytInfo) {
-        this.holohomesAppReady = Boolean(hhInfo);
+        this.homesdemoAppReady = Boolean(hhInfo);
         this.state = 'SetupFailed';
         throw new Error('Persisted HomesDemo or Unyt app installation is missing from the conductor.');
       }
-      this.holohomesAppReady = true;
+      this.homesdemoAppReady = true;
 
       const [holohomes, unyt] = await Promise.all([
         this.buildAppCredentialPayload(admin, hhInfo),
         this.buildAppCredentialPayload(admin, unytInfo),
       ]);
 
-      // Optional services are resolved independently and never block core HoloHomes + Unyt session issuance.
+      // Optional services are resolved independently and never block core HomesDemo + Unyt session issuance.
       const discoveredServices = await this.refreshOptionalServicesInternal();
       const ctx = this.getServiceDiscoveryContext();
       const services: ServiceConnectionDescriptor[] = [];

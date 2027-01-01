@@ -1,7 +1,7 @@
 /**
  * Production-UI steps shared by the packaged desktop acceptance scripts
  * (e2e-packaged-desktop.mjs, e2e-demo-acceptance.mjs). Selectors are the ones verified by
- * e2e/tests/standalone-live-media.spec.ts and e2e/helpers/holohomes.ts.
+ * e2e/tests/standalone-live-media.spec.ts and e2e/helpers/homesdemo.ts.
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';

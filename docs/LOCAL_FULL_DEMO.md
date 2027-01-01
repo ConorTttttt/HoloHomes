@@ -28,14 +28,14 @@ Other options:
 
 - `--app <path>` chooses which packaged desktop executable to run. Without it the demo uses the
   first one it finds from:
-  1. `HOLOHOMES_DESKTOP_APP`
+  1. `HOMESDEMO_DESKTOP_APP`
   2. `desktop/dist-packages/*-linux-x64/holohomes-desktop`
   3. `/opt/holohomes-desktop/holohomes-desktop` (the installed `.deb`)
 - `--no-desktops` starts only the network services (operator, executor, photo provider), with no
   windows.
 
 The demo keeps its data in `.demo/alpha-1.4/` by default (leaving any existing Alpha 1.3
-`.demo/full/` directory untouched). Set `HOLOHOMES_DEMO_DIR=/some/dedicated/dir`
+`.demo/full/` directory untouched). Set `HOMESDEMO_DEMO_DIR=/some/dedicated/dir`
 to keep it elsewhere; directories that are too broad, such as `/` or your home folder, are refused.
 Every command acts only on the demo in that directory.
 
@@ -150,11 +150,11 @@ npm run recovery:status -w unyt -- --devnet <demo>/operator/devnet.json     # re
 It writes screenshots to `docs/screenshots/desktop-demo/`. It needs a new, empty demo directory:
 
 ```bash
-HOLOHOMES_DEMO_DIR=/mnt/holochain/hh-tmp/demo-accept-1 \
+HOMESDEMO_DEMO_DIR=/mnt/holochain/hh-tmp/demo-accept-1 \
   node desktop/scripts/e2e-demo-acceptance.mjs --app <extracted>/opt/holohomes-desktop/holohomes-desktop
 ```
 
-Only for this test, it sets `HOLOHOMES_DEMO_DEBUG_PORTS` so that Playwright can attach to the two
+Only for this test, it sets `HOMESDEMO_DEMO_DEBUG_PORTS` so that Playwright can attach to the two
 windows over a loopback-only DevTools port. Normal demo runs never open such a port.
 
 ## Troubleshooting

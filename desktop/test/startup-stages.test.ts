@@ -47,7 +47,7 @@ function setup(controller: (emit: (e: StartupStageEvent) => void) => Record<stri
   ensureDesktopDirs(paths);
   const unyt = path.join(tmp, 'unyt.happ');
   writeFileSync(unyt, 'fake-unyt');
-  const happ = path.join(tmp, 'holo_airbnb.happ');
+  const happ = path.join(tmp, 'homesdemo.happ');
   writeFileSync(happ, 'fake-happ');
   const bundles: ResolvedAppBundles = {
     mode: 'development',

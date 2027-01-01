@@ -7,7 +7,7 @@
  */
 import type { CurrencyCode } from '../../lib/currency';
 import { formatListingPrice } from '../../lib/pricing';
-import type { GeoPoint, ListingMatch } from '../../adapters/HoloHomesAdapter';
+import type { GeoPoint, ListingMatch } from '../../adapters/HomesDemoAdapter';
 
 export type ExploreCluster = {
   id: string;

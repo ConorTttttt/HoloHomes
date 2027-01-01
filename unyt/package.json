@@ -1,5 +1,5 @@
 {
-  "name": "holohomes-unyt",
+  "name": "homesdemo-unyt",
   "private": true,
   "type": "module",
   "description": "HomesDemo <-> Unyt Smart Agreement integration: devnet, executor service, shared client and integration tests",

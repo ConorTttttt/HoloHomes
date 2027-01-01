@@ -1,5 +1,5 @@
 {
-  "name": "holohomes-standalone-launcher",
+  "name": "homesdemo-standalone-launcher",
   "private": true,
   "type": "module",
   "scripts": {

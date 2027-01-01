@@ -9,7 +9,7 @@
  * with two currencies settling while media flows (MP 3). In every case the ledgers must reconcile
  * exactly and every receiver must hold exactly one receipt for its payout.
  *
- *   HH_HAPP=dist/holo_airbnb_media.happ HH_SEED_ROLES=rentals,media \
+ *   HH_HAPP=dist/homesdemo_media.happ HH_SEED_ROLES=rentals,media \
  *   HH_MEDIA_FIXTURES=<make-fixtures.py output> HC_TMP=/mnt/... \
  *   node --import tsx --test --test-concurrency=1 --test-timeout=2400000 e2e/media-live/media-payment-concurrency.test.ts
  *

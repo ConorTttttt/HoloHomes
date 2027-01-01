@@ -59,7 +59,7 @@ ROLE=host                                 # or: ROLE=guest
 ## 2. Preflight
 
 ```bash
-npm run preflight -w unyt -- --role $ROLE --network network.json --happ $A/holo_airbnb.happ --data hh-alpha1-$ROLE
+npm run preflight -w unyt -- --role $ROLE --network network.json --happ $A/homesdemo.happ --data hh-alpha1-$ROLE
 ```
 
 You should see `PASS` on every line and `Ready.` at the end. Preflight changes nothing. If a line says `FAIL`, it
@@ -69,7 +69,7 @@ you are stuck.
 ## 3. Join the network
 
 ```bash
-npm run net:join -w unyt -- --network network.json --name $ROLE --happ $A/holo_airbnb.happ --data hh-alpha1-$ROLE
+npm run net:join -w unyt -- --network network.json --name $ROLE --happ $A/homesdemo.happ --data hh-alpha1-$ROLE
 ```
 
 This starts your node and creates your identity and storage in `hh-alpha1-$ROLE/`. It can take a minute:
@@ -129,7 +129,7 @@ within a minute, and your bookings, messages and balances are still there.
    npm run diagnose -w unyt -- --name $ROLE --data hh-alpha1-$ROLE
    ```
 
-   It writes `holohomes-diagnostics-<role>-<time>.json` and prints a summary.
+   It writes `homesdemo-diagnostics-<role>-<time>.json` and prints a summary.
 
 3. **Open the file and read it** before sending it to the operator.
 

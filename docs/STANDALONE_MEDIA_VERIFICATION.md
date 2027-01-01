@@ -15,9 +15,9 @@ restarts and the effect of media traffic on escrow payments.
 |---|---|
 | Rentals DNA (experimental, unchanged) | `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy` |
 | Media DNA (experimental) | `uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm` |
-| Rentals-only hApp `holo_airbnb.happ` | `278cf9cafc3df2c25f7fb780432099d1e10bb604cd18ed4255628ae8359fa356` |
-| Combined hApp `holo_airbnb_media.happ` (rentals + media) | `d8724576ae1eebcfa7cb2a072cde134fe2f36050b8547f82631b64edfc9ca753` |
-| Provider hApp `holo_airbnb_media_provider.happ` (media only) | `c3c7019037d11d4d6d2b95f09a196f3ac6f62e84bf509a4edb110642a8471937` |
+| Rentals-only hApp `homesdemo.happ` | `278cf9cafc3df2c25f7fb780432099d1e10bb604cd18ed4255628ae8359fa356` |
+| Combined hApp `homesdemo_media.happ` (rentals + media) | `d8724576ae1eebcfa7cb2a072cde134fe2f36050b8547f82631b64edfc9ca753` |
+| Provider hApp `homesdemo_media_provider.happ` (media only) | `c3c7019037d11d4d6d2b95f09a196f3ac6f62e84bf509a4edb110642a8471937` |
 
 The rentals hApp checksum differs from the media branch's (`b7299fab…`) because the rentals **coordinator**
 gained the gallery functions (docs/GALLERY_MUTATION_ARCHITECTURE.md). The integrity zome, and therefore the DNA

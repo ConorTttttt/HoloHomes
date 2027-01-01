@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { identityFile, isExperimental, readIdentity } from '../../scripts/dna-identity.mjs';
-import { navigateView, openMockSession } from '../helpers/holohomes.ts';
+import { navigateView, openMockSession } from '../helpers/homesdemo.ts';
 
 const ACTIVE_ID_FILE = identityFile();
 const ACTIVE_ID = readIdentity(ACTIVE_ID_FILE);

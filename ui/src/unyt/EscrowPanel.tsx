@@ -210,7 +210,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
   const [history, setHistory] = useState<VerifiedExecution[]>([]);
   // Payouts on this agreement addressed to me that my client has not collected yet.
   const [pending, setPending] = useState<UnytTransaction[]>([]);
-  // A payment I parked whose HoloHomes authorisation event is missing (my client stopped mid-way).
+  // A payment I parked whose HomesDemo authorisation event is missing (my client stopped mid-way).
   const [orphan, setOrphan] = useState<{ agreement: string; spend: string } | null>(null);
   const [lastChecked, setLastChecked] = useState<number | null>(null);
   // A financial action waiting for an explicit confirmation.

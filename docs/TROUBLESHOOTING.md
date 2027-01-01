@@ -33,7 +33,7 @@ and send the report to the operator if the fix here does not help ([ALPHA_TESTER
 | Symptom | Cause and fix |
 |---|---|
 | `join` waits for the global definition for minutes | This machine cannot reach the operator, or the operator is not running. Check `curl <bootstrapUrl>/health` from this machine. |
-| `join` refuses: hApp is not the network's | This machine has another build. Use the distributed `holo_airbnb.happ`. Check the package with `sha256sum -c SHA256SUMS`. |
+| `join` refuses: hApp is not the network's | This machine has another build. Use the distributed `homesdemo.happ`. Check the package with `sha256sum -c SHA256SUMS`. |
 | `join` refuses: installed apps do not match the network | The `network.json` is not the operator's current one, or the Unyt hApp differs (`npm run fetch -w unyt`). |
 | `join` or `net:operator` refuses a data directory | It belongs to another network or build, and is left untouched. Use a new `--data` directory. |
 | The operator works locally but peers never see it | `--public-url` is `127.0.0.1`, or an address the other machines cannot reach. |
@@ -66,4 +66,4 @@ and send the report to the operator if the fix here does not help ([ALPHA_TESTER
 | CI: UNEXPECTED DNA IDENTITY CHANGE | "Build drift": fix the toolchain or flags. "Integrity change": either revert it, or follow [DNA_VERSIONING.md](DNA_VERSIONING.md). |
 | Disk fills during live tests | Each conductor uses about 0.5 GB. Set `HC_TMP` (and `TMPDIR`) to a roomy disk. |
 | Live suite killed by the OOM killer | Run it in a memory-capped service, one heavy suite at a time ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md#testing)). |
-| A browser suite reuses an old devnet | `scripts/e2e.sh` refuses an existing `HOLOHOMES_E2E_DIR`. Give it a new directory. |
+| A browser suite reuses an old devnet | `scripts/e2e.sh` refuses an existing `HOMESDEMO_E2E_DIR`. Give it a new directory. |

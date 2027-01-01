@@ -4,15 +4,15 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { navigateView } from '../helpers/holohomes.ts';
+import { navigateView } from '../helpers/homesdemo.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-const RUN_DIR = process.env.HOLOHOMES_STANDALONE_E2E_RUN_DIR || '/tmp/holohomes-standalone-e2e';
-const NETWORK_JSON_PATH = process.env.HOLOHOMES_OPERATOR_NETWORK_JSON || '';
+const RUN_DIR = process.env.HOMESDEMO_STANDALONE_E2E_RUN_DIR || '/tmp/homesdemo-standalone-e2e';
+const NETWORK_JSON_PATH = process.env.HOMESDEMO_OPERATOR_NETWORK_JSON || '';
 const SCREENSHOTS_DIR =
-  process.env.HOLOHOMES_SCREENSHOTS_DIR || path.join(REPO_ROOT, 'docs', 'screenshots');
+  process.env.HOMESDEMO_SCREENSHOTS_DIR || path.join(REPO_ROOT, 'docs', 'screenshots');
 
 async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -40,9 +40,9 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
       '--port',
       String(port),
       '--happ',
-      path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'),
+      path.join(REPO_ROOT, 'dist', 'homesdemo.happ'),
       '--manifest',
-      path.join(REPO_ROOT, 'dist', 'holohomes-manifest.json'),
+      path.join(REPO_ROOT, 'dist', 'homesdemo-manifest.json'),
       '--ui-dist',
       path.join(REPO_ROOT, 'ui', 'dist'),
     ],
@@ -114,7 +114,7 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
   test('fresh participant completes 6-step onboarding, verifies live Unyt wallet, survives restart & disconnect, and isolates identities', async ({
     browser,
   }) => {
-    expect(NETWORK_JSON_PATH, 'HOLOHOMES_OPERATOR_NETWORK_JSON must be set').toBeTruthy();
+    expect(NETWORK_JSON_PATH, 'HOMESDEMO_OPERATOR_NETWORK_JSON must be set').toBeTruthy();
     const realNetwork = JSON.parse(readFileSync(NETWORK_JSON_PATH, 'utf8')) as {
       creditLimit: string;
       [key: string]: unknown;
@@ -180,7 +180,7 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
       await page1.screenshot({ path: path.join(SCREENSHOTS_DIR, 'standalone-04-wallet-setup.png') });
       await page1.getByTestId('provision-wallet-btn').click();
 
-      // Provisioning starts real conductor, installs paired HoloHomes + Unyt cells, runs credit check
+      // Provisioning starts real conductor, installs paired HomesDemo + Unyt cells, runs credit check
       await expect(page1.getByTestId('onboarding-step-badge')).toContainText('Step 5 of 6', {
         timeout: 180_000,
       });

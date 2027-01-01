@@ -14,7 +14,7 @@ The launcher runtime (`standalone/lib/component-readiness.ts`) and frontend runt
 
 | # | Responsibility | Backend (`standalone/`) | Frontend (`ui/src/features/runtime/`) | Required for Settlement? |
 | --- | --- | --- | --- | --- |
-| 1 | **HomesDemo application connection** | `holohomes` (`HoloHomesAppConnectionStatus`) | `deriveHoloHomesConnection()` | Yes |
+| 1 | **HomesDemo application connection** | `holohomes` (`HomesDemoAppConnectionStatus`) | `deriveHomesDemoConnection()` | Yes |
 | 2 | **Participant identity** | `identity` (`ParticipantIdentityStatus`) | `deriveParticipantIdentity()` (keeps Flowsta separate from local keystore) | Yes (keystore key) |
 | 3 | **Unyt wallet connection** | `wallet` (`UnytWalletConnectionStatus`) | `deriveUnytWalletConnection()` | Yes |
 | 4 | **Optional media service connection** | `media` (`OptionalMediaServiceStatus`) | `deriveOptionalMediaConnection()` | **No** (`required: false`) |
@@ -78,7 +78,7 @@ No media storage logic, `media_blobs` DNA assumptions, MoQ port defaults, or pro
 `OptionalServiceRegistry` runs adapters in isolated `try/catch` blocks so a failing adapter never breaks discovery of other services or core startup. When multiple sources declare the same `serviceId`, precedence is:
 
 1. `runtime_registration` (programmatic registration via `controller.registerService()` or `registry.registerService()`)
-2. `local_config` (`<dataDir>/services.json` or explicit `--services-config <path>` / `HOLOHOMES_SERVICES_CONFIG`)
+2. `local_config` (`<dataDir>/services.json` or explicit `--services-config <path>` / `HOMESDEMO_SERVICES_CONFIG`)
 3. `conductor_discovery` (provisioned non-core optional cells found on the participant's conductor)
 4. `network_descriptor` (optional `services` map in schema-2 `network.json`)
 
@@ -202,7 +202,7 @@ Both `feat/standalone-wallet` and `feat/shared-media-distribution` share the sam
    ps aux | grep -E "holochain|cargo|playwright|lair|rustc" | grep -v grep || true
    ```
 2. Run at most one live conductor / Playwright suite at a time; run lightweight unit tests and TypeScript checks freely without contention.
-3. Always use distinct temporary run directories (`HOLOHOMES_STANDALONE_E2E_DIR`) and non-conflicting ports (`HOLOHOMES_OPERATOR_PORT`, `HOLOHOMES_STANDALONE_PORT`).
+3. Always use distinct temporary run directories (`HOMESDEMO_STANDALONE_E2E_DIR`) and non-conflicting ports (`HOMESDEMO_OPERATOR_PORT`, `HOMESDEMO_STANDALONE_PORT`).
 
 ---
 
@@ -212,11 +212,11 @@ Reviewed read-only from `feat/shared-media-distribution` (commit `bb71de8`):
 
 | Interface Item | Claude's Contract (`MEDIA_LAUNCHER_INTERFACE.md`) | Launcher Architecture Status (`feat/standalone-wallet-v2`) |
 | --- | --- | --- |
-| **hApp bundle & roles** | Optional `workdir-media/holo_airbnb_media.happ` adds `media` role alongside unchanged `rentals` (`uhC0kc-yCQS…`). Rentals-only hApp continues to work. | **Aligned.** Launcher does not require `media` and keeps `rentals` DNA identity separate. No media DNA hash is hardcoded. |
+| **hApp bundle & roles** | Optional `workdir-media/homesdemo_media.happ` adds `media` role alongside unchanged `rentals` (`uhC0kc-yCQS…`). Rentals-only hApp continues to work. | **Aligned.** Launcher does not require `media` and keeps `rentals` DNA identity separate. No media DNA hash is hardcoded. |
 | **Role detection** | Present iff `appInfo().cell_info` contains `media` role. | **Aligned.** `ConductorOptionalCellAdapter` auto-discovers any provisioned `media` role on `holohomes-*` apps as `holohomes-media-role` (`required: false`, `sameAgentKey: true`). |
 | **Network membership** | Same `networkSeed` policy & same bootstrap/relay as `rentals`; no extra ports. | **Aligned.** `OptionalServiceRegistry` reuses the participant's existing conductor; no extra ports or daemons required. |
 | **Readiness flags** | Suggests `media.installed` (role present) and `media.ready` (cell provisioned + round-trip succeeds). | **Aligned.** `OptionalMediaServiceStatus` and `ConnectionDiagnosticsSnapshot` expose `mediaInstalled` / `mediaReady` (`installed`, `ready`). |
-| **Write-lane isolation** | Media `callZome` goes directly to `media` role and must **not** share booking/escrow write lanes. | **Aligned.** `sharedWriteLanes` in `ui/src/unyt/session.ts` applies strictly to `HoloHomesClient` (`rentals`) and `UnytClient` (`alliance`). |
+| **Write-lane isolation** | Media `callZome` goes directly to `media` role and must **not** share booking/escrow write lanes. | **Aligned.** `sharedWriteLanes` in `ui/src/unyt/session.ts` applies strictly to `HomesDemoClient` (`rentals`) and `UnytClient` (`alliance`). |
 | **Failure behaviour** | Missing role -> local-only mode; unreachable -> cached photos or "Photo unavailable". Never blocks core stays or wallet settlement. | **Aligned.** Optional media degradation/unavailability yields `ready_with_degraded_optional_services` with `coreAppReady: true`, `walletReady: true`, `settlementReady: true`. |
 | **Future transports** | Future HTTP provider or MoQ node would be a separate optional process behind `MediaTransport`. | **Aligned.** `ServiceTransport` already supports `holochain_cell`, `native_service`, `external_provider`, `hybrid`, and `none`. |
 
@@ -230,11 +230,11 @@ Integrated in `ff1d67b` (`standalone/lib/bridge-controller.ts`, `standalone/lib/
 | Concern | Behaviour |
 |---|---|
 | Advertising | `network.json` may carry an optional `media` block (operator started with `--media-dist`): media DNA identity, the network's seeded media DNA hash, combined and provider hApp checksums, `required: false`, `experimental: true`. Networks without it are unchanged. |
-| Bundle choice | `planMediaInstall` installs the combined bundle (`holo_airbnb_media.happ`: rentals + media) **only** for a verified, matching offer; otherwise the rentals-only bundle. Both roles receive the community seed. After install the media cell's DNA hash is checked against the network's. |
+| Bundle choice | `planMediaInstall` installs the combined bundle (`homesdemo_media.happ`: rentals + media) **only** for a verified, matching offer; otherwise the rentals-only bundle. Both roles receive the community seed. After install the media cell's DNA hash is checked against the network's. |
 | Returning participants | Kept exactly as installed. A missing media role is reported as `role_absent` and a different media DNA as `incompatible`; neither is reinstalled, and participant data is never replaced. |
 | States | `available`, `synchronising` (installed, no other media peer known yet), `role_absent`, `incompatible`, `not_configured`. Core, wallet and settlement readiness never depend on media. |
 | Write lanes | The media cell has its own source chain; launcher diagnostics report `writeLaneIsolated: true`. |
-| Providers | `network-node.ts media-provider` runs a media-only hApp (`holo_airbnb_media_provider.happ`) with its own key and no rentals or Unyt cell: no listings, bookings, messages or financial authority (docs/MEDIA_PROVIDER_GUIDE.md). |
+| Providers | `network-node.ts media-provider` runs a media-only hApp (`homesdemo_media_provider.happ`) with its own key and no rentals or Unyt cell: no listings, bookings, messages or financial authority (docs/MEDIA_PROVIDER_GUIDE.md). |
 | Launcher pages | Standalone launcher pages use an empty, unpersisted placeholder adapter until the participant's session connects, so no demo listings or stock photographs appear. |
 
 Verified in docs/STANDALONE_MEDIA_VERIFICATION.md (production bundle, no `?devnet` shortcuts).

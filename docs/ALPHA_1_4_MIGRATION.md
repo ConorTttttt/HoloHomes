@@ -1,4 +1,4 @@
-# HoloHomes Alpha 1.3 → Alpha 1.4 Migration & Compatibility
+# HomesDemo Alpha 1.3 → Alpha 1.4 Migration & Compatibility
 
 **Branch:** `integration/alpha-1.4`  
 **Experimental v2 Rentals DNA:** `uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`  

@@ -269,7 +269,7 @@ export type StoredPhotoResult = {
 /**
  * Private messaging is required: there is no plaintext messaging path (docs/PRIVATE_MESSAGING.md).
  */
-export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, PrivateMessagingAdapter {
+export interface HomesDemoAdapter extends Partial<PrivateLocationAdapter>, PrivateMessagingAdapter {
   onActivityHint?(refresh: () => void): () => void;
   agreements?: import("../features/booking/agreements").Agreements;
   readonly myAgent: AgentPubKey;
@@ -333,7 +333,7 @@ export interface HoloHomesAdapter extends Partial<PrivateLocationAdapter>, Priva
   /** Ordinary cancellation: no escrow payment involved (the zome refuses a paid escrow booking). */
   cancelBooking(bookingRequestHash: ActionHash, reason?: string): Promise<HcRecord<BookingResponse>>;
   /**
-   * Records, on HoloHomes, a cancellation whose money is handled by the Unyt escrow. Call it
+   * Records, on HomesDemo, a cancellation whose money is handled by the Unyt escrow. Call it
    * after the cancellation signal is parked in the agreement; idempotent.
    */
   recordEscrowCancellation?(bookingRequestHash: ActionHash, reason?: string): Promise<HcRecord<BookingResponse>>;

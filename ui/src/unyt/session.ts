@@ -1,5 +1,5 @@
 /**
- * Connection to the HoloHomes Test escrow: the HoloHomes cell (for terms and booking events) and
+ * Connection to the HomesDemo Test escrow: the HomesDemo cell (for terms and booking events) and
  * the same agent's Unyt cell (for the Smart Agreement, parked payments and the HHT ledger).
  *
  * Today this is only wired up on the local devnet (`?devnet=<agent>` in a dev build): the hApp
@@ -7,7 +7,7 @@
  */
 import { AppWebsocket, decodeHashFromBase64, setSigningCredentials, type AppClient } from '@holochain/client';
 import { setExpectedMediaDnaHash } from '../features/media/shared/mediaRole';
-import { HoloHomesClient, type EscrowService, type EscrowServiceView } from '../../../unyt/lib/escrow.ts';
+import { HomesDemoClient, type EscrowService, type EscrowServiceView } from '../../../unyt/lib/escrow.ts';
 import { UnytClient, b64, raw } from '../../../unyt/lib/transactor.ts';
 import { sharedWriteLanes } from '../../../unyt/lib/writeLane.ts';
 import { latestPriceSheet, parsePrice } from '../../../unyt/lib/price-oracle.ts';
@@ -44,7 +44,7 @@ export type DevnetInfo = {
 export type EscrowSession = {
   agentName: string;
   me: string;
-  hh: HoloHomesClient;
+  hh: HomesDemoClient;
   unyt: UnytClient;
   /** Any of the executor's services (they share the template and global definition). */
   service: EscrowService;
@@ -158,7 +158,7 @@ export function activateStandaloneSession(runtime: StandaloneRuntimeSession): vo
   authorise(runtime.holohomes);
   authorise(runtime.unyt);
   // Authorise any optional Holochain-cell services independently so an optional service error
-  // can never prevent HoloHomes or Unyt wallet session activation.
+  // can never prevent HomesDemo or Unyt wallet session activation.
   for (const svc of runtime.services ?? []) {
     if (!svc.holochainApp) continue;
     try {
@@ -207,7 +207,7 @@ export async function bootstrapDevnet(): Promise<boolean> {
   if (!import.meta.env.DEV) return false;
   const name = new URLSearchParams(window.location.search).get('devnet');
   if (!name) return false;
-  const res = await fetch('/@holohomes-devnet/devnet.json');
+  const res = await fetch('/@homesdemo-devnet/devnet.json');
   if (!res.ok) throw new Error('No running devnet: start it with `npm run devnet -w unyt`.');
   const info = (await res.json()) as DevnetInfo;
   const agent = info.agents[name];
@@ -247,7 +247,7 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
       const hhClient = await connect(dn.info.appPort, agent.holohomes.token);
       const unytClient = await connect(dn.info.appPort, agent.unyt.token);
       activeClients = [hhClient, unytClient];
-      const hh = new HoloHomesClient(hhClient);
+      const hh = new HomesDemoClient(hhClient);
       const unyt = new UnytClient(unytClient);
       // This page's writes to each chain go one at a time, the person's before background work.
       hh.writeLanes = sharedWriteLanes;
@@ -273,7 +273,7 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
     const hhClient = await connect(st.appPort, st.holohomes.token);
     const unytClient = await connect(st.appPort, st.unyt.token);
     activeClients = [hhClient, unytClient];
-    const hh = new HoloHomesClient(hhClient);
+    const hh = new HomesDemoClient(hhClient);
     const unyt = new UnytClient(unytClient);
     // Preserve Alpha 1.1 per-cell write serialisation across standalone wallet and booking writes.
     hh.writeLanes = sharedWriteLanes;

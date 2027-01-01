@@ -13,7 +13,7 @@ import {
   sanitizeWalletError,
   sumIncomingRavesByUnit,
 } from './walletMath';
-import type { BookingView } from '../../adapters/HoloHomesAdapter';
+import type { BookingView } from '../../adapters/HomesDemoAdapter';
 import type { BookingPaymentView, EscrowServiceView } from '../../../../unyt/lib/escrow.ts';
 import type { WalletTransaction } from './walletTypes';
 
@@ -440,7 +440,7 @@ test('sanitizeWalletError removes sensitive tokens and internal details', () => 
 
 test('an escrow Unyt has paid out but HomesDemo has not recorded yet is not held or pending (no double count)', () => {
   const currencies = mapNetworkCurrencies([{ symbol: 'HHT-EUR', fiat: 'EUR', index: '7', name: 'EUR', testOnly: true }]);
-  // HoloHomes still says SettlementPending; the verified Unyt record shows the settlement ran.
+  // HomesDemo still says SettlementPending; the verified Unyt record shows the settlement ran.
   const booking = makeBooking();
   booking.payment!.state.payment_status = 'SettlementPending';
   const synchronising = { executed: true, stillLocked: '0' };

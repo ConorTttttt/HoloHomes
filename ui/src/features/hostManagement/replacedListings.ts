@@ -3,7 +3,7 @@
  * so restoring a replaced property shows an explicit safeguard against duplicate listings.
  * Never overrides authoritative listing status from the adapter.
  */
-import type { ActionHash, AgentPubKey } from '../../adapters/HoloHomesAdapter';
+import type { ActionHash, AgentPubKey } from '../../adapters/HomesDemoAdapter';
 
 export type ReplacedListingMeta = {
   replacedByHash: ActionHash;

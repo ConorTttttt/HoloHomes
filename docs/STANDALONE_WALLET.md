@@ -26,14 +26,14 @@ Audit of the Alpha 1 codebase (`ui/src/unyt/session.ts`, `ui/src/features/wallet
 1. **Same `AgentPubKey` across both cells**: A participant's HomesDemo app (`holohomes-<handle>`, role `rentals`) and Unyt app (`unyt-<handle>`, role `alliance`) MUST be installed under the exact same `AgentPubKey` in the participant's Lair keystore.
 2. **Never copy executor or progenitor identities**: Provisioning explicitly rejects any key matching `network.executor` or `network.unyt.progenitor`, and blocks reserved handles (`holohomes-ops`, `admin`, `unyt-admin`, `operator`, `executor`, `system`, `ops`).
 3. **Zero secrets in `localStorage`**: Private keys live in the conductor's Lair keystore. Ephemeral app auth tokens and cell signing credentials exist only in browser JS memory (`ui/src/unyt/session.ts`), fetched over a loopback-only, nonce-authenticated (`X-HH-Launcher-Nonce`), `Cache-Control: no-store` endpoint (`POST /__hh_launcher/session`).
-4. **Dynamic trusted DNA identity (no hardcoded Alpha 1 DNA)**: Both `standalone/lib/bridge-controller.ts` and `ui/vite.config.ts` (`__HH_EXPECTED_DNA_IDENTITY__`) resolve the expected DNA identity through `scripts/dna-identity.mjs` (`release/experimental/ACTIVE` -> `release/experimental/private-messaging-dna-identity.json` on Alpha 1.1: `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`, honestly labeled `EXPERIMENTAL`). When a build manifest (`--manifest` or adjacent `holohomes-manifest.json`) exists, both `dna.hash` and `happ.sha256` are cross-verified before opening participant data.
-5. **Shared Alpha 1.1 write serialisation & network defaults**: `ui/src/unyt/session.ts` attaches `sharedWriteLanes` to both devnet and standalone `HoloHomesClient` and `UnytClient`. `standalone/lib/bridge-controller.ts` calls `startLocalConductor()` from `unyt/lib/conductor.ts`, automatically inheriting Alpha 1.1's `NETWORK_DEFAULTS` (15 s agent-info refresh, 20 s republish interval, 10 s bootstrap poll, 60 s Holochain request timeout) with zero duplicated configuration logic.
+4. **Dynamic trusted DNA identity (no hardcoded Alpha 1 DNA)**: Both `standalone/lib/bridge-controller.ts` and `ui/vite.config.ts` (`__HH_EXPECTED_DNA_IDENTITY__`) resolve the expected DNA identity through `scripts/dna-identity.mjs` (`release/experimental/ACTIVE` -> `release/experimental/private-messaging-dna-identity.json` on Alpha 1.1: `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`, honestly labeled `EXPERIMENTAL`). When a build manifest (`--manifest` or adjacent `homesdemo-manifest.json`) exists, both `dna.hash` and `happ.sha256` are cross-verified before opening participant data.
+5. **Shared Alpha 1.1 write serialisation & network defaults**: `ui/src/unyt/session.ts` attaches `sharedWriteLanes` to both devnet and standalone `HomesDemoClient` and `UnytClient`. `standalone/lib/bridge-controller.ts` calls `startLocalConductor()` from `unyt/lib/conductor.ts`, automatically inheriting Alpha 1.1's `NETWORK_DEFAULTS` (15 s agent-info refresh, 20 s republish interval, 10 s bootstrap poll, 60 s Holochain request timeout) with zero duplicated configuration logic.
 
 ### Deployment Distinctions
 
 | Category | Status in `feat/standalone-wallet-v2` |
 | --- | --- |
-| **Developer-assisted standalone launch** | Supported (`node standalone/server.ts` + `dist/holo_airbnb.happ` + `ui/dist/`) |
+| **Developer-assisted standalone launch** | Supported (`node standalone/server.ts` + `dist/homesdemo.happ` + `ui/dist/`) |
 | **Packaged desktop application** | Not yet shipped — requires official Holochain Launcher / Electron / Tauri host implementing `window.__HH_LAUNCHER_BRIDGE__` |
 | **Independent wallet provisioning** | Supported per participant via isolated `--data` directory, keystore, and paired `holohomes-*` + `unyt-*` cells |
 | **Test-community membership** | Supported via schema-2 `network.json` or `holohomes-invite:v1:` QR URI validation |
@@ -51,7 +51,7 @@ Audit of the Alpha 1 codebase (`ui/src/unyt/session.ts`, `ui/src/features/wallet
 | **Local Test Devnet** (`npm run devnet -w unyt` + `npm run dev -w ui` + `?devnet=<agent>`) | Pre-provisioned by devnet | Supported (dev builds only) | `import.meta.env.DEV && ?devnet=` |
 | **Plain Browser Preview** (`npm run dev -w ui` or static `ui/dist/` without launcher) | Not available (honest `NoWallet`) | Optional `?walletScenario=` mock preview only | No launcher env, no devnet |
 
-Production builds (`ui/dist/`) contain **zero** `?devnet=` bootstrap code, **zero** `@holohomes-devnet` endpoints, and **zero** `DevEscrowPanel` references.
+Production builds (`ui/dist/`) contain **zero** `?devnet=` bootstrap code, **zero** `@homesdemo-devnet` endpoints, and **zero** `DevEscrowPanel` references.
 
 ---
 
@@ -147,7 +147,7 @@ export interface StandaloneLauncherBridge {
 See [docs/LAUNCHER_SERVICE_ARCHITECTURE.md](LAUNCHER_SERVICE_ARCHITECTURE.md) for the separated 7-component architecture and transport-agnostic optional service discovery (`--services-config`, `<dataDir>/services.json`, optional `network.json` `services`, and `/__hh_launcher/services*`).
 
 Required launcher host capabilities behind that bridge:
-1. Bundle or fetch the pinned `unyt.happ` alongside `holo_airbnb.happ` (Holochain `>= 0.7.1`).
+1. Bundle or fetch the pinned `unyt.happ` alongside `homesdemo.happ` (Holochain `>= 0.7.1`).
 2. Allow installing `unyt-<handle>` with `roleProperties.alliance.progenitor_pubkey` and both hApps with `networkSeed` under the **same** `AgentPubKey`.
 3. Configure the conductor's bootstrap/relay URLs from the validated `network.json` descriptor (per-community isolation).
 4. Keep `AdminWebsocket` inside the launcher's privileged backend; pass only scoped app auth tokens & in-memory cell credentials via `issueRuntimeSession()` (or sign zome calls via Electron/Tauri IPC).
@@ -193,20 +193,20 @@ npm run build -w ui
 bash scripts/e2e-standalone.sh
 ```
 
-Starts a real `net:operator` (`dist/holo_airbnb.happ`), launches `standalone/server.ts` serving `ui/dist/`, and verifies live onboarding, real Unyt ledger credit limits, `localStorage` security, server/conductor restart persistence, WebSocket disconnect/reconnect, and second-participant identity isolation.
+Starts a real `net:operator` (`dist/homesdemo.happ`), launches `standalone/server.ts` serving `ui/dist/`, and verifies live onboarding, real Unyt ledger credit limits, `localStorage` security, server/conductor restart persistence, WebSocket disconnect/reconnect, and second-participant identity isolation.
 
 ### Manual Standalone Run
 
 Terminal 1 (Operator):
 ```bash
 npm run net:operator -w unyt -- --listen 127.0.0.1:47300 --public-url http://127.0.0.1:47300 \
-  --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json
+  --happ dist/homesdemo.happ --manifest dist/homesdemo-manifest.json
 ```
 
 Terminal 2 (Participant):
 ```bash
 npm run build -w ui
-node standalone/server.ts --data ./my-participant-data --port 48700 --happ dist/holo_airbnb.happ
-# Optional: --services-config ./services.json (or set HOLOHOMES_SERVICES_CONFIG)
+node standalone/server.ts --data ./my-participant-data --port 48700 --happ dist/homesdemo.happ
+# Optional: --services-config ./services.json (or set HOMESDEMO_SERVICES_CONFIG)
 # Open http://127.0.0.1:48700/ (no URL parameters needed)
 ```

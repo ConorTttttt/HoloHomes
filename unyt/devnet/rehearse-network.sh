@@ -7,7 +7,7 @@
 #
 #   bash unyt/devnet/rehearse-network.sh <new rehearsal directory>
 #
-# HH_DIST          canonical build directory (default ./dist: holo_airbnb.happ + holohomes-manifest.json)
+# HH_DIST          canonical build directory (default ./dist: homesdemo.happ + homesdemo-manifest.json)
 # HH_WRONG_HAPP    optional: another build's hApp, which must be refused by join and by the operator
 # HH_OLD_NETWORK   optional: an operator data directory from an earlier network; the operator must
 #                  refuse it without changing it (checked by listing every file before and after)
@@ -24,7 +24,7 @@ R="${1:?usage: rehearse-network.sh <new rehearsal directory>}"
 if [ -e "$R" ] && [ -n "$(ls -A "$R" 2>/dev/null)" ]; then echo "$R exists and is not empty: give a new directory (nothing is deleted)"; exit 2; fi
 mkdir -p "$R"; R="$(cd "$R" && pwd)"
 DIST="$(cd "${HH_DIST:-$REPO/dist}" && pwd)"
-HAPP="$DIST/holo_airbnb.happ"; MANIFEST="$DIST/holohomes-manifest.json"
+HAPP="$DIST/homesdemo.happ"; MANIFEST="$DIST/homesdemo-manifest.json"
 PORT="${HH_REHEARSAL_PORT:-47399}"
 cd "$U"
 pids=()

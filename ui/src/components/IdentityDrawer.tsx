@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { shortKey } from './Header';
-import type { AgentPubKey, IdentityLink } from '../adapters/HoloHomesAdapter';
+import type { AgentPubKey, IdentityLink } from '../adapters/HomesDemoAdapter';
 
 type IdentityDrawerProps = {
   open: boolean;

@@ -137,8 +137,8 @@ function resolveDnaIdentityFromRepo(repoRoot: string): string {
 }
 
 /**
- * Resolves and verifies HoloHomes application bundles (`holo_airbnb.happ`, optional
- * `holo_airbnb_media.happ`), DNA identity records, and the production `ui/dist` directory.
+ * Resolves and verifies HomesDemo application bundles (`homesdemo.happ`, optional
+ * `homesdemo_media.happ`), DNA identity records, and the production `ui/dist` directory.
  * Never depends on repository-relative paths when running as a packaged desktop app.
  */
 export function resolveAppBundles(opts: {
@@ -151,9 +151,9 @@ export function resolveAppBundles(opts: {
     const res = path.resolve(opts.packagedResourcesDir!);
     const bundlesDir = path.join(res, 'bundles');
     const uiDistDir = path.join(res, 'ui', 'dist');
-    const rentalsHappPath = path.join(bundlesDir, 'holo_airbnb.happ');
-    const rentalsManifestPath = path.join(bundlesDir, 'holohomes-manifest.json');
-    const mediaHappPath = opts.noMedia ? null : path.join(bundlesDir, 'holo_airbnb_media.happ');
+    const rentalsHappPath = path.join(bundlesDir, 'homesdemo.happ');
+    const rentalsManifestPath = path.join(bundlesDir, 'homesdemo-manifest.json');
+    const mediaHappPath = opts.noMedia ? null : path.join(bundlesDir, 'homesdemo_media.happ');
     const mediaManifestPath = path.join(bundlesDir, 'media-manifest.json');
     const dnaIdentityPath = path.join(bundlesDir, 'rentals-dna-identity.json');
     const mediaIdentityPath = path.join(bundlesDir, 'media-dna-identity.json');
@@ -174,10 +174,10 @@ export function resolveAppBundles(opts: {
     if (existsSync(rentalsManifestPath)) {
       const m = readJson<{ happ?: { sha256?: string }; dna?: { hash?: string } }>(rentalsManifestPath);
       if (m.happ?.sha256 && m.happ.sha256 !== rentalsHappSha256) {
-        throw new Error(`Packaged holo_airbnb.happ failed SHA-256 verification against holohomes-manifest.json.`);
+        throw new Error(`Packaged homesdemo.happ failed SHA-256 verification against homesdemo-manifest.json.`);
       }
       if (m.dna?.hash && m.dna.hash !== identity.dnaHash) {
-        throw new Error(`Packaged holohomes-manifest.json DNA hash does not match rentals-dna-identity.json.`);
+        throw new Error(`Packaged homesdemo-manifest.json DNA hash does not match rentals-dna-identity.json.`);
       }
     }
 
@@ -233,11 +233,11 @@ export function resolveAppBundles(opts: {
   const root = path.resolve(opts.repoRoot);
   const bundlesDir = path.join(root, 'dist');
   const uiDistDir = path.join(root, 'ui', 'dist');
-  const rentalsHappPath = existsSync(path.join(bundlesDir, 'holo_airbnb.happ'))
-    ? path.join(bundlesDir, 'holo_airbnb.happ')
-    : path.join(root, 'workdir', 'holo_airbnb.happ');
-  const rentalsManifestPath = path.join(bundlesDir, 'holohomes-manifest.json');
-  const mediaHappPath = opts.noMedia ? null : path.join(bundlesDir, 'holo_airbnb_media.happ');
+  const rentalsHappPath = existsSync(path.join(bundlesDir, 'homesdemo.happ'))
+    ? path.join(bundlesDir, 'homesdemo.happ')
+    : path.join(root, 'workdir', 'homesdemo.happ');
+  const rentalsManifestPath = path.join(bundlesDir, 'homesdemo-manifest.json');
+  const mediaHappPath = opts.noMedia ? null : path.join(bundlesDir, 'homesdemo_media.happ');
   const mediaManifestPath = path.join(bundlesDir, 'media-manifest.json');
   const dnaIdentityPath = resolveDnaIdentityFromRepo(root);
   const mediaIdentityPath = path.join(root, 'release', 'experimental', 'shared-media-dna-identity.json');

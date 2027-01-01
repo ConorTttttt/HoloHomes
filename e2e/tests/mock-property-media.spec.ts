@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { SCREENSHOTS_DIR, navigateView } from '../helpers/holohomes.ts';
+import { SCREENSHOTS_DIR, navigateView } from '../helpers/homesdemo.ts';
 
 const SHOT_DIR = path.join(SCREENSHOTS_DIR, 'property-media');
 mkdirSync(SHOT_DIR, { recursive: true });
@@ -404,9 +404,9 @@ test.describe('Property Photography, Media Privacy & Gallery Experience (mock)',
         heapDeltaBytes: heapAfter && heapBefore ? heapAfter - heapBefore : null,
         storedMetadata: idbMetrics.metas,
       };
-      if (process.env.HOLOHOMES_MEDIA_BENCH_OUT) {
+      if (process.env.HOMESDEMO_MEDIA_BENCH_OUT) {
         writeFileSync(
-          process.env.HOLOHOMES_MEDIA_BENCH_OUT,
+          process.env.HOMESDEMO_MEDIA_BENCH_OUT,
           JSON.stringify(perfReport, null, 2),
         );
       }

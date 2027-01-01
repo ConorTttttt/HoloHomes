@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the zomes to wasm and packs workdir/holo_airbnb.happ, with the canonical compiler flags and
+# Builds the zomes to wasm and packs workdir/homesdemo.happ, with the canonical compiler flags and
 # path remapping (scripts/canonical-env.sh, docs/REPRODUCIBLE_BUILDS.md). With the canonical toolchain
 # (`nix develop`, or rustup reading rust-toolchain.toml) the result is byte-identical to the canonical
 # build; with another compiler it warns, and the DNA hash will differ.
@@ -39,8 +39,10 @@ if [ "$(realpath -m "$TARGET_DIR")" != "$(realpath -m "$ROOT/target")" ]; then
   echo "staged zome wasm from $TARGET_DIR into ./target"
 fi
 
-hc app pack workdir --recursive
+# The manifests keep the former app name: it is part of each bundle's bytes, and a network only
+# admits participants whose bundle has the same sha256. Only the file names change.
+hc app pack workdir --recursive --output workdir/homesdemo.happ
 # The optional shared-media hApp (rentals + media roles). The rentals-only hApp above is unchanged.
-hc app pack workdir-media --recursive
+hc app pack workdir-media --recursive --output workdir-media/homesdemo_media.happ
 # The media-only provider hApp (docs/MEDIA_PROVIDER_GUIDE.md): the same media DNA, no rentals role.
-hc app pack workdir-media-provider
+hc app pack workdir-media-provider --output workdir-media-provider/homesdemo_media_provider.happ

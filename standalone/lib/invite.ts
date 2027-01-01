@@ -1,5 +1,5 @@
 /**
- * Standalone invitation parsing and canonical network validation for HoloHomes participants.
+ * Standalone invitation parsing and canonical network validation for HomesDemo participants.
  * Supports schema-2 `network.json` descriptors and `holohomes-invite:v1:<base64url>` QR URIs.
  */
 
@@ -118,7 +118,7 @@ export interface NetworkMediaDescriptorV2 {
 }
 
 /**
- * Which HoloHomes bundle a NEW participant installs. Media is optional: every reason other than
+ * Which HomesDemo bundle a NEW participant installs. Media is optional: every reason other than
  * `combined` installs the rentals-only hApp, and bookings, messages and payments are unaffected.
  */
 export type MediaInstallPlan =

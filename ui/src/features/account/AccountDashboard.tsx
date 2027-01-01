@@ -23,7 +23,7 @@ import {
   Wifi,
   Wrench,
 } from 'lucide-react';
-import type { AgentPubKey, IdentityLink, ListingView } from '../../adapters/HoloHomesAdapter';
+import type { AgentPubKey, IdentityLink, ListingView } from '../../adapters/HomesDemoAdapter';
 import { CURRENCY_OPTIONS, type CurrencyCode } from '../../lib/currency';
 import { vaultStatusText } from '../../identity';
 import { formatExactAmount } from '../payment/paymentMath';

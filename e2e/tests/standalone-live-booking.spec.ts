@@ -23,13 +23,13 @@ import {
   submitBookingRequest,
   waitForBookingInTripsTab,
   waitForEscrowPanelText,
-} from '../helpers/holohomes.ts';
+} from '../helpers/homesdemo.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
-const RUN_DIR = process.env.HOLOHOMES_STANDALONE_E2E_RUN_DIR || '/tmp/holohomes-standalone-e2e';
-const NETWORK_JSON_PATH = process.env.HOLOHOMES_OPERATOR_NETWORK_JSON || '';
+const RUN_DIR = process.env.HOMESDEMO_STANDALONE_E2E_RUN_DIR || '/tmp/homesdemo-standalone-e2e';
+const NETWORK_JSON_PATH = process.env.HOMESDEMO_OPERATOR_NETWORK_JSON || '';
 const OPERATOR_LOG_PATH = path.join(RUN_DIR, 'operator.log');
 const METRICS_PATH = path.join(RUN_DIR, 'reconnection-metrics.json');
 
@@ -59,9 +59,9 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
       '--port',
       String(port),
       '--happ',
-      path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'),
+      path.join(REPO_ROOT, 'dist', 'homesdemo.happ'),
       '--manifest',
-      path.join(REPO_ROOT, 'dist', 'holohomes-manifest.json'),
+      path.join(REPO_ROOT, 'dist', 'homesdemo-manifest.json'),
       '--ui-dist',
       path.join(REPO_ROOT, 'ui', 'dist'),
     ],
@@ -278,7 +278,7 @@ test.describe('Alpha 1.2 Live Standalone Booking, Cancellation/Refund, Private D
   test('runs complete 20-step GBP booking, EUR cancel/refund, restart persistence, and measures reconnection', async ({
     browser,
   }) => {
-    expect(NETWORK_JSON_PATH, 'HOLOHOMES_OPERATOR_NETWORK_JSON must be set').toBeTruthy();
+    expect(NETWORK_JSON_PATH, 'HOMESDEMO_OPERATOR_NETWORK_JSON must be set').toBeTruthy();
     const realNetwork = JSON.parse(readFileSync(NETWORK_JSON_PATH, 'utf8')) as {
       creditLimit: string;
     };
@@ -504,7 +504,7 @@ test.describe('Alpha 1.2 Live Standalone Booking, Cancellation/Refund, Private D
       await waitForEscrowPanelText(gPage, 'guest', /Confirmed: your payment is locked/i, 90_000, eurReqHash);
 
       // Exercise a controlled 5s executor interruption (SIGSTOP/SIGCONT on operator process group)
-      const opPid = Number(process.env.HOLOHOMES_OPERATOR_PID || '0');
+      const opPid = Number(process.env.HOMESDEMO_OPERATOR_PID || '0');
       const execInterruptT0 = Date.now();
       let stoppedOp = false;
       try {

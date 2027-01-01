@@ -1,7 +1,7 @@
-# Runs the HoloHomes escrow templates through the real Unyt Rhai engine (rave_engine), natively.
+# Runs the HomesDemo escrow templates through the real Unyt Rhai engine (rave_engine), natively.
 # Its own workspace so it never joins the DNA build. `cargo test` here; see README.md.
 [package]
-name = "holohomes_escrow_harness"
+name = "homesdemo_escrow_harness"
 version = "0.1.0"
 edition = "2021"
 publish = false

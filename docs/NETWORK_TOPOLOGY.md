@@ -33,7 +33,7 @@ The seed does not change the hApp. The hApp's own DNA hash, its **DNA identity**
 is the same on every network. Each network's cells run under that identity combined with the seed
 (`network.json` → `holohomesDnaHash`).
 
-Every participant runs the same canonical `holo_airbnb.happ` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)),
+Every participant runs the same canonical `homesdemo.happ` ([RELEASE_PROCESS.md](RELEASE_PROCESS.md)),
 and the tools enforce it:
 
 - **The operator** installs only a hApp whose sha256 matches its build manifest, and whose manifest's DNA
@@ -73,7 +73,7 @@ The test process holds each participant's websocket client, as each participant'
 ### Requirements on every machine
 
 - The same checkout, at the release commit, with `npm ci` and `npm run fetch -w unyt` done.
-- The **canonical hApp**: `holo_airbnb.happ`, `holohomes-manifest.json` and `SHA256SUMS` from
+- The **canonical hApp**: `homesdemo.happ`, `homesdemo-manifest.json` and `SHA256SUMS` from
   `npm run build:canonical` (or the CI artefact), handed out as in [RELEASE_PROCESS.md](RELEASE_PROCESS.md).
   A canonical rebuild of the same commit gives the same bytes ([REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md)),
   but distribute and check the file anyway: the tools compare sha256, not intentions.
@@ -101,9 +101,9 @@ On the **operator** machine (here `192.168.1.10`):
 nix develop
 npm ci && npm run fetch -w unyt
 npm run build:canonical                  # or put the distributed files in dist/ and check them:
-npm run verify:artefacts -- --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --identity
+npm run verify:artefacts -- --happ dist/homesdemo.happ --manifest dist/homesdemo-manifest.json --identity
 npm run net:operator -w unyt -- --public-url http://192.168.1.10:47300 \
-  --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --data hh-network-alpha11
+  --happ dist/homesdemo.happ --manifest dist/homesdemo-manifest.json --data hh-network-alpha11
 # → [operator] network ready. Give participants hh-network-alpha11/network.json (no secrets).
 # →   network seed …; HomesDemo DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
 # →   HomesDemo hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
@@ -126,7 +126,7 @@ On the **host** machine:
 ```bash
 nix develop
 npm ci && npm run fetch -w unyt          # use the distributed hApp (sha256 must equal network.json's)
-npm run net:join -w unyt -- --network network.json --name host --happ dist/holo_airbnb.happ --example-listing
+npm run net:join -w unyt -- --network network.json --name host --happ dist/homesdemo.happ --example-listing
 # → joined … as uhCAk…; connection file for this machine's UI: unyt/.devnet/devnet.json
 npm run dev -w ui                        # then http://localhost:5173/?devnet=host
 ```
@@ -149,11 +149,11 @@ ports, which is a quick way to check a setup before involving other machines:
 
 ```bash
 npm run net:operator -w unyt -- --listen 127.0.0.1:47300 --public-url http://127.0.0.1:47300 \
-  --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --data rehearsal/operator
+  --happ dist/homesdemo.happ --manifest dist/homesdemo-manifest.json --data rehearsal/operator
 npm run net:join -w unyt -- --network rehearsal/operator/network.json --name host \
-  --happ dist/holo_airbnb.happ --data rehearsal/host --connection-file rehearsal/host/devnet.json --example-listing
+  --happ dist/homesdemo.happ --data rehearsal/host --connection-file rehearsal/host/devnet.json --example-listing
 npm run net:join -w unyt -- --network rehearsal/operator/network.json --name guest \
-  --happ dist/holo_airbnb.happ --data rehearsal/guest --connection-file unyt/.devnet/devnet.json
+  --happ dist/homesdemo.happ --data rehearsal/guest --connection-file unyt/.devnet/devnet.json
 ```
 
 `bash unyt/devnet/rehearse-network.sh <new directory>` does all of this, then drives a booking and
@@ -226,8 +226,8 @@ diagnostics, is in [PHYSICAL_NETWORK_TEST.md](PHYSICAL_NETWORK_TEST.md).
 
 | Who | Gives | Receives |
 |---|---|---|
-| Operator | `network.json`, the canonical `holo_airbnb.happ`, `holohomes-manifest.json`, `SHA256SUMS` | Nothing |
-| Host, guest | Nothing (their public keys reach the others over the network) | `network.json`, `holo_airbnb.happ` (and the manifest and sums, to check it) |
+| Operator | `network.json`, the canonical `homesdemo.happ`, `homesdemo-manifest.json`, `SHA256SUMS` | Nothing |
+| Host, guest | Nothing (their public keys reach the others over the network) | `network.json`, `homesdemo.happ` (and the manifest and sums, to check it) |
 
 Connection files (`devnet.json`) hold that machine's zome-call signing keys and never leave it. The
 dev server serves them to the local machine only.
@@ -237,7 +237,7 @@ dev server serves them to the local machine only.
 | Symptom | Likely cause |
 |---|---|
 | `join` waits for the global definition | The participant cannot reach the bootstrap/relay URL, or the operator is not running. Check `curl <bootstrapUrl>/health` from the participant. |
-| `join` refuses: hApp is not the network's | The participant has another build. Use the distributed `holo_airbnb.happ` and check it with `npm run verify:artefacts`. |
+| `join` refuses: hApp is not the network's | The participant has another build. Use the distributed `homesdemo.happ` and check it with `npm run verify:artefacts`. |
 | `join` refuses: installed apps do not match | The `network.json` is not the operator's current one, or the Unyt hApp differs (`npm run fetch -w unyt`). |
 | `join` or `operator` refuses a data directory | It belongs to another network, another build, or predates canonical builds. It is left as it was: use a new `--data`. |
 | Operator works locally but peers never see it | `--public-url` is `127.0.0.1` or an address the peers cannot reach. |

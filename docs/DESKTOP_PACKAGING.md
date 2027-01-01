@@ -14,7 +14,7 @@ This document covers how HomesDemo Desktop is assembled into local Linux x86_64 
   - Package version: `0.1.0-alpha.3-experimental`
   - Debian version: `0.1.0~alpha.3+experimental`
   - `resources/holohomes/app-meta.json`: `"experimental": true`
-- Every packaged hApp (`holo_airbnb.happ` and optional `holo_airbnb_media.happ`) is SHA-256 verified against `holohomes-manifest.json`, `media-manifest.json`, and its trusted DNA identity file before staging.
+- Every packaged hApp (`homesdemo.happ` and optional `homesdemo_media.happ`) is SHA-256 verified against `homesdemo-manifest.json`, `media-manifest.json`, and its trusted DNA identity file before staging.
 
 ---
 
@@ -83,6 +83,6 @@ Before creating any archive, `package-linux.sh` fails if it finds:
 
 Updates are explicitly separated by layer (no silent DNA migration, no unsigned auto-update execution):
 1. **Desktop shell + frontend** (`holohomes-desktop` `.deb`/`.dmg`/NSIS): upgrade in place while preserving XDG user data.
-2. **Coordinator-only hApp updates:** new `holo_airbnb.happ` SHA-256 with unchanged DNA identity; require explicit user confirmation and never delete source chains.
+2. **Coordinator-only hApp updates:** new `homesdemo.happ` SHA-256 with unchanged DNA identity; require explicit user confirmation and never delete source chains.
 3. **Integrity DNA changes (rentals or media):** treated as a new community network identity. No automatic migration of Alpha 1 / Alpha 1.2 participants.
 4. **Unyt compatibility updates:** bump pinned `tag` + `sha256` together in `desktop/src/main/dependency-manager.ts` and `unyt/devnet/fetch-unyt.sh` and re-run live settlement tests.
