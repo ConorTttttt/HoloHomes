@@ -314,7 +314,7 @@ test('extractIncomingPayouts and mapUnytHistoryToTransactions parse real Unyt sh
           timestamp: 1_797_258_043_973_949,
           details: {
             RAVE: {
-              smart_agreement_title: 'HoloHomes Test: credit check',
+              smart_agreement_title: 'HomesDemo Test: credit check',
               output: { credit_limit: { '0': '1000', '1': '1000' } },
             },
           },
@@ -438,7 +438,7 @@ test('sanitizeWalletError removes sensitive tokens and internal details', () => 
   assert.equal(sanitized.includes('capSecret'), false);
 });
 
-test('an escrow Unyt has paid out but HoloHomes has not recorded yet is not held or pending (no double count)', () => {
+test('an escrow Unyt has paid out but HomesDemo has not recorded yet is not held or pending (no double count)', () => {
   const currencies = mapNetworkCurrencies([{ symbol: 'HHT-EUR', fiat: 'EUR', index: '7', name: 'EUR', testOnly: true }]);
   // HoloHomes still says SettlementPending; the verified Unyt record shows the settlement ran.
   const booking = makeBooking();

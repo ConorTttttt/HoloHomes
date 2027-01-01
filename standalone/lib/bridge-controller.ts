@@ -438,7 +438,7 @@ export class StandaloneBridgeController {
           : HOLOHOMES_HAPP),
     );
     if (!existsSync(this.happPath)) {
-      throw new Error(`HoloHomes hApp not found at ${this.happPath}. Run npm run build:canonical or pass --happ.`);
+      throw new Error(`HomesDemo hApp not found at ${this.happPath}. Run npm run build:canonical or pass --happ.`);
     }
     this.unytHappPath = path.resolve(opts.unytHappPath ?? UNYT_HAPP);
     if (!opts.allowDeferredUnyt && !existsSync(this.unytHappPath)) {
@@ -649,7 +649,7 @@ export class StandaloneBridgeController {
       this.network = inspection.network;
       this.profile = inspection.profile;
       this.state = 'IncompatibleNetwork';
-      this.incompatibilityReason = validation.message ?? 'Persisted network is incompatible with this HoloHomes build.';
+      this.incompatibilityReason = validation.message ?? 'Persisted network is incompatible with this HomesDemo build.';
       return;
     }
 
@@ -682,7 +682,7 @@ export class StandaloneBridgeController {
         // Partial/incomplete state on disk: never silently invent a replacement key.
         this.state = 'SetupFailed';
         this.errorMessage = hhApp || unytApp
-          ? 'Detected an incomplete setup where only one of HoloHomes or Unyt was installed. Retry setup to finish pairing.'
+          ? 'Detected an incomplete setup where only one of HomesDemo or Unyt was installed. Retry setup to finish pairing.'
           : 'Persisted network configuration found, but no installed cells exist in the conductor yet.';
         return;
       }
@@ -692,7 +692,7 @@ export class StandaloneBridgeController {
       if (hhKey !== unytKey) {
         this.state = 'IncompatibleNetwork';
         this.incompatibilityReason =
-          'HoloHomes and Unyt cells are running under different agent keys; escrow requires one shared identity.';
+          'HomesDemo and Unyt cells are running under different agent keys; escrow requires one shared identity.';
         return;
       }
       if (hhKey === inspection.network.executor || hhKey === inspection.network.unyt.progenitor) {
@@ -770,7 +770,7 @@ export class StandaloneBridgeController {
           : {
               stage: 'sync',
               status: 'degraded',
-              detail: 'Still synchronising: new listings and messages may take a moment to appear. You can use HoloHomes meanwhile.',
+              detail: 'Still synchronising: new listings and messages may take a moment to appear. You can use HomesDemo meanwhile.',
               ms,
             },
       );
@@ -782,7 +782,7 @@ export class StandaloneBridgeController {
       );
     } catch (err) {
       this.log(`network warm-up skipped: ${err instanceof Error ? err.message : String(err)}`);
-      this.stage({ stage: 'sync', status: 'degraded', detail: 'Could not check the network yet; HoloHomes will keep synchronising in the background.' });
+      this.stage({ stage: 'sync', status: 'degraded', detail: 'Could not check the network yet; HomesDemo will keep synchronising in the background.' });
     } finally {
       if (ws) await closeWs(ws);
     }
@@ -861,7 +861,7 @@ export class StandaloneBridgeController {
         : {
             stage: 'community',
             status: 'degraded',
-            detail: `The community relay has not answered after ${(own.ms / 1000).toFixed(0)} s. Check your network connection; HoloHomes keeps trying.`,
+            detail: `The community relay has not answered after ${(own.ms / 1000).toFixed(0)} s. Check your network connection; HomesDemo keeps trying.`,
             ms: own.ms,
           },
     );
@@ -975,7 +975,7 @@ export class StandaloneBridgeController {
               symbol: c.symbol,
               fiat: c.fiat,
               index: c.index,
-              name: c.name ?? `HoloHomes Test Credits (${c.fiat})`,
+              name: c.name ?? `HomesDemo Test Credits (${c.fiat})`,
               testOnly: Boolean(c.testOnly),
             })),
           }
@@ -1236,7 +1236,7 @@ export class StandaloneBridgeController {
           if (b64(existingHh.agent_pub_key) !== b64(existingUnyt.agent_pub_key)) {
             this.state = 'IncompatibleNetwork';
             this.incompatibilityReason =
-              'Existing HoloHomes and Unyt installations use different agent keys; cannot pair them.';
+              'Existing HomesDemo and Unyt installations use different agent keys; cannot pair them.';
             this.errorMessage = this.incompatibilityReason;
             return this.getStatus();
           }
@@ -1257,7 +1257,7 @@ export class StandaloneBridgeController {
           return this.getStatus();
         }
 
-        this.setProgress('installing_apps', 4, totalSteps, 'Installing paired HoloHomes and Unyt wallet cells…');
+        this.setProgress('installing_apps', 4, totalSteps, 'Installing paired HomesDemo and Unyt wallet cells…');
         if (!existsSync(this.unytHappPath)) {
           throw new Error(
             `Verified Unyt wallet component not found at ${this.unytHappPath}. Complete component download before setting up your wallet.`,
@@ -1284,12 +1284,12 @@ export class StandaloneBridgeController {
               seedRoles: mediaPlan.kind === 'combined' ? [HH_ROLE, MEDIA_ROLE] : [HH_ROLE],
             });
 
-        this.setProgress('verifying_dna', 5, totalSteps, 'Verifying HoloHomes and Unyt DNA hashes…');
+        this.setProgress('verifying_dna', 5, totalSteps, 'Verifying HomesDemo and Unyt DNA hashes…');
         const unytDna = b64(cellIdForRole(unytInfo, UNYT_ROLE)[0]);
         const hhDna = b64(cellIdForRole(hhInfo, HH_ROLE)[0]);
         if (unytDna !== descriptor.unyt.dnaHash || hhDna !== descriptor.holohomesDnaHash) {
           this.state = 'IncompatibleNetwork';
-          this.incompatibilityReason = `Installed cell DNA hashes do not match ${descriptor.name} (HoloHomes ${hhDna}, Unyt ${unytDna}).`;
+          this.incompatibilityReason = `Installed cell DNA hashes do not match ${descriptor.name} (HomesDemo ${hhDna}, Unyt ${unytDna}).`;
           this.errorMessage = this.incompatibilityReason;
           return this.getStatus();
         }
@@ -1449,7 +1449,7 @@ export class StandaloneBridgeController {
       if (!hhInfo || !unytInfo) {
         this.holohomesAppReady = Boolean(hhInfo);
         this.state = 'SetupFailed';
-        throw new Error('Persisted HoloHomes or Unyt app installation is missing from the conductor.');
+        throw new Error('Persisted HomesDemo or Unyt app installation is missing from the conductor.');
       }
       this.holohomesAppReady = true;
 
@@ -1492,7 +1492,7 @@ export class StandaloneBridgeController {
             symbol: c.symbol,
             fiat: c.fiat,
             index: c.index,
-            name: c.name ?? `HoloHomes Test Credits (${c.fiat})`,
+            name: c.name ?? `HomesDemo Test Credits (${c.fiat})`,
             testOnly: Boolean(c.testOnly),
           })),
           unytDnaHash: this.network.unyt.dnaHash,

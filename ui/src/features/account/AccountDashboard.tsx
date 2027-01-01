@@ -382,7 +382,7 @@ export function AccountDashboard({
                 ? `You have ${pendingHostCount} booking ${pendingHostCount === 1 ? 'request' : 'requests'} awaiting a decision.`
                 : myListings.length > 0
                   ? 'Manage listing pricing, availability dates, and incoming guest requests.'
-                  : 'List your place on HoloHomes and welcome guests directly.'}
+                  : 'List your place on HomesDemo and welcome guests directly.'}
             </p>
           </div>
 
@@ -510,14 +510,14 @@ export function AccountDashboard({
               Preferences
             </h2>
             <p className="mt-0.5 text-xs text-[#6B625C]">
-              Choose what you use HoloHomes for and how prices are shown.
+              Choose what you use HomesDemo for and how prices are shown.
             </p>
           </div>
 
           <div className="space-y-3">
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#6B625C]">
-                I use HoloHomes for
+                I use HomesDemo for
               </span>
               <div className="mt-1.5 grid grid-cols-3 gap-2">
                 {(

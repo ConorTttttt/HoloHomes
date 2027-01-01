@@ -304,7 +304,7 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
           service_hash: raw(st.network.escrowServices[c.fiat]),
           executor: executorBytes,
           service: {
-            name: `HoloHomes Test escrow in ${c.symbol} (trusted test executor)`,
+            name: `HomesDemo Test escrow in ${c.symbol} (trusted test executor)`,
             unyt_dna_hash: st.network.unytDnaHash,
             code_template: st.network.codeTemplate,
             global_definition: st.network.globalDefinition,
@@ -337,7 +337,7 @@ export function getEscrowSession(opts?: { forceReconnect?: boolean }): Promise<E
       devnet: networkMeta,
     };
   })().catch(err => {
-    console.warn('HoloHomes escrow unavailable:', err);
+    console.warn('HomesDemo escrow unavailable:', err);
     resetEscrowSession();
     return null;
   });

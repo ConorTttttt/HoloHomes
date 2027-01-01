@@ -147,7 +147,7 @@ export function ConnectionDiagnosticsPanel({
 
       <div className={`grid-cols-1 gap-2.5 md:grid md:grid-cols-2 ${detailsOpen ? 'grid' : 'hidden'}`}>
         <StatusRow
-          label="HoloHomes connection"
+          label="HomesDemo connection"
           value={diagnostics.holohomesLabel}
           tone={
             diagnostics.holohomesStatus === 'connected'

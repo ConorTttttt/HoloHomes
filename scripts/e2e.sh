@@ -60,7 +60,7 @@ if [ "$PROJECT" = live ]; then
   echo "[e2e] executor: $HOLOHOMES_E2E_EXECUTOR"
   setsid node "$ROOT/scripts/demo.mjs" "${DEMO_FLAGS[@]}" >"$RUN_DIR/stack.log" 2>&1 &
   STACK_PID=$!
-  ready="HoloHomes + Live Unyt Devnet Demo Ready"
+  ready="HomesDemo + Live Unyt Devnet Demo Ready"
 else
   setsid npm --prefix "$ROOT/ui" run dev -- --port "$UI_PORT" --strictPort >"$RUN_DIR/stack.log" 2>&1 &
   STACK_PID=$!

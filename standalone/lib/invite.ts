@@ -157,7 +157,7 @@ export function planMediaInstall(
       message: `The community’s shared-photo bundle (sha256 ${m.happSha256.slice(0, 12)}…) is not this installation’s (${opts.localMediaHappSha256.slice(0, 12)}…). Shared photos are not installed.`,
     };
   }
-  return { kind: 'combined', message: 'Installing HoloHomes with shared photographs.' };
+  return { kind: 'combined', message: 'Installing HomesDemo with shared photographs.' };
 }
 
 export type InviteErrorCode =
@@ -206,14 +206,14 @@ export function parseInviteInput(rawInput: string): {
     try {
       jsonText = Buffer.from(encoded, 'base64url').toString('utf8');
     } catch {
-      return { ok: false, message: 'Could not decode the HoloHomes invitation URI.' };
+      return { ok: false, message: 'Could not decode the HomesDemo invitation URI.' };
     }
   }
 
   try {
     const parsed = JSON.parse(jsonText) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, message: 'Invitation must be a valid HoloHomes network descriptor object.' };
+      return { ok: false, message: 'Invitation must be a valid HomesDemo network descriptor object.' };
     }
     return { ok: true, source, descriptor: parsed as NetworkDescriptorV2 };
   } catch {
@@ -221,7 +221,7 @@ export function parseInviteInput(rawInput: string): {
       ok: false,
       message: source === 'uri'
         ? 'The invitation URI does not contain valid network JSON.'
-        : 'Could not parse network.json. Check that you selected a valid HoloHomes community file.',
+        : 'Could not parse network.json. Check that you selected a valid HomesDemo community file.',
     };
   }
 }
@@ -343,7 +343,7 @@ export function validateNetworkDescriptor(
     return {
       valid: false,
       code: 'DNA_MISMATCH',
-      message: `This community uses a different HoloHomes application version (${descriptor.holohomes.version ?? 'unknown'}, DNA ${descriptor.holohomes.dnaIdentity ?? 'none'}). This installation expects ${kindLabel} (${opts.expectedCanonicalDna}). Your existing identity and data were left untouched—use a matching build or a separate data directory.`,
+      message: `This community uses a different HomesDemo application version (${descriptor.holohomes.version ?? 'unknown'}, DNA ${descriptor.holohomes.dnaIdentity ?? 'none'}). This installation expects ${kindLabel} (${opts.expectedCanonicalDna}). Your existing identity and data were left untouched—use a matching build or a separate data directory.`,
       descriptor,
       canonicalVerified: false,
       happMatchesLocal: descriptor.holohomes.happSha256 === opts.localHappSha256,
@@ -355,7 +355,7 @@ export function validateNetworkDescriptor(
     return {
       valid: false,
       code: 'HAPP_MISMATCH',
-      message: `Incompatible HoloHomes application build: network expects sha256 ${descriptor.holohomes.happSha256.slice(0, 12)}…, this installation runs ${opts.localHappSha256.slice(0, 12)}…. Your existing identity and data were left untouched.`,
+      message: `Incompatible HomesDemo application build: network expects sha256 ${descriptor.holohomes.happSha256.slice(0, 12)}…, this installation runs ${opts.localHappSha256.slice(0, 12)}…. Your existing identity and data were left untouched.`,
       descriptor,
       canonicalVerified: canonicalMatch,
       happMatchesLocal: false,

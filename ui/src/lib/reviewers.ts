@@ -26,5 +26,5 @@ export function resolveReviewerDisplayName(
     return embedded[1];
   }
 
-  return 'HoloHomes Guest';
+  return 'HomesDemo Guest';
 }

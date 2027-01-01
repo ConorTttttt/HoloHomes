@@ -46,7 +46,7 @@ import { hashOf, liveTopology, LONDON, writeNetworkReport } from './network.ts';
 
 let net: Topology;
 const trials: Record<string, unknown>[] = [];
-const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HoloHomes default)`;
+const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HomesDemo default)`;
 const config = {
   bootstrap_poll_max_ms: eff('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS'),
   min_publish_interval_ms: eff('HOLOHOMES_MIN_PUBLISH_INTERVAL_MS'),

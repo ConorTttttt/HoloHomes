@@ -1,6 +1,6 @@
-# Executor runbook (HoloHomes Test network)
+# Executor runbook (HomesDemo Test network)
 
-This runbook explains how to run, stop, restart and check the HoloHomes escrow executor, and how to reproduce failures
+This runbook explains how to run, stop, restart and check the HomesDemo escrow executor, and how to reproduce failures
 locally.
 
 > **Local test network only.** The executor is the trusted test service `holohomes-ops`. These commands read
@@ -11,7 +11,7 @@ locally.
 
 - It is an ordinary agent, `holohomes-ops`, named in every escrow agreement as its one `AuthorizedExecutor`.
 - It holds no database and no state that matters. Its first pass after any start re-derives all work from Unyt and
-  HoloHomes ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md#recovery-after-an-interruption)).
+  HomesDemo ([ESCROW_RECOVERY.md](ESCROW_RECOVERY.md#recovery-after-an-interruption)).
 - **Its key cannot be replaced or shared.** Only this key can release the money in its locks
   ([matrix](UNYT_RECOVERY_CAPABILITIES.md) rows 1, 6, 7 and 8). Never copy it to a second machine to "fail over":
   - two conductors with one key fork its chain;
@@ -54,8 +54,8 @@ uhCkkX…  SettlementPending/SettlementPending  recovery=Healthy
   recovery method: original_executor_only; participant recovery: not supported by the Unyt runtime
 ```
 
-- `verified outcome on Unyt` comes from the RAVEs, not from HoloHomes events.
-- `Unyt executions not yet on HoloHomes` lists RAVEs that the next executor pass will record.
+- `verified outcome on Unyt` comes from the RAVEs, not from HomesDemo events.
+- `Unyt executions not yet on HomesDemo` lists RAVEs that the next executor pass will record.
 - `UNBALANCED` or `PROBLEMS` means stop and investigate. The executor will not record a mismatching RAVE.
 
 ## Demonstrations
@@ -82,10 +82,10 @@ All of these run on the local devnet. Open the UI with `npm run dev -w ui` and u
 2. Run `npm run recovery:status -w unyt -- --agent host`. It shows `outstanding: receipt_pending`.
 3. Open the host tab. The escrow panel collects the payout. You can also press *Complete receipt*. It is credited once.
 
-**Crash between Unyt and HoloHomes**
+**Crash between Unyt and HomesDemo**
 1. Run `npm run executor:once -w unyt` repeatedly. After the first pass, runs report `skipped_closed` or `idle` and
    never `executed` twice.
-2. The live test `TEST 2` / `TEST 5` produces this exact crash: a RAVE with no HoloHomes event. The next pass reports
+2. The live test `TEST 2` / `TEST 5` produces this exact crash: a RAVE with no HomesDemo event. The next pass reports
    `recorded`, not `executed`.
 
 **Permanent loss (what users see)**

@@ -1,6 +1,6 @@
 # Launcher & Optional Service Architecture (`feat/standalone-wallet`)
 
-This document defines HoloHomes' extensible, transport-agnostic architecture for launcher setup, participant onboarding, and optional application services (including future distributed media services investigated independently on `feat/shared-media-distribution`).
+This document defines HomesDemo' extensible, transport-agnostic architecture for launcher setup, participant onboarding, and optional application services (including future distributed media services investigated independently on `feat/shared-media-distribution`).
 
 > **Scope & status.** This branch does **not** implement the distributed media storage layer and does **not** assume a single media architecture is permanently locked in.
 > **Alpha 1.2 update.** On `integration/alpha-1.2` the launcher connects the optional shared-media role (section 8). The transport-agnostic model below is unchanged; the media DNA is one transport, not a lock-in.
@@ -14,7 +14,7 @@ The launcher runtime (`standalone/lib/component-readiness.ts`) and frontend runt
 
 | # | Responsibility | Backend (`standalone/`) | Frontend (`ui/src/features/runtime/`) | Required for Settlement? |
 | --- | --- | --- | --- | --- |
-| 1 | **HoloHomes application connection** | `holohomes` (`HoloHomesAppConnectionStatus`) | `deriveHoloHomesConnection()` | Yes |
+| 1 | **HomesDemo application connection** | `holohomes` (`HoloHomesAppConnectionStatus`) | `deriveHoloHomesConnection()` | Yes |
 | 2 | **Participant identity** | `identity` (`ParticipantIdentityStatus`) | `deriveParticipantIdentity()` (keeps Flowsta separate from local keystore) | Yes (keystore key) |
 | 3 | **Unyt wallet connection** | `wallet` (`UnytWalletConnectionStatus`) | `deriveUnytWalletConnection()` | Yes |
 | 4 | **Optional media service connection** | `media` (`OptionalMediaServiceStatus`) | `deriveOptionalMediaConnection()` | **No** (`required: false`) |
@@ -38,7 +38,7 @@ flowchart LR
     BC --> CR
   end
 
-  subgraph Browser["HoloHomes Web UI (Production)"]
+  subgraph Browser["HomesDemo Web UI (Production)"]
     LB["window.__HH_LAUNCHER_BRIDGE__ / nonce HTTP"]
     WCS["WalletConnectionService"]
     FSR["ApplicationServiceRegistry"]
@@ -89,7 +89,7 @@ Existing schema-2 `network.json` files without `services` remain 100% valid. Com
 ```json
 {
   "schema": 2,
-  "name": "HoloHomes Test",
+  "name": "HomesDemo Test",
   "services": {
     "shared-media": {
       "capability": "media",
@@ -180,7 +180,7 @@ const dispose = walletConnection.serviceRegistry.registerConnector({
 
 ## 5. Non-Blocking Readiness & Security Invariants
 
-1. **Optional services never block settlement.** When core HoloHomes and Unyt cells are healthy and `creditStatus === 'active'`, an unavailable or degraded optional service (`required: false`) yields:
+1. **Optional services never block settlement.** When core HomesDemo and Unyt cells are healthy and `creditStatus === 'active'`, an unavailable or degraded optional service (`required: false`) yields:
    - `readiness.overall === 'ready_with_degraded_optional_services'`
    - `readiness.coreAppReady === true`
    - `readiness.walletReady === true`

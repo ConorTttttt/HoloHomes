@@ -10,7 +10,7 @@ const EXPECTED_EXPERIMENTAL = isExperimental(ACTIVE_ID_FILE);
 function makeSampleNetworkJson(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     schema: 2,
-    name: 'HoloHomes Community Preview',
+    name: 'HomesDemo Community Preview',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'holohomes-preview-seed',
@@ -69,7 +69,7 @@ test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnost
       await page.getByTestId('invite-text-input').fill(preCanonical);
       await page.getByTestId('verify-invite-btn').click();
       await expect(page.getByTestId('invite-incompatible-alert')).toContainText(
-        /before canonical HoloHomes builds/i,
+        /before canonical HomesDemo builds/i,
       );
 
       const wrongDna = makeSampleNetworkJson({
@@ -84,7 +84,7 @@ test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnost
       await page.getByTestId('invite-text-input').fill(wrongDna);
       await page.getByTestId('verify-invite-btn').click();
       await expect(page.getByTestId('invite-incompatible-alert')).toContainText(
-        /different HoloHomes application version.*left untouched/i,
+        /different HomesDemo application version.*left untouched/i,
       );
 
       // Valid QR invite URI
@@ -93,7 +93,7 @@ test.describe('6-Step First-Run Onboarding, Invite Validation, Resume & Diagnost
       await page.getByTestId('verify-invite-btn').click();
       const trustSummary = page.getByTestId('invite-trust-summary');
       await expect(trustSummary).toBeVisible();
-      await expect(trustSummary).toContainText('HoloHomes Community Preview');
+      await expect(trustSummary).toContainText('HomesDemo Community Preview');
       await expect(trustSummary).toContainText(
         EXPECTED_EXPERIMENTAL ? /Experimental DNA verified/i : /Canonical DNA verified/i,
       );

@@ -306,7 +306,7 @@ async function createDirectV2Agreement(
   };
   const agreement = b64(
     await guest.unyt.createSmartAgreement({
-      title: `HoloHomes v2 direct ${ref}`,
+      title: `HomesDemo v2 direct ${ref}`,
       code_template_id: svc.service.code_template,
       executor_rules: { AuthorizedExecutor: b64(stack.ops.key) },
       roles: [

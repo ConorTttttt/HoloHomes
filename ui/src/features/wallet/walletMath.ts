@@ -143,8 +143,8 @@ export function describeEscrowState(
   if (record?.executed && !closedOnHoloHomes && parseMicros(record.stillLocked) === 0n && ps !== 'Unpaid' && ps !== 'PaymentFailed') {
     return {
       plainExplanation:
-        'The escrow service has already paid this booking out on Unyt; HoloHomes is catching up. Anything paid to you is listed under payouts to collect or in your balance.',
-      expectedNextAction: 'Nothing to do: HoloHomes records the settlement shortly',
+        'The escrow service has already paid this booking out on Unyt; HomesDemo is catching up. Anything paid to you is listed under payouts to collect or in your balance.',
+      expectedNextAction: 'Nothing to do: HomesDemo records the settlement shortly',
       bucket: 'settled_or_closed',
       isOutstanding: false,
       lockedAmount: '0',
@@ -700,7 +700,7 @@ function outcomeToTxMeta(
         ? {
             type: 'accommodation_payout',
             title: 'Accommodation payout released',
-            description: 'Accommodation paid out after the HoloHomes fee; the deposit stays locked for inspection.',
+            description: 'Accommodation paid out after the HomesDemo fee; the deposit stays locked for inspection.',
             amount: ex.paid_host,
             direction: 'in',
             status: 'completed',

@@ -51,12 +51,12 @@ test.describe('Live Scenarios: Currency Isolation, Simultaneous Bookings, Cancel
       await waitForEscrowPanelText(gPage, 'guest', /Confirmed: your payment is locked/i, 45_000, gbpReqHash);
 
       // Now discover EUR listing, request, accept, pay & lock EUR concurrently
-      await discoverListing(gPage, 'Example HoloHomes Apartment (EUR)', 'London');
+      await discoverListing(gPage, 'Example HomesDemo Apartment (EUR)', 'London');
       await selectAvailableDatesAndRequestBooking(gPage, 2, 10, 'EUR simultaneous booking');
       await expect(gPage.getByTestId('listing-escrow-quote')).toContainText('185 HHT-EUR');
       await submitBookingRequest(gPage);
 
-      await acceptBookingWithEscrow(hPage, 'Example HoloHomes Apartment (EUR)');
+      await acceptBookingWithEscrow(hPage, 'Example HomesDemo Apartment (EUR)');
       await navigateView(gPage, 'Trips');
       await selectTripsTab(gPage, 'Upcoming');
       const eurPanel = gPage

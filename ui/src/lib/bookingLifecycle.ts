@@ -283,7 +283,7 @@ export function statusExplanation(lc: BookingLifecycle, viewer: Viewer): string 
       return g ? 'The host declined this request. Nothing was charged.' : 'You declined this request.';
     case 'AcceptedNoEscrow':
       return g
-        ? 'Your host accepted. Payment is arranged directly with the host; HoloHomes holds no money for this stay.'
+        ? 'Your host accepted. Payment is arranged directly with the host; HomesDemo holds no money for this stay.'
         : 'You accepted without escrow. The dates are reserved; payment is arranged directly with the guest.';
     case 'Synchronising':
       return 'The booking was accepted. Its payment details have not reached this device yet, so nothing can be paid or cancelled until they do.';

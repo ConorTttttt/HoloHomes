@@ -251,7 +251,7 @@ export function inspectStorageUsage(paths: DesktopPaths): StorageCategoryUsage[]
       label: 'Local signing keystore',
       bytes: directorySizeBytes(paths.keystoreDir),
       clearable: false,
-      description: 'Encrypted cryptographic keys for your HoloHomes account. Never cleared automatically.',
+      description: 'Encrypted cryptographic keys for your HomesDemo account. Never cleared automatically.',
     },
     {
       id: 'bundles',

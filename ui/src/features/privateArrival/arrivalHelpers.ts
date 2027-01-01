@@ -301,7 +301,7 @@ export function describeHostItemStatus(
     return {
       label: 'Scheduled for delivery',
       tone: 'info',
-      detail: `Scheduled for ${formatMicrosDateTime(item.release_at)} (while your HoloHomes conductor is running).`,
+      detail: `Scheduled for ${formatMicrosDateTime(item.release_at)} (while your HomesDemo conductor is running).`,
       releaseAtMs,
       showReadDisclaimer: false,
       showIrrevocabilityNote: false,

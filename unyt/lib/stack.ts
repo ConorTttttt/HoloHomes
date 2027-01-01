@@ -164,7 +164,7 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
     const services = {} as Stack['services'];
     for (const unit of HHT_UNITS) {
       const service: EscrowService = {
-        name: `HoloHomes Test escrow in ${unit.currency} (trusted test executor)`,
+        name: `HomesDemo Test escrow in ${unit.currency} (trusted test executor)`,
         unyt_dna_hash: unytDnaHash,
         code_template: codeTemplate,
         global_definition: network.globalDefinition,
@@ -228,7 +228,7 @@ export async function startStack(opts: StackOptions): Promise<Stack> {
         await retry('progenitor cell ready', () => stack.progenitor.unyt.getLedger(), 40, 500);
         for (const p of participants) {
           await retry(`${p.name} Unyt cell ready`, () => p.unyt.getLedger(), 40, 500);
-          await retry(`${p.name} HoloHomes cell ready`, () => p.hh.getEscrowServices(), 40, 500);
+          await retry(`${p.name} HomesDemo cell ready`, () => p.hh.getEscrowServices(), 40, 500);
         }
         log(`conductor restarted on admin :${adminPort}, app :${appPort} with persisted data`);
       },

@@ -58,7 +58,7 @@ Read in the pinned sources, then confirmed by the measurements below.
    connection to fail. A 45 s freeze under default settings left the connection up (nothing was marked). A 150 s
    freeze, or more frequent gossip, did mark it.
 5. **A restarted node gets a new transport address** (kitsune2_transport_iroh 0.5.1 does not keep its identity).
-   Peers learn it from the bootstrap server, which HoloHomes test networks poll at least every 30 s
+   Peers learn it from the bootstrap server, which HomesDemo test networks poll at least every 30 s
    (`coreBootstrap.backoffMaxMs`; Holochain's default backoff grows to 5 minutes). The new address carries no
    unresponsive mark.
 6. **Remote signals are not affected** by the quarantine: the hash-only hint reached the returning node within 0.25–
@@ -66,17 +66,17 @@ Read in the pinned sources, then confirmed by the measurements below.
 
 ## Supported settings
 
-All are standard conductor or kitsune2 module configuration. HoloHomes test tooling exposes them as environment
+All are standard conductor or kitsune2 module configuration. HomesDemo test tooling exposes them as environment
 variables (`unyt/lib/conductor.ts`, `NETWORK_DEFAULTS`); `default` restores Holochain's value. Gossip settings
 must be the same on every node of a network.
 
 | Setting | Config key | Variable |
 |---|---|---|
-| Bootstrap poll ceiling | `network.advanced.coreBootstrap.backoffMaxMs` | `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS` (HoloHomes default 10000) |
-| Republish interval | `tuning_params.min_publish_interval` | `HOLOHOMES_MIN_PUBLISH_INTERVAL_MS` (HoloHomes default 20000) |
+| Bootstrap poll ceiling | `network.advanced.coreBootstrap.backoffMaxMs` | `HOLOHOMES_BOOTSTRAP_POLL_MAX_MS` (HomesDemo default 10000) |
+| Republish interval | `tuning_params.min_publish_interval` | `HOLOHOMES_MIN_PUBLISH_INTERVAL_MS` (HomesDemo default 20000) |
 | Request timeout | `network.request_timeout_s` | `HOLOHOMES_REQUEST_TIMEOUT_S` (Holochain default 60 kept) |
 | Gossip initiation | `network.advanced.k2Gossip.initiateIntervalMs`, `initiateJitterMs` | `HOLOHOMES_GOSSIP_INITIATE_MS`, `HOLOHOMES_GOSSIP_JITTER_MS` |
-| Agent info refresh | `network.advanced.coreSpace.reSignFreqMs`, `reSignExpireTimeMs` | `HOLOHOMES_AGENT_INFO_REFRESH_MS` (HoloHomes default 15000) |
+| Agent info refresh | `network.advanced.coreSpace.reSignFreqMs`, `reSignExpireTimeMs` | `HOLOHOMES_AGENT_INFO_REFRESH_MS` (HomesDemo default 15000) |
 | Zero-arc participant | `network.target_arc_factor: 0` | `HOLOHOMES_ZERO_ARC_NODES` |
 
 `HOLOHOMES_AGENT_INFO_REFRESH_MS = R` sets `reSignExpireTimeMs = 20 min − R` and `reSignFreqMs = R / 4`, so each node
@@ -147,7 +147,7 @@ as the interruption trials already did.
 
 - **Restart catch-up was about 65 s; it is now about 27 s** (docs/RESTART_RECOVERY.md). The causes were a
   conductor stopped with SIGTERM instead of SIGINT, and requests lost while a restarted node's transport is
-  settling. HoloHomes now stops conductors cleanly, holds the first reads until the node's own address is
+  settling. HomesDemo now stops conductors cleanly, holds the first reads until the node's own address is
   known, overlaps warm-up probes and waits (bounded) for the node's full arc. The remaining ~22 s full-arc wait
   is upstream: a transport that kept its identity across restarts, or holochain_p2p failing early requests
   fast instead of losing them, would remove it.
@@ -158,7 +158,7 @@ as the interruption trials already did.
 - **Zero-arc participants were not measured.** A zero-arc node holds no DHT data and asks the network on every read,
   which would remove the dependence on publish and gossip for what it reads, at the cost of every read depending on a
   reachable authority. `HOLOHOMES_ZERO_ARC_NODES` exists for that experiment.
-- **Where these settings apply.** Every conductor HoloHomes starts from Node writes its configuration through
+- **Where these settings apply.** Every conductor HomesDemo starts from Node writes its configuration through
   one function (`startLocalConductor`, unyt/lib/conductor.ts): the standalone launcher, the devnet and operator
   (`unyt/devnet/network-node.ts`), media providers, and every live and e2e test. They all carry the settings above
   (checked in the launcher's and the provider's `conductor-config.yaml`; an earlier statement here that the

@@ -3,7 +3,7 @@
   "version": "0.1.0-alpha.4",
   "private": true,
   "type": "module",
-  "description": "HoloHomes installable Electron desktop shell with managed Holochain runtime, OS credential storage, and verified dependency retrieval.",
+  "description": "HomesDemo installable Electron desktop shell with managed Holochain runtime, OS credential storage, and verified dependency retrieval.",
   "main": "dist/main.cjs",
   "engines": {
     "node": ">=22.12.0"

@@ -30,9 +30,9 @@ canonical DNA are untouched. See §11 for migration.
 | A2 | The same instant is re-derived in validation, used by the coordinator's `derive_state` (`Unpaid && now > deadline → Expired`), by `authorisePayment` (refuses after it), by the Rhai script (`now > payment_deadline` → `expired`) and by the UI text. All five agree, so the defect is consistent everywhere: the bug is the rule, not one copy of it. | payment.rs, lifecycle.rs, escrow.ts:904, execution_code.rhai:172, EscrowPanel.tsx |
 | A3 | **Payment versus expiry race.** The script decides expiry by the *executor's* run time. A guest who parks at deadline − 30 s is refunded as `expired` if the executor's pass runs at deadline + 10 s. The coordinator also shows Expired as soon as the deadline passes when the guest's `PaymentAuthorised` event has not propagated yet. | execution_code.rhai, payment.rs:770 |
 | A4 | Listings have **no time zone and no arrival time**. Dates are UTC midnights naming the property's calendar date. | integrity `Listing`, ui/lib/dates.ts |
-| A5 | **Fee.** The guest pays `accommodation + deposit + service_fee`. The fee is the escrow service's flat `service_fee` (5 units on the test network), paid to `EscrowService.fee_receiver` (the operator's agent). The Unyt network itself charges **nothing**: the network's `compute_transaction_fee` agreement has `unit_fees: []`. So the only fee is the HoloHomes application fee. | network.ts:84–116, PaymentTerms |
+| A5 | **Fee.** The guest pays `accommodation + deposit + service_fee`. The fee is the escrow service's flat `service_fee` (5 units on the test network), paid to `EscrowService.fee_receiver` (the operator's agent). The Unyt network itself charges **nothing**: the network's `compute_transaction_fee` agreement has `unit_fees: []`. So the only fee is the HomesDemo application fee. | network.ts:84–116, PaymentTerms |
 | A6 | **Disclosure.** The deposit is `nightly × deposit_nights` of the escrow service the host picks *at acceptance*. Whether escrow applies at all is decided at acceptance. A guest learns both only after the host answers, and `set_payment_terms` can add escrow to a booking accepted without it. | payment.rs `quote_for`, `set_payment_terms` |
-| A7 | **Cancellation after lock** exists (escrow route, signed signal, executor pays by policy), but the fee is kept by HoloHomes on a late guest cancellation, and a cancel signal parked together with a checkout signal is resolved by branch order only. | execution_code.rhai |
+| A7 | **Cancellation after lock** exists (escrow route, signed signal, executor pays by policy), but the fee is kept by HomesDemo on a late guest cancellation, and a cancel signal parked together with a checkout signal is resolved by branch order only. | execution_code.rhai |
 | A8 | **Check-in/out** events are accepted from either party any time the booking is Confirmed, with no date check, and a checkout needs no check-in. The escrow settles on a guest checkout signal whenever it arrives, even before the stay. | payment.rs `record_booking_event`, rhai |
 | A9 | **Deposit.** It is returned at the same moment the host is paid, so there is no inspection period. A damage claim is only possible through a dispute opened before settlement. | execution_code.rhai `settled` |
 | A10 | **Discounts.** Only listing-level weekly/monthly and one public `special_offer`. No private offers, no redemption limits, no fixed amounts. | pricing.rs |
@@ -166,7 +166,7 @@ from the listing):
 | Field | Meaning |
 |---|---|
 | `time_zone`, `check_in_minutes`, `check_out_minutes` | the arrival and departure instants (§2.1) |
-| `payment` | `Escrow` (paid through the Unyt escrow) or `NoEscrow` (arranged directly, HoloHomes moves no money) |
+| `payment` | `Escrow` (paid through the Unyt escrow) or `NoEscrow` (arranged directly, HomesDemo moves no money) |
 | `security_deposit` | exact amount in the listing's currency, `"0"` for none |
 | `cancellation_policy` | `Flexible` / `Moderate` / `Strict` (the `ESCROW_POLICIES` table) |
 | `acceptance` | `Manual`, `Automatic` or `Conditional` (§8) |
@@ -249,7 +249,7 @@ locked ──checkout──► inspection ──host release / inspection_ends p
   with no claim returns it. That needs no host action.
 - **Guest inactivity** after a claim: after `claim_response_until`, the claim settles as made. The
   claim is bounded by the deposit and the guest is notified (§9) with 72 h to dispute.
-- **Disputes** of a claim go to the executor (the HoloHomes test arbitrator), who can award
+- **Disputes** of a claim go to the executor (the HomesDemo test arbitrator), who can award
   0 to `C` only. The script refuses anything else.
 - **What is not possible** on the pinned Unyt: release without the executor (participants cannot
   run a lock-holding agreement); a second executor; a participant-enforced time-out. If the

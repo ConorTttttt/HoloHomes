@@ -1,6 +1,6 @@
 # Reproducible builds
 
-Any developer or CI runner who builds a given HoloHomes commit with the canonical toolchain gets the same files,
+Any developer or CI runner who builds a given HomesDemo commit with the canonical toolchain gets the same files,
 byte for byte: the same zome wasm, the same `rentals.dna`, the same `holo_airbnb.happ`. The username,
 home directory and checkout location do not matter. So anyone can confirm that a distributed hApp was built from a given commit, and
 peers built separately still land on the same network.

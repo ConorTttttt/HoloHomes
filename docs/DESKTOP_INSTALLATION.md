@@ -1,4 +1,4 @@
-# HoloHomes Desktop Installation Guide (Alpha 1.3 Experimental)
+# HomesDemo Desktop Installation Guide (Alpha 1.3 Experimental)
 
 > **Experimental local test build.** This build runs the Alpha 1.2 experimental rentals DNA (`uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`) and optional shared-media DNA (`uhC0kzpL3xNvACIRnO4Yj--jzOikhlKTdS2gnUTD9mR79XeDKoNjm`). Test communities use **HHT test credits with no monetary value** and a trusted test escrow executor. No public release has been published.
 
@@ -41,7 +41,7 @@ The `.deb` declares these standard desktop libraries (present on standard Ubuntu
 ```bash
 sudo apt install ./holohomes-desktop_0.1.0~alpha.3+experimental_amd64.deb
 ```
-Launch **HoloHomes** from your desktop application menu, or run:
+Launch **HomesDemo** from your desktop application menu, or run:
 ```bash
 holohomes-desktop
 ```
@@ -93,12 +93,12 @@ Clearing the media cache removes only temporary local photo copies. Participant 
 
 ## 5. First-Run Setup Journey
 
-1. **Welcome** — Explains HoloHomes peer-to-peer stays and test-network scope.
+1. **Welcome** — Explains HomesDemo peer-to-peer stays and test-network scope.
 2. **Prepare application** — Verifies bundled Holochain `0.7.1`, downloads & SHA-256-verifies `unyt.happ` (`v1.0.0-dev.1`), and unlocks OS credential storage (`gnome_libsecret` / KWallet).
 3. **Identity** — Creates your local handle/display name (and explains optional Flowsta Vault verification and current device-loss limitations).
 4. **Join a community** — Use **Choose invitation file…** (native file picker), drag-and-drop `network.json`, paste JSON/QR code, or scan a QR image. Review community name, DNA verification status, currencies, and test-network warnings before joining.
-5. **Wallet** — Provisions paired HoloHomes + Unyt cells (with optional `media` role when advertised and matching) under one shared agent key, checks actual HHT credit limits and balances.
-6. **Ready** — Open Explore, Hosting, or Travel Wallet. Closing and reopening HoloHomes restores the exact same identity, community, balances, bookings, and messages.
+5. **Wallet** — Provisions paired HomesDemo + Unyt cells (with optional `media` role when advertised and matching) under one shared agent key, checks actual HHT credit limits and balances.
+6. **Ready** — Open Explore, Hosting, or Travel Wallet. Closing and reopening HomesDemo restores the exact same identity, community, balances, bookings, and messages.
 
 ---
 

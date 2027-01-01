@@ -60,10 +60,10 @@ test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
 
       // Verify host has Example HoloHomes Cottage in Hosting -> My Listings
       await navigateView(hPage, 'Hosting');
-      await expect(hPage.getByText('Example HoloHomes Cottage').first()).toBeVisible({ timeout: 20_000 });
+      await expect(hPage.getByText('Example HomesDemo Cottage').first()).toBeVisible({ timeout: 20_000 });
 
       // 3-4. Guest discovers listing, selects 3 nights, inspects authoritative quote, requests booking
-      await discoverListing(gPage, 'Example HoloHomes Cottage', 'London');
+      await discoverListing(gPage, 'Example HomesDemo Cottage', 'London');
       await selectAvailableDatesAndRequestBooking(gPage, 3, 2, 'Live E2E 3-night stay');
       const quoteCard = gPage.getByTestId('listing-escrow-quote');
       await expect(quoteCard).toContainText('50 HHT-GBP × 3 nights');
@@ -79,12 +79,12 @@ test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
       // 5-6. Host receives request and accepts using HHT escrow
       await navigateView(hPage, 'Hosting');
       await hPage.getByRole('tab', { name: /Requests/i }).click();
-      await expect(hPage.locator('article', { hasText: 'Example HoloHomes Cottage' }).first()).toBeVisible({
+      await expect(hPage.locator('article', { hasText: 'Example HomesDemo Cottage' }).first()).toBeVisible({
         timeout: 30_000,
       });
       await hPage.screenshot({ path: path.join(SCREENSHOTS_DIR, '04-host-accept-escrow.png') });
 
-      await acceptBookingWithEscrow(hPage, 'Example HoloHomes Cottage');
+      await acceptBookingWithEscrow(hPage, 'Example HomesDemo Cottage');
 
       // 7-8. Guest reviews authoritative PaymentBreakdownCard and authorises payment
       await navigateView(gPage, 'Trips');
@@ -201,7 +201,7 @@ test.describe('Live Unyt Wallet & Full 19-Step Booking Journey', () => {
       // 19. Check review eligibility state in Past tab (future-dated stay enforces check-out date rule)
       await navigateView(gPage, 'Trips');
       await gPage.getByRole('tab', { name: /Past/i }).click();
-      await expect(gPage.getByText('Example HoloHomes Cottage').first()).toBeVisible({ timeout: 20_000 });
+      await expect(gPage.getByText('Example HomesDemo Cottage').first()).toBeVisible({ timeout: 20_000 });
       await expect(
         gPage.getByText(/You can only leave a review after your stay has checked out/i).first(),
       ).toBeVisible();

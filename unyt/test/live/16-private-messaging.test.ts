@@ -397,7 +397,7 @@ test('MSG 7: no message text in any signal; the unrelated peer holds the ciphert
     Object.values(a.cell_info).flat().flatMap(c => ('value' in c && 'cell_id' in (c.value as object) ? [(c.value as { cell_id: [Uint8Array, Uint8Array] }).cell_id] : [])),
   );
   const hhCell = cells.find(c => b64(c[0]) === net.holohomesDnaHash)!;
-  assert.ok(hhCell, "the stranger's HoloHomes cell");
+  assert.ok(hhCell, "the stranger's HomesDemo cell");
   const { value: held } = await waitFor(t, net, "the stranger's stored DHT data includes the sealed message", async () => {
     const dump = Buffer.from(encode(await node.conductor.admin.dumpFullState({ cell_id: hhCell }), { ignoreUndefined: true }));
     return dump.includes(Buffer.from(ciphertext)) && dump.includes(Buffer.from(entry.content_commitment)) ? dump : null;
@@ -538,15 +538,15 @@ test('MSG 8 (integrated privacy): arrival information and dispute details reach 
       const h = await heldState(who, net.holohomesDnaHash);
       return h.includes(Buffer.from(b64(r))) || h.includes(Buffer.from(r)) ? h : null;
     }, 240_000);
-    for (const m of markers) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HoloHomes data does not contain "${m}"`);
+    for (const m of markers) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HomesDemo data does not contain "${m}"`);
     // The messaging markers too, for the two that never took part in those conversations (guest 2
     // wrote one of them itself in MSG 5).
-    if (who !== guest2) for (const m of SECRETS) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HoloHomes data does not contain "${m}"`);
-    for (const [i, c] of coordinateBytes.entries()) assert.ok(!held.includes(c), `${who.name}'s HoloHomes data does not contain the exact ${i ? 'longitude' : 'latitude'}`);
-    for (const x of [ARRIVAL.lat, ARRIVAL.lng]) assert.ok(!held.includes(Buffer.from(String(x))), `${who.name}'s HoloHomes data does not contain ${x} as text`);
+    if (who !== guest2) for (const m of SECRETS) assert.ok(!held.includes(Buffer.from(m)), `${who.name}'s HomesDemo data does not contain "${m}"`);
+    for (const [i, c] of coordinateBytes.entries()) assert.ok(!held.includes(c), `${who.name}'s HomesDemo data does not contain the exact ${i ? 'longitude' : 'latitude'}`);
+    for (const x of [ARRIVAL.lat, ARRIVAL.lng]) assert.ok(!held.includes(Buffer.from(String(x))), `${who.name}'s HomesDemo data does not contain ${x} as text`);
     const unyt = await heldState(who, net.unytDnaHash);
     for (const m of [DISPUTE_DETAIL, 'QUOKKA-DISPUTE-5521', ARRIVAL.code, ARRIVAL.street]) assert.ok(!unyt.includes(Buffer.from(m)), `${who.name}'s Unyt data does not contain "${m}"`);
-    t.diagnostic(`net privacy scan ${who.name}: HoloHomes ${held.length} bytes, Unyt ${unyt.length} bytes, no marker`);
+    t.diagnostic(`net privacy scan ${who.name}: HomesDemo ${held.length} bytes, Unyt ${unyt.length} bytes, no marker`);
   }
   // The guest's own conductor holds the plaintext only because it opened its deliveries: the scan
   // detects plaintext when it is there (positive control for the scanner itself).

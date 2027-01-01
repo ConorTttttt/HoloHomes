@@ -293,7 +293,7 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
     const services = {} as Topology['services'];
     for (const unit of HHT_UNITS) {
       const service: EscrowService = {
-        name: `HoloHomes Test escrow in ${unit.currency} (trusted test executor)`,
+        name: `HomesDemo Test escrow in ${unit.currency} (trusted test executor)`,
         unyt_dna_hash: unytDnaHash,
         code_template: codeTemplate,
         global_definition: network.globalDefinition,
@@ -350,7 +350,7 @@ export async function startTopology(opts: TopologyOptions): Promise<Topology> {
       for (const u of node.unytOnly) await ready(`${u.name} Unyt cell ready`, () => u.unyt.getLedger());
       for (const p of node.participants) {
         await ready(`${p.name} Unyt cell ready`, () => p.unyt.getLedger());
-        await ready(`${p.name} HoloHomes cell ready`, () => p.hh.getEscrowServices());
+        await ready(`${p.name} HomesDemo cell ready`, () => p.hh.getEscrowServices());
       }
       if (lost.length) log(`${node.name}: readiness probes still unanswered when another answered: ${lost.join(', ')}`);
       const cells = Date.now() - t0;
@@ -507,7 +507,7 @@ export async function connectionFile(
     adminPort: node.conductor.adminPort,
     appPort: node.conductor.appPort,
     network: {
-      name: 'HoloHomes Test',
+      name: 'HomesDemo Test',
       networkSeed: t.networkSeed,
       currencies: HHT_UNITS.map(u => ({ symbol: u.currency, fiat: u.fiat, index: u.index, name: u.definition.unit_name, testOnly: true })),
       unytDnaHash: t.unytDnaHash,

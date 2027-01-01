@@ -93,7 +93,7 @@ export function startStandaloneServer(dataDir: string, port: number, extraArgs: 
       '--ui-dist', path.join(REPO_ROOT, 'ui', 'dist'),
       ...extraArgs,
     ],
-    /HoloHomes Standalone ready at/,
+    /HomesDemo Standalone ready at/,
     `http://127.0.0.1:${port}`,
   );
 }

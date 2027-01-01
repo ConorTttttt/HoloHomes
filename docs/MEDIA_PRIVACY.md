@@ -1,4 +1,4 @@
-# HoloHomes — Media Privacy & Local Metadata Protection
+# HomesDemo — Media Privacy & Local Metadata Protection
 
 Branch: `feat/property-media`
 
@@ -89,4 +89,4 @@ Publishing to the `media` DNA makes the bytes readable by **every participant in
   before publishing (the publish control is an explicit action; the existing privacy notice remains).
 * Participants who browse cache third-party photographs locally (≤ 64 MiB, LRU); they are not obliged to retain
   or serve more than their conductor's normal DHT share.
-* Provider IP exposure: retrieval is peer-to-peer through Holochain's networking, as for all HoloHomes data.
+* Provider IP exposure: retrieval is peer-to-peer through Holochain's networking, as for all HomesDemo data.

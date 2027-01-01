@@ -57,10 +57,10 @@ export function deriveHoloHomesConnection(params: {
     status === 'preview'
       ? 'Browser preview (local sample stays)'
       : status === 'disconnected'
-        ? 'Disconnected from local HoloHomes node'
+        ? 'Disconnected from local HomesDemo node'
         : status === 'connecting'
-          ? 'Connecting to HoloHomes…'
-          : 'Connected to local HoloHomes cell';
+          ? 'Connecting to HomesDemo…'
+          : 'Connected to local HomesDemo cell';
 
   return { status, label };
 }
@@ -294,19 +294,19 @@ export function deriveApplicationReadiness(params: {
       holohomesStatus === 'preview'
         ? 'Browser preview ready. Use the Standalone Launcher to activate a live Travel Wallet.'
         : walletState === 'Provisioning'
-          ? 'Setting up your core HoloHomes and Unyt wallet services…'
+          ? 'Setting up your core HomesDemo and Unyt wallet services…'
           : 'Join a community to activate your Travel Wallet.';
   } else if (walletState === 'Synchronising' || walletState === 'Connecting' || walletState === 'DetectingWallet') {
     overall = 'synchronising';
     summary = 'Core services are connecting and synchronising with your community.';
   } else if (!optionalServicesReady) {
     overall = 'ready_with_degraded_optional_services';
-    summary = `Core HoloHomes and Travel Wallet are ready. Optional service unavailable: ${degradedOptionalServices.join(', ')}.`;
+    summary = `Core HomesDemo and Travel Wallet are ready. Optional service unavailable: ${degradedOptionalServices.join(', ')}.`;
   } else {
     overall = 'ready';
     summary = isMock
       ? 'Simulated preview ready.'
-      : 'Core HoloHomes and Travel Wallet are ready.';
+      : 'Core HomesDemo and Travel Wallet are ready.';
   }
 
   return {
@@ -371,7 +371,7 @@ export function deriveComponentDiagnosticsSnapshot(
           : 'Waiting for live wallet connection';
 
   const runtimeEnvironmentLabelMap = {
-    standalone_launcher: 'HoloHomes Standalone Launcher',
+    standalone_launcher: 'HomesDemo Standalone Launcher',
     holochain_launcher: 'Holochain Launcher',
     devnet: 'Local Test Devnet',
     browser_preview: 'Standard Browser Preview',
@@ -380,22 +380,22 @@ export function deriveComponentDiagnosticsSnapshot(
   const recoveryHint =
     wallet.state === 'IncompatibleNetwork'
       ? connection.incompatibilityReason ||
-        'This network does not match the canonical HoloHomes build. Ask your community operator for an updated invitation.'
+        'This network does not match the canonical HomesDemo build. Ask your community operator for an updated invitation.'
       : wallet.state === 'SetupFailed'
         ? connection.errorMessage || 'Setup could not finish cleanly. Retry setup without creating a duplicate identity.'
         : wallet.state === 'Disconnected'
           ? connection.errorMessage || 'Your local node went offline. Reconnect to restore your persisted identity and balances.'
           : wallet.state === 'NetworkRequired'
-            ? 'Join an authorised HoloHomes test community with your network.json or invite link to set up your wallet.'
+            ? 'Join an authorised HomesDemo test community with your network.json or invite link to set up your wallet.'
             : wallet.state === 'NoWallet' && connection.runtime === 'browser_preview'
-              ? 'Launch HoloHomes with the Standalone Launcher to join a test community and activate a real Unyt wallet.'
+              ? 'Launch HomesDemo with the Standalone Launcher to join a test community and activate a real Unyt wallet.'
               : null;
 
   const components: ComponentDiagnosticItem[] = [
     {
       component: 'holohomes',
       id: 'holohomes',
-      label: 'HoloHomes connection',
+      label: 'HomesDemo connection',
       status: holohomes.status,
       tone:
         holohomes.status === 'connected'

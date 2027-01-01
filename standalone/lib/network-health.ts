@@ -53,7 +53,7 @@ export interface NetworkHealth extends NetworkFacts {
 }
 
 const LABELS: Record<NetworkPhase, string> = {
-  offline: 'Offline: the local HoloHomes node is not running',
+  offline: 'Offline: the local HomesDemo node is not running',
   process_running: 'Starting: the local node is running, its cells are not ready yet',
   cell_ready: 'Local node ready; connecting this page',
   websocket_connected: 'Connected to your local node; checking the network',

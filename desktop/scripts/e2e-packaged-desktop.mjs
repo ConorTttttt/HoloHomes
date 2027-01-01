@@ -456,7 +456,7 @@ try {
   await pricingCard.getByLabel(/Cleaning fee/i).fill('0');
   await pricingCard.getByLabel('Weekend surcharge (%)').fill('0');
   await wizard.getByPlaceholder('e.g. Sunlit Santos Loft with River Terrace').fill(listingTitle);
-  await wizard.locator('#wizard-desc').fill('Published directly from HoloHomes packaged Linux desktop.');
+  await wizard.locator('#wizard-desc').fill('Published directly from HomesDemo packaged Linux desktop.');
   await wizard.getByTestId('wizard-continue-btn').click();
   await wizard.getByTestId('location-confirmation').getByTestId('location-ack').check();
   await wizard.getByTestId('photo-file-input').setInputFiles([PHOTO_1, PHOTO_2]);

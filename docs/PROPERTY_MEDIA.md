@@ -1,4 +1,4 @@
-# HoloHomes — Property Photography, Media Privacy & Gallery Experience
+# HomesDemo — Property Photography, Media Privacy & Gallery Experience
 
 Branch: `feat/property-media` (based on `integration/alpha-1.1` at `5f6dab4`).
 

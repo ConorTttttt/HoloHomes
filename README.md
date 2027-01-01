@@ -1,6 +1,6 @@
-# HoloHomes
+# HomesDemo
 
-HoloHomes is a peer-to-peer accommodation marketplace built on **Holochain**. Hosts publish places to stay, guests
+HomesDemo is a peer-to-peer accommodation marketplace built on **Holochain**. Hosts publish places to stay, guests
 find and book them, and the two talk directly, with no central server holding their data. Booking payments can be held
 in escrow by a **Unyt Smart Agreement** until the stay is complete, then paid out, refunded or held for a dispute.
 
@@ -101,7 +101,7 @@ memory, limit parallel jobs with `CARGO_BUILD_JOBS=2`.
 |---|---|---|
 | UI preview | `npm run dev -w ui` | Mock adapter with seeded listings, in the browser. No conductor. |
 | Two-agent hApp | `npm start` (`AGENTS=3 npm start` for more) | hc-spin launches the hApp with one window per agent. Listings, search, bookings, messages and reviews; **no escrow**. |
-| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HoloHomes + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops` in separate windows. |
+| Escrow devnet | `npm run devnet -w unyt`, then `npm run dev -w ui` | A local HomesDemo + Unyt test network with a host, a guest and the executor. Open `http://localhost:5173/?devnet=host`, `?devnet=guest` and `?devnet=holohomes-ops` in separate windows. |
 | Test network across machines | `npm run net:operator -w unyt` on one machine, `npm run net:join -w unyt` on each participant's | The executor, host and guest each on their own conductor, on one machine or several ([NETWORK_TOPOLOGY.md](docs/NETWORK_TOPOLOGY.md)). |
 
 The devnet and the `?devnet=` sessions exist only in development builds. See [docs/ALPHA_1.md](docs/ALPHA_1.md) for

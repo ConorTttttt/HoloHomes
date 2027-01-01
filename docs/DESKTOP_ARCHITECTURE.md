@@ -1,6 +1,6 @@
-# HoloHomes Desktop Architecture (`feat/desktop-application`)
+# HomesDemo Desktop Architecture (`feat/desktop-application`)
 
-This document describes the architecture, framework selection, process boundaries, lifecycle management, and future update design of the HoloHomes Alpha 1.3 desktop application (`desktop/`).
+This document describes the architecture, framework selection, process boundaries, lifecycle management, and future update design of the HomesDemo Alpha 1.3 desktop application (`desktop/`).
 
 ---
 
@@ -26,9 +26,9 @@ Four options were evaluated against the verified Alpha 1.2 codebase (`ddf5ec7`),
 
 ### Reference Repository Findings
 
-- **`ConorTttttt/Holochain_Video`** (`/mnt/holochain/hv-pr10-live-review`): Uses Electron `45.2.3` with a secure loopback-only static HTTP origin (`127.0.0.1:0`), `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`, and strict path-traversal checks. HoloHomes Desktop adopts this exact pattern in `desktop/src/main/static-server.ts` and `desktop/src/main/main.ts`.
-- **`ConorTttttt/holochain-music`** (`/mnt/holochain/holochain-music-win/packaging/build-deb.sh`): Uses reproducible `fakeroot dpkg-deb --root-owner-group -Zxz` assembly with fixed timestamps/owners, `/usr/share/applications/*.desktop`, scalable SVG icons, and an explicit package hygiene/checksum step. HoloHomes Desktop adopts this packaging pattern in `desktop/scripts/package-linux.sh`.
-- **`ConorTttttt/holochain-moq`**: Keeps peer identity/control plane separated from optional media transport planes. HoloHomes Desktop preserves Alpha 1.2's optional service registry and `holohomes-media-role` isolation (`required: false`).
+- **`ConorTttttt/Holochain_Video`** (`/mnt/holochain/hv-pr10-live-review`): Uses Electron `45.2.3` with a secure loopback-only static HTTP origin (`127.0.0.1:0`), `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`, `webSecurity: true`, and strict path-traversal checks. HomesDemo Desktop adopts this exact pattern in `desktop/src/main/static-server.ts` and `desktop/src/main/main.ts`.
+- **`ConorTttttt/holochain-music`** (`/mnt/holochain/holochain-music-win/packaging/build-deb.sh`): Uses reproducible `fakeroot dpkg-deb --root-owner-group -Zxz` assembly with fixed timestamps/owners, `/usr/share/applications/*.desktop`, scalable SVG icons, and an explicit package hygiene/checksum step. HomesDemo Desktop adopts this packaging pattern in `desktop/scripts/package-linux.sh`.
+- **`ConorTttttt/holochain-moq`**: Keeps peer identity/control plane separated from optional media transport planes. HomesDemo Desktop preserves Alpha 1.2's optional service registry and `holohomes-media-role` isolation (`required: false`).
 
 ### Decision & Future Re-evaluation
 
@@ -41,7 +41,7 @@ Electron `45.2.3` is selected for Alpha 1.3 because it delivers a working, secur
 ```mermaid
 flowchart LR
   subgraph Renderer["Renderer Process (sandboxed, contextIsolation: true)"]
-    UI["HoloHomes React UI (ui/dist on 127.0.0.1:0)"]
+    UI["HomesDemo React UI (ui/dist on 127.0.0.1:0)"]
     LB["launcherBridge.ts -> window.__HH_LAUNCHER_BRIDGE__"]
     DB["desktopBridge.ts -> window.__HH_DESKTOP__"]
     UI --> LB
@@ -100,7 +100,7 @@ To preserve Claude's parallel network reliability work and keep zero changes to 
 
 ## 4. Application Update & Compatibility Architecture
 
-HoloHomes distinguishes six independently versioned layers (surfaced read-only in **Account → Desktop application & storage**):
+HomesDemo distinguishes six independently versioned layers (surfaced read-only in **Account → Desktop application & storage**):
 
 | Layer | Identifier | Update Rule |
 | --- | --- | --- |

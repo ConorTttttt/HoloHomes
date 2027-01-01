@@ -1446,7 +1446,7 @@ export default function App() {
   if (desktopBlocked) {
     const waitingSnap: DesktopLifecycleSnapshot = desktopLifecycle ?? {
       phase: 'starting_app',
-      message: 'Starting HoloHomes…',
+      message: 'Starting HomesDemo…',
       error: null,
       dependencyProgress: null,
       dependencyStatus: null,

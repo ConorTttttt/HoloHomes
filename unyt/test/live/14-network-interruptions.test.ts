@@ -244,7 +244,7 @@ test('INT 3: with the executor (process and conductor) offline, an authorised pa
   assert.deepEqual(await outcomes(t, net.guest, r, 1), ['locked'], 'exactly one lock');
 });
 
-test('INT 4: the executor crashes during settlement (after Unyt ran it, before HoloHomes recorded it); on restart it records the settlement and never runs it again', async t => {
+test('INT 4: the executor crashes during settlement (after Unyt ran it, before HomesDemo recorded it); on restart it records the settlement and never runs it again', async t => {
   const r = int3;
   const locked = (await paymentSeen(t, net, net.guest, r, 'INT4 lock on the guest view', x => x.state.payment_status === 'FundsLocked' && !!x.state.unyt_agreement)).value;
   const agreement = locked.state.unyt_agreement!;
@@ -265,7 +265,7 @@ test('INT 4: the executor crashes during settlement (after Unyt ran it, before H
   await net.crashNode('executor'); // SIGKILL straight after the Unyt commit
   // HoloHomes has not heard of the settlement; nobody has been paid.
   const lag = (await net.guest.hh.getBookingPayment(r))!;
-  assert.notEqual(lag.state.payment_status, 'Settled', 'not settled on HoloHomes before the executor recovers');
+  assert.notEqual(lag.state.payment_status, 'Settled', 'not settled on HomesDemo before the executor recovers');
   assert.ok(amountEq(await balance(net.host, '0'), start.host), 'the host is not paid before the executor recovers');
 
   const back = Date.now();
@@ -319,7 +319,7 @@ test('INT 5: the guest is offline while the executor refunds its cancellation; o
     async () => (await net.ops.unyt.call<UnytTransaction[]>('get_parked_links_by_ea', raw(agreement))).length > 0 || null,
     RECOVERY_MS,
   );
-  await waitFor(t, net, 'cancellation record reaches the executor on HoloHomes', async () => ((await net.ops.hh.getBooking(r))?.lifecycle?.status === 'CancellationPending') || null, RECOVERY_MS);
+  await waitFor(t, net, 'cancellation record reaches the executor on HomesDemo', async () => ((await net.ops.hh.getBooking(r))?.lifecycle?.status === 'CancellationPending') || null, RECOVERY_MS);
   await net.stopNode('guest');
   try {
     await startExecutor();

@@ -81,13 +81,13 @@ cat > "$PKG/artefacts/unyt-requirements.json" <<EOF
 EOF
 
 cat > "$PKG/README.txt" <<EOF
-HoloHomes $VERSION: supervised test distribution
+HomesDemo $VERSION: supervised test distribution
 
 FOR A SUPERVISED TEST NETWORK ONLY. HHT test credits have no monetary value. The escrow
 executor is a trusted test service run by the operator.
 
 Contents
-  artefacts/holo_airbnb.happ        the HoloHomes hApp (sha256 $HAPP_SHA)
+  artefacts/holo_airbnb.happ        the HomesDemo hApp (sha256 $HAPP_SHA)
   artefacts/rentals.dna             its DNA (identity $DNA)
   artefacts/holohomes-manifest.json build manifest: source commit, toolchain, every zome's sha256
   artefacts/build-info.json         when and where it was built (not part of what is verified)

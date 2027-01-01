@@ -46,7 +46,7 @@ const trials: Record<string, unknown>[] = [];
 const hints: { who: string; at: number; message: string }[] = [];
 
 /** The value in effect: the variable, else the HoloHomes test-network default ('default' = Holochain's). */
-const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HoloHomes default)`;
+const eff = (name: keyof typeof NETWORK_DEFAULTS) => process.env[name] || `${NETWORK_DEFAULTS[name]} (HomesDemo default)`;
 const config = {
   bootstrap_poll_max_ms: eff('HOLOHOMES_BOOTSTRAP_POLL_MAX_MS'),
   gossip_initiate_ms: process.env.HOLOHOMES_GOSSIP_INITIATE_MS ?? 'default (120000)',

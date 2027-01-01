@@ -1,6 +1,6 @@
 # Media ↔ standalone launcher interface
 
-HoloHomes media is **optional**: the app must run, and photographs must degrade honestly to "this device
+HomesDemo media is **optional**: the app must run, and photographs must degrade honestly to "this device
 only", when the media cell is absent. **Implemented in Alpha 1.2** (`integration/alpha-1.2`): the standalone
 launcher (`standalone/lib/bridge-controller.ts`, `invite.ts`, `service-registry.ts`), the operator's
 `network.json` `media` block (`unyt/lib/media-network.ts`) and the always-on provider mode
@@ -19,7 +19,7 @@ launcher (`standalone/lib/bridge-controller.ts`, `invite.ts`, `service-registry.
   therefore keep installing the rentals-only hApp and everything still works (photos stay local).
 
 ## 2. Network membership
-* The media cell must use the **same network seed policy as rentals** (one seed per HoloHomes network, passed
+* The media cell must use the **same network seed policy as rentals** (one seed per HomesDemo network, passed
   for both roles; `installApp({networkSeed, seedRoles:['media','rentals']})` in `unyt/lib/conductor.ts`).
   A participant on a different media seed cannot see others' photographs (silently empty, never an error).
 * Same bootstrap/relay server as rentals. No extra ports.

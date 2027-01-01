@@ -1,6 +1,6 @@
 # Financial reconciliation
 
-How HoloHomes decides that an escrow booking's money has *arrived*, why a browser test once saw an
+How HomesDemo decides that an escrow booking's money has *arrived*, why a browser test once saw an
 EUR guest balance of −185 where −125 was expected, and how concurrency is handled so that every
 financial operation happens at most once and every legitimate one eventually reconciles.
 
@@ -21,7 +21,7 @@ For one receiver and one RAVE there are therefore three states, and code must ne
 | `awaiting_receipt` | the RAVE is listed as incoming: valid, collectable, not collected | the receiver's `get_incoming_raves` |
 | `collected` | a `Receipt` whose source is the RAVE (`details.Receipt.source.ExecutionInstance`) is on the receiver's **own** Unyt chain | the receiver's `get_history` (local: authoritative) |
 
-The HoloHomes booking record (`payment_status: Settled`, lifecycle `Completed`) says what the
+The HomesDemo booking record (`payment_status: Settled`, lifecycle `Completed`) says what the
 *agreement* did. It says nothing about whether each receiver has collected. A missing incoming
 entry is **not** "nothing owed": the verified history says what is owed, the receiver's chain
 says what was collected.
@@ -44,7 +44,7 @@ the test asserts every ledger delta. One run saw the guest's EUR delta at **−1
 1. payment authorised (guest), escrow locked (executor) — GBP, then EUR;
 2. guest checks out of GBP, waits for "Stay complete" in Past; same for EUR;
 3. executor runs the settlement RAVEs (host: accommodation, guest: deposit, ops: fee) and records
-   `EscrowExecuted` on HoloHomes;
+   `EscrowExecuted` on HomesDemo;
 4. **host** collects in the Wallet; the test loops until the **host's** ledger shows +100 / +120;
 5. the test reads the **guest's** ledger and asserts −105 / −125.
 
@@ -54,7 +54,7 @@ by the guest's own client (the Trips escrow panel), independently of the host.
 ### What the experiments show
 
 `unyt/test/live/17-financial-reconciliation.test.ts` runs the same shape on independent conductors
-(guest, host, executor processes) and timestamps, per receiver, when the HoloHomes record says
+(guest, host, executor processes) and timestamps, per receiver, when the HomesDemo record says
 Settled, when the settlement RAVE is readable, when it is incoming (collectable) and when it is
 collected. Results (two runs, 12 bookings in REC 1, report files kept under
 `/mnt/holochain/hh-tmp/live-a11/reports/`):
@@ -98,7 +98,7 @@ Not proven: the logs of the original failing browser run were not retained with 
 diagnostics, so which of the two (a still-running collection read too early, or a panel that had
 stopped polling) produced that particular −185 cannot be shown after the fact. Both are fixed. A
 failed receipt write was also considered: on the pinned runtime the guest's receipt writes to the
-guest's *Unyt* chain, which the messaging receipts (on the *HoloHomes* chain) never touch; two
+guest's *Unyt* chain, which the messaging receipts (on the *HomesDemo* chain) never touch; two
 escrow panels collecting on the same Unyt chain at once can refuse one write with "head moved",
 which the panel retries on its next refresh because the payout is still incoming.
 
@@ -134,7 +134,7 @@ retried" (`DepMissingFromDht`). Only these two are retried automatically
 5 s for background writes). Timeouts, closed connections and every other error are surfaced, never
 retried blindly: their outcome is uncertain.
 
-The audit of every HoloHomes coordinator extern (24 write, 30 read) confirmed that no write extern
+The audit of every HomesDemo coordinator extern (24 write, 30 read) confirmed that no write extern
 acts outside its own chain before committing, except through `post_commit` (signals) — so a
 refused commit has no side effects. `ask_host_for_arrival_info` makes a remote call but writes
 nothing itself; the host side (`request_arrival_info`) writes on the host's chain and its own
@@ -143,12 +143,12 @@ idempotent.
 
 | Operation | Chain | Retried automatically | Why at most once |
 |---|---|---|---|
-| Booking request, acceptance, cancellation, check-out signal | HoloHomes (and Unyt for escrow signals) | refused commits only | nothing committed on refusal; an uncertain outcome (timeout, closed connection) is shown to the person, who sees the current state before acting again |
+| Booking request, acceptance, cancellation, check-out signal | HomesDemo (and Unyt for escrow signals) | refused commits only | nothing committed on refusal; an uncertain outcome (timeout, closed connection) is shown to the person, who sees the current state before acting again |
 | Payment authorisation (parked spend) | Unyt | refused commits only | the agreement is looked up first (`findOwnAgreement`); an orphaned parked spend is found and recorded (`findOrphanPayment`), never paid again |
-| `PaymentAuthorised` record | HoloHomes | refused commits only | if it cannot be recorded, `PaymentNotRecordedError` says the money is parked: never pay again |
-| Private message | HoloHomes | refused commits only, same `message_id` | the coordinator returns the existing message for a known `message_id` |
-| Delivery receipts / read markers | HoloHomes | next sync | one receipt per message per reader |
-| Arrival information delivery | host's HoloHomes | next pass / scheduler | `deliver_for` delivers only what is not yet delivered |
+| `PaymentAuthorised` record | HomesDemo | refused commits only | if it cannot be recorded, `PaymentNotRecordedError` says the money is parked: never pay again |
+| Private message | HomesDemo | refused commits only, same `message_id` | the coordinator returns the existing message for a known `message_id` |
+| Delivery receipts / read markers | HomesDemo | next sync | one receipt per message per reader |
+| Arrival information delivery | host's HomesDemo | next pass / scheduler | `deliver_for` delivers only what is not yet delivered |
 | Escrow execution | executor's Unyt | executor's bounded retry with RAVE check first | the agreement's RAVEs are read before running again (`docs/ESCROW_RECOVERY.md`) |
 | Payout receipt (guest deposit, host payout, fee) | receiver's Unyt | next refresh while still incoming | offered only while incoming; a failed write counts as collected only if a fresh read shows it no longer incoming; concurrent attempts in one page share one write |
 
@@ -164,7 +164,7 @@ chain through one **write lane**:
   already running (background work cannot delay a person's action beyond one call);
 - identical queued background writes (two syncs) run once;
 - reads never wait;
-- different cells (HoloHomes and Unyt, or two agents) are independent and run concurrently.
+- different cells (HomesDemo and Unyt, or two agents) are independent and run concurrently.
 
 The lane does not replace the retry: the conductor's own scheduled arrival deliveries, a remote
 call handled by this agent's conductor, and another tab or device on the same agent still write

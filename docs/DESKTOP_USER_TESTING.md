@@ -1,18 +1,18 @@
-# Trying HoloHomes on your own computer (Alpha 1.4)
+# Trying HomesDemo on your own computer (Alpha 1.4)
 
-This guide walks you through HoloHomes from start to finish. You play both sides: a **host** who
+This guide walks you through HomesDemo from start to finish. You play both sides: a **host** who
 lists a home, and a **guest** who books it. You need no knowledge of Holochain, Unyt or
 peer-to-peer networks. Type the commands exactly as shown.
 
 > **This is a test.** Everything happens inside a private test community on your own computer.
 > The money is **HHT test credits, which have no monetary value**. No card, bank or real payment is
-> ever involved, and nothing you do here reaches any real HoloHomes network.
+> ever involved, and nothing you do here reaches any real HomesDemo network.
 
 ## Words used in this guide
 
 | Word | Meaning |
 |---|---|
-| Community | A group of people using HoloHomes together. The demo creates a private one that exists only on your computer. |
+| Community | A group of people using HomesDemo together. The demo creates a private one that exists only on your computer. |
 | Identity | Your account. It is created on your computer and protected by your computer's password keyring. There is no central server holding it. |
 | HHT test credits | Play money for testing, in HHT-GBP, HHT-EUR and HHT-USD. Each participant may go up to 5,000 below zero in each currency. |
 | Escrow | When a guest pays, the payment is **locked**: neither side can take it until the stay ends. It is then split automatically: the host is paid and the guest's deposit comes back. |
@@ -23,14 +23,14 @@ peer-to-peer networks. Type the commands exactly as shown.
 Whoever prepares the computer does this once. It needs Ubuntu or Debian Linux with a desktop
 session, 16 GB of memory or more, and 10 GB of free disk space.
 
-1. **Install the HoloHomes desktop app.** From the folder containing the installer:
+1. **Install the HomesDemo desktop app.** From the folder containing the installer:
 
    ```bash
    sha256sum -c holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb.sha256
    sudo apt install ./holohomes-desktop_0.1.0~alpha.4+experimental_amd64.deb
    ```
 
-   The first command must print `OK`. The app is installed as **HoloHomes (Experimental)**. It brings
+   The first command must print `OK`. The app is installed as **HomesDemo (Experimental)**. It brings
    its own Holochain runtime and needs no developer tools to run.
 
    If you can't use `apt`, unpack the portable archive instead:
@@ -78,8 +78,8 @@ public promotion `WELCOME15`, and personalised EUR private offers. Alpha 1.4 sto
 Alpha 1.4 testing walkthrough, see [ALPHA_1_4_USER_TESTING.md](ALPHA_1_4_USER_TESTING.md). When it
 finishes, two windows open:
 
-- **HoloHomes — Demo host**, where you are the host;
-- **HoloHomes — Demo guest**, where you are the guest.
+- **HomesDemo — Demo host**, where you are the host;
+- **HomesDemo — Demo guest**, where you are the guest.
 
 The terminal also prints the **test dates** to use (see *Dates* below).
 
@@ -90,20 +90,20 @@ animation:
 
 | Line | What is happening |
 |---|---|
-| Starting HoloHomes | The app checks its built-in runtime and the verified wallet bundle. |
+| Starting HomesDemo | The app checks its built-in runtime and the verified wallet bundle. |
 | Opening your identity | Your identity is unlocked with your computer's keyring. |
-| Starting your local node | Your own copy of HoloHomes starts on your computer. |
+| Starting your local node | Your own copy of HomesDemo starts on your computer. |
 | Connecting to your community | It contacts the community. |
 | Synchronising listings | It waits for other members to answer. |
 | Connecting your wallet | It checks your test-credit wallet. |
-| Ready | You can use HoloHomes. |
+| Ready | You can use HomesDemo. |
 
 On the very first start, the middle lines say **"Starts when you join a community in the next
 step."** That is expected.
 
 If a line turns **amber** ("Still synchronising…"), you can carry on: lists fill in as data arrives.
 If a line turns **red**, the screen explains what happened and offers **Retry startup**,
-**Restart local service**, **View diagnostics** and, where it is safe, **Open HoloHomes anyway**.
+**Restart local service**, **View diagnostics** and, where it is safe, **Open HomesDemo anyway**.
 If your computer's keyring is locked or unavailable, it offers **Retry OS keyring**, or lets you
 enter a passphrase for this session only (**Unlock & continue**). That passphrase is never saved.
 
@@ -161,7 +161,7 @@ Do the steps in order, switching windows as indicated.
    `720` so that it is released straight away in this test), then press **Save** again. Only a guest
    with a paid booking ever sees this.
 
-8. **Hide and show again.** Use the property's visibility switch (**Live on HoloHomes**) to hide it, and confirm. Check in the
+8. **Hide and show again.** Use the property's visibility switch (**Live on HomesDemo**) to hide it, and confirm. Check in the
    guest window that it disappears from search. Then press **Show property again**.
 
 ### As the guest (guest window)

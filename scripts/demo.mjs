@@ -208,7 +208,7 @@ try {
   await waitForHttpReady(baseUrl, uiProc);
 
   console.log('\n============================================================');
-  console.log('HoloHomes + Live Unyt Devnet Demo Ready');
+  console.log('HomesDemo + Live Unyt Devnet Demo Ready');
   console.log('============================================================');
   console.log('WARNING: Local devnet only. HHT test credits have no real monetary value.');
   console.log('         Open Guest, Host, and Executor in separate browser profiles/contexts:\n');
@@ -220,8 +220,8 @@ try {
   console.log(`  host          : ${devnet.agents.host.pubKey}`);
   console.log(`  holohomes-ops : ${devnet.agents['holohomes-ops'].pubKey}`);
   console.log('\nSeeded listings (search "London" + expand to 500 km):');
-  console.log('  - Example HoloHomes Cottage (£50/night, HHT-GBP)');
-  console.log('  - Example HoloHomes Apartment (EUR) (€60/night, HHT-EUR)');
+  console.log('  - Example HomesDemo Cottage (£50/night, HHT-GBP)');
+  console.log('  - Example HomesDemo Apartment (EUR) (€60/night, HHT-EUR)');
   console.log('\nPress Ctrl+C to stop all services cleanly.');
   console.log('============================================================\n');
 

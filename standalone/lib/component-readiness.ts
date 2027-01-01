@@ -158,14 +158,14 @@ export function buildLauncherArchitectureSnapshot(params: {
 
   const holohomesLabel =
     holohomesState === 'connected'
-      ? 'Connected to local HoloHomes cell'
+      ? 'Connected to local HomesDemo cell'
       : holohomesState === 'available'
-        ? 'Local HoloHomes cell ready'
+        ? 'Local HomesDemo cell ready'
         : holohomesState === 'starting'
-          ? 'Starting HoloHomes cell…'
+          ? 'Starting HomesDemo cell…'
           : holohomesState === 'disconnected'
-            ? 'Disconnected from local HoloHomes cell'
-            : 'HoloHomes cell not provisioned yet';
+            ? 'Disconnected from local HomesDemo cell'
+            : 'HomesDemo cell not provisioned yet';
 
   const holohomes: HoloHomesAppConnectionStatus = {
     state: holohomesState,
@@ -292,17 +292,17 @@ export function buildLauncherArchitectureSnapshot(params: {
     overall = 'setup_required';
     summary =
       state === 'Provisioning'
-        ? 'Provisioning core HoloHomes and Unyt wallet services…'
+        ? 'Provisioning core HomesDemo and Unyt wallet services…'
         : 'Complete participant setup to join a community and activate your Travel Wallet.';
   } else if (state === 'Synchronising' || state === 'DetectingWallet' || state === 'Connecting') {
     overall = 'synchronising';
     summary = 'Core services are starting and synchronising with the community network.';
   } else if (!optionalServicesReady) {
     overall = 'ready_with_degraded_optional_services';
-    summary = `Core HoloHomes and Travel Wallet are ready. Optional service unavailable: ${degradedOptionalServices.join(', ')}.`;
+    summary = `Core HomesDemo and Travel Wallet are ready. Optional service unavailable: ${degradedOptionalServices.join(', ')}.`;
   } else {
     overall = 'ready';
-    summary = 'Core HoloHomes and Travel Wallet are ready.';
+    summary = 'Core HomesDemo and Travel Wallet are ready.';
   }
 
   const readiness: ApplicationReadinessSummary = {
@@ -322,7 +322,7 @@ export function buildLauncherArchitectureSnapshot(params: {
     {
       component: 'holohomes',
       id: 'holohomes',
-      label: 'HoloHomes application',
+      label: 'HomesDemo application',
       status: holohomesState,
       tone:
         holohomesState === 'connected' || holohomesState === 'available'

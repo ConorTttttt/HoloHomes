@@ -1,4 +1,4 @@
-# HoloHomes marketplace UX for Alpha 1.4
+# HomesDemo marketplace UX for Alpha 1.4
 
 This UI starts at integration/alpha-1.3 commit `c2a49a8`. It keeps the existing network, agreement templates and executor. Only the UI, its tests and documentation change.
 

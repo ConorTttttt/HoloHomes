@@ -1,6 +1,6 @@
 # Alpha tester guide
 
-For hosts and guests taking part in a supervised HoloHomes Alpha 1 test. The person running the test (the
+For hosts and guests taking part in a supervised HomesDemo Alpha 1 test. The person running the test (the
 **operator**) gives you a package and a `network.json`, and tells you whether you are the **host** or the **guest**.
 
 ## Before you start: what this test is
@@ -16,7 +16,7 @@ For hosts and guests taking part in a supervised HoloHomes Alpha 1 test. The per
   Every participant's machine can read them, and they cannot be deleted. Do not put real personal details,
   addresses, phone numbers or anything private into listings, messages or reviews.
 - **The wallet is a test wallet.** It works because you join through the supported process below, which sets up your
-  Unyt account. HoloHomes cannot yet create a wallet for an ordinary installation.
+  Unyt account. HomesDemo cannot yet create a wallet for an ordinary installation.
 - **Temporary.** A later version with a new DNA needs a new network. Nothing from this test carries over.
 
 ## What you need
@@ -75,7 +75,7 @@ npm run net:join -w unyt -- --network network.json --name $ROLE --happ $A/holo_a
 This starts your node and creates your identity and storage in `hh-alpha1-$ROLE/`. It can take a minute:
 
 ```
-[join] joining HoloHomes Test through http://…:47300 as guest
+[join] joining HomesDemo Test through http://…:47300 as guest
 [join] waiting for the network's global definition (arrives from the operator over the network)…
 [join] waiting for the escrow services…
 [join] joined in 61 s as uhCAk…
@@ -134,7 +134,7 @@ within a minute, and your bookings, messages and balances are still there.
 3. **Open the file and read it** before sending it to the operator.
 
 **What the report contains:**
-- versions: HoloHomes, Holochain, Unyt, Node and your OS;
+- versions: HomesDemo, Holochain, Unyt, Node and your OS;
 - the network seed and whether your DNA is the canonical one;
 - whether your node is running, and how many peers it knows;
 - your bookings' states;

@@ -132,7 +132,7 @@ test('restart/recovery: a RAVE written before the executor crashed is found on U
     }
   });
   const lagging = await paymentView(stack.ops, request);
-  assert.equal(lagging.state.payment_status, 'AuthorisationPending', 'HoloHomes has not heard of the lock yet');
+  assert.equal(lagging.state.payment_status, 'AuthorisationPending', 'HomesDemo has not heard of the lock yet');
 
   // A fresh executor pass finds the RAVE on Unyt, does not run the escrow again, and records it.
   const results = await runExecutorPass({ ...ctx(stack.ops), service: stack.service });
@@ -144,7 +144,7 @@ test('restart/recovery: a RAVE written before the executor crashed is found on U
   assert.equal(recorded.length, 1);
 });
 
-test('balance reconciliation: HoloHomes records, Unyt RAVEs and Unyt ledgers agree to the micro-HHT', async () => {
+test('balance reconciliation: HomesDemo records, Unyt RAVEs and Unyt ledgers agree to the micro-HHT', async () => {
   const work = await stack.ops.hh.getEscrowWork();
   let host = '0';
   let guest = '0';
@@ -157,7 +157,7 @@ test('balance reconciliation: HoloHomes records, Unyt RAVEs and Unyt ledgers agr
     const recorded = new Set(
       fresh.events.flatMap(e => (typeof e.event.kind === 'object' && 'EscrowExecuted' in e.event.kind ? [e.event.kind.EscrowExecuted.unyt_rave] : [])),
     );
-    assert.deepEqual(new Set(history.map(h => h.rave)), recorded, `HoloHomes records every RAVE of ${b64(view.request_hash)} exactly`);
+    assert.deepEqual(new Set(history.map(h => h.rave)), recorded, `HomesDemo records every RAVE of ${b64(view.request_hash)} exactly`);
     for (const h of history) {
       assert.deepEqual(h.problems, [], `RAVE ${h.rave} matches the booking terms`);
       host = addAmounts(host, paidTo(h.output, view.host, view.terms.unit_index));

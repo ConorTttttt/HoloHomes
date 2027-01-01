@@ -36,9 +36,9 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
     try {
       // 1. Host configures private address & access codes (default 48h before check-in schedule)
       await navigateView(hPage, 'Hosting');
-      await expect(hPage.getByText('Example HoloHomes Cottage').first()).toBeVisible({ timeout: 25_000 });
+      await expect(hPage.getByText('Example HomesDemo Cottage').first()).toBeVisible({ timeout: 25_000 });
       await hPage
-        .locator('article', { hasText: 'Example HoloHomes Cottage' })
+        .locator('article', { hasText: 'Example HomesDemo Cottage' })
         .first()
         .getByRole('button', { name: /Check-in & arrival/ })
         .click();
@@ -67,7 +67,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       await hostModal.getByRole('button', { name: 'Close private property details' }).click();
 
       // 2. Guest inspects public listing — private street, postcode & access codes must NOT appear
-      await discoverListing(gPage, 'Example HoloHomes Cottage', 'London');
+      await discoverListing(gPage, 'Example HomesDemo Cottage', 'London');
       const publicBody = await gPage.locator('body').innerText();
       expect(publicBody).not.toContain('Fictional Example Lane');
       expect(publicBody).not.toContain('NW5 2XX');
@@ -81,10 +81,10 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       // 3. Host accepts with escrow -> status shows Waiting for payment
       await navigateView(hPage, 'Hosting');
       await hPage.getByRole('tab', { name: /Requests/i }).click();
-      await expect(hPage.locator('article', { hasText: 'Example HoloHomes Cottage' }).first()).toBeVisible({
+      await expect(hPage.locator('article', { hasText: 'Example HomesDemo Cottage' }).first()).toBeVisible({
         timeout: 30_000,
       });
-      await acceptBookingWithEscrow(hPage, 'Example HoloHomes Cottage');
+      await acceptBookingWithEscrow(hPage, 'Example HomesDemo Cottage');
 
       // Guest checks Arrival Guide BEFORE paying: must say Waiting for payment & conceal details
       await navigateView(gPage, 'Trips');
@@ -92,7 +92,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       // Earlier specs on the same devnet leave other Cottage trips (paid, with arrival information):
       // this booking is the Cottage trip waiting for payment. Everything below uses its hash.
       const newPanel = gPage
-        .locator('article', { hasText: 'Example HoloHomes Cottage' })
+        .locator('article', { hasText: 'Example HomesDemo Cottage' })
         .locator('[data-testid="escrow-panel-guest"]')
         .filter({ hasText: /to confirm your stay/ });
       await expect(newPanel).toHaveCount(1, { timeout: 30_000 });
@@ -162,7 +162,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
 
       const opsSession = await openExecutorSession(browser);
       try {
-        await discoverListing(opsSession.page, 'Example HoloHomes Cottage', 'London');
+        await discoverListing(opsSession.page, 'Example HomesDemo Cottage', 'London');
         const opsBody = await opsSession.page.locator('body').innerText();
         expect(opsBody).not.toContain('Fictional Example Lane');
         expect(opsBody).not.toContain('NW5 2XX');
@@ -175,7 +175,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
       await navigateView(hPage, 'Hosting');
       await hPage.getByRole('tab', { name: /^Listings/ }).click();
       await hPage
-        .locator('article', { hasText: 'Example HoloHomes Cottage' })
+        .locator('article', { hasText: 'Example HomesDemo Cottage' })
         .first()
         .getByRole('button', { name: /Check-in & arrival/ })
         .click();
@@ -211,7 +211,7 @@ test.describe('Live Private Arrival UI on Experimental DNA', () => {
 
       // 8. Host makes a material correction -> Guest acknowledges
       await hPage
-        .locator('article', { hasText: 'Example HoloHomes Cottage' })
+        .locator('article', { hasText: 'Example HomesDemo Cottage' })
         .first()
         .getByRole('button', { name: /Check-in & arrival/ })
         .click();

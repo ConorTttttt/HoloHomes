@@ -108,7 +108,7 @@ async function attach(port, label) {
     page = browser.contexts().flatMap(c => c.pages()).find(p => p.url().startsWith('http://127.0.0.1')) ?? null;
     if (!page) await new Promise(r => setTimeout(r, 500));
   }
-  if (!page) throw new Error(`no HoloHomes page in the ${label} window`);
+  if (!page) throw new Error(`no HomesDemo page in the ${label} window`);
   await stubPhotonForLondon(page);
   return { browser, page };
 }
@@ -183,7 +183,7 @@ try {
   await pricing.getByLabel(/Cleaning fee/i).fill('0');
   await pricing.getByLabel('Weekend surcharge (%)').fill('0');
   await wizard.getByPlaceholder('e.g. Sunlit Santos Loft with River Terrace').fill(title);
-  await wizard.locator('#wizard-desc').fill('A quiet studio by the canal, published from the HoloHomes desktop demo.');
+  await wizard.locator('#wizard-desc').fill('A quiet studio by the canal, published from the HomesDemo desktop demo.');
   await shot(host.page, '08-host-pricing');
   await wizard.getByTestId('wizard-continue-btn').click();
   await wizard.getByTestId('location-confirmation').getByTestId('location-ack').check();

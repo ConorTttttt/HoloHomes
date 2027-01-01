@@ -81,7 +81,7 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
     );
     const onData = (chunk: Buffer) => {
       logs += chunk.toString();
-      if (logs.includes('HoloHomes Standalone ready at')) {
+      if (logs.includes('HomesDemo Standalone ready at')) {
         clearTimeout(timer);
         resolve();
       }

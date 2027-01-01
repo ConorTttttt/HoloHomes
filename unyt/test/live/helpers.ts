@@ -30,8 +30,8 @@ export async function createCottage(
   opts: { title?: string; policy?: 'Flexible' | 'Moderate' | 'Strict'; currency?: 'GBP' | 'EUR' | 'USD'; nightly?: number } = {},
 ) {
   const record = await host.hh.call('create_listing', {
-    title: opts.title ?? 'Example HoloHomes Cottage',
-    description: 'A test listing on the HoloHomes Test network. Prices are in HHT test credits.',
+    title: opts.title ?? 'Example HomesDemo Cottage',
+    description: 'A test listing on the HomesDemo Test network. Prices are in HHT test credits.',
     location: { lat: 51.5072, lng: -0.1276 },
     max_guests: 4,
     nightly_price: opts.nightly ?? 50,

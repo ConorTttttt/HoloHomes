@@ -116,7 +116,7 @@ export function resolveHolochainRuntime(opts: {
   const detail = rejected.length > 0 ? ` Found incompatible: ${rejected.join(', ')}.` : '';
   throw new Error(
     `No compatible Holochain 0.7.1+ runtime executable was found.${detail} ` +
-      'Reinstall the HoloHomes desktop package or set HOLOCHAIN_BIN to a Holochain 0.7.1+ binary.',
+      'Reinstall the HomesDemo desktop package or set HOLOCHAIN_BIN to a Holochain 0.7.1+ binary.',
   );
 }
 
@@ -160,10 +160,10 @@ export function resolveAppBundles(opts: {
     const packageMetaPath = path.join(res, 'app-meta.json');
 
     if (!existsSync(path.join(uiDistDir, 'index.html'))) {
-      throw new Error(`Packaged HoloHomes frontend is missing at ${uiDistDir}.`);
+      throw new Error(`Packaged HomesDemo frontend is missing at ${uiDistDir}.`);
     }
     if (!existsSync(rentalsHappPath)) {
-      throw new Error(`Packaged HoloHomes rentals bundle is missing at ${rentalsHappPath}.`);
+      throw new Error(`Packaged HomesDemo rentals bundle is missing at ${rentalsHappPath}.`);
     }
     if (!existsSync(dnaIdentityPath)) {
       throw new Error(`Packaged DNA identity record is missing at ${dnaIdentityPath}.`);
@@ -228,7 +228,7 @@ export function resolveAppBundles(opts: {
 
   // Development mode: resolve against repoRoot.
   if (!opts.repoRoot) {
-    throw new Error('Cannot resolve HoloHomes bundles without packagedResourcesDir or repoRoot.');
+    throw new Error('Cannot resolve HomesDemo bundles without packagedResourcesDir or repoRoot.');
   }
   const root = path.resolve(opts.repoRoot);
   const bundlesDir = path.join(root, 'dist');
@@ -247,7 +247,7 @@ export function resolveAppBundles(opts: {
     throw new Error(`Production frontend not built at ${uiDistDir}. Run \`npm run build -w ui\`.`);
   }
   if (!existsSync(rentalsHappPath)) {
-    throw new Error(`HoloHomes rentals hApp not found at ${rentalsHappPath}.`);
+    throw new Error(`HomesDemo rentals hApp not found at ${rentalsHappPath}.`);
   }
 
   const identity = readJson<{ dnaHash: string; dnaVersion?: string; experimental?: boolean }>(dnaIdentityPath);

@@ -237,7 +237,7 @@ async function main() {
 
   const addr = server.address();
   const actualPort = typeof addr === 'object' && addr ? addr.port : port;
-  console.log(`[standalone] HoloHomes Standalone ready at http://127.0.0.1:${actualPort}`);
+  console.log(`[standalone] HomesDemo Standalone ready at http://127.0.0.1:${actualPort}`);
   console.log(`[standalone] participant data directory: ${dataDir}`);
   console.log(
     `[standalone] expected DNA: ${controller.expectedDna.dnaHash} (${controller.expectedDna.dnaVersion}${controller.expectedDna.experimental ? ', EXPERIMENTAL' : ''})`,

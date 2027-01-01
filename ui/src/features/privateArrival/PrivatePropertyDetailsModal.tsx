@@ -766,7 +766,7 @@ export function PrivatePropertyDetailsModal({
                     Access-code release timing (default: 48 hours before check-in)
                   </div>
                   <p className="text-[11px] text-[#6B625C]">
-                    By default, HoloHomes holds door and key-safe codes until 48 hours before check-in so guests receive
+                    By default, HomesDemo holds door and key-safe codes until 48 hours before check-in so guests receive
                     codes right before travel while reducing exposure if a booking is cancelled early.
                   </p>
                   <div className="flex flex-wrap gap-2">

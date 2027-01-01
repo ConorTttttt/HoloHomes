@@ -38,7 +38,7 @@ export interface DesktopLifecycleStage {
 
 /** The startup steps in order (desktop/src/main/lifecycle-manager.ts STARTUP_STAGES). */
 export const DESKTOP_STARTUP_STAGES: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'app', label: 'Starting HoloHomes' },
+  { id: 'app', label: 'Starting HomesDemo' },
   { id: 'identity', label: 'Opening your identity' },
   { id: 'node', label: 'Starting your local node' },
   { id: 'community', label: 'Connecting to your community' },

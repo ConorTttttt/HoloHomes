@@ -1,6 +1,6 @@
-# HoloHomes Desktop Packaging, Licensing & Update Strategy (`desktop/scripts/package-linux.sh`)
+# HomesDemo Desktop Packaging, Licensing & Update Strategy (`desktop/scripts/package-linux.sh`)
 
-This document covers how HoloHomes Desktop is assembled into local Linux x86_64 artefacts, why `.deb` and portable `.tar.gz` were chosen over AppImage, the dependency redistribution audit, and requirements for Windows and macOS.
+This document covers how HomesDemo Desktop is assembled into local Linux x86_64 artefacts, why `.deb` and portable `.tar.gz` were chosen over AppImage, the dependency redistribution audit, and requirements for Windows and macOS.
 
 > **Not published.** No public GitHub release, APT repository, or binary upload has been performed. Generated installers are ignored by `.gitignore` (`desktop/dist-packages/`).
 
@@ -60,7 +60,7 @@ Before creating any archive, `package-linux.sh` fails if it finds:
 
 | Component | Version | Licence | Bundled? | Notes & Owner Decisions Needed |
 | --- | --- | --- | --- | --- |
-| **HoloHomes (app & UI)** | `0.1.0-alpha.3-experimental` | *Owner decision required* (no project licence selected by agent) | Yes | Repo contains no selected root LICENSE; owner must decide before any public release |
+| **HomesDemo (app & UI)** | `0.1.0-alpha.3-experimental` | *Owner decision required* (no project licence selected by agent) | Yes | Repo contains no selected root LICENSE; owner must decide before any public release |
 | **Electron** | `45.2.3` | MIT (Chromium BSD/MIT/LGPL) | Yes | `LICENSES/ELECTRON-LICENSE.txt` and `LICENSES.chromium.html` included |
 | **Holochain conductor** | `0.7.1` | CAL-1.0 (Cryptographic Autonomy License) | Yes (local test build) | Notice included (`HOLOCHAIN-CAL-1.0-NOTICE.txt`). Confirm CAL-1.0 source-offer & user-data portability compliance before public redistribution |
 | **Lair keystore** | `0.7.1` (in-process inside Holochain) | Apache-2.0 / MIT | Embedded in `holochain` | No separate binary needed |
@@ -68,7 +68,7 @@ Before creating any archive, `package-linux.sh` fails if it finds:
 | **Smart Agreement Library** | `b1b5b60` | MIT | No (operator-side only) | Only network operators publish system templates |
 | **Third-party media deps** | `maplibre-gl`, `h3-js`, `lucide-react`, `@noble/curves`, etc. | BSD-3 / Apache-2.0 / ISC / MIT | Bundled in `ui/dist` | Standard permissive JS licences |
 
-> **Redistribution blocker:** Confirm HoloHomes' own project licence, CAL-1.0 notice obligations for bundling `holochain`, and whether FSL-1.1-ALv2 allows future optional bundling of `unyt.happ` (or continue verified first-run download permanently).
+> **Redistribution blocker:** Confirm HomesDemo' own project licence, CAL-1.0 notice obligations for bundling `holochain`, and whether FSL-1.1-ALv2 allows future optional bundling of `unyt.happ` (or continue verified first-run download permanently).
 
 ---
 

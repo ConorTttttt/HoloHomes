@@ -1,6 +1,6 @@
 # Architecture notes
 
-How HoloHomes stores, finds and checks its data. For the booking states see
+How HomesDemo stores, finds and checks its data. For the booking states see
 [BOOKING_LIFECYCLE.md](BOOKING_LIFECYCLE.md), for prices [PRICING.md](PRICING.md), and for escrow
 [UNYT_INTEGRATION.md](UNYT_INTEGRATION.md).
 
@@ -92,7 +92,7 @@ Best-effort only:
 
 ## Identity and sign-in (Flowsta Vault)
 
-HoloHomes' sign-in comes from [Flowsta Vault](https://github.com/WeAreFlowsta/flowsta-vault-app),
+HomesDemo' sign-in comes from [Flowsta Vault](https://github.com/WeAreFlowsta/flowsta-vault-app),
 a desktop key manager, via the [`@flowsta/holochain`](https://github.com/WeAreFlowsta/flowsta-sdk)
 SDK. Flowsta's existing Holochain integrations pin Holochain 0.6 and depend on a `flowsta-agent-linking`
 crate that isn't publicly available. So this repo ports the public, Apache-2.0 `agent_linking` zome from
@@ -112,7 +112,7 @@ import { linkFlowstaIdentity, getVaultStatus } from '@flowsta/holochain';
 import { decodeHashFromBase64, encodeHashToBase64 } from '@holochain/client';
 
 const { payload } = await linkFlowstaIdentity({
-  appName: 'HoloHomes',
+  appName: 'HomesDemo',
   clientId: import.meta.env.VITE_FLOWSTA_CLIENT_ID,   // register at dev.flowsta.com
   localAgentPubKey: encodeHashToBase64(myAgentPubKey),
 });
@@ -148,11 +148,11 @@ login for those cases.
 
 ## Writes, payouts and the network (Alpha 1.1)
 
-- **Per-cell write lanes** (`unyt/lib/writeLane.ts`). Every write a page makes to one cell (its HoloHomes cell, its
+- **Per-cell write lanes** (`unyt/lib/writeLane.ts`). Every write a page makes to one cell (its HomesDemo cell, its
   Unyt cell) goes through one lane: one write in flight per cell, a person's actions ahead of background work
   (message sync, delivery receipts, read markers, arrival delivery, payout collection), and repeated background
   writes of the same kind coalesced. Independent cells keep their own lanes, so the host's Unyt collection never
-  waits for the guest's HoloHomes messages. A person's action waits for at most the one write already running.
+  waits for the guest's HomesDemo messages. A person's action waits for at most the one write already running.
   Retries are limited to errors that wrote nothing (head moved, missing dependency).
 - **Payout reconciliation** (`unyt/lib/recovery.ts`, `reconcilePayouts`). "Paid" is three states: *owed* (a verified
   settlement RAVE allocates it), *visible* (the receiver's conductor lists it incoming), *collected* (the receiver's

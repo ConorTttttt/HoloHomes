@@ -172,7 +172,7 @@ export function DevEscrowPanel() {
                     {r.assessment.outstanding && <> · outstanding {r.assessment.outstanding}</>}
                     <br />
                     Unyt: {r.assessment.verified_outcome ?? 'no execution'}
-                    {r.assessment.unrecorded.length > 0 && <> · {r.assessment.unrecorded.length} not on HoloHomes yet</>}
+                    {r.assessment.unrecorded.length > 0 && <> · {r.assessment.unrecorded.length} not on HomesDemo yet</>}
                     {r.assessment.accounting && (
                       <>
                         {' '}

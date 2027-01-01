@@ -560,7 +560,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             title={recoveryNote.title}
             body={recoveryNote.body}
             busy={busy}
-            onCheck={() => act('Check payment status', refresh, 'Checked Unyt and HoloHomes just now.')}
+            onCheck={() => act('Check payment status', refresh, 'Checked Unyt and HomesDemo just now.')}
             onReceipt={
               recovery.actions.includes('complete_receipt') && view.state.unyt_agreement
                 ? () => act('Complete receipt', () => completeReceipts(ctx, view.state.unyt_agreement!), 'Received into your balance.')
@@ -570,7 +570,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
               recovery.actions.includes('resume_authorisation')
                 ? confirmFirst(
                     'Resume payment',
-                    'Record the payment you already parked on this booking? Nothing is paid again; this only tells HoloHomes about it.',
+                    'Record the payment you already parked on this booking? Nothing is paid again; this only tells HomesDemo about it.',
                     () => act('Resume payment', () => resumeAuthorisation(ctx, view), 'Your earlier payment is recorded on the booking.'),
                   )
                 : undefined
@@ -617,7 +617,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
             <>
               You pay <span className="font-semibold text-[#231D1A]">{HHT(t.total)}</span>: {HHT(t.accommodation)} for the stay
               {' + '}
-              {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HoloHomes escrow fee, all in {t.currency} test credits (no monetary value).
+              {HHT(t.deposit)} refundable deposit + {HHT(t.service_fee)} HomesDemo escrow fee, all in {t.currency} test credits (no monetary value).
             </>
           )}
           {isPositive(received) && <> Returned to you so far: <span className="font-semibold">{HHT(received)}</span>.</>}
@@ -652,7 +652,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
           <ul className="mt-1 list-disc pl-4">
             {priceChanges.map(c => (
               <li key={c.part}>
-                {c.part === 'service_fee' ? 'HoloHomes fee' : c.part === 'currency' ? 'Currency' : c.part[0].toUpperCase() + c.part.slice(1)}:{' '}
+                {c.part === 'service_fee' ? 'HomesDemo fee' : c.part === 'currency' ? 'Currency' : c.part[0].toUpperCase() + c.part.slice(1)}:{' '}
                 {c.part === 'currency' ? `${c.was} → ${c.now}` : `${fmtHht(c.was, shown!.currency)} → ${HHT(c.now)}`}
               </li>
             ))}
@@ -678,14 +678,14 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
         <p className="mt-3 tabular-nums text-[#4A423D]">
           {v2 ? (
             <>
-              You earn <span className="font-semibold text-[#231D1A]">{HHT(t.v2!.host_payout)}</span> net ({HHT(t.accommodation)} stay minus {HHT(t.service_fee)} HoloHomes service fee).
+              You earn <span className="font-semibold text-[#231D1A]">{HHT(t.v2!.host_payout)}</span> net ({HHT(t.accommodation)} stay minus {HHT(t.service_fee)} HomesDemo service fee).
               {' '}The {HHT(t.deposit)} refundable deposit is held separately for inspection and is not yours unless claimed.
             </>
           ) : (
             <>
               You earn <span className="font-semibold text-[#231D1A]">{HHT(t.accommodation)}</span> for this stay
               {' + '}
-              {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HoloHomes fee are held with it and are not yours.
+              {HHT(t.deposit)} deposit and the {HHT(t.service_fee)} HomesDemo fee are held with it and are not yours.
             </>
           )}
           {isPositive(received) && <> Received so far: <span className="font-semibold">{HHT(received)}</span>.</>}
@@ -848,7 +848,7 @@ export function EscrowPanel({ requestHash, viewer, lifecycle, onChanged, onCance
           )}
 
           <p className="text-[#6B625C]">
-            Held by a Unyt Smart Agreement and run by the <span className="font-semibold">trusted HoloHomes test executor</span>{' '}
+            Held by a Unyt Smart Agreement and run by the <span className="font-semibold">trusted HomesDemo test executor</span>{' '}
             (<span className="font-mono">{b64(t.executor).slice(0, 12)}…</span>). Unyt enforces the lock and who may run it; the
             executor decides when it runs and settles disputes.
           </p>
@@ -975,7 +975,7 @@ function RecoveryDetails({ assessment: a, currency, lastChecked }: { assessment:
           </li>
         )}
         <li>
-          Recovery: only the agreement&apos;s original escrow executor can lock, settle or refund. Neither you nor HoloHomes can release
+          Recovery: only the agreement&apos;s original escrow executor can lock, settle or refund. Neither you nor HomesDemo can release
           the money another way, and there is no automatic timeout.
         </li>
       </ul>

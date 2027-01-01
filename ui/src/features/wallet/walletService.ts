@@ -170,7 +170,7 @@ export async function loadWalletSnapshot(
       transactions: [],
       historyScopeLabel: devnetConfigured
         ? 'Could not reach your Unyt wallet node. Ensure it is running and retry.'
-        : 'Connect to a HoloHomes network with Unyt enabled to view ledger balances and escrow history.',
+        : 'Connect to a HomesDemo network with Unyt enabled to view ledger balances and escrow history.',
       historyAvailable: false,
       lastRefreshedAt: null,
       errorMessage: devnetConfigured
@@ -225,7 +225,7 @@ export async function loadWalletSnapshot(
       historyScopeLabel: 'No supported currencies are configured on this network.',
       historyAvailable: false,
       lastRefreshedAt: null,
-      errorMessage: 'This network does not advertise any supported HoloHomes currencies.',
+      errorMessage: 'This network does not advertise any supported HomesDemo currencies.',
     };
   }
 
@@ -493,7 +493,7 @@ export async function collectIncomingPayouts(params: {
   const outcome = await collectIncoming(session.unyt, {
     ids,
     select: tx => eligibleHashes.has(b64(tx.id)),
-    note: 'HoloHomes booking payout',
+    note: 'HomesDemo booking payout',
     onProgress: (current, total, raveHash) => onProgress?.({ current, total, raveHash }),
   });
 

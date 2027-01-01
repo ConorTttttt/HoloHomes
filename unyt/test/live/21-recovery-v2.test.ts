@@ -245,7 +245,7 @@ test('Stages 7-12 + full conductor restart: checkout, inspection, damage claim, 
   };
   const agreement = b64(
     await stack.guest.unyt.createSmartAgreement({
-      title: `HoloHomes v2 recovery ${ref}`,
+      title: `HomesDemo v2 recovery ${ref}`,
       code_template_id: svc.service.code_template,
       executor_rules: { AuthorizedExecutor: b64(stack.ops.key) },
       roles: [

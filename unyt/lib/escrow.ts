@@ -562,6 +562,7 @@ export function escrowServiceFor(services: EscrowServiceView[], listingCurrency:
   return services.find(s => s.service.currency === currency && (!executor || b64(s.executor) === b64(executor))) ?? null;
 }
 
+// Former product name, kept: payment recovery finds existing agreements by this exact title.
 export const escrowAgreementTitle = (view: BookingPaymentView) => `HoloHomes booking ${b64(view.request_hash)}`;
 
 /** The per-booking Smart Agreement, exactly as the guest creates it on Unyt. */
@@ -623,7 +624,7 @@ export function verifyEscrowAgreement(view: BookingPaymentView, sa: SmartAgreeme
     return [`cannot check the agreement: ${e instanceof Error ? e.message : String(e)}`];
   }
   const problems: string[] = [];
-  if (asB64(sa.code_template_id) !== codeTemplate) problems.push('agreement does not use the HoloHomes escrow template');
+  if (asB64(sa.code_template_id) !== codeTemplate) problems.push('agreement does not use the HomesDemo escrow template');
   const exec = sa.executor_rules as { AuthorizedExecutor?: unknown };
   if (asB64(exec?.AuthorizedExecutor) !== b64(view.terms.executor)) problems.push('agreement names another executor');
   for (const role of expected.roles) {
@@ -1271,7 +1272,7 @@ export async function collectIncoming(
     onProgress?: (done: number, total: number, id: B64) => void;
   } = {},
 ): Promise<CollectionResult> {
-  const note = opts.note ?? 'HoloHomes booking payout';
+  const note = opts.note ?? 'HomesDemo booking payout';
   const wanted = opts.ids ? new Set(opts.ids) : null;
   const incoming = await unyt.getIncomingRaves();
   const byId = new Map<B64, UnytTransaction>();

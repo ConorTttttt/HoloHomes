@@ -112,8 +112,8 @@ test('NET 1: three independent conductors (own process, storage, keystore, keys 
     const info = (await n.conductor.admin.listApps({})).find(a => a.installed_app_id.startsWith('holohomes-'))!;
     hhDna.add(b64(cellIdForRole(info, 'rentals')[0]));
   }
-  assert.equal(hhDna.size, 1, 'the same HoloHomes DNA everywhere');
-  t.diagnostic(`net network seed ${net.networkSeed}; HoloHomes DNA on this network ${[...hhDna][0]}; Unyt DNA ${net.unytDnaHash}`);
+  assert.equal(hhDna.size, 1, 'the same HomesDemo DNA everywhere');
+  t.diagnostic(`net network seed ${net.networkSeed}; HomesDemo DNA on this network ${[...hhDna][0]}; Unyt DNA ${net.unytDnaHash}`);
 
   // Peer discovery: every conductor learns all 7 agent infos (Unyt: progenitor, executor, host,
   // guest; HoloHomes: executor, host, guest) and the transport addresses of all three conductors.

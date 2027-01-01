@@ -85,7 +85,7 @@ topology does the same in its readiness check (`HOLOHOMES_WARMUP=0` turns it off
 ### 3.3 Stop signal
 
 The holochain 0.7.1 binary shuts down gracefully only on **SIGINT** (`tokio::signal::ctrl_c`, bin
-main.rs:144); SIGTERM ends it at once. Every HoloHomes stop path sent SIGTERM, including the e2e
+main.rs:144); SIGTERM ends it at once. Every HomesDemo stop path sent SIGTERM, including the e2e
 helper, which signalled the launcher's whole process group and so the conductor directly.
 
 | 5 restarts each | SIGTERM stop (old) | SIGINT stop (new) |
@@ -114,7 +114,7 @@ other holder is reachable (media providers, docs/MULTI_PROVIDER_AVAILABILITY.md)
 ### 3.5 Other pinned behaviour (upstream, not changed)
 
 * **New address on every start.** `IrohTransportConfig` has no secret-key option, so a restarted
-  node always has a new URL. Peers learn it from the bootstrap server; the HoloHomes poll ceiling is
+  node always has a new URL. Peers learn it from the bootstrap server; the HomesDemo poll ceiling is
   10 s. Rediscovery measured 3–17 s.
 * **Connect timeout is 3/8 of the request timeout** (22 s of 60 s;
   holochain_conductor_api `to_k2_config`). It cannot be set on its own.
@@ -168,7 +168,7 @@ diagnostics panel shows it as "Distributed network":
 
 | Phase | Label shown | Facts |
 |---|---|---|
-| `offline` | Offline: the local HoloHomes node is not running | no conductor process |
+| `offline` | Offline: the local HomesDemo node is not running | no conductor process |
 | `process_running` | Starting: the local node is running, its cells are not ready yet | process running, cells not ready |
 | `cell_ready` | Local node ready; connecting this page | cells answer; page websocket not connected |
 | `joining` | Joining the network (registering with the relay) | no transport address signed since this start |

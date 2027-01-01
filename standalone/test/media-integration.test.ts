@@ -20,7 +20,7 @@ function media(over: Partial<NetworkMediaDescriptorV2> = {}): NetworkMediaDescri
 function descriptor(m?: NetworkMediaDescriptorV2): NetworkDescriptorV2 {
   return {
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'test',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'seed',
@@ -97,7 +97,7 @@ test('a returning participant installed without media reports role absent (not i
       agentPubKey: encodeHashToBase64(AGENT),
       holohomesAppId: 'holohomes-maya',
       unytAppId: 'unyt-maya',
-      networkName: 'HoloHomes Test',
+      networkName: 'HomesDemo Test',
       networkSeed: 'seed',
       createdAt: 0,
       updatedAt: 0,

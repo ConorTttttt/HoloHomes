@@ -1,6 +1,6 @@
 # The booking lifecycle
 
-A HoloHomes booking is a handful of signed records:
+A HomesDemo booking is a handful of signed records:
 - the guest's request;
 - the host's answer, or a later cancellation;
 - for escrow bookings, the host's payment terms and the signed booking events that mirror the Unyt escrow.
@@ -97,7 +97,7 @@ stateDiagram-v2
 | Requested | The guest asked and the host has not answered | no |
 | Withdrawn | The guest withdrew before an answer | no |
 | Declined | The host declined | no |
-| AcceptedNoEscrow | Accepted with no payment terms. Payment is arranged directly; HoloHomes moves no money | yes |
+| AcceptedNoEscrow | Accepted with no payment terms. Payment is arranged directly; HomesDemo moves no money | yes |
 | Synchronising | Accepted, but this reader cannot yet see whether payment terms exist. No actions are offered | yes |
 | AwaitingPayment | Escrow terms exist and the stay is **not** confirmed. This covers Unpaid, AuthorisationPending (paid, not yet locked) and PaymentFailed | yes |
 | Confirmed | Funds are locked in escrow | yes |
@@ -105,14 +105,14 @@ stateDiagram-v2
 | CheckedOut | The host recorded checkout and the guest has not; settlement waits for the guest or the grace period | yes |
 | SettlementPending | Checkout is complete; waiting for the executor to pay out | yes |
 | Completed | Settled. Also covers a resolved dispute and a non-escrow stay after check-out | yes (history) |
-| CancellationPending | Cancelled on HoloHomes while the escrow still holds money; waiting for the executor | yes |
+| CancellationPending | Cancelled on HomesDemo while the escrow still holds money; waiting for the executor | yes |
 | Cancelled | Cancelled, and any escrow outcome recorded | no |
 | Expired | The payment deadline passed with nothing locked | no |
 | Disputed | A dispute is open; funds are held | yes |
 
 ### Mapping from the escrow state machine (escrow bookings)
 
-| `derive_state` booking status | `payment_status` | HoloHomes cancellation recorded? | Lifecycle status |
+| `derive_state` booking status | `payment_status` | HomesDemo cancellation recorded? | Lifecycle status |
 |---|---|---|---|
 | AwaitingPayment | Unpaid | yes | Cancelled (released, no money) |
 | AwaitingPayment | AuthorisationPending / PaymentFailed | yes | CancellationPending |
@@ -246,7 +246,7 @@ There are two routes, and the lifecycle decides which one applies. It never offe
 | Route | When | What happens |
 |---|---|---|
 | **Ordinary** (`cancel_booking`) | AcceptedNoEscrow, or escrow AwaitingPayment + Unpaid | Writes `BookingResponse::Cancelled`. Dates are released at once and no money moves. |
-| **Escrow** (`sendEscrowSignal(…, 'cancel')` then `record_escrow_cancellation`) | escrow money is parked or locked | 1. The cancel signal is parked in the Unyt agreement: that is the instruction. 2. HoloHomes records `Cancelled` (idempotent), and the booking shows CancellationPending. 3. The executor runs the agreement under the cancellation policy, and the booking becomes Cancelled with `Refunded` or `PartiallyRefunded`. |
+| **Escrow** (`sendEscrowSignal(…, 'cancel')` then `record_escrow_cancellation`) | escrow money is parked or locked | 1. The cancel signal is parked in the Unyt agreement: that is the instruction. 2. HomesDemo records `Cancelled` (idempotent), and the booking shows CancellationPending. 3. The executor runs the agreement under the cancellation policy, and the booking becomes Cancelled with `Refunded` or `PartiallyRefunded`. |
 
 `cancel_booking` refuses a paid escrow booking: "…is in Unyt escrow: cancel it through the escrow so the refund
 follows the cancellation policy". `record_escrow_cancellation` refuses a booking with no escrow payment, with "use
@@ -262,7 +262,7 @@ split from `lifecycle.cancellation`:
 It says the figures are an estimate, and that the money moves only when the trusted test executor runs
 (`requires_executor`). The confirm button is disabled while the call is in flight, and no refund toast is shown.
 
-The escrow signal is parked before the HoloHomes record is written. If the HoloHomes write fails (for example, this
+The escrow signal is parked before the HomesDemo record is written. If the HomesDemo write fails (for example, this
 agent's view lags the escrow), the escrow still acts on the signal. The dialog reports this, and the cancelling
 party can re-send from CancellationPending: `record_escrow_cancellation` is idempotent.
 
@@ -412,8 +412,8 @@ For a manual check on the local devnet:
   *Eventual consistency*.
 - **An expired booking can briefly look Expired before a lagging lock event arrives.** The escrow's own expiry rules
   are the same, and the executor returns a late lock as `late_payment_returned`.
-- **Cancellation order.** The Unyt signal is parked before the HoloHomes record. If the record fails, the cancellation
-  is in effect at the escrow but shows on HoloHomes only after a re-send.
+- **Cancellation order.** The Unyt signal is parked before the HomesDemo record. If the record fails, the cancellation
+  is in effect at the escrow but shows on HomesDemo only after a re-send.
 - **Executor outcomes are simulated in the coordinator Sweettests.** The test executor agent authors the
   `EscrowExecuted` events. The real agreement runs in the Unyt live tests.
 - **One review per booking is best-effort.** Two devices racing could both write one, as before.

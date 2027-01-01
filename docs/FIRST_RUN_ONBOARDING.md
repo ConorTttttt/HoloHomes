@@ -1,19 +1,19 @@
 # First-Run Onboarding & Connection Diagnostics Guide
 
-This guide documents the 6-step first-run onboarding wizard, interrupted-setup recovery, and user-facing connection diagnostics introduced in HoloHomes Alpha 1.1.
+This guide documents the 6-step first-run onboarding wizard, interrupted-setup recovery, and user-facing connection diagnostics introduced in HomesDemo Alpha 1.1.
 
 ---
 
 ## 1. Overview of the 6-Step Journey
 
-Ordinary participants launch HoloHomes at a clean URL (for example `http://127.0.0.1:48700/`) without developer query parameters, pre-seeded guest/host identities, or manual config edits.
+Ordinary participants launch HomesDemo at a clean URL (for example `http://127.0.0.1:48700/`) without developer query parameters, pre-seeded guest/host identities, or manual config edits.
 
 | Step | Name | Purpose |
 | --- | --- | --- |
-| **1** | **Welcome** | Introduces HoloHomes peer-to-peer stays, local device identity, and Unyt escrow protection. Users can skip and browse at any time. |
-| **2** | **Identity** | Establishes the participant's local HoloHomes & Travel Wallet handle (stored in the local Lair keystore) and explains optional Flowsta Vault verification separately. |
+| **1** | **Welcome** | Introduces HomesDemo peer-to-peer stays, local device identity, and Unyt escrow protection. Users can skip and browse at any time. |
+| **2** | **Identity** | Establishes the participant's local HomesDemo & Travel Wallet handle (stored in the local Lair keystore) and explains optional Flowsta Vault verification separately. |
 | **3** | **Join community** | Accepts `network.json`, drag-and-drop, `holohomes-invite:v1:...` QR invite URIs, or QR images; validates canonical DNA & bootstrap reachability; displays trust details before joining. |
-| **4** | **Wallet setup** | Checks for an existing compatible wallet first (preventing duplicate installs), then provisions paired HoloHomes + Unyt cells via the launcher bridge and explains HHT test credits have no monetary value. |
+| **4** | **Wallet setup** | Checks for an existing compatible wallet first (preventing duplicate installs), then provisions paired HomesDemo + Unyt cells via the launcher bridge and explains HHT test credits have no monetary value. |
 | **5** | **Verify ledger** | Confirms the live Unyt ledger connection and displays real `HHT-GBP`, `HHT-EUR`, and `HHT-USD` available balances, mutual-credit capacity, and escrowed funds separately. |
 | **6** | **Ready** | Lets the participant choose a starting focus (`Explore places to stay`, `Start hosting`, `Explore both`) and open Explore, Hosting, or Travel Wallet. |
 
@@ -67,7 +67,7 @@ Invitations created before canonical builds (`schema < 2`), with a mismatched DN
 ![Connection Diagnostics](screenshots/standalone-08-connection-diagnostics.png)
 
 `ConnectionDiagnosticsPanel` shows a plain-language **Application readiness** summary (`Starting application services`, `Joining community`, `Preparing wallet`, `Connecting`, `Synchronising`, `Ready`, `Temporarily offline`, `Action required`) and separated status rows for:
-- **HoloHomes connection**
+- **HomesDemo connection**
 - **Participant identity** (local keystore key kept distinct from optional Flowsta verification)
 - **Test community membership** (honestly distinguishing experimental vs canonical DNA builds)
 - **Wallet connection**

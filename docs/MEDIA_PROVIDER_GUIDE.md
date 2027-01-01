@@ -1,8 +1,8 @@
 # Media provider guide (Alpha 1.2, experimental)
 
-A **media provider** is an always-on Holochain conductor that runs only the HoloHomes public-media DNA.
+A **media provider** is an always-on Holochain conductor that runs only the HomesDemo public-media DNA.
 It keeps published property photographs retrievable while hosts are offline. It is optional: a
-HoloHomes network works without one, and photographs then depend on someone who holds them being
+HomesDemo network works without one, and photographs then depend on someone who holds them being
 online.
 
 ## What a provider is, and what it is not
@@ -106,7 +106,7 @@ machine. Running a separate provider machine (above) keeps them fully separate.
 
 * **No guaranteed retention, no enforced replica count.** A provider holds what its conductor has
   replicated under its storage arc (full arc by default on these test networks). Holochain 0.7.1 offers
-  no way for HoloHomes to require *N* copies; nothing here claims to.
+  no way for HomesDemo to require *N* copies; nothing here claims to.
 * **Availability needs a holder online.** A photograph is retrievable while at least one peer holding
   it (provider, host, or another participant that fetched it) is online. With every holder offline the
   UI shows "Photo unavailable" with a retry button, never a substitute image.

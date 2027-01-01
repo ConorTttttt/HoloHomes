@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate crisp multi-resolution HoloHomes desktop icons (16..512 px) via Pillow supersampling."""
+"""Generate crisp multi-resolution HomesDemo desktop icons (16..512 px) via Pillow supersampling."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 

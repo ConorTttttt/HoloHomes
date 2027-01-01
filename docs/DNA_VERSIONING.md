@@ -1,6 +1,6 @@
 # DNA versioning
 
-The HoloHomes DNA hash decides who is on the same network: peers whose DNA hashes differ never see each
+The HomesDemo DNA hash decides who is on the same network: peers whose DNA hashes differ never see each
 other's data. This page describes what changes the DNA hash, how each version is recorded, the one-time
 Alpha 1.1 change, and the procedures for changing the integrity code (a new DNA) and the coordinators
 (the same DNA).

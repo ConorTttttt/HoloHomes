@@ -98,7 +98,7 @@ export function acquireInstanceLock(
       const existing = readExistingLock(target);
       if (existing && existing.pid !== pid && existing.hostname === os.hostname() && aliveCheck(existing.pid)) {
         throw new Error(
-          `HoloHomes is already running for profile "${existing.profile}" (process ${existing.pid}). ` +
+          `HomesDemo is already running for profile "${existing.profile}" (process ${existing.pid}). ` +
             'Close the existing window or launch with a separate --profile name for isolated testing.',
         );
       }

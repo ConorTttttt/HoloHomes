@@ -28,7 +28,7 @@ const HAPP_SHA = '66ca3d8cf44d57f4d4ae543aa3149b9350bfa3c089db400db1c325ea5e77c1
 function makeValidDescriptor(overrides?: Partial<NetworkDescriptorV2>): NetworkDescriptorV2 {
   return {
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'holohomes-test-seed-1',

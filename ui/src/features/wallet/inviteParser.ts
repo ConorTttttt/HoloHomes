@@ -101,7 +101,7 @@ export function parseInvitationText(rawInput: string): {
 } {
   const trimmed = rawInput.trim();
   if (!trimmed) {
-    return { ok: false, message: 'Upload a network.json file or paste a HoloHomes invitation.' };
+    return { ok: false, message: 'Upload a network.json file or paste a HomesDemo invitation.' };
   }
 
   let jsonText = trimmed;
@@ -115,14 +115,14 @@ export function parseInvitationText(rawInput: string): {
     try {
       jsonText = base64UrlToUtf8(encoded);
     } catch {
-      return { ok: false, message: 'Could not decode the HoloHomes QR / URI invitation.' };
+      return { ok: false, message: 'Could not decode the HomesDemo QR / URI invitation.' };
     }
   }
 
   try {
     const parsed = JSON.parse(jsonText) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ok: false, message: 'Invitation must be a valid HoloHomes network descriptor.' };
+      return { ok: false, message: 'Invitation must be a valid HomesDemo network descriptor.' };
     }
     return { ok: true, source, descriptor: parsed as NetworkInvitation };
   } catch {
@@ -131,7 +131,7 @@ export function parseInvitationText(rawInput: string): {
       message:
         source === 'uri'
           ? 'The invitation URI does not contain valid network JSON.'
-          : 'Could not read network.json. Check that you chose a valid HoloHomes community file.',
+          : 'Could not read network.json. Check that you chose a valid HomesDemo community file.',
     };
   }
 }
@@ -165,7 +165,7 @@ export function validateInvitationClient(
       valid: false,
       code: 'PRE_CANONICAL',
       message:
-        'This invitation was created before canonical HoloHomes builds. Ask the community operator for a current network.json.',
+        'This invitation was created before canonical HomesDemo builds. Ask the community operator for a current network.json.',
       descriptor,
       canonicalVerified: false,
     };
@@ -215,7 +215,7 @@ export function validateInvitationClient(
       valid: false,
       code: 'DNA_MISMATCH',
       message:
-        'This frontend build has no configured trusted DNA identity. Launch through the HoloHomes Standalone Launcher or rebuild with Vite.',
+        'This frontend build has no configured trusted DNA identity. Launch through the HomesDemo Standalone Launcher or rebuild with Vite.',
       descriptor,
       canonicalVerified: false,
     };
@@ -228,7 +228,7 @@ export function validateInvitationClient(
     return {
       valid: false,
       code: 'DNA_MISMATCH',
-      message: `This community uses a different HoloHomes application version (${descriptor.holohomes.version ?? 'unknown'}). This installation expects ${kindLabel}. Your existing identity and data were left untouched.`,
+      message: `This community uses a different HomesDemo application version (${descriptor.holohomes.version ?? 'unknown'}). This installation expects ${kindLabel}. Your existing identity and data were left untouched.`,
       descriptor,
       canonicalVerified: false,
     };

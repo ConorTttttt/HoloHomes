@@ -253,7 +253,7 @@ test('TEST 4 — executor offline during cancellation: no false refund, then the
   await setOnline(stack.ops, false);
   try {
     const sent = await sendEscrowSignal(ctxOf(guest), locked, 'cancel', 'plans changed');
-    assert.ok(sent.mirrored, 'cancellation mirrored on HoloHomes');
+    assert.ok(sent.mirrored, 'cancellation mirrored on HomesDemo');
     const lc = await until('cancellation pending', async () => {
       const l = await lifecycleOf(guest, request);
       return l?.status === 'CancellationPending' ? l : null;
@@ -287,7 +287,7 @@ test('TEST 5 — interrupted settlement recording: reconciliation records it and
   const ps = [guest, stack.host, stack.ops];
   const before = await ledger(ps);
   const lagging = await paymentView(stack.ops, request);
-  assert.equal(lagging.state.payment_status, 'SettlementPending', 'HoloHomes has not heard of the settlement');
+  assert.equal(lagging.state.payment_status, 'SettlementPending', 'HomesDemo has not heard of the settlement');
   const results = (await runExecutorPass(exCtx())).filter(r => r.booking === b64(request));
   assert.ok(results.some(r => r.action === 'recorded' && r.outcome === 'settled'), JSON.stringify(results));
   assert.ok(!results.some(r => r.action === 'executed'));
@@ -367,7 +367,7 @@ test('TEST 7 — duplicate recovery requests: repeated and parallel passes settl
   const { history } = await assertConserved(guest, request, { in: '205', host: '150', guest: '50', fee: '5', locked: '0' });
   assert.deepEqual(outcomes(history), ['locked', 'settled'], 'one lock, one settlement');
   const recorded = executedEvents(v);
-  assert.equal(new Set(recorded).size, recorded.length, 'no RAVE recorded twice on HoloHomes');
+  assert.equal(new Set(recorded).size, recorded.length, 'no RAVE recorded twice on HomesDemo');
   assert.deepEqual(new Set(recorded), new Set(history.map(h => h.rave)));
 });
 
@@ -549,10 +549,10 @@ test('TEST 14 — guest and host restart: a fresh client reconstructs state, and
     discovered ||= r.some(x => x.booking === b64(request) && x.action === 'discovered_orphan_payment');
     return (await stack.ops.hh.getBookingPayment(request))?.state.payment_status === 'FundsLocked' || null;
   });
-  assert.ok(discovered, 'found through Unyt, not through a HoloHomes event');
+  assert.ok(discovered, 'found through Unyt, not through a HomesDemo event');
   // The guest's fresh client finds its own parked payment on Unyt and records it — no new payment.
   const v1 = await paymentView(guest, request, v => v.state.payment_status === 'FundsLocked');
-  assert.equal(v1.state.unyt_agreement, null, 'HoloHomes does not know the agreement yet');
+  assert.equal(v1.state.unyt_agreement, null, 'HomesDemo does not know the agreement yet');
   const orphan = await findOrphanPayment(ctxOf(guest), v1);
   assert.deepEqual(orphan, { agreement, spend });
   await resumeAuthorisation(ctxOf(guest), v1);
@@ -601,7 +601,7 @@ test('TEST 16 — conservation of value across every booking in this file, and l
     const a = r.assessment;
     assert.deepEqual(a.problems, [], `${r.booking}: no verification problems`);
     if (a.accounting) assert.ok(a.accounting.balanced, `${r.booking}: ${JSON.stringify(a.accounting)}`);
-    assert.equal(a.unrecorded.length, 0, `${r.booking}: every Unyt execution is recorded on HoloHomes`);
+    assert.equal(a.unrecorded.length, 0, `${r.booking}: every Unyt execution is recorded on HomesDemo`);
   }
   // Agreement level vs. ledger level, for the fee receiver: collected + still to collect = paid.
   let feesPaid = 0n;

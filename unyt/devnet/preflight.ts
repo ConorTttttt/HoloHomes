@@ -109,7 +109,7 @@ const canonical = readJson(identityFile()) as { dnaHash: string; dnaVersion: str
 const happ = fromCaller(arg('--happ') ?? path.join(REPO_ROOT, 'dist', 'holo_airbnb.happ'));
 let happSha: string | null = null;
 if (!existsSync(happ)) {
-  record('HoloHomes hApp', 'fail', `no hApp at ${arg('--happ') ?? 'dist/holo_airbnb.happ'}: pass --happ <distributed holo_airbnb.happ>`);
+  record('HomesDemo hApp', 'fail', `no hApp at ${arg('--happ') ?? 'dist/holo_airbnb.happ'}: pass --happ <distributed holo_airbnb.happ>`);
 } else {
   happSha = sha256File(happ);
   // Beside the hApp (a canonical build directory) or one level up (the distribution package).
@@ -253,7 +253,7 @@ async function main() {
     console.log(JSON.stringify({ schema: 'holohomes-preflight/1', role, at: new Date().toISOString(), results }, null, 2));
   } else {
     const mark = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' } as const;
-    console.log(`HoloHomes preflight (${role})`);
+    console.log(`HomesDemo preflight (${role})`);
     for (const r of results) console.log(`  ${mark[r.status]}  ${r.check.padEnd(30)} ${r.detail}`);
     const fails = results.filter(r => r.status === 'fail').length;
     const warns = results.filter(r => r.status === 'warn').length;

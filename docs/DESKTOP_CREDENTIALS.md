@@ -1,6 +1,6 @@
-# HoloHomes Desktop Credential Storage (`desktop/src/main/credential-store.ts`)
+# HomesDemo Desktop Credential Storage (`desktop/src/main/credential-store.ts`)
 
-This document describes how HoloHomes Desktop protects the participant's local Holochain Lair keystore passphrase on desktop operating systems, and clearly separates **credential storage** from **identity backup/recovery**.
+This document describes how HomesDemo Desktop protects the participant's local Holochain Lair keystore passphrase on desktop operating systems, and clearly separates **credential storage** from **identity backup/recovery**.
 
 ---
 
@@ -8,7 +8,7 @@ This document describes how HoloHomes Desktop protects the participant's local H
 
 The existing developer standalone launcher (`standalone/server.ts`) passes a hardcoded test passphrase (`devnet-passphrase`) to `holochain --piped`. That is acceptable for automated local test harnesses, **not** for an installable desktop application.
 
-HoloHomes Desktop enforces the following invariants:
+HomesDemo Desktop enforces the following invariants:
 1. **Never fall back to a hardcoded or development passphrase** in the desktop participant flow.
 2. **Never store signing keys, passphrases, or admin credentials** in `localStorage`, plaintext config files, CLI arguments, logs, or diagnostic exports.
 3. **Pass the unlocked passphrase only over `stdin`** to the managed `holochain --piped` child process, then close `stdin`.
@@ -31,7 +31,7 @@ On Linux, `DesktopCredentialStore` checks **both**:
 - `safeStorage.isEncryptionAvailable() === true`
 - `ACCEPTED_LINUX_BACKENDS.has(safeStorage.getSelectedStorageBackend())`
 
-If Electron reports `basic_text` (plaintext fallback) or no keyring daemon is reachable, HoloHomes **refuses to proceed automatically** and displays the `Unlock your local account` recovery screen.
+If Electron reports `basic_text` (plaintext fallback) or no keyring daemon is reachable, HomesDemo **refuses to proceed automatically** and displays the `Unlock your local account` recovery screen.
 
 ---
 

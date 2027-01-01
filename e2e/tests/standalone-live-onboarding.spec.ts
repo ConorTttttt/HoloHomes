@@ -62,7 +62,7 @@ async function startStandaloneServer(dataDir: string, port: number): Promise<Sta
     );
     const onData = (chunk: Buffer) => {
       logs += chunk.toString();
-      if (logs.includes('HoloHomes Standalone ready at')) {
+      if (logs.includes('HomesDemo Standalone ready at')) {
         clearTimeout(timer);
         resolve();
       }
@@ -169,7 +169,7 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
       await page1.getByTestId('invite-file-input').setInputFiles(NETWORK_JSON_PATH);
       const trustSummary = page1.getByTestId('invite-trust-summary');
       await expect(trustSummary).toBeVisible({ timeout: 15_000 });
-      await expect(trustSummary).toContainText('HoloHomes Test');
+      await expect(trustSummary).toContainText('HomesDemo Test');
       await expect(trustSummary).toContainText(/(Experimental|Canonical) DNA verified/i);
       await expect(trustSummary).toContainText('Bootstrap reachable');
       await page1.screenshot({ path: path.join(SCREENSHOTS_DIR, 'standalone-03-community-trust.png') });
@@ -214,8 +214,8 @@ test.describe('Live Standalone Wallet Provisioning & First-Run Onboarding (Produ
       await page1.screenshot({ path: path.join(SCREENSHOTS_DIR, 'standalone-07-travel-wallet.png') });
 
       const diag = page1.getByTestId('connection-diagnostics-panel');
-      await expect(diag).toContainText('Connected to local HoloHomes cell');
-      await expect(diag).toContainText(/HoloHomes Test \((experimental DNA|canonical verified)/i);
+      await expect(diag).toContainText('Connected to local HomesDemo cell');
+      await expect(diag).toContainText(/HomesDemo Test \((experimental DNA|canonical verified)/i);
       await diag.getByRole('button', { name: 'View connection details' }).click();
       await expect(page1.getByTestId('connection-details-drawer')).toContainText('maya-traveller');
       await expect(page1.getByTestId('connection-details-drawer')).toContainText(/installed:/i);

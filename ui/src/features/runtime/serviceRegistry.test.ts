@@ -18,7 +18,7 @@ function makeConnection(overrides: Partial<WalletConnectionStatusSnapshot> = {})
     participantHandle: 'maya',
     displayName: 'Maya',
     agentPubKey: 'uhCAkMayaAgentKey1234567890',
-    networkName: 'HoloHomes Test',
+    networkName: 'HomesDemo Test',
     canonicalVerified: true,
     expectedDna: {
       dnaHash: 'uhC0kTestExpectedDna',

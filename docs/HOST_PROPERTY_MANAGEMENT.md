@@ -1,4 +1,4 @@
-# HoloHomes — Host Dashboard and Property Management
+# HomesDemo — Host Dashboard and Property Management
 
 Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-ui` at `7a48d6b`).
 
@@ -7,7 +7,7 @@ Branch: `feat/host-property-management` (based on `origin/feat/private-arrival-u
 ### Isolated Feature Module (`ui/src/features/hostManagement/`)
 
 - **`PropertyVisibilityToggle.tsx`**: Accessible `role="switch"` visibility toggle on every hosted property card:
-  - **Visible (`Active`)**: green toggle in the ON position, green status dot, and label `"Live on HoloHomes"`.
+  - **Visible (`Active`)**: green toggle in the ON position, green status dot, and label `"Live on HomesDemo"`.
   - **Hidden (`Archived`)**: grey toggle in the OFF position, amber status dot, and label `"Hidden from guests"`.
   - Reuses the canonical `Active` / `Archived` listing states and `adapter.updateListing` — no separate local-only visibility state.
 - **`HidePropertyModal.tsx`**:
@@ -98,10 +98,10 @@ Both live Playwright specifications passed sequentially on real Holochain `0.7.1
 
 2. **`e2e/tests/live-07-host-visibility.spec.ts` — PASSED (`1 passed`, `12.0s`)**:
    - Separate guest and host browser sessions on independent Holochain agents.
-   - Guest initially discovers `Example HoloHomes Cottage` in Explore (`London` / regional search).
-   - Host opens `Hosting`, clicks the visibility switch on `Example HoloHomes Cottage`, reviews `"Hide your property?"`, and confirms `"Hide property"`; listing transitions from `Active` to `Archived`.
-   - Guest re-searches Explore and confirms `Example HoloHomes Cottage` disappears after DHT propagation.
-   - Host restores visibility in one click via `"Show property again"` (`Active`), and guest discovers `Example HoloHomes Cottage` again after DHT propagation.
+   - Guest initially discovers `Example HomesDemo Cottage` in Explore (`London` / regional search).
+   - Host opens `Hosting`, clicks the visibility switch on `Example HomesDemo Cottage`, reviews `"Hide your property?"`, and confirms `"Hide property"`; listing transitions from `Active` to `Archived`.
+   - Guest re-searches Explore and confirms `Example HomesDemo Cottage` disappears after DHT propagation.
+   - Host restores visibility in one click via `"Show property again"` (`Active`), and guest discovers `Example HomesDemo Cottage` again after DHT propagation.
 
 - **Remaining live edge-case note**: `live-07` verified hide/exclude/restore/rediscovery between independent conductors; existing reservation preservation during `Archived` status was additionally verified in `MockHolochainAdapter.test.ts` and `mock-host-property-management.spec.ts`.
 

@@ -69,7 +69,7 @@ const report: Record<string, unknown> = {
   schema: 'holohomes-diagnostics/1',
   generatedAt: new Date().toISOString(),
   participant: name,
-  notice: 'HoloHomes Test diagnostics. Contains no keys, credentials, messages or addresses; agent keys and hashes are shortened.',
+  notice: 'HomesDemo Test diagnostics. Contains no keys, credentials, messages or addresses; agent keys and hashes are shortened.',
 };
 
 // ── Versions ───────────────────────────────────────────────────────────────────────────────
@@ -273,15 +273,15 @@ writeFileSync(outFile, JSON.stringify(report, null, 2) + '\n');
 const l = report.live as Record<string, unknown>;
 const v = report.versions as Record<string, unknown>;
 const n = report.network as Record<string, unknown>;
-console.log(`HoloHomes diagnostics (${name})`);
-console.log(`  HoloHomes ${v.holohomes} (checkout ${v.checkoutCommit}${v.checkoutModified ? ', modified' : ''}), Holochain ${v.holochain}, Unyt ${v.unyt}, Node ${v.node}`);
+console.log(`HomesDemo diagnostics (${name})`);
+console.log(`  HomesDemo ${v.holohomes} (checkout ${v.checkoutCommit}${v.checkoutModified ? ', modified' : ''}), Holochain ${v.holochain}, Unyt ${v.unyt}, Node ${v.node}`);
 console.log(`  network: ${n.dataDirectory === 'present' ? `${n.networkSeed}, DNA ${n.dnaIsCanonical ? 'canonical' : 'NOT canonical'}` : n.dataDirectory}`);
 console.log(`  conductor: ${l.conductor}`);
 if (l.synchronisation) {
   for (const [dna, s] of Object.entries(l.synchronisation as Record<string, { knownPeers: number; pendingFetches: number | null }>)) console.log(`  cell ${dna}: ${s.knownPeers} known peers, ${s.pendingFetches ?? '?'} pending fetches`);
 }
 const hh = l.holohomes as { connected: boolean; listings?: number; bookings?: { as: string; booking: string; status: string; payment: string }[]; error?: string } | undefined;
-if (hh) console.log(`  HoloHomes: ${hh.connected ? `${hh.listings} listing(s), ${hh.bookings!.length} booking(s)` : `not connected: ${hh.error}`}`);
+if (hh) console.log(`  HomesDemo: ${hh.connected ? `${hh.listings} listing(s), ${hh.bookings!.length} booking(s)` : `not connected: ${hh.error}`}`);
 for (const b of hh?.bookings ?? []) console.log(`    ${b.as.padEnd(5)} ${b.booking} ${b.status}${b.payment ? ` / ${b.payment}` : ''}`);
 const w = l.wallet as { connected: boolean; balances?: unknown; uncollectedPayouts?: number | null; error?: string } | undefined;
 if (w) console.log(`  wallet: ${w.connected ? `connected, balances ${JSON.stringify(w.balances)}, ${w.uncollectedPayouts ?? '?'} uncollected payout(s)` : `not connected: ${w.error}`}`);

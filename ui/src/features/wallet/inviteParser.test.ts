@@ -21,7 +21,7 @@ const EXPECTED_DNA = {
 function sampleInvite(overrides?: Partial<NetworkInvitation>): NetworkInvitation {
   return {
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'holohomes-test-1',
@@ -67,7 +67,7 @@ test('parseInvitationText and encodeInvitationUri handle JSON and QR URI round-t
   assert.equal(parsedJson.ok, true);
   if (parsedJson.ok) {
     assert.equal(parsedJson.source, 'json');
-    assert.equal(parsedJson.descriptor.name, 'HoloHomes Test');
+    assert.equal(parsedJson.descriptor.name, 'HomesDemo Test');
   }
 });
 

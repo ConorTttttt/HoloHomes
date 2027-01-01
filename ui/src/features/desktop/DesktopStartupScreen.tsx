@@ -106,7 +106,7 @@ export function DesktopStartupScreen({
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A5718]">
-              HoloHomes Desktop
+              HomesDemo Desktop
             </p>
             <h1 className="font-editorial text-2xl font-semibold text-[#231D1A]">
               {isKeyringPrompt
@@ -118,8 +118,8 @@ export function DesktopStartupScreen({
                     : lifecycle.phase === 'downloading_dependencies'
                       ? 'Preparing wallet component'
                       : lifecycle.phase === 'shutting_down'
-                        ? 'Closing HoloHomes'
-                        : `${activeStage?.label ?? 'Starting HoloHomes'}…`}
+                        ? 'Closing HomesDemo'
+                        : `${activeStage?.label ?? 'Starting HomesDemo'}…`}
             </h1>
             <p className="mt-1 text-sm text-[#6B625C]" aria-live="polite" data-testid="desktop-startup-message">
               {failedStage?.detail ?? activeStage?.detail ?? lifecycle.message}
@@ -226,7 +226,7 @@ export function DesktopStartupScreen({
                 : 'Or unlock this session with a temporary passphrase'}
             </div>
             <p className="text-[11px] leading-relaxed text-[#6B625C]">
-              HoloHomes never uses a hardcoded development passphrase and will not store a manual
+              HomesDemo never uses a hardcoded development passphrase and will not store a manual
               passphrase on disk. {lifecycle.credentials.recoveryNotice}
             </p>
             <input
@@ -293,7 +293,7 @@ export function DesktopStartupScreen({
                 onClick={onContinueDegraded}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[#E8E2D9] bg-white px-3.5 py-2 text-xs font-semibold text-[#231D1A] hover:border-[#D4CBC0] cursor-pointer"
               >
-                <span>Open HoloHomes anyway</span>
+                <span>Open HomesDemo anyway</span>
               </button>
             )}
             {onOpenDiagnostics && (

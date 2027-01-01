@@ -1,6 +1,6 @@
 # Release process (supervised Alpha 1)
 
-How to produce, check and hand out the HoloHomes hApp for a supervised test network. There is no public
+How to produce, check and hand out the HomesDemo hApp for a supervised test network. There is no public
 release: nothing here publishes, tags or merges, and each of those needs the project owner's separate
 authorisation. Background: [REPRODUCIBLE_BUILDS.md](REPRODUCIBLE_BUILDS.md) (how the build is made
 reproducible), [DNA_VERSIONING.md](DNA_VERSIONING.md) (when the DNA may change),

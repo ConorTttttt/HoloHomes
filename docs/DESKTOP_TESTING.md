@@ -1,4 +1,4 @@
-# HoloHomes Desktop Testing & Verification Report (Alpha 1.3)
+# HomesDemo Desktop Testing & Verification Report (Alpha 1.3)
 
 All tests below ran on branch `feat/desktop-application` (`/mnt/holochain/hh-work/holohomes-desktop`, based on `origin/integration/alpha-1.2` `ddf5ec7`) against the actual packaged Linux x86_64 `.deb` executable extracted to `/mnt/holochain/hh-tmp/clean-desktop-verify/root`.
 
@@ -98,7 +98,7 @@ Two independent isolated profiles (`desktop-host`, `desktop-guest`) launched fro
 - [06-explore-and-distributed-gallery.png](screenshots/desktop/06-explore-and-distributed-gallery.png) — Guest Explore view with distributed property photos
 - [07-travel-wallet-and-settlement.png](screenshots/desktop/07-travel-wallet-and-settlement.png) — Connected Travel Wallet, all green status pills, settled `-155 HHT-GBP` balance
 - [08-desktop-settings-storage-diagnostics.png](screenshots/desktop/08-desktop-settings-storage-diagnostics.png) — Desktop Settings showing `GNOME Keyring (Secret Service / libsecret)`, storage breakdown, cache clear & privacy-redacted export
-- [09-about-holohomes.png](screenshots/desktop/09-about-holohomes.png) — About HoloHomes modal with shell, runtime & Unyt licence info
+- [09-about-holohomes.png](screenshots/desktop/09-about-holohomes.png) — About HomesDemo modal with shell, runtime & Unyt licence info
 
 ---
 

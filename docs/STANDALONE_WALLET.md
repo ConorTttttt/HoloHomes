@@ -23,7 +23,7 @@ Audit of the Alpha 1 codebase (`ui/src/unyt/session.ts`, `ui/src/features/wallet
 
 ### Core Pairing & Identity Rules
 
-1. **Same `AgentPubKey` across both cells**: A participant's HoloHomes app (`holohomes-<handle>`, role `rentals`) and Unyt app (`unyt-<handle>`, role `alliance`) MUST be installed under the exact same `AgentPubKey` in the participant's Lair keystore.
+1. **Same `AgentPubKey` across both cells**: A participant's HomesDemo app (`holohomes-<handle>`, role `rentals`) and Unyt app (`unyt-<handle>`, role `alliance`) MUST be installed under the exact same `AgentPubKey` in the participant's Lair keystore.
 2. **Never copy executor or progenitor identities**: Provisioning explicitly rejects any key matching `network.executor` or `network.unyt.progenitor`, and blocks reserved handles (`holohomes-ops`, `admin`, `unyt-admin`, `operator`, `executor`, `system`, `ops`).
 3. **Zero secrets in `localStorage`**: Private keys live in the conductor's Lair keystore. Ephemeral app auth tokens and cell signing credentials exist only in browser JS memory (`ui/src/unyt/session.ts`), fetched over a loopback-only, nonce-authenticated (`X-HH-Launcher-Nonce`), `Cache-Control: no-store` endpoint (`POST /__hh_launcher/session`).
 4. **Dynamic trusted DNA identity (no hardcoded Alpha 1 DNA)**: Both `standalone/lib/bridge-controller.ts` and `ui/vite.config.ts` (`__HH_EXPECTED_DNA_IDENTITY__`) resolve the expected DNA identity through `scripts/dna-identity.mjs` (`release/experimental/ACTIVE` -> `release/experimental/private-messaging-dna-identity.json` on Alpha 1.1: `uhC0kc-yCQSH7wgR2RtWsxGERabwV7JdaLkahBGWzEVQkKY1Qh4cy`, honestly labeled `EXPERIMENTAL`). When a build manifest (`--manifest` or adjacent `holohomes-manifest.json`) exists, both `dna.hash` and `happ.sha256` are cross-verified before opening participant data.
@@ -45,7 +45,7 @@ Audit of the Alpha 1 codebase (`ui/src/unyt/session.ts`, `ui/src/features/wallet
 
 | Runtime Environment | Wallet Provisioning | Live Unyt Ledger | How Detected |
 | --- | --- | --- | --- |
-| **HoloHomes Standalone Launcher** (`standalone/server.ts` serving `ui/dist/`) | Supported | Supported (paired local conductor) | `<meta name="hh-launcher-nonce">` or `window.__HH_LAUNCHER_BRIDGE__` |
+| **HomesDemo Standalone Launcher** (`standalone/server.ts` serving `ui/dist/`) | Supported | Supported (paired local conductor) | `<meta name="hh-launcher-nonce">` or `window.__HH_LAUNCHER_BRIDGE__` |
 | **External Holochain Launcher with bridge** (`window.__HH_LAUNCHER_BRIDGE__`) | Supported via bridge contract | Supported | `window.__HH_LAUNCHER_BRIDGE__` |
 | **Standard `hc-spin` / Holochain Launcher without Unyt bridge** | Not available (honest `NoWallet`) | Only if Unyt cell injected | `window.__HC_LAUNCHER_ENV__` without bridge |
 | **Local Test Devnet** (`npm run devnet -w unyt` + `npm run dev -w ui` + `?devnet=<agent>`) | Pre-provisioned by devnet | Supported (dev builds only) | `import.meta.env.DEV && ?devnet=` |
@@ -91,7 +91,7 @@ ui/src/features/wallet/
 - `NetworkRequired`: Standalone launcher is running on a fresh data directory and awaits a community invitation (`network.json` or QR invite).
 - `Provisioning`: Launcher is starting the conductor, generating/reusing one `AgentPubKey`, installing both hApps, verifying DNA hashes, running `unyt.init()`, waiting for `GlobalDefinition`, and running `initiateCreditCheck()`.
 - `Connecting`: Activating ephemeral in-memory `AppWebsocket` session and verifying live Unyt ledger connectivity.
-- `Connected`: Live HoloHomes + Unyt session verified and active.
+- `Connected`: Live HomesDemo + Unyt session verified and active.
 - `Synchronising`: Cells are installed and running, while community `EscrowService` records or DHT gossip are still converging (never misreported as failed or double-counted).
 - `Disconnected`: Conductor or WebSocket connectivity was lost; persisted identity is retained and never silently replaced.
 - `IncompatibleNetwork`: Invitation or existing data directory failed canonical DNA (`uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`), hApp sha256, or schema-2 checks.

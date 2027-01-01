@@ -24,7 +24,7 @@ const CANONICAL_HOLOHOMES_DNA_HASH = EXPECTED_DNA.dnaHash;
 function makeInviteJson(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
     schema: 2,
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     warning: 'Test network. HHT credits have no monetary value.',
     bootstrapUrl: 'http://127.0.0.1:47300',
     networkSeed: 'test-seed-1',
@@ -125,7 +125,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
           agentPubKey: 'uhCAkMayaPersistedKey',
         },
         network: {
-          name: 'HoloHomes Test',
+          name: 'HomesDemo Test',
           bootstrapUrl: 'http://127.0.0.1:47300',
           networkSeed: 'test-seed-1',
           holohomesDnaHash: 'uhC0kSeededHH',
@@ -152,7 +152,7 @@ function makeFakeBridge(initial: Partial<LauncherStatusSnapshot> = {}): {
         me: status.participant.agentPubKey ?? 'uhCAkMayaPersistedKey',
         appPort: 48202,
         network: {
-          name: 'HoloHomes Test',
+          name: 'HomesDemo Test',
           currencies: [
             { symbol: 'HHT-GBP', fiat: 'GBP', index: '0', name: 'GBP', testOnly: true },
             { symbol: 'HHT-EUR', fiat: 'EUR', index: '1', name: 'EUR', testOnly: true },

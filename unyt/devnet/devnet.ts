@@ -70,8 +70,8 @@ async function exportAgent(p: Omit<Participant, 'hh'> & { hh?: Participant['hh']
 // HHT-GBP) and one in EUR (paid in HHT-EUR).
 const listingHash = (record: unknown) => b64((record as { signed_action: { hashed: { hash: Uint8Array } } }).signed_action.hashed.hash);
 const eurListing = await stack.host.hh.call('create_listing', {
-  title: 'Example HoloHomes Apartment (EUR)',
-  description: 'A test listing on the HoloHomes Test network. €60 per night; paid in HHT-EUR test credits through a Unyt Smart Agreement.',
+  title: 'Example HomesDemo Apartment (EUR)',
+  description: 'A test listing on the HomesDemo Test network. €60 per night; paid in HHT-EUR test credits through a Unyt Smart Agreement.',
   location: { lat: 48.8566, lng: 2.3522 },
   max_guests: 2,
   nightly_price: 60,
@@ -85,8 +85,8 @@ const eurListing = await stack.host.hh.call('create_listing', {
   host_name: 'Test host',
 });
 const listing = await stack.host.hh.call('create_listing', {
-  title: 'Example HoloHomes Cottage',
-  description: 'A test listing on the HoloHomes Test network. £50 per night; paid in HHT-GBP test credits through a Unyt Smart Agreement.',
+  title: 'Example HomesDemo Cottage',
+  description: 'A test listing on the HomesDemo Test network. £50 per night; paid in HHT-GBP test credits through a Unyt Smart Agreement.',
   location: { lat: 51.7520, lng: -1.2577 },
   max_guests: 4,
   nightly_price: 50,
@@ -140,7 +140,7 @@ const devnet = {
   adminPort: stack.conductor.adminPort,
   appPort: stack.conductor.appPort,
   network: {
-    name: 'HoloHomes Test',
+    name: 'HomesDemo Test',
     currencies: HHT_UNITS.map(u => ({ symbol: u.currency, fiat: u.fiat, index: u.index, name: u.definition.unit_name, testOnly: true })),
     unytDnaHash: stack.unytDnaHash,
     globalDefinition: stack.network.globalDefinition,

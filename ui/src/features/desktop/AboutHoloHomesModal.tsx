@@ -24,7 +24,7 @@ export function AboutHoloHomesModal({ open, info, onClose }: AboutHoloHomesModal
               Peer-to-peer accommodation
             </p>
             <h2 id="about-holohomes-title" className="font-editorial text-2xl font-semibold">
-              HoloHomes Desktop
+              HomesDemo Desktop
             </h2>
             <p className="text-xs text-[#6B625C]">
               Version {info?.appVersion ?? '0.1.0-alpha.3'} ({info?.platform ?? 'linux'}-{info?.arch ?? 'x64'})
@@ -41,7 +41,7 @@ export function AboutHoloHomesModal({ open, info, onClose }: AboutHoloHomesModal
         </div>
 
         <p className="text-xs leading-relaxed text-[#6B625C]">
-          HoloHomes runs your own local Holochain node alongside an optional Unyt test wallet.
+          HomesDemo runs your own local Holochain node alongside an optional Unyt test wallet.
           Test communities use HHT test credits with no monetary value and a trusted test escrow
           executor.
         </p>

@@ -1,7 +1,7 @@
 # What the pinned Unyt runtime allows for escrow recovery
 
 This is the evidence base for [ESCROW_RECOVERY.md](ESCROW_RECOVERY.md). It answers one question per row: what can
-be recovered, and by whom, if the HoloHomes escrow executor stops?
+be recovered, and by whom, if the HomesDemo escrow executor stops?
 
 ## What was examined
 
@@ -103,7 +103,7 @@ Legend:
 - **API:** `update_smart_agreement`
 - **Consequence:**
   - Locked funds cannot move to a new executor.
-  - HoloHomes verifies the **first** version of the guest's agreement (`findOwnAgreement`) and the agreement hash recorded in `PaymentAuthorised`. A later update changes nothing for the booking.
+  - HomesDemo verifies the **first** version of the guest's agreement (`findOwnAgreement`) and the agreement hash recorded in `PaymentAuthorised`. A later update changes nothing for the booking.
 - **Assumptions:** none.
 
 ### 8. Can locked funds be recovered if the original executor disappears for good?
@@ -124,7 +124,7 @@ Legend:
 - **Evidence:**
   - Pinned wasm: "RAVE uses a consumed input that is already used in an older rave", "RAVE uses a spend link that is already used in an older rave", "Lock source is not the immediately-preceding RAVE", "Listed source is parked to another executor".
   - Probe Q9: three concurrent `execute_rave` calls by the executor gave one `locked`. The other two were refused with "the source chain head has moved since the bundle began", because one agent's chain commits one bundle at a time.
-  - TEST 7: five parallel passes plus three sequential ones gave one settlement, and each RAVE was recorded once on HoloHomes.
+  - TEST 7: five parallel passes plus three sequential ones gave one settlement, and each RAVE was recorded once on HomesDemo.
 - **Consequence:**
   - Retrying is always safe.
   - The executor reconciles first anyway (see ESCROW_RECOVERY), so it never relies on a refusal to avoid work.
@@ -167,19 +167,19 @@ Legend:
 - **Consequence:** `completeReceipts` in the UI and in `participantReconcile`.
 - **Assumptions:** none.
 
-### 13. Can the guest or host verify the financial outcome if the executor never records the HoloHomes event?
+### 13. Can the guest or host verify the financial outcome if the executor never records the HomesDemo event?
 
 **Supported.**
 
 - **Evidence:**
   - `get_raves_for_smart_agreement` is readable by anyone.
   - Each RAVE carries its author, its consumed inputs (`required_inputs`) and its allocations.
-  - TEST 2: after an interrupted lock, the guest's client reports `Synchronising` with the verified outcome `locked` before HoloHomes knows.
+  - TEST 2: after an interrupted lock, the guest's client reports `Synchronising` with the verified outcome `locked` before HomesDemo knows.
   - TESTs 1–16 check conservation from these records.
 - **API:** `get_raves_for_smart_agreement`
 - **Consequence:**
   - `verifiedHistory` and `accountEscrow`.
-  - A participant cannot *record* the outcome on HoloHomes: HoloHomes integrity lets only the terms' executor write `EscrowExecuted`. The participant's client can display it, though.
+  - A participant cannot *record* the outcome on HomesDemo: HomesDemo integrity lets only the terms' executor write `EscrowExecuted`. The participant's client can display it, though.
 - **Assumptions:** none.
 
 ## Extra findings
@@ -188,7 +188,7 @@ Legend:
 |---|---|---|
 | The executor can list every input parked to it, across all agreements | `get_requests_to_execute_agreements` and `get_parked_links_by_ea` in the pinned wasm; probe Q10 | The executor finds payments whose guest never recorded `PaymentAuthorised` (TEST 14) |
 | A non-executor calling `get_parked_links_by_ea` gets `[]` | probe Q10 | Participants use `get_parked_link_standing` for their own spends instead |
-| A guest can update their own agreement | probe Q7 | Harmless: the update is a new hash with no lock or payments. HoloHomes keeps using the first version. |
+| A guest can update their own agreement | probe Q7 | Harmless: the update is a new hash with no lock or payments. HomesDemo keeps using the first version. |
 
 ## What Unyt would need for independent recovery
 

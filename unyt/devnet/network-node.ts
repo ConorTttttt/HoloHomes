@@ -131,7 +131,7 @@ async function connectionFile(conductor: LocalConductor, network: NetworkDescrip
     out[a.name] = entry;
   }
   return {
-    warning: 'HoloHomes Test network. HHT has no monetary value. Contains this machine’s test signing keys: never commit or share.',
+    warning: 'HomesDemo Test network. HHT has no monetary value. Contains this machine’s test signing keys: never commit or share.',
     adminPort: conductor.adminPort,
     appPort: conductor.appPort,
     network: {
@@ -158,7 +158,7 @@ const REPO_ROOT = path.resolve(UNYT_DIR, '..');
  */
 function holohomesRelease() {
   const happ = fromCaller(arg('--happ') ?? HOLOHOMES_HAPP);
-  if (!existsSync(happ)) throw new Error(`no HoloHomes hApp at ${happ}: use --happ with the distributed holo_airbnb.happ`);
+  if (!existsSync(happ)) throw new Error(`no HomesDemo hApp at ${happ}: use --happ with the distributed holo_airbnb.happ`);
   const sha256 = sha256File(happ);
   const candidates = arg('--manifest') ? [fromCaller(arg('--manifest')!)] : [path.join(path.dirname(happ), 'holohomes-manifest.json'), path.join(REPO_ROOT, 'dist', 'holohomes-manifest.json')];
   const manifestFile = candidates.find(f => existsSync(f));
@@ -188,7 +188,7 @@ function requireCanonical(release: ReturnType<typeof holohomesRelease>) {
   }
   const canonical = JSON.parse(readFileSync(identityFile(), 'utf8')).dnaHash as B64;
   if (release.manifest.dna.hash !== canonical) {
-    throw new Error(`the hApp's DNA ${release.manifest.dna.hash} is not the canonical HoloHomes DNA ${canonical} (release/dna-identity.json); see docs/DNA_VERSIONING.md`);
+    throw new Error(`the hApp's DNA ${release.manifest.dna.hash} is not the canonical HomesDemo DNA ${canonical} (release/dna-identity.json); see docs/DNA_VERSIONING.md`);
   }
   return true;
 }
@@ -231,13 +231,13 @@ async function operator() {
     const persisted: NetworkDescriptor = JSON.parse(readFileSync(descriptorFile, 'utf8'));
     if (!persisted.holohomes || (persisted.schema ?? 1) < DESCRIPTOR_SCHEMA) {
       throw new Error(
-        `${dataDir} holds a network created before canonical builds (HoloHomes DNA ${persisted.holohomesDnaHash}, no hApp checksum). ` +
+        `${dataDir} holds a network created before canonical builds (HomesDemo DNA ${persisted.holohomesDnaHash}, no hApp checksum). ` +
           'It is left untouched. Start the network for this build with a new --data directory (docs/DNA_VERSIONING.md).',
       );
     }
     if (persisted.holohomes.happSha256 !== release.sha256) {
       throw new Error(
-        `${dataDir} holds a network of another HoloHomes hApp (sha256 ${persisted.holohomes.happSha256}, DNA ${persisted.holohomes.dnaIdentity}); ` +
+        `${dataDir} holds a network of another HomesDemo hApp (sha256 ${persisted.holohomes.happSha256}, DNA ${persisted.holohomes.dnaIdentity}); ` +
           `this hApp is ${release.sha256}${release.manifest ? ` (DNA ${release.manifest.dna.hash})` : ''}. The data is left untouched. ` +
           'Use the hApp that network was created with, or a new --data directory for a new network (docs/DNA_VERSIONING.md).',
       );
@@ -281,7 +281,7 @@ async function operator() {
     const escrowServices: Record<string, B64> = {};
     for (const unit of HHT_UNITS) {
       const service: EscrowService = {
-        name: `HoloHomes Test escrow in ${unit.currency} (trusted test executor)`,
+        name: `HomesDemo Test escrow in ${unit.currency} (trusted test executor)`,
         unyt_dna_hash: unytDnaHash,
         code_template: codeTemplate,
         global_definition: setup.globalDefinition,
@@ -299,7 +299,7 @@ async function operator() {
     }
     network = {
       schema: DESCRIPTOR_SCHEMA,
-      name: 'HoloHomes Test',
+      name: 'HomesDemo Test',
       warning: 'Test network. HHT credits have no monetary value. The executor is a trusted test service.',
       bootstrapUrl: publicUrl,
       networkSeed,
@@ -326,7 +326,7 @@ async function operator() {
   if (mediaDist) {
     const media = readMediaArtefacts(fromCaller(mediaDist));
     if (network.holohomes?.dnaIdentity && media.rentalsDnaIdentity !== network.holohomes.dnaIdentity) {
-      throw new Error(`the combined hApp's rentals DNA ${media.rentalsDnaIdentity} is not this network's HoloHomes DNA ${network.holohomes.dnaIdentity}; media not enabled`);
+      throw new Error(`the combined hApp's rentals DNA ${media.rentalsDnaIdentity} is not this network's HomesDemo DNA ${network.holohomes.dnaIdentity}; media not enabled`);
     }
     if (network.media && (network.media.happSha256 !== media.combinedSha256 || network.media.dnaIdentity !== media.dnaIdentity)) {
       throw new Error(`this network already advertises media hApp ${network.media.happSha256} (DNA ${network.media.dnaIdentity}); ${mediaDist} holds ${media.combinedSha256} (DNA ${media.dnaIdentity}). The data is left untouched.`);
@@ -373,8 +373,8 @@ async function operator() {
     ]),
   );
   log(`network ready. Give participants ${descriptorFile} (no secrets).`);
-  log(`  network seed ${network.networkSeed}; HoloHomes DNA ${network.holohomes!.dnaIdentity ?? '(unverified)'} (on this network ${network.holohomesDnaHash}); Unyt DNA ${network.unyt.dnaHash}`);
-  log(`  HoloHomes hApp sha256 ${network.holohomes!.happSha256}${network.holohomes!.version ? `, version ${network.holohomes!.version}` : ''}`);
+  log(`  network seed ${network.networkSeed}; HomesDemo DNA ${network.holohomes!.dnaIdentity ?? '(unverified)'} (on this network ${network.holohomesDnaHash}); Unyt DNA ${network.unyt.dnaHash}`);
+  log(`  HomesDemo hApp sha256 ${network.holohomes!.happSha256}${network.holohomes!.version ? `, version ${network.holohomes!.version}` : ''}`);
   log(`  executor connection file: ${connFile}`);
   if (flag('--no-executor')) {
     log(`no executor running: run it with  npm run executor -w unyt -- --devnet ${connFile}`);
@@ -397,7 +397,7 @@ async function join() {
   const connFile = fromCaller(arg('--connection-file') ?? path.join(UNYT_DIR, '.devnet', 'devnet.json'));
   // Refuse, before starting or installing anything, a network description without hApp identity or a different hApp.
   if (!network.holohomes || (network.schema ?? 1) < DESCRIPTOR_SCHEMA) {
-    throw new Error(`${descriptorPath} describes a network created before canonical builds (HoloHomes DNA ${network.holohomesDnaHash}). Ask the operator for the current network.json.`);
+    throw new Error(`${descriptorPath} describes a network created before canonical builds (HomesDemo DNA ${network.holohomesDnaHash}). Ask the operator for the current network.json.`);
   }
   const release = holohomesRelease();
   // Which network a participant data directory belongs to, written on its first join and checked before
@@ -422,7 +422,7 @@ async function join() {
     const mine = release.manifest ? `version ${release.manifest.application.version}, DNA ${release.manifest.dna.hash}` : 'no build manifest';
     const theirs = `version ${network.holohomes.version ?? 'unknown'}, DNA ${network.holohomes.dnaIdentity ?? 'unknown'}`;
     throw new Error(
-      `this machine's HoloHomes hApp is not the network's: sha256 ${release.sha256} (${mine}); the network runs ${network.holohomes.happSha256} (${theirs}). ` +
+      `this machine's HomesDemo hApp is not the network's: sha256 ${release.sha256} (${mine}); the network runs ${network.holohomes.happSha256} (${theirs}). ` +
         'Nothing was installed. Use the holo_airbnb.happ distributed for this network (check it with npm run verify:artefacts).',
     );
   }
@@ -440,7 +440,7 @@ async function join() {
   if (unytDna !== network.unyt.dnaHash || hhDna !== network.holohomesDnaHash) {
     await conductor.stop();
     throw new Error(
-      `this node's installed apps do not match the network: HoloHomes ${hhDna} (network ${network.holohomesDnaHash}), Unyt ${unytDna} (network ${network.unyt.dnaHash}). ` +
+      `this node's installed apps do not match the network: HomesDemo ${hhDna} (network ${network.holohomesDnaHash}), Unyt ${unytDna} (network ${network.unyt.dnaHash}). ` +
         `Either the network description is not the operator's, or ${dataDir} holds apps installed for another network or build (use a new --data directory), ` +
         'or the Unyt hApp differs (use unyt/vendor/unyt.happ from npm run fetch -w unyt).',
     );

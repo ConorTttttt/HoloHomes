@@ -72,7 +72,7 @@ if (process.argv.includes('--status')) {
       [
         `${r.booking.slice(0, 16)}…  ${r.booking_status}/${r.payment_status}  recovery=${a.status}`,
         `  outstanding: ${a.outstanding ?? 'none'}   verified outcome on Unyt: ${a.verified_outcome ?? 'none'} (${a.financial_outcome_verified ? 'verified' : 'unverified'})`,
-        a.unrecorded.length ? `  Unyt executions not yet on HoloHomes: ${a.unrecorded.map(u => u.outcome).join(', ')}` : null,
+        a.unrecorded.length ? `  Unyt executions not yet on HomesDemo: ${a.unrecorded.map(u => u.outcome).join(', ')}` : null,
         a.accounting
           ? `  accounting (${a.accounting.currency}): in ${a.accounting.paid_in} = host ${a.accounting.to_host} + guest ${a.accounting.to_guest} + fee ${a.accounting.to_fee} + locked ${a.accounting.still_locked}  ${a.accounting.balanced ? 'balanced' : `UNBALANCED by ${a.accounting.unaccounted}`}`
           : null,

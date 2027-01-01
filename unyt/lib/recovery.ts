@@ -262,7 +262,7 @@ export async function pendingReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreemen
  * the receiver's own client can do this on Unyt. Idempotent: a RAVE already collected is skipped,
  * so nothing is credited twice.
  */
-export async function completeReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreement: B64, note = 'HoloHomes booking payout'): Promise<B64[]> {
+export async function completeReceipts(ctx: Pick<EscrowContext, 'unyt'>, agreement: B64, note = 'HomesDemo booking payout'): Promise<B64[]> {
   const r = await collectIncoming(ctx.unyt, { select: tx => raveAgreement(tx) === agreement, note });
   if (r.failed.length) throw new Error(r.failed[0].error);
   return r.collected.map(tx => b64(tx.id));

@@ -29,7 +29,7 @@ function makeMockSession(overrides?: {
     devnet: {
       appPort: 47202,
       network: {
-        name: 'HoloHomes Test',
+        name: 'HomesDemo Test',
         currencies:
           overrides?.currencies ?? [
             { symbol: 'HHT-GBP', fiat: 'GBP', index: '0', name: 'GBP Test', testOnly: true },

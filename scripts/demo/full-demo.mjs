@@ -161,7 +161,7 @@ function startUnit(c, execArgs, env = {}, cwd = REPO) {
   const args = [
     '--user',
     `--unit=${unit}`,
-    `--description=HoloHomes demo ${DEMO_ID}: ${LABEL[c]}`,
+    `--description=HomesDemo demo ${DEMO_ID}: ${LABEL[c]}`,
     `--working-directory=${cwd}`,
     '-p', `MemoryMax=${MEMORY_MAX[c]}`,
     '-p', 'MemorySwapMax=0',
@@ -261,7 +261,7 @@ function preflight({ resuming }) {
   let app = null;
   if (!flag('--no-desktops')) {
     app = findDesktopApp();
-    if (!app) fail('No packaged HoloHomes desktop app found. Build it with: npm run desktop:package   (or install the .deb).');
+    if (!app) fail('No packaged HomesDemo desktop app found. Build it with: npm run desktop:package   (or install the .deb).');
     const bundled = path.join(app.res, 'bundles', 'holo_airbnb.happ');
     const bundledMedia = path.join(app.res, 'bundles', 'holo_airbnb_media.happ');
     if (!existsSync(bundled) || sha256File(bundled) !== rentalsSha || !existsSync(bundledMedia) || sha256File(bundledMedia) !== mediaSha) {
@@ -367,7 +367,7 @@ async function startAll({ resuming }) {
       networkSeed: `holohomes-demo-${DEMO_ID}-${Date.now().toString(36)}`,
       sampleListings: flag('--sample-listings'),
       desktops: !flag('--no-desktops'),
-      warning: 'HoloHomes local demo. TEST NETWORK ONLY: HHT test credits have no monetary value.',
+      warning: 'HomesDemo local demo. TEST NETWORK ONLY: HHT test credits have no monetary value.',
     };
     writeState(state);
   } else {
@@ -520,7 +520,7 @@ function duBytes(dir) {
 function printSummary(state, network) {
   const d = testDates();
   say(`
-HoloHomes local demo is running.  (demo ${DEMO_ID}, data in ${DEMO_DIR})
+HomesDemo local demo is running.  (demo ${DEMO_ID}, data in ${DEMO_DIR})
 
   TEST NETWORK ONLY: HHT test credits have no monetary value.
 
@@ -530,7 +530,7 @@ HoloHomes local demo is running.  (demo ${DEMO_ID}, data in ${DEMO_DIR})
   Test credit:  every participant who joins gets a ${network?.creditLimit ?? '5000'} HHT credit line per currency
                 (${(network?.currencies ?? []).map(c => c.symbol).join(', ') || 'HHT-GBP, HHT-EUR, HHT-USD'}): balances start at 0 and may go negative.
 
-  Windows:      "HoloHomes — Demo host" and "HoloHomes — Demo guest".
+  Windows:      "HomesDemo — Demo host" and "HomesDemo — Demo guest".
                 If a window was closed: npm run demo:resume
 
   Test dates for a full escrowed stay (UTC):
@@ -553,7 +553,7 @@ function status() {
     return;
   }
   const network = readJson(P.network);
-  say(`HoloHomes local demo ${DEMO_ID}   (TEST NETWORK ONLY: HHT test credits have no monetary value)`);
+  say(`HomesDemo local demo ${DEMO_ID}   (TEST NETWORK ONLY: HHT test credits have no monetary value)`);
   say(`  data:      ${DEMO_DIR}${(() => { const b = duBytes(DEMO_DIR); return b ? ` (${(b / GiB).toFixed(2)} GiB)` : ''; })()}`);
   say(`  created:   ${state.createdAt}; last started ${state.lastStartedAt ?? 'never'}`);
   say(`  community: ${network?.name ?? 'not created yet'} at http://127.0.0.1:${state.operatorPort}${network ? `, seed ${network.networkSeed}` : ''}`);
@@ -590,7 +590,7 @@ function stopAll() {
     say(`No demo at ${DEMO_DIR}.`);
     return;
   }
-  say('Stopping the HoloHomes demo (data is kept)…');
+  say('Stopping the HomesDemo demo (data is kept)…');
   let any = false;
   for (const c of ['guest', 'host', 'sample', 'media', 'operator']) {
     const ms = stopUnit(c);
@@ -615,7 +615,7 @@ async function reset() {
   if (st.isSymbolicLink()) fail(`${DEMO_DIR} is a symbolic link; refusing to delete through it.`);
   say(`This permanently deletes this demo's identities, listings, bookings, photos, messages and test balances:`);
   say(`  ${DEMO_DIR}  (demo ${DEMO_ID}${(() => { const b = duBytes(DEMO_DIR); return b ? `, ${(b / GiB).toFixed(2)} GiB` : ''; })()})`);
-  say('Nothing else is touched: no other HoloHomes data, network, identity or keystore.');
+  say('Nothing else is touched: no other HomesDemo data, network, identity or keystore.');
   let answer = opt('--confirm');
   if (!answer) {
     if (!process.stdin.isTTY) fail(`Not confirmed. Re-run with --confirm ${DEMO_ID}, or run it in a terminal.`);
@@ -642,7 +642,7 @@ async function reset() {
 
 // ── Main ───────────────────────────────────────────────────────────────────────────────────
 
-const HELP = `HoloHomes local full demo   (TEST NETWORK ONLY: HHT test credits have no monetary value)
+const HELP = `HomesDemo local full demo   (TEST NETWORK ONLY: HHT test credits have no monetary value)
 
   npm run demo:full     [-- --sample-listings] [-- --no-desktops] [-- --app <holohomes-desktop>]
   npm run demo:status

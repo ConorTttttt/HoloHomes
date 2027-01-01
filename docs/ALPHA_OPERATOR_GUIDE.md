@@ -1,6 +1,6 @@
 # Alpha operator guide
 
-For the person who runs a supervised HoloHomes Alpha 1 test network: the **operator**. The operator's machine runs:
+For the person who runs a supervised HomesDemo Alpha 1 test network: the **operator**. The operator's machine runs:
 - the bootstrap and relay server that participants connect through;
 - the Unyt network;
 - the **escrow executor**, the trusted test service that locks, settles and refunds bookings.
@@ -102,8 +102,8 @@ npm run net:operator -w unyt -- --public-url http://192.168.1.10:47300 \
 
 ```
 [operator] network ready. Give participants …/hh-alpha1-operator/network.json (no secrets).
-[operator]   network seed holohomes-test-…; HoloHomes DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
-[operator]   HoloHomes hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
+[operator]   network seed holohomes-test-…; HomesDemo DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
+[operator]   HomesDemo hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
 ```
 
 Check that the DNA is `uhC0k18eo63w7zqkRpSijxb0LnP4RpjoHkssbhYhA3pvy0cAW8Ax4`, then send

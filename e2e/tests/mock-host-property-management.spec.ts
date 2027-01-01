@@ -106,7 +106,7 @@ test.describe('Host Dashboard & Property Management (mock)', () => {
       await expect(alfamaCard).toHaveAttribute('data-listing-status', 'Active');
       const toggle = alfamaCard.getByTestId(`visibility-toggle-${ALFAMA_HASH}`);
       await expect(toggle).toHaveAttribute('aria-checked', 'true');
-      await expect(alfamaCard.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HoloHomes');
+      await expect(alfamaCard.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HomesDemo');
 
       await alfamaCard.screenshot({ path: path.join(SHOT_DIR, '02-live-property-card.png') });
 
@@ -175,7 +175,7 @@ test.describe('Host Dashboard & Property Management (mock)', () => {
         'data-listing-status',
         'Active',
       );
-      await expect(page.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HoloHomes');
+      await expect(page.getByTestId(`visibility-status-${ALFAMA_HASH}`)).toHaveText('Live on HomesDemo');
     } finally {
       await context.close();
     }

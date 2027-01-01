@@ -109,7 +109,7 @@ refused "network.json without hApp identity" "$R/refuse-old-format.log" 'created
 [ ! -e "$R/late" ] || fail "a refused join created its data directory"
 
 if [ -n "${HH_WRONG_HAPP:-}" ]; then
-  refused "join with another build's hApp" "$R/refuse-wrong-happ.log" "HoloHomes hApp is not the network's" \
+  refused "join with another build's hApp" "$R/refuse-wrong-happ.log" "HomesDemo hApp is not the network's" \
     node devnet/network-node.ts join --network "$NET" --name stranger --data "$R/stranger" --happ "$HH_WRONG_HAPP"
   [ ! -e "$R/stranger" ] || fail "a refused join created its data directory"
   refused "operator with an hApp that has no build manifest" "$R/refuse-unverified.log" 'has no matching build manifest' \
@@ -155,7 +155,7 @@ refused "operator restart with another --seed" "$R/refuse-seed.log" 'would be an
 
 if [ -n "${HH_OLD_NETWORK:-}" ]; then
   before=$(snapshot "$HH_OLD_NETWORK")
-  refused "operator on an earlier network's data" "$R/refuse-old-network.log" 'created before canonical builds|holds a network of another HoloHomes hApp' \
+  refused "operator on an earlier network's data" "$R/refuse-old-network.log" 'created before canonical builds|holds a network of another HomesDemo hApp' \
     node devnet/network-node.ts operator --listen 127.0.0.1:$PORT --public-url http://127.0.0.1:$PORT --data "$HH_OLD_NETWORK" --happ "$HAPP" --manifest "$MANIFEST"
   [ "$(snapshot "$HH_OLD_NETWORK")" = "$before" ] || fail "the old network data changed"
   echo "old network data unchanged ($before)"

@@ -84,7 +84,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  HH[HoloHomes rentals DNA] -- hhmedia:// refs --> MD[media DNA public-image/v1]
+  HH[HomesDemo rentals DNA] -- hhmedia:// refs --> MD[media DNA public-image/v1]
   MC[Media Core: ciphertext contracts] -. future adapter / shared vectors .- MD
   HM[HoloMusic artwork] -. could adopt public-image/v1 .- MD
   HV[HoloVideo] -. posters/thumbs; video stays on HLS/MoQ .- MD

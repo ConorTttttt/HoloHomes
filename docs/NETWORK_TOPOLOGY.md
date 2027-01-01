@@ -1,6 +1,6 @@
 # Network topology
 
-How a HoloHomes Test network is put together, on one machine or several. For the automated
+How a HomesDemo Test network is put together, on one machine or several. For the automated
 multi-conductor tests, see [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.md).
 
 > **Test network only.** HHT-GBP, HHT-EUR and HHT-USD are test credits with no monetary value. The
@@ -15,7 +15,7 @@ multi-conductor tests, see [MULTI_CONDUCTOR_TESTING.md](MULTI_CONDUCTOR_TESTING.
 | Host | One conductor: `unyt-<name>`, `holohomes-<name>` | Its own chains, its DHT share, its keystore | Publishes listings, accepts and signs payment terms, collects payouts. |
 | Guest | One conductor: `unyt-<name>`, `holohomes-<name>` | Its own chains, its DHT share, its keystore | Requests, pays into escrow, checks out, cancels, collects refunds and deposits, reviews. |
 
-A participant's HoloHomes identity and its Unyt account are the **same agent key**, installed on that
+A participant's HomesDemo identity and its Unyt account are the **same agent key**, installed on that
 participant's own conductor. No conductor holds another participant's keys or reads another's storage.
 
 ## Isolation
@@ -41,7 +41,7 @@ and the tools enforce it:
   `network.json` (format 2).
 - **A participant** is refused, before anything is installed, if its hApp's sha256 is not the one in
   `network.json`, or if `network.json` predates hApp identity (format 1). After installing, it is
-  refused again if a cell DNA hash, HoloHomes or Unyt, differs from the network's, or if its
+  refused again if a cell DNA hash, HomesDemo or Unyt, differs from the network's, or if its
   conductor holds apps of another network.
 - **Data directories are bound to their network.** The operator's `network.json` and each participant's
   `holohomes-node.json` name the network's seed and hApp. A directory of another network, another build,
@@ -105,8 +105,8 @@ npm run verify:artefacts -- --happ dist/holo_airbnb.happ --manifest dist/holohom
 npm run net:operator -w unyt -- --public-url http://192.168.1.10:47300 \
   --happ dist/holo_airbnb.happ --manifest dist/holohomes-manifest.json --data hh-network-alpha11
 # → [operator] network ready. Give participants hh-network-alpha11/network.json (no secrets).
-# →   network seed …; HoloHomes DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
-# →   HoloHomes hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
+# →   network seed …; HomesDemo DNA uhC0k18eo63w… (on this network uhC0k…); Unyt DNA …
+# →   HomesDemo hApp sha256 66ca3d8c…, version 0.1.0-alpha.1
 ```
 
 Copy `network.json` to each participant machine, into the root of its checkout, with the distributed
@@ -177,7 +177,7 @@ through the participants' connection files only:
 | Signed itemised terms reach the guest (155 HHT-GBP) | 0.6 s |
 | Guest pays; the operator's executor loop locks; the guest and host read `Confirmed`/`FundsLocked` | 7.4 s, then 0.06 s |
 | Guest node stopped and started again with the same `--data` | rejoined in 64 s with the same agent key |
-| A participant whose `network.json` names another HoloHomes DNA (joined through `npm run net:join` with relative paths) | refused; its relative `--data` resolved from the directory the command was typed in |
+| A participant whose `network.json` names another HomesDemo DNA (joined through `npm run net:join` with relative paths) | refused; its relative `--data` resolved from the directory the command was typed in |
 
 The first two rehearsals failed. The first was a mistake in the check script itself. The second
 found defect 20 in the [integration report](INTEGRATION_REPORT.md#defects-and-findings): the host
@@ -202,7 +202,7 @@ Each of these was refused with a clear message:
 | Attempt | Refused by | Message |
 |---|---|---|
 | `network.json` without hApp identity (format 1) | join, before starting anything | "created before canonical builds" |
-| a hApp from another build (rustc 1.95.0) | join, before starting anything; no data directory created | "HoloHomes hApp is not the network's: sha256 … the network runs …" |
+| a hApp from another build (rustc 1.95.0) | join, before starting anything; no data directory created | "HomesDemo hApp is not the network's: sha256 … the network runs …" |
 | the same hApp as operator (no matching manifest) | operator, before starting anything | "has no matching build manifest" |
 | a network description naming another cell DNA (relative paths, through `npm run net:join`) | join, after installing into the new directory | "installed apps do not match the network" |
 | a copy of a participant directory from the 2026-12-16 network | join, before its conductor starts | "holds a conductor from before canonical builds"; the original unchanged (file listing hash) |

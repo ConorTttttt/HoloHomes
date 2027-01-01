@@ -64,8 +64,8 @@ export function WalletConnectionStatus({
                 {isDisconnectedDevnet && snapshot.errorMessage
                   ? snapshot.errorMessage
                   : canSetupWallet
-                    ? 'Join an authorised HoloHomes test community to create your Travel Wallet and access HHT test credits.'
-                    : 'Payments are not available in this session. Your balance and payments appear here once you use HoloHomes on a network with a wallet.'}
+                    ? 'Join an authorised HomesDemo test community to create your Travel Wallet and access HHT test credits.'
+                    : 'Payments are not available in this session. Your balance and payments appear here once you use HomesDemo on a network with a wallet.'}
               </p>
             </div>
           </div>

@@ -22,8 +22,8 @@ export type EscrowFiat = 'GBP' | 'EUR' | 'USD';
 const hhtUnit = (fiat: EscrowFiat, color: string) => ({
   unit_type: { MonetaryUnit: { precision: 6, is_external: false } },
   unit_symbol: `HHT-${fiat}`,
-  unit_name: `HoloHomes Test Credits (${fiat})`,
-  unit_description: `Test credits for the HoloHomes demo network, quoted at 1 HHT-${fiat} = 1 ${fiat}. No real monetary value.`,
+  unit_name: `HomesDemo Test Credits (${fiat})`,
+  unit_description: `Test credits for the HomesDemo demo network, quoted at 1 HHT-${fiat} = 1 ${fiat}. No real monetary value.`,
   unit_color: color,
 });
 
@@ -76,13 +76,13 @@ export async function setupTestNetwork(progenitor: UnytClient, opts: NetworkSetu
   const limit: UnitMap = Object.fromEntries(HHT_UNITS.map(u => [u.index, opts.creditLimit]));
 
   const creditLimitAgreement = await publishLibraryAgreement(progenitor, '__system_credit_limit_computation', a => {
-    a.title = 'HoloHomes Test: credit check';
+    a.title = 'HomesDemo Test: credit check';
     a.input_rules = a.input_rules.map(rule =>
       rule.name === 'credit_limit' ? { name: 'credit_limit', instruction: { Fixed: limit } } : rule,
     );
   });
   const feeAgreement = await publishLibraryAgreement(progenitor, '__system_transaction_fee_collection', a => {
-    a.title = 'HoloHomes Test: collect fee';
+    a.title = 'HomesDemo Test: collect fee';
     a.executor_rules = { AuthorizedExecutor: me };
   });
 

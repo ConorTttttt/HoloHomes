@@ -73,10 +73,10 @@ else
 fi
 
 if [ "$IS_EXPERIMENTAL" -eq 1 ]; then
-  MENU_NAME="HoloHomes (Experimental)"
+  MENU_NAME="HomesDemo (Experimental)"
   MENU_COMMENT="Experimental local test build. Test network only: HHT test credits have no monetary value."
 else
-  MENU_NAME="HoloHomes"
+  MENU_NAME="HomesDemo"
   MENU_COMMENT="Peer-to-peer accommodation marketplace powered by Holochain and Unyt"
 fi
 
@@ -200,7 +200,7 @@ EOF
 cat > "$RES/LICENSES/UNYT-FSL-NOTICE.txt" <<'EOF'
 Unyt (unyt.happ, v1.0.0-dev.1) is NOT bundled in this package.
 Unyt is licensed under FSL-1.1-ALv2 (https://github.com/unytco/unyt-app).
-HoloHomes downloads the pinned release asset on first run and verifies its SHA-256 digest
+HomesDemo downloads the pinned release asset on first run and verifies its SHA-256 digest
 (e8a283195718bbad94d746ab31cf9a67d452f593ebb67bd8697c36d9aaf72dcd) before allowing use.
 EOF
 
@@ -213,7 +213,7 @@ node -e '
   const id = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const meta = {
     schema: "holohomes-desktop-meta/1",
-    name: "HoloHomes",
+    name: "HomesDemo",
     version: process.argv[2],
     experimental: process.argv[3] === "1",
     commit: process.argv[4],
@@ -314,10 +314,10 @@ Architecture: amd64
 Installed-Size: $INSTALLED_KB
 Depends: libgtk-3-0t64 | libgtk-3-0, libnss3, libasound2t64 | libasound2, libsecret-1-0, libgbm1, libxss1
 Recommends: gnome-keyring | kwalletd5 | kwallet6
-Maintainer: HoloHomes Developers <dev@holohomes.local>
-Description: HoloHomes peer-to-peer accommodation marketplace (local alpha)
- Desktop application bundling the HoloHomes production interface, Electron
- shell, Holochain 0.7.1 runtime, and verified HoloHomes hApp bundles.
+Maintainer: HomesDemo Developers <dev@holohomes.local>
+Description: HomesDemo peer-to-peer accommodation marketplace (local alpha)
+ Desktop application bundling the HomesDemo production interface, Electron
+ shell, Holochain 0.7.1 runtime, and verified HomesDemo hApp bundles.
  The Unyt wallet component (FSL-1.1-ALv2) is fetched and SHA-256 verified on
  first run. Test network only; HHT test credits have no monetary value.
 EOF

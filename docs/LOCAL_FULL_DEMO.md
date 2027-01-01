@@ -1,12 +1,12 @@
 # Local full demo (Alpha 1.4)
 
-One command starts a complete, isolated HoloHomes test community on this computer and opens two
+One command starts a complete, isolated HomesDemo test community on this computer and opens two
 copies of the production desktop app, one for a host and one for a guest, so one person can try
-HoloHomes from beginning to end.
+HomesDemo from beginning to end.
 
 **TEST NETWORK ONLY.** HHT test credits have no monetary value. The demo uses the experimental
 Alpha 1.4 v2 network identity (`uhC0kuiG1qUda_u7e61gCbIv6tVRsBKQQIkknJOblnPjzKrYuQ690`) and never
-connects to, reads or changes any Alpha 1.3 or other HoloHomes network, identity or keystore.
+connects to, reads or changes any Alpha 1.3 or other HomesDemo network, identity or keystore.
 
 For a step-by-step walkthrough written for non-specialists, see
 [DESKTOP_USER_TESTING.md](DESKTOP_USER_TESTING.md).
@@ -65,8 +65,8 @@ share only the community's bootstrap and relay server on `127.0.0.1`.
 | Operator | `hh-demo-<id>-operator` | 3 GiB | Bootstrap and relay server, Unyt progenitor, HHT test-credit currencies, and the escrow executor. The executor runs in the operator's conductor because a lock can name only one executor key. |
 | Photo provider | `hh-demo-<id>-media` | 2 GiB | An independent shared-photo provider. |
 | Sample host (optional) | `hh-demo-<id>-sample` | 2 GiB | A third participant with an example listing. |
-| Host window | `hh-demo-<id>-host` | 4 GiB | The packaged desktop app, labelled "HoloHomes — Demo host". |
-| Guest window | `hh-demo-<id>-guest` | 4 GiB | The packaged desktop app, labelled "HoloHomes — Demo guest". |
+| Host window | `hh-demo-<id>-host` | 4 GiB | The packaged desktop app, labelled "HomesDemo — Demo host". |
+| Guest window | `hh-demo-<id>-guest` | 4 GiB | The packaged desktop app, labelled "HomesDemo — Demo guest". |
 
 `<id>` is the first 8 hex digits of the SHA-256 of the demo directory's path, so two demo
 directories never share service names.
